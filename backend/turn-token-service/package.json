@@ -1,0 +1,13 @@
+{
+  "name": "tj-chatt-turn-token-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Authenticated ephemeral TURN credential broker for TJ CHATT WebRTC calls",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

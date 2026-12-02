@@ -1,0 +1,1173 @@
+package com.example.ui.screens
+
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.WifiTethering
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.example.core.ImageUtils
+import com.example.core.LocalAppPreferences
+import com.example.core.LocalAppStrings
+import com.example.core.UiState
+import com.example.data.model.Conversation
+import com.example.data.model.Friendship
+import com.example.data.model.Post
+import com.example.data.model.PostComment
+import com.example.data.model.PrivateAccount
+import com.example.data.model.PublicProfile
+import com.example.ui.components.EmeraldHeaderBar
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.FullScreenPhotoDialog
+import com.example.ui.components.OnlineSyncPill
+import com.example.ui.components.PostCard
+import com.example.ui.components.SharePostDialog
+import com.example.ui.components.UserAvatar
+import com.example.ui.theme.CallDeclineRed
+import com.example.ui.theme.EmeraldPrimary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfileScreen(
+    currentUserId: String,
+    userEmail: String?,
+    isOffline: Boolean,
+    profile: PublicProfile?,
+    allProfiles: List<PublicProfile>,
+    conversations: List<Conversation>,
+    myPosts: List<Post>,
+    likedPostIds: Set<String>,
+    commentsState: UiState<List<PostComment>>,
+    friendsCount: Int,
+    storiesCount: Int,
+    onOpenSettings: () -> Unit,
+    onUpdateProfile: (String, String, String, Uri?) -> Unit,
+    onUseCreatorPhoto: (String, String, String) -> Unit,
+    onToggleLike: (Post, Boolean) -> Unit,
+    onOpenComments: (Post) -> Unit,
+    onCloseComments: () -> Unit,
+    onAddComment: (Post, String) -> Unit,
+    onShareExternal: (Post) -> Unit,
+    onShareToChat: (Post, Conversation) -> Unit,
+    onDeletePost: (String) -> Unit,
+    onAuthorClick: (String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val scope = rememberCoroutineScope()
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var showEditDialog by remember { mutableStateOf(false) }
+    var activeCommentsPost by remember { mutableStateOf<Post?>(null) }
+    var shareTargetPost by remember { mutableStateOf<Post?>(null) }
+    var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
+    var isRefreshing by remember { mutableStateOf(false) }
+
+    val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
+    val displayName = profile?.displayName?.takeIf { it.isNotBlank() }
+        ?: userEmail?.substringBefore("@")?.takeIf { it.isNotBlank() }
+        ?: "TJ User"
+    val handle = profile?.handle?.takeIf { it.isNotBlank() }
+        ?: com.example.data.repository.SocialRepository.buildDefaultProfile(
+            uid = currentUserId,
+            displayName = displayName,
+            email = userEmail,
+            photoUrl = null
+        ).handle
+    val bio = profile?.bio ?: "Connect • Chat • Share on TJ CHATT"
+    val photoPosts = remember(myPosts) { myPosts.filter { it.photoBase64.isNotBlank() } }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        EmeraldHeaderBar(
+            title = strings.headerProfile,
+            showLogo = true,
+            actions = {
+                OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier.testTag("profile_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Settings,
+                        contentDescription = strings.headerSettings,
+                        tint = Color.White
+                    )
+                }
+            }
+        )
+
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                scope.launch {
+                    isRefreshing = true
+                    delay(450L)
+                    isRefreshing = false
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 700.dp)
+                .align(Alignment.CenterHorizontally)
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp)
+            ) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            UserAvatar(
+                                displayName = displayName,
+                                avatarUrl = profile?.avatarUrl.orEmpty(),
+                                avatarBase64 = profile?.avatarBase64.orEmpty(),
+                                size = 86.dp,
+                                isOnline = true,
+                                showVerifiedBadge = profile?.verifiedBadge == true
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = displayName,
+                                    style = MaterialTheme.typography.headlineSmall
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Filled.CheckCircle,
+                                    contentDescription = "Active member",
+                                    tint = EmeraldPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = handle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!userEmail.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "$userEmail • ID ${currentUserId.take(6)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = EmeraldPrimary
+                                )
+                            }
+                            if (bio.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = bio,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                ProfileStatColumn(label = strings.tabFriends, value = "$friendsCount")
+                                ProfileStatColumn(label = "Posts", value = "${myPosts.size}")
+                                ProfileStatColumn(label = "Stories", value = "$storiesCount")
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            OutlinedButton(
+                                onClick = { showEditDialog = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("edit_profile_button")
+                            ) {
+                                Icon(Icons.Filled.Edit, contentDescription = strings.editProfile, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(strings.editProfile)
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    TabRow(selectedTabIndex = selectedTab) {
+                        Tab(
+                            selected = selectedTab == 0,
+                            onClick = { selectedTab = 0 },
+                            text = { Text("Posts") }
+                        )
+                        Tab(
+                            selected = selectedTab == 1,
+                            onClick = { selectedTab = 1 },
+                            text = { Text("Photos") }
+                        )
+                    }
+                }
+
+                if (selectedTab == 0) {
+                    if (myPosts.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                icon = Icons.Filled.Person,
+                                title = "No posts yet",
+                                description = "Your posts from the newsfeed appear here."
+                            )
+                        }
+                    } else {
+                        itemsIndexed(myPosts, key = { index, post -> "${post.id.ifBlank { "mp" }}_$index" }) { _, post ->
+                            PostCard(
+                                post = post,
+                                isLiked = post.id in likedPostIds,
+                                isOwnPost = post.authorId == currentUserId,
+                                authorProfile = profileById[post.authorId] ?: profile,
+                                onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                                onCommentClick = {
+                                    activeCommentsPost = post
+                                    onOpenComments(post)
+                                },
+                                onShareClick = { shareTargetPost = post },
+                                onDeleteClick = { onDeletePost(post.id) },
+                                onPhotoClick = { bmp -> fullScreenPhoto = bmp to displayName }
+                            )
+                        }
+                    }
+                } else {
+                    if (photoPosts.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                icon = Icons.Filled.Photo,
+                                title = "No photos yet",
+                                description = "Photos you share in posts appear here."
+                            )
+                        }
+                    } else {
+                        itemsIndexed(photoPosts, key = { index, post -> "${post.id.ifBlank { "pp" }}_$index" }) { _, post ->
+                            val bmp = remember(post.photoBase64) {
+                                ImageUtils.decodeBase64ToBitmap(post.photoBase64)?.asImageBitmap()
+                            }
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = "Shared photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .height(210.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable { fullScreenPhoto = bmp to displayName }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showEditDialog) {
+        EditProfileDialog(
+            initialName = displayName,
+            initialHandle = handle,
+            initialBio = bio,
+            onDismiss = { showEditDialog = false },
+            onUseCreatorPhoto = { newName, newHandle, newBio ->
+                showEditDialog = false
+                onUseCreatorPhoto(newName, newHandle, newBio)
+            },
+            onSave = { newName, newHandle, newBio, uri ->
+                showEditDialog = false
+                onUpdateProfile(newName, newHandle, newBio, uri)
+            }
+        )
+    }
+
+    activeCommentsPost?.let { post ->
+        PostCommentsBottomSheet(
+            post = post,
+            commentsState = commentsState,
+            profileById = profileById,
+            onDismiss = {
+                activeCommentsPost = null
+                onCloseComments()
+            },
+            onAddComment = { text -> onAddComment(post, text) },
+            onAuthorClick = onAuthorClick
+        )
+    }
+
+    shareTargetPost?.let { post ->
+        SharePostDialog(
+            post = post,
+            currentUserId = currentUserId,
+            conversations = conversations,
+            profiles = allProfiles,
+            onDismiss = { shareTargetPost = null },
+            onShareToChat = { conv -> onShareToChat(post, conv) },
+            onExternalShareDone = { onShareExternal(post) }
+        )
+    }
+
+    fullScreenPhoto?.let { (bmp, owner) ->
+        FullScreenPhotoDialog(
+            bitmap = bmp,
+            title = "Photo by $owner",
+            onDismiss = { fullScreenPhoto = null }
+        )
+    }
+}
+
+@Composable
+fun UserProfileScreen(
+    currentUserId: String,
+    targetUserId: String,
+    targetProfile: PublicProfile?,
+    allProfiles: List<PublicProfile>,
+    userPosts: List<Post>,
+    conversations: List<Conversation>,
+    friendship: Friendship?,
+    likedPostIds: Set<String>,
+    commentsState: UiState<List<PostComment>>,
+    isBlocked: Boolean,
+    onBack: () -> Unit,
+    onMessageUser: (PublicProfile) -> Unit,
+    onVoiceCall: (PublicProfile) -> Unit,
+    onVideoCall: (PublicProfile) -> Unit,
+    onSendFriendRequest: (PublicProfile) -> Unit,
+    onAcceptRequest: (Friendship) -> Unit,
+    onRemoveFriendship: (String) -> Unit,
+    onToggleBlock: () -> Unit,
+    onToggleLike: (Post, Boolean) -> Unit,
+    onOpenComments: (Post) -> Unit,
+    onCloseComments: () -> Unit,
+    onAddComment: (Post, String) -> Unit,
+    onShareExternal: (Post) -> Unit,
+    onShareToChat: (Post, Conversation) -> Unit,
+    onDeletePost: (String) -> Unit,
+    onAuthorClick: (String) -> Unit
+) {
+    val profile = targetProfile ?: PublicProfile(userId = targetUserId, displayName = "TJ Member")
+    val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
+    var activeCommentsPost by remember { mutableStateOf<Post?>(null) }
+    var shareTargetPost by remember { mutableStateOf<Post?>(null) }
+    var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        EmeraldHeaderBar(
+            title = profile.displayName,
+            subtitle = if (profile.onlineStatus == "online") "Online now" else profile.handle,
+            showBack = true,
+            onBack = onBack
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 700.dp)
+                .align(Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        UserAvatar(
+                            displayName = profile.displayName,
+                            avatarUrl = profile.avatarUrl,
+                            avatarBase64 = profile.avatarBase64,
+                            size = 86.dp,
+                            isOnline = profile.onlineStatus == "online",
+                            showVerifiedBadge = profile.verifiedBadge
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(profile.displayName, style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            text = profile.handle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (profile.bio.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(profile.bio, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            ProfileStatColumn(label = "Friends", value = "${profile.friendsCount}")
+                            ProfileStatColumn(label = "Posts", value = "${userPosts.size}")
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        if (targetUserId != currentUserId) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Button(
+                                    onClick = { onMessageUser(profile) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Message")
+                                }
+                                OutlinedButton(
+                                    onClick = { onVoiceCall(profile) },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Call")
+                                }
+                                IconButton(onClick = { onVideoCall(profile) }) {
+                                    Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = EmeraldPrimary)
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                when (friendship?.status) {
+                                    "accepted" -> {
+                                        OutlinedButton(
+                                            onClick = { onRemoveFriendship(friendship.id) },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Friends (Remove)")
+                                        }
+                                    }
+                                    "pending" -> {
+                                        if (friendship.recipientId == currentUserId) {
+                                            Button(
+                                                onClick = { onAcceptRequest(friendship) },
+                                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text("Accept Request")
+                                            }
+                                        } else {
+                                            OutlinedButton(
+                                                onClick = { onRemoveFriendship(friendship.id) },
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text("Cancel Request")
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        OutlinedButton(
+                                            onClick = { onSendFriendRequest(profile) },
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Add Friend")
+                                        }
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = onToggleBlock,
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CallDeclineRed)
+                                ) {
+                                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(if (isBlocked) "Unblock" else "Block")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (userPosts.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        icon = Icons.Filled.Person,
+                        title = "No posts yet",
+                        description = "${profile.displayName} hasn't shared any posts yet."
+                    )
+                }
+            } else {
+                itemsIndexed(userPosts, key = { index, post -> "${post.id.ifBlank { "up" }}_$index" }) { _, post ->
+                    PostCard(
+                        post = post,
+                        isLiked = post.id in likedPostIds,
+                        isOwnPost = post.authorId == currentUserId,
+                        authorProfile = profile,
+                        onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                        onCommentClick = {
+                            activeCommentsPost = post
+                            onOpenComments(post)
+                        },
+                        onShareClick = { shareTargetPost = post },
+                        onDeleteClick = { onDeletePost(post.id) },
+                        onPhotoClick = { bmp -> fullScreenPhoto = bmp to profile.displayName }
+                    )
+                }
+            }
+        }
+    }
+
+    activeCommentsPost?.let { post ->
+        PostCommentsBottomSheet(
+            post = post,
+            commentsState = commentsState,
+            profileById = profileById,
+            onDismiss = {
+                activeCommentsPost = null
+                onCloseComments()
+            },
+            onAddComment = { text -> onAddComment(post, text) },
+            onAuthorClick = onAuthorClick
+        )
+    }
+
+    shareTargetPost?.let { post ->
+        SharePostDialog(
+            post = post,
+            currentUserId = currentUserId,
+            conversations = conversations,
+            profiles = allProfiles,
+            onDismiss = { shareTargetPost = null },
+            onShareToChat = { conv -> onShareToChat(post, conv) },
+            onExternalShareDone = { onShareExternal(post) }
+        )
+    }
+
+    fullScreenPhoto?.let { (bmp, owner) ->
+        FullScreenPhotoDialog(
+            bitmap = bmp,
+            title = "Photo by $owner",
+            onDismiss = { fullScreenPhoto = null }
+        )
+    }
+}
+
+@Composable
+private fun ProfileStatColumn(label: String, value: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(text = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun EditProfileDialog(
+    initialName: String,
+    initialHandle: String,
+    initialBio: String,
+    onDismiss: () -> Unit,
+    onUseCreatorPhoto: (String, String, String) -> Unit,
+    onSave: (String, String, String, Uri?) -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var handle by remember { mutableStateOf(initialHandle) }
+    var bio by remember { mutableStateOf(initialBio) }
+    var avatarUri by remember { mutableStateOf<Uri?>(null) }
+
+    val picker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) avatarUri = uri
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text("Edit Profile", style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Filled.Photo, contentDescription = "Pick avatar")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (avatarUri != null) "New Photo Selected" else "Change Profile Photo")
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                OutlinedButton(
+                    onClick = { onUseCreatorPhoto(name, handle, bio) },
+                    enabled = name.isNotBlank() && handle.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    com.example.ui.components.TjBrandOrb(size = 24.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Use TJ Creator Photo")
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Display Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = handle,
+                    onValueChange = { handle = it },
+                    label = { Text("Handle (@username)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = bio,
+                    onValueChange = { bio = it },
+                    label = { Text("Bio") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { onSave(name, handle, bio, avatarUri) },
+                        enabled = name.isNotBlank() && handle.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
+                    ) {
+                        Text("Save")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    email: String?,
+    localPrefs: LocalAppPreferences,
+    privateAccount: PrivateAccount?,
+    allProfiles: List<PublicProfile>,
+    onBack: () -> Unit,
+    onToggleDarkMode: (Boolean) -> Unit,
+    onToggleNotifications: (Boolean) -> Unit,
+    onToggleTurnRelayOnly: (Boolean) -> Unit,
+    onChangeLanguage: (String) -> Unit,
+    onToggleBlockUser: (String, List<String>) -> Unit,
+    onLogout: () -> Unit
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val scope = rememberCoroutineScope()
+    var showLanguageDialog by remember { mutableStateOf(false) }
+    var showBlockedDialog by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var appCheckDiag by remember { mutableStateOf<com.example.core.AppCheckDiagnostic?>(null) }
+    var lastCrashReport by remember {
+        mutableStateOf(com.example.core.CrashReporter.getLastCrashReport(context))
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        EmeraldHeaderBar(
+            title = strings.headerSettings,
+            showBack = true,
+            onBack = onBack
+        )
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 700.dp)
+                .align(Alignment.CenterHorizontally),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column {
+                        SettingsActionRow(
+                            icon = Icons.Filled.Person,
+                            title = "Account",
+                            subtitle = email ?: "Signed in with Google",
+                            onClick = { showPrivacyDialog = true }
+                        )
+                        HorizontalDivider()
+                        SettingsActionRow(
+                            icon = Icons.Filled.Lock,
+                            title = "Privacy & Security",
+                            subtitle = "Zero-trust rules & offline persistence active",
+                            onClick = { showPrivacyDialog = true }
+                        )
+                        HorizontalDivider()
+                        SettingsToggleRow(
+                            icon = Icons.Filled.Notifications,
+                            title = strings.headerNotifications,
+                            subtitle = "Friend requests, likes, comments & messages",
+                            checked = localPrefs.notificationsEnabled,
+                            onCheckedChange = onToggleNotifications
+                        )
+                        HorizontalDivider()
+                        SettingsToggleRow(
+                            icon = Icons.Filled.DarkMode,
+                            title = "Appearance (Dark Mode)",
+                            subtitle = if (localPrefs.darkMode) "Dark Emerald active" else "Light Emerald active",
+                            checked = localPrefs.darkMode,
+                            onCheckedChange = onToggleDarkMode,
+                            testTag = "dark_mode_switch"
+                        )
+                        HorizontalDivider()
+                        SettingsActionRow(
+                            icon = Icons.Filled.Language,
+                            title = "Language",
+                            subtitle = localPrefs.language,
+                            onClick = { showLanguageDialog = true }
+                        )
+                        HorizontalDivider()
+                        SettingsActionRow(
+                            icon = Icons.Filled.Block,
+                            title = "Blocked Users",
+                            subtitle = "${privateAccount?.blockedUserIds?.size ?: 0} blocked",
+                            onClick = { showBlockedDialog = true }
+                        )
+                        HorizontalDivider()
+                        SettingsToggleRow(
+                            icon = Icons.Filled.WifiTethering,
+                            title = "TURN Relay-Only Test Mode",
+                            subtitle = if (com.example.call.TurnCredentialProvider.isTurnEndpointConfigured()) {
+                                "Force WebRTC calls through TURN relay only"
+                            } else {
+                                "TURN endpoint not configured yet (STUN active)"
+                            },
+                            checked = localPrefs.turnRelayOnlyTest,
+                            onCheckedChange = onToggleTurnRelayOnly,
+                            testTag = "turn_relay_only_switch"
+                        )
+                        HorizontalDivider()
+                        SettingsActionRow(
+                            icon = Icons.Filled.BugReport,
+                            title = "App Check & Call Diagnostics",
+                            subtitle = if (lastCrashReport.isNullOrBlank()) {
+                                "Verify TURN, App Check & device crash logs"
+                            } else {
+                                "Previous crash log saved • Tap to view or copy"
+                            },
+                            onClick = {
+                                lastCrashReport = com.example.core.CrashReporter.getLastCrashReport(context)
+                                showDiagnosticsDialog = true
+                                scope.launch {
+                                    appCheckDiag = com.example.core.diagnoseAppCheck(context, forceRefresh = false)
+                                }
+                            }
+                        )
+                        HorizontalDivider()
+                        SettingsActionRow(
+                            icon = Icons.AutoMirrored.Filled.HelpOutline,
+                            title = "Help & Sync",
+                            subtitle = "Multi-device cloud sync & offline queue",
+                            onClick = { showAboutDialog = true }
+                        )
+                        HorizontalDivider()
+                        SettingsActionRow(
+                            icon = Icons.Filled.Info,
+                            title = "About TJ CHATT",
+                            subtitle = "Version ${com.example.BuildConfig.VERSION_NAME} • By TOR JANAN",
+                            onClick = { showAboutDialog = true }
+                        )
+                    }
+                }
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+                Button(
+                    onClick = onLogout,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = CallDeclineRed.copy(alpha = 0.12f),
+                        contentColor = CallDeclineRed
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("logout_button")
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = strings.logout)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(strings.logout, style = MaterialTheme.typography.titleSmall)
+                }
+            }
+        }
+    }
+
+    if (showLanguageDialog) {
+        val languages = listOf("English", "Urdu", "Pashto", "Arabic", "Spanish")
+        AlertDialog(
+            onDismissRequest = { showLanguageDialog = false },
+            title = { Text("Select Language") },
+            text = {
+                Column {
+                    languages.forEach { lang ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onChangeLanguage(lang)
+                                    showLanguageDialog = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = localPrefs.language == lang,
+                                onClick = {
+                                    onChangeLanguage(lang)
+                                    showLanguageDialog = false
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(lang)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLanguageDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showBlockedDialog) {
+        val blockedIds = privateAccount?.blockedUserIds.orEmpty()
+        AlertDialog(
+            onDismissRequest = { showBlockedDialog = false },
+            title = { Text("Blocked Users") },
+            text = {
+                if (blockedIds.isEmpty()) {
+                    Text("You haven't blocked anyone. You can block someone from their profile or post menu.")
+                } else {
+                    Column {
+                        blockedIds.forEach { uid ->
+                            val user = allProfiles.firstOrNull { it.userId == uid }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(user?.displayName ?: uid)
+                                TextButton(onClick = { onToggleBlockUser(uid, blockedIds) }) {
+                                    Text("Unblock")
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBlockedDialog = false }) { Text("Done") }
+            }
+        )
+    }
+
+    if (showPrivacyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDialog = false },
+            title = { Text("Privacy & Security") },
+            text = {
+                Text(
+                    "Your account is secured via Google Sign-In and Firebase App Check. " +
+                        "Private account data and email are isolated to your authenticated user ID, " +
+                        "and local Firestore persistence caches chats and posts for offline access."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDialog = false }) { Text("OK") }
+            }
+        )
+    }
+
+    if (showDiagnosticsDialog) {
+        val turnConfigured = com.example.call.TurnCredentialProvider.isTurnEndpointConfigured()
+        val diag = appCheckDiag
+        AlertDialog(
+            onDismissRequest = { showDiagnosticsDialog = false },
+            title = { Text("Network & Crash Diagnostics") },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = if (turnConfigured) {
+                            "• WebRTC TURN Broker: Configured"
+                        } else {
+                            "• WebRTC TURN Broker: NOT CONFIGURED (using STUN only). Deploy backend/turn-token-service and set TURN_CREDENTIALS_ENDPOINT in Secrets/.env."
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = "• TURN Relay-Only Test Mode: ${if (localPrefs.turnRelayOnlyTest) "ENABLED (RELAY)" else "OFF (ALL)"}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        text = if (diag == null) {
+                            "• Firebase App Check: Checking..."
+                        } else {
+                            "• Firebase App Check (${diag.providerName}): ${diag.statusMessage}"
+                        },
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (!diag?.debugTokenUuid.isNullOrBlank()) {
+                        Text(
+                            text = "Debug Token UUID: ${diag?.debugTokenUuid}",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                    HorizontalDivider()
+                    Text(
+                        text = "• Last Recorded Crash:",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(
+                        text = lastCrashReport ?: "No crashes recorded on this device.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (lastCrashReport == null) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!lastCrashReport.isNullOrBlank()) {
+                        TextButton(
+                            onClick = {
+                                try {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    cm?.setPrimaryClip(
+                                        android.content.ClipData.newPlainText("TJ CHATT Crash Log", lastCrashReport)
+                                    )
+                                    android.widget.Toast.makeText(context, "Crash log copied", android.widget.Toast.LENGTH_SHORT).show()
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        ) { Text("Copy Crash") }
+                        TextButton(
+                            onClick = {
+                                com.example.core.CrashReporter.clearLastCrashReport(context)
+                                lastCrashReport = null
+                            }
+                        ) { Text("Clear Log") }
+                    } else if (!diag?.debugTokenUuid.isNullOrBlank()) {
+                        TextButton(
+                            onClick = {
+                                try {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                                    cm?.setPrimaryClip(
+                                        android.content.ClipData.newPlainText("App Check Debug Token", diag?.debugTokenUuid)
+                                    )
+                                    android.widget.Toast.makeText(context, "Debug token copied", android.widget.Toast.LENGTH_SHORT).show()
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        ) { Text("Copy Token") }
+                    }
+                    TextButton(onClick = { showDiagnosticsDialog = false }) { Text("Close") }
+                }
+            }
+        )
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            title = { Text("TJ CHATT by TOR JANAN") },
+            text = {
+                Text(
+                    "Connect • Chat • Share\n\n" +
+                        "• Offline-first persistent Firestore cache queues messages and posts even without internet.\n" +
+                        "• Real-time multi-device sync for chats, group conversations, voice notes, calls, newsfeed, and stories.\n" +
+                        "• Built-in TJ AI Assistant powered by Gemini."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) { Text("Close") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = title, tint = EmeraldPrimary)
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String = ""
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = title, tint = EmeraldPrimary)
+        Spacer(modifier = Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier
+        )
+    }
+}

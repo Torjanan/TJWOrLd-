@@ -1,0 +1,6 @@
+{
+  "name": "TJ CHATT",
+  "description": "Connect, Chat, Share — Social messaging, calling, newsfeed, stories, groups, and AI assistant platform by TOR JANAN.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

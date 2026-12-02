@@ -1,0 +1,545 @@
+package com.example.data.repository
+
+import com.example.core.OperationType
+import com.example.core.handleFirestoreError
+import com.example.data.model.CallSession
+import com.example.data.model.ChatMessage
+import com.example.data.model.Conversation
+import com.example.data.model.IceCandidateDoc
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import java.util.UUID
+
+/**
+ * Handles real-time 1-on-1 & group messaging and voice/video call signaling
+ * with built-in Firestore offline persistence and cross-device sync.
+ */
+class ChatAndCallRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val socialRepository: SocialRepository
+) {
+    private fun requireUserId(): String {
+        return auth.currentUser?.uid
+            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+    }
+
+    private fun <T> Flow<T>.logAndRethrow(uid: String, path: String, op: OperationType = OperationType.LIST): Flow<T> =
+        catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val exceptionToLog = firestoreError ?: (error as? Exception)
+            if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                handleFirestoreError(exceptionToLog, op, path)
+            }
+            throw error
+        }
+
+    private fun <T> QuerySnapshot.toObjectsSafe(clazz: Class<T>): List<T> =
+        documents.mapNotNull { doc ->
+            try {
+                doc.toObject(clazz, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+    fun observeConversations(uid: String): Flow<List<Conversation>> = flow {
+        val path = "conversations"
+        emitAll(
+            db.collection("conversations")
+                .whereArrayContains("participantUids", uid)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(Conversation::class.java)
+                        .sortedByDescending { it.lastMessageAt ?: it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    suspend fun getOrCreateDirectConversation(partnerUid: String): Result<String> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val pair = listOf(uid, partnerUid).sorted()
+        val conversationId = "dm_${pair[0]}_${pair[1]}".take(128)
+        val path = "conversations/$conversationId"
+        return try {
+            val docRef = db.collection("conversations").document(conversationId)
+            val snapshot = try {
+                docRef.get().await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (snapshot == null || !snapshot.exists()) {
+                val isSelf = partnerUid == uid
+                docRef.set(
+                    mapOf(
+                        "title" to if (isSelf) "Saved Messages" else "",
+                        "groupChat" to false,
+                        "participantUids" to if (isSelf) listOf(uid) else pair,
+                        "createdBy" to uid,
+                        "lastMessageText" to if (isSelf) "Personal cloud notes & voice memos" else "Start chatting on TJ CHATT",
+                        "lastMessageSenderId" to uid,
+                        "typingUids" to emptyList<String>(),
+                        "lastMessageAt" to FieldValue.serverTimestamp(),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(conversationId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun createGroupConversation(
+        title: String,
+        memberUids: List<String>
+    ): Result<String> {
+        val convId = "grp_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "conversations/$convId"
+        return try {
+            val uid = requireUserId()
+            val trimmedTitle = title.trim()
+            require(trimmedTitle.length in 1..80) { "Group name must be 1 to 80 characters." }
+            val allMembers = (memberUids + uid).distinct().take(50)
+            db.collection("conversations").document(convId).set(
+                mapOf(
+                    "title" to trimmedTitle,
+                    "groupChat" to true,
+                    "participantUids" to allMembers,
+                    "createdBy" to uid,
+                    "lastMessageText" to "Group created",
+                    "lastMessageSenderId" to uid,
+                    "typingUids" to emptyList<String>(),
+                    "lastMessageAt" to FieldValue.serverTimestamp(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(convId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addMembersToGroup(
+        conversation: Conversation,
+        newMemberUids: List<String>
+    ): Result<Unit> {
+        val path = "conversations/${conversation.id}"
+        return try {
+            requireUserId()
+            require(conversation.groupChat) { "Only group chats support adding members." }
+            val updated = (conversation.participantUids + newMemberUids).distinct().take(50)
+            db.collection("conversations").document(conversation.id).update(
+                mapOf(
+                    "participantUids" to updated,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTypingStatus(conversation: Conversation, isTyping: Boolean): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        if (conversation.participantUids.size <= 1) return Result.success(Unit)
+        val currentlyTyping = uid in conversation.typingUids
+        if (currentlyTyping == isTyping) return Result.success(Unit)
+        val path = "conversations/${conversation.id}"
+        return try {
+            val updated = if (isTyping) {
+                (conversation.typingUids + uid).distinct().take(50)
+            } else {
+                conversation.typingUids - uid
+            }
+            db.collection("conversations").document(conversation.id).update(
+                mapOf(
+                    "typingUids" to updated,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Result.success(Unit)
+        }
+    }
+
+    fun observeMessages(uid: String, conversationId: String): Flow<List<ChatMessage>> = flow {
+        val path = "conversations/$conversationId/messages"
+        emitAll(
+            db.collection("conversations").document(conversationId).collection("messages")
+                .whereArrayContains("participantUids", uid)
+                .snapshots(com.google.firebase.firestore.MetadataChanges.INCLUDE)
+                .map { snapshot ->
+                    snapshot.documents.mapNotNull { doc ->
+                        try {
+                            doc.toObject(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                                ?.copy(hasPendingWrites = doc.metadata.hasPendingWrites())
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }.sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    suspend fun sendMessage(
+        conversation: Conversation,
+        senderName: String,
+        text: String,
+        messageType: String = "text",
+        photoBase64: String? = null,
+        audioBase64: String? = null,
+        durationSec: Long? = null
+    ): Result<Unit> {
+        val msgId = "msg_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val convId = conversation.id
+        val path = "conversations/$convId/messages/$msgId"
+        return try {
+            val uid = requireUserId()
+            val trimmedText = text.trim()
+            require(trimmedText.isNotEmpty() || !photoBase64.isNullOrBlank() || !audioBase64.isNullOrBlank()) {
+                "Message cannot be empty."
+            }
+            require(trimmedText.length <= 2000) { "Message is too long." }
+
+            val convRef = db.collection("conversations").document(convId)
+            val msgRef = convRef.collection("messages").document(msgId)
+            val msgPayload = mutableMapOf<String, Any>(
+                "conversationId" to convId,
+                "senderId" to uid,
+                "senderName" to senderName.ifBlank { "TJ User" }.take(60),
+                "text" to trimmedText,
+                "messageType" to messageType,
+                "participantUids" to conversation.participantUids,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            if (!photoBase64.isNullOrBlank()) {
+                require(photoBase64.length <= 160_000) { "Photo is too large." }
+                msgPayload["photoBase64"] = photoBase64
+            }
+            if (!audioBase64.isNullOrBlank()) {
+                require(audioBase64.length <= 160_000) { "Voice note is too large." }
+                msgPayload["audioBase64"] = audioBase64
+            }
+            if (durationSec != null) {
+                msgPayload["durationSec"] = durationSec.coerceIn(0L, 600L)
+            }
+
+            val preview = when (messageType) {
+                "image" -> if (trimmedText.isNotBlank()) "📷 $trimmedText" else "📷 Photo"
+                "voice_note" -> "🎤 Voice Note (${durationSec ?: 0}s)"
+                "call_log" -> trimmedText
+                else -> trimmedText
+            }.take(500)
+
+            val batch = db.batch()
+            batch.set(msgRef, msgPayload)
+            batch.update(
+                convRef,
+                mapOf(
+                    "lastMessageText" to preview,
+                    "lastMessageSenderId" to uid,
+                    "typingUids" to (conversation.typingUids - uid),
+                    "lastMessageAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+
+            if (messageType != "call_log") {
+                conversation.participantUids.filter { it != uid }.forEach { recipient ->
+                    socialRepository.sendNotification(
+                        recipientId = recipient,
+                        senderName = senderName,
+                        type = "message",
+                        title = "New Message",
+                        body = "$senderName: ${preview.take(80)}",
+                        targetId = convId
+                    )
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteMessage(conversationId: String, messageId: String): Result<Unit> {
+        val path = "conversations/$conversationId/messages/$messageId"
+        return try {
+            requireUserId()
+            db.collection("conversations").document(conversationId)
+                .collection("messages").document(messageId)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeActiveCalls(uid: String): Flow<List<CallSession>> = flow {
+        val path = "calls"
+        emitAll(
+            db.collection("calls")
+                .whereArrayContains("participantUids", uid)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(CallSession::class.java)
+                        .filter { it.status == "ringing" || it.status == "accepted" }
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    suspend fun startCall(
+        callerName: String,
+        calleeId: String,
+        calleeName: String,
+        callType: String
+    ): Result<String> {
+        val callId = "call_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "calls/$callId"
+        return try {
+            val uid = requireUserId()
+            require(calleeId.isNotBlank() && calleeId != uid) { "Invalid call recipient." }
+            require(callType == "voice" || callType == "video") { "Invalid call type." }
+            // End any leftover ringing calls initiated by this caller so stale call docs don't shadow the new call
+            try {
+                val existingSnap = kotlinx.coroutines.withTimeoutOrNull(2000L) {
+                    db.collection("calls")
+                        .whereArrayContains("participantUids", uid)
+                        .get().await()
+                }
+                existingSnap?.documents?.forEach { doc ->
+                    val status = doc.getString("status")
+                    val caller = doc.getString("callerId")
+                    if (status == "ringing" && caller == uid) {
+                        doc.reference.update(
+                            mapOf(
+                                "status" to "ended",
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+            db.collection("calls").document(callId).set(
+                mapOf(
+                    "callerId" to uid,
+                    "callerName" to callerName.ifBlank { "TJ User" }.take(60),
+                    "calleeId" to calleeId,
+                    "calleeName" to calleeName.ifBlank { "TJ Friend" }.take(60),
+                    "participantUids" to listOf(uid, calleeId),
+                    "callType" to callType,
+                    "status" to "ringing",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            socialRepository.sendNotification(
+                recipientId = calleeId,
+                senderName = callerName,
+                type = "call",
+                title = if (callType == "video") "Incoming Video Call" else "Incoming Voice Call",
+                body = "$callerName is calling you",
+                targetId = uid
+            )
+            Result.success(callId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCallStatus(callId: String, status: String): Result<Unit> {
+        val path = "calls/$callId"
+        return try {
+            requireUserId()
+            require(status in listOf("accepted", "declined", "ended", "missed")) {
+                "Unsupported call status."
+            }
+            db.collection("calls").document(callId).update(
+                mapOf(
+                    "status" to status,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCallOfferSdp(callId: String, offerSdp: String): Result<Unit> {
+        val path = "calls/$callId"
+        return try {
+            requireUserId()
+            require(offerSdp.isNotBlank() && offerSdp.length <= 64_000) { "Invalid WebRTC offer SDP." }
+            db.collection("calls").document(callId).update(
+                mapOf(
+                    "offerSdp" to offerSdp,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCallAnswerSdp(callId: String, answerSdp: String): Result<Unit> {
+        val path = "calls/$callId"
+        return try {
+            requireUserId()
+            require(answerSdp.isNotBlank() && answerSdp.length <= 64_000) { "Invalid WebRTC answer SDP." }
+            db.collection("calls").document(callId).update(
+                mapOf(
+                    "answerSdp" to answerSdp,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addIceCandidate(
+        call: CallSession,
+        sdpMid: String,
+        sdpMLineIndex: Int,
+        candidate: String
+    ): Result<Unit> {
+        val candId = "ice_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "calls/${call.id}/candidates/$candId"
+        return try {
+            val uid = requireUserId()
+            if (call.participantUids.size != 2 || uid !in call.participantUids) {
+                return Result.failure(IllegalArgumentException("Not a participant in this call."))
+            }
+            if (candidate.isBlank() || candidate.length > 2048 || sdpMLineIndex < 0) {
+                return Result.failure(IllegalArgumentException("Invalid ICE candidate."))
+            }
+            db.collection("calls").document(call.id)
+                .collection("candidates").document(candId)
+                .set(
+                    mapOf(
+                        "senderId" to uid,
+                        "participantUids" to call.participantUids,
+                        "sdpMid" to sdpMid.take(64),
+                        "sdpMLineIndex" to sdpMLineIndex,
+                        "candidate" to candidate,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    fun observeIceCandidates(uid: String, callId: String): Flow<List<IceCandidateDoc>> = flow {
+        val path = "calls/$callId/candidates"
+        emitAll(
+            db.collection("calls").document(callId)
+                .collection("candidates")
+                .whereArrayContains("participantUids", uid)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(IceCandidateDoc::class.java)
+                        .filter { it.senderId != uid && it.candidate.isNotBlank() }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    suspend fun logCallSummaryToChat(
+        partnerUid: String,
+        senderName: String,
+        callType: String,
+        status: String,
+        durationSec: Int
+    ) {
+        val convId = getOrCreateDirectConversation(partnerUid).getOrNull() ?: return
+        val uid = auth.currentUser?.uid ?: return
+        val label = if (callType == "video") "📹 Video Call" else "📞 Voice Call"
+        val detail = when {
+            status == "declined" -> "$label • Declined"
+            durationSec > 0 -> "$label • %02d:%02d".format(durationSec / 60, durationSec % 60)
+            else -> "$label • Cancelled"
+        }
+        val conv = Conversation(
+            id = convId,
+            participantUids = listOf(uid, partnerUid).distinct()
+        )
+        sendMessage(
+            conversation = conv,
+            senderName = senderName,
+            text = detail,
+            messageType = "call_log",
+            durationSec = durationSec.toLong()
+        )
+    }
+}

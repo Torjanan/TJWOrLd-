@@ -1,0 +1,980 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.core.LocalAppStrings
+import com.example.core.UiState
+import com.example.data.model.Conversation
+import com.example.data.model.Friendship
+import com.example.data.model.Post
+import com.example.data.model.PostComment
+import com.example.data.model.PublicProfile
+import com.example.ui.components.EmeraldHeaderBar
+import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.FullScreenPhotoDialog
+import com.example.ui.components.OnlineSyncPill
+import com.example.ui.components.PostCard
+import com.example.ui.components.SharePostDialog
+import com.example.ui.components.UserAvatar
+import com.example.ui.theme.CallDeclineRed
+import com.example.ui.theme.EmeraldPrimary
+
+private fun matchesPersonQuery(profile: PublicProfile, rawQuery: String): Boolean {
+    val clean = rawQuery.trim().lowercase().removePrefix("@")
+    if (clean.isEmpty()) return true
+    val normalized = if ("@" in clean) clean.substringBefore("@") else clean
+    val tokens = normalized.split(Regex("\\s+")).filter { it.isNotBlank() }
+    val haystack = listOf(
+        profile.displayName,
+        profile.handle,
+        profile.handle.removePrefix("@"),
+        profile.bio,
+        profile.userId
+    ).joinToString(" ").lowercase()
+    return tokens.all { token -> haystack.contains(token) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SearchScreen(
+    currentUserId: String,
+    myProfile: PublicProfile?,
+    profilesState: UiState<List<PublicProfile>>,
+    profiles: List<PublicProfile>,
+    posts: List<Post>,
+    conversations: List<Conversation>,
+    friendships: List<Friendship>,
+    likedPostIds: Set<String>,
+    commentsState: UiState<List<PostComment>>,
+    isRefreshingDirectory: Boolean,
+    onRefreshDirectory: () -> Unit,
+    onBack: () -> Unit,
+    onAddFriend: (PublicProfile) -> Unit,
+    onAcceptRequest: (Friendship) -> Unit,
+    onRemoveFriendship: (String) -> Unit,
+    onMessageUser: (PublicProfile) -> Unit,
+    onOpenGroup: (String) -> Unit,
+    onToggleLike: (Post, Boolean) -> Unit,
+    onOpenComments: (Post) -> Unit,
+    onCloseComments: () -> Unit,
+    onAddComment: (Post, String) -> Unit,
+    onShareExternal: (Post) -> Unit,
+    onShareToChat: (Post, Conversation) -> Unit,
+    onDeletePost: (String) -> Unit,
+    onBlockUser: (String) -> Unit,
+    onAuthorClick: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    var query by remember { mutableStateOf("") }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var activeCommentsPost by remember { mutableStateOf<Post?>(null) }
+    var shareTargetPost by remember { mutableStateOf<Post?>(null) }
+    var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
+    val tabs = listOf("Users", "Posts", "Groups")
+    val profileById = remember(profiles) { profiles.associateBy { it.userId } }
+
+    LaunchedEffect(Unit) {
+        onRefreshDirectory()
+    }
+
+    val filteredUsers = remember(profiles, query, currentUserId) {
+        profiles.filter {
+            it.userId != currentUserId && matchesPersonQuery(it, query)
+        }
+    }
+    val lower = query.trim().lowercase()
+    val filteredPosts = remember(posts, lower) {
+        posts.filter {
+            lower.isEmpty() || it.content.lowercase().contains(lower) || it.authorName.lowercase().contains(lower)
+        }
+    }
+    val filteredGroups = remember(conversations, lower) {
+        conversations.filter {
+            it.groupChat && (lower.isEmpty() || it.title.lowercase().contains(lower))
+        }
+    }
+
+    val shareInvite = {
+        val myHandle = myProfile?.handle ?: "@tj_user"
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "Join me on TJ CHATT (By TOR JANAN)! Find me using $myHandle"
+            )
+        }
+        try {
+            context.startActivity(Intent.createChooser(shareIntent, "Invite friend to TJ CHATT"))
+        } catch (_: Throwable) {
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        EmeraldHeaderBar(
+            title = strings.headerSearch,
+            showBack = true,
+            onBack = onBack,
+            actions = {
+                IconButton(onClick = onRefreshDirectory) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = "Sync directory",
+                        tint = Color.White
+                    )
+                }
+            }
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 700.dp)
+                .align(Alignment.CenterHorizontally)
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Find anyone by name, @handle, or ID...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = strings.headerSearch) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp)
+                    .testTag("search_input")
+            )
+
+            TabRow(selectedTabIndex = selectedTab) {
+                tabs.forEachIndexed { idx, label ->
+                    Tab(
+                        selected = selectedTab == idx,
+                        onClick = { selectedTab = idx },
+                        text = { Text(label) }
+                    )
+                }
+            }
+
+            PullToRefreshBox(
+                isRefreshing = isRefreshingDirectory,
+                onRefresh = onRefreshDirectory,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = 8.dp, horizontal = 12.dp)
+                ) {
+                    when (selectedTab) {
+                        0 -> {
+                            when (profilesState) {
+                                is UiState.Loading -> {
+                                    item {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(32.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            CircularProgressIndicator(color = EmeraldPrimary)
+                                        }
+                                    }
+                                }
+                                is UiState.Error -> {
+                                    item {
+                                        EmptyStateCard(
+                                            icon = Icons.Filled.Search,
+                                            title = "Could not load directory",
+                                            description = profilesState.message
+                                        )
+                                        Button(
+                                            onClick = onRefreshDirectory,
+                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Refresh, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Retry Sync")
+                                        }
+                                    }
+                                }
+                                is UiState.Success -> {
+                                    if (filteredUsers.isEmpty()) {
+                                        val otherCount = profiles.count { it.userId != currentUserId }
+                                        item {
+                                            EmptyStateCard(
+                                                icon = Icons.Filled.PersonAdd,
+                                                title = if (otherCount == 0) {
+                                                    "No other members registered yet"
+                                                } else {
+                                                    "No matching users for \"$query\""
+                                                },
+                                                description = if (otherCount == 0) {
+                                                    "Your profile (${myProfile?.handle ?: "@tj_user"}) is live. " +
+                                                        "Invite a friend or sign in with another Google account on a second device, then tap Refresh."
+                                                } else {
+                                                    "Try another name, @handle, or tap Refresh to fetch newly joined members."
+                                                }
+                                            )
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                OutlinedButton(
+                                                    onClick = onRefreshDirectory,
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Refresh")
+                                                }
+                                                Button(
+                                                    onClick = shareInvite,
+                                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Invite Friend")
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        itemsIndexed(filteredUsers, key = { index, user -> "${user.userId.ifBlank { "user" }}_$index" }) { _, user ->
+                                            val rel = friendships.firstOrNull { user.userId in it.participantUids }
+                                            PersonActionRow(
+                                                currentUserId = currentUserId,
+                                                profile = user,
+                                                friendship = rel,
+                                                onAddFriend = { onAddFriend(user) },
+                                                onAcceptRequest = { rel?.let { onAcceptRequest(it) } },
+                                                onCancelOrRemove = { rel?.let { onRemoveFriendship(it.id) } },
+                                                onMessage = { onMessageUser(user) },
+                                                onOpenProfile = { onAuthorClick(user.userId) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        1 -> {
+                            if (filteredPosts.isEmpty()) {
+                                item {
+                                    EmptyStateCard(
+                                        icon = Icons.Filled.Search,
+                                        title = "No matching posts",
+                                        description = "Try searching another keyword."
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(filteredPosts, key = { index, post -> "${post.id.ifBlank { "post" }}_$index" }) { _, post ->
+                                    PostCard(
+                                        post = post,
+                                        isLiked = post.id in likedPostIds,
+                                        isOwnPost = post.authorId == currentUserId,
+                                        authorProfile = profileById[post.authorId],
+                                        onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                                        onCommentClick = {
+                                            activeCommentsPost = post
+                                            onOpenComments(post)
+                                        },
+                                        onShareClick = { shareTargetPost = post },
+                                        onDeleteClick = { onDeletePost(post.id) },
+                                        onAuthorClick = { onAuthorClick(post.authorId) },
+                                        onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName },
+                                        onBlockAuthorClick = if (post.authorId != currentUserId) {
+                                            { onBlockUser(post.authorId) }
+                                        } else null
+                                    )
+                                }
+                            }
+                        }
+                        2 -> {
+                            if (filteredGroups.isEmpty()) {
+                                item {
+                                    EmptyStateCard(
+                                        icon = Icons.Filled.Group,
+                                        title = "No matching groups",
+                                        description = "Create a group chat from the Chats tab."
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(filteredGroups, key = { index, group -> "${group.id.ifBlank { "grp" }}_$index" }) { _, group ->
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 5.dp),
+                                        onClick = { onOpenGroup(group.id) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Group,
+                                                contentDescription = group.title,
+                                                tint = EmeraldPrimary,
+                                                modifier = Modifier.size(32.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column {
+                                                Text(group.title, style = MaterialTheme.typography.titleSmall)
+                                                Text(
+                                                    "${group.participantUids.size} members",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    activeCommentsPost?.let { post ->
+        PostCommentsBottomSheet(
+            post = post,
+            commentsState = commentsState,
+            profileById = profileById,
+            onDismiss = {
+                activeCommentsPost = null
+                onCloseComments()
+            },
+            onAddComment = { text -> onAddComment(post, text) },
+            onAuthorClick = onAuthorClick
+        )
+    }
+
+    shareTargetPost?.let { post ->
+        SharePostDialog(
+            post = post,
+            currentUserId = currentUserId,
+            conversations = conversations,
+            profiles = profiles,
+            onDismiss = { shareTargetPost = null },
+            onShareToChat = { conv -> onShareToChat(post, conv) },
+            onExternalShareDone = { onShareExternal(post) }
+        )
+    }
+
+    fullScreenPhoto?.let { (bmp, owner) ->
+        FullScreenPhotoDialog(
+            bitmap = bmp,
+            title = "Photo by $owner",
+            onDismiss = { fullScreenPhoto = null }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FriendsScreen(
+    currentUserId: String,
+    myProfile: PublicProfile?,
+    isOffline: Boolean,
+    isRefreshingDirectory: Boolean,
+    profilesState: UiState<List<PublicProfile>>,
+    friendshipsState: UiState<List<Friendship>>,
+    onRefreshDirectory: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onSendRequest: (PublicProfile) -> Unit,
+    onAcceptRequest: (Friendship) -> Unit,
+    onRemoveFriendship: (String) -> Unit,
+    onMessageFriend: (PublicProfile) -> Unit,
+    onVoiceCall: (PublicProfile) -> Unit,
+    onVideoCall: (PublicProfile) -> Unit,
+    onAuthorClick: (String) -> Unit,
+    onBlockUser: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var filterQuery by remember { mutableStateOf("") }
+    val tabs = listOf(strings.myFriends, strings.requests, strings.suggestions)
+
+    val allProfiles = (profilesState as? UiState.Success)?.data.orEmpty()
+    val friendships = (friendshipsState as? UiState.Success)?.data.orEmpty()
+    val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
+
+    val accepted = remember(friendships, filterQuery, profileById) {
+        friendships.filter { f ->
+            if (f.status != "accepted") return@filter false
+            val partnerId = f.participantUids.firstOrNull { it != currentUserId }.orEmpty()
+            val partner = profileById[partnerId] ?: PublicProfile(
+                userId = partnerId,
+                displayName = if (f.requesterId == partnerId) f.requesterName else f.recipientName,
+                handle = if (f.requesterId == partnerId) f.requesterHandle else f.recipientHandle
+            )
+            matchesPersonQuery(partner, filterQuery)
+        }
+    }
+    val incomingRequests = remember(friendships, currentUserId, filterQuery, profileById) {
+        friendships.filter { req ->
+            if (req.status != "pending" || req.recipientId != currentUserId) return@filter false
+            val requester = profileById[req.requesterId] ?: PublicProfile(
+                userId = req.requesterId,
+                displayName = req.requesterName,
+                handle = req.requesterHandle
+            )
+            matchesPersonQuery(requester, filterQuery)
+        }
+    }
+    val outgoingRequests = remember(friendships, currentUserId, filterQuery, profileById) {
+        friendships.filter { req ->
+            if (req.status != "pending" || req.requesterId != currentUserId) return@filter false
+            val recipient = profileById[req.recipientId] ?: PublicProfile(
+                userId = req.recipientId,
+                displayName = req.recipientName,
+                handle = req.recipientHandle
+            )
+            matchesPersonQuery(recipient, filterQuery)
+        }
+    }
+    val connectedUids = remember(friendships, currentUserId) {
+        friendships.flatMap { it.participantUids }.toSet() + currentUserId
+    }
+    val suggestions = remember(allProfiles, connectedUids, filterQuery) {
+        allProfiles.filter { it.userId !in connectedUids && matchesPersonQuery(it, filterQuery) }
+    }
+
+    val shareInvite = {
+        val myHandle = myProfile?.handle ?: "@tj_user"
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "Join me on TJ CHATT (By TOR JANAN)! Find me using $myHandle"
+            )
+        }
+        try {
+            context.startActivity(Intent.createChooser(shareIntent, "Invite friend to TJ CHATT"))
+        } catch (_: Throwable) {
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        EmeraldHeaderBar(
+            title = strings.headerFriends,
+            showLogo = true,
+            actions = {
+                OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshingDirectory)
+                IconButton(onClick = onOpenSearch, modifier = Modifier.testTag("friends_search_button")) {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = strings.headerSearch,
+                        tint = Color.White
+                    )
+                }
+            }
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 700.dp)
+                .align(Alignment.CenterHorizontally)
+        ) {
+            OutlinedTextField(
+                value = filterQuery,
+                onValueChange = {
+                    filterQuery = it
+                    if (it.isNotBlank() && accepted.isEmpty() && selectedTab == 0 && suggestions.isNotEmpty()) {
+                        selectedTab = 2
+                    }
+                },
+                placeholder = { Text("Search friends or find anyone...") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = strings.headerSearch) },
+                trailingIcon = {
+                    if (filterQuery.isNotEmpty()) {
+                        IconButton(onClick = { filterQuery = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            )
+
+            TabRow(selectedTabIndex = selectedTab) {
+                tabs.forEachIndexed { idx, label ->
+                    val count = when (idx) {
+                        0 -> accepted.size
+                        1 -> incomingRequests.size + outgoingRequests.size
+                        else -> suggestions.size
+                    }
+                    Tab(
+                        selected = selectedTab == idx,
+                        onClick = { selectedTab = idx },
+                        text = { Text(if (count > 0) "$label ($count)" else label) }
+                    )
+                }
+            }
+
+            PullToRefreshBox(
+                isRefreshing = isRefreshingDirectory,
+                onRefresh = onRefreshDirectory,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    when (selectedTab) {
+                        0 -> {
+                            if (accepted.isEmpty()) {
+                                item {
+                                    EmptyStateCard(
+                                        icon = Icons.Filled.PersonAdd,
+                                        title = if (filterQuery.isBlank()) "No friends added yet" else "No matching friends",
+                                        description = "Check Suggestions or tap Find Anyone to connect with TJ CHATT members."
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = onOpenSearch,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Find Anyone")
+                                        }
+                                        Button(
+                                            onClick = shareInvite,
+                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Invite")
+                                        }
+                                    }
+                                }
+                            } else {
+                                itemsIndexed(accepted, key = { index, f -> "${f.id.ifBlank { "fr" }}_$index" }) { _, f ->
+                                    val partnerId = f.participantUids.firstOrNull { it != currentUserId }.orEmpty()
+                                    val partner = profileById[partnerId] ?: PublicProfile(
+                                        userId = partnerId,
+                                        displayName = if (f.requesterId == partnerId) f.requesterName else f.recipientName,
+                                        handle = if (f.requesterId == partnerId) f.requesterHandle else f.recipientHandle
+                                    )
+                                    FriendCard(
+                                        profile = partner,
+                                        onOpenProfile = { onAuthorClick(partner.userId) },
+                                        onMessage = { onMessageFriend(partner) },
+                                        onVoiceCall = { onVoiceCall(partner) },
+                                        onVideoCall = { onVideoCall(partner) },
+                                        onUnfriend = { onRemoveFriendship(f.id) },
+                                        onBlock = { onBlockUser(partner.userId) }
+                                    )
+                                }
+                            }
+                        }
+                        1 -> {
+                            if (incomingRequests.isEmpty() && outgoingRequests.isEmpty()) {
+                                item {
+                                    EmptyStateCard(
+                                        icon = Icons.Filled.PersonAdd,
+                                        title = "No pending requests",
+                                        description = "Incoming and sent friend requests appear here."
+                                    )
+                                }
+                            } else {
+                                if (incomingRequests.isNotEmpty()) {
+                                    item {
+                                        Text(
+                                            text = "Incoming Requests",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    itemsIndexed(incomingRequests, key = { index, req -> "${req.id.ifBlank { "in" }}_$index" }) { _, req ->
+                                        val requester = profileById[req.requesterId] ?: PublicProfile(
+                                            userId = req.requesterId,
+                                            displayName = req.requesterName,
+                                            handle = req.requesterHandle
+                                        )
+                                        Card(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onAuthorClick(requester.userId) },
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                UserAvatar(
+                                                    displayName = requester.displayName,
+                                                    avatarUrl = requester.avatarUrl,
+                                                    avatarBase64 = requester.avatarBase64,
+                                                    size = 46.dp,
+                                                    isOnline = requester.onlineStatus == "online"
+                                                )
+                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(requester.displayName, style = MaterialTheme.typography.titleSmall)
+                                                    Text(
+                                                        requester.handle,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                Button(
+                                                    onClick = { onAcceptRequest(req) },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp)
+                                                ) {
+                                                    Icon(Icons.Filled.Check, contentDescription = "Accept", modifier = Modifier.size(16.dp))
+                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Text("Accept")
+                                                }
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                IconButton(onClick = { onRemoveFriendship(req.id) }) {
+                                                    Icon(Icons.Filled.Close, contentDescription = "Decline")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (outgoingRequests.isNotEmpty()) {
+                                    item {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "Sent Requests",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                    itemsIndexed(outgoingRequests, key = { index, req -> "${req.id.ifBlank { "out" }}_$index" }) { _, req ->
+                                        val recipient = profileById[req.recipientId] ?: PublicProfile(
+                                            userId = req.recipientId,
+                                            displayName = req.recipientName,
+                                            handle = req.recipientHandle
+                                        )
+                                        Card(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { onAuthorClick(recipient.userId) },
+                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                UserAvatar(
+                                                    displayName = recipient.displayName,
+                                                    avatarUrl = recipient.avatarUrl,
+                                                    avatarBase64 = recipient.avatarBase64,
+                                                    size = 44.dp
+                                                )
+                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(recipient.displayName, style = MaterialTheme.typography.titleSmall)
+                                                    Text(
+                                                        "Pending • ${recipient.handle}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                                OutlinedButton(onClick = { onRemoveFriendship(req.id) }) {
+                                                    Text("Cancel")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        2 -> {
+                            if (suggestions.isEmpty()) {
+                                item {
+                                    EmptyStateCard(
+                                        icon = Icons.Filled.PersonAdd,
+                                        title = "No new suggestions right now",
+                                        description = "Your handle is ${myProfile?.handle ?: "@tj_user"}. Invite friends or sign in on a second device with another Google account to chat and call live!"
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = onRefreshDirectory,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Refresh")
+                                        }
+                                        Button(
+                                            onClick = shareInvite,
+                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Invite Friend")
+                                        }
+                                    }
+                                }
+                            } else {
+                                itemsIndexed(suggestions, key = { index, person -> "${person.userId.ifBlank { "sug" }}_$index" }) { _, person ->
+                                    PersonActionRow(
+                                        currentUserId = currentUserId,
+                                        profile = person,
+                                        friendship = null,
+                                        onAddFriend = { onSendRequest(person) },
+                                        onAcceptRequest = {},
+                                        onCancelOrRemove = {},
+                                        onMessage = { onMessageFriend(person) },
+                                        onOpenProfile = { onAuthorClick(person.userId) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PersonActionRow(
+    currentUserId: String,
+    profile: PublicProfile,
+    friendship: Friendship?,
+    onAddFriend: () -> Unit,
+    onAcceptRequest: () -> Unit,
+    onCancelOrRemove: () -> Unit,
+    onMessage: () -> Unit,
+    onOpenProfile: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clickable { onOpenProfile() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            UserAvatar(
+                displayName = profile.displayName,
+                avatarUrl = profile.avatarUrl,
+                avatarBase64 = profile.avatarBase64,
+                size = 46.dp,
+                isOnline = profile.onlineStatus == "online"
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(profile.displayName, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    profile.handle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            when (friendship?.status) {
+                "accepted" -> {
+                    Button(
+                        onClick = onMessage,
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
+                    ) {
+                        Text("Message")
+                    }
+                }
+                "pending" -> {
+                    if (friendship.recipientId == currentUserId) {
+                        Button(
+                            onClick = onAcceptRequest,
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
+                        ) {
+                            Text("Accept")
+                        }
+                    } else {
+                        OutlinedButton(onClick = onCancelOrRemove) {
+                            Text("Cancel")
+                        }
+                    }
+                }
+                else -> {
+                    OutlinedButton(onClick = onAddFriend) {
+                        Text("Add Friend")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FriendCard(
+    profile: PublicProfile,
+    onOpenProfile: () -> Unit,
+    onMessage: () -> Unit,
+    onVoiceCall: () -> Unit,
+    onVideoCall: () -> Unit,
+    onUnfriend: () -> Unit,
+    onBlock: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onOpenProfile() },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            UserAvatar(
+                displayName = profile.displayName,
+                avatarUrl = profile.avatarUrl,
+                avatarBase64 = profile.avatarBase64,
+                size = 48.dp,
+                isOnline = profile.onlineStatus == "online"
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(profile.displayName, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (profile.onlineStatus == "online") "Online • ${profile.handle}" else profile.handle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (profile.onlineStatus == "online") EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onVoiceCall) {
+                Icon(Icons.Filled.Call, contentDescription = "Voice call ${profile.displayName}", tint = EmeraldPrimary)
+            }
+            IconButton(onClick = onVideoCall) {
+                Icon(Icons.Filled.Videocam, contentDescription = "Video call ${profile.displayName}", tint = EmeraldPrimary)
+            }
+            Button(
+                onClick = onMessage,
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                contentPadding = PaddingValues(horizontal = 12.dp)
+            ) {
+                Text("Chat")
+            }
+            Box {
+                IconButton(onClick = { menuExpanded = true }) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "More options")
+                }
+                DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("View Profile") },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenProfile()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Unfriend") },
+                        onClick = {
+                            menuExpanded = false
+                            onUnfriend()
+                        }
+                    )
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null, tint = CallDeclineRed) },
+                        text = { Text("Block", color = CallDeclineRed) },
+                        onClick = {
+                            menuExpanded = false
+                            onBlock()
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
