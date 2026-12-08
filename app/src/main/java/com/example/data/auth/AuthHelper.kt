@@ -147,12 +147,12 @@ fun signOut(
     credentialManager: CredentialManager,
     scope: CoroutineScope,
     onBeforeFirebaseSignOut: suspend () -> Unit = {},
-    onSignOutComplete: () -> Unit = {}
+    onSignOutComplete: suspend () -> Unit = {}
 ) {
     scope.launch {
         withContext(NonCancellable) {
             try {
-                withTimeoutOrNull(1200L) {
+                withTimeoutOrNull(1800L) {
                     onBeforeFirebaseSignOut()
                 }
                 withTimeoutOrNull(1500L) {
@@ -166,7 +166,11 @@ fun signOut(
                 } catch (e: Throwable) {
                     Log.w(TAG, "Firebase signOut error: ${e.message}")
                 }
-                onSignOutComplete()
+                try {
+                    onSignOutComplete()
+                } catch (e: Throwable) {
+                    Log.w(TAG, "Post sign-out cleanup error: ${e.message}")
+                }
             }
         }
     }

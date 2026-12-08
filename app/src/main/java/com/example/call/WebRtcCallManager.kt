@@ -7,7 +7,9 @@ import android.util.Log
 import com.example.data.model.IceCandidateDoc
 import org.webrtc.AudioSource
 import org.webrtc.AudioTrack
+import org.webrtc.Camera1Enumerator
 import org.webrtc.Camera2Enumerator
+import org.webrtc.CameraEnumerator
 import org.webrtc.CameraVideoCapturer
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
@@ -16,6 +18,7 @@ import org.webrtc.EglBase
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
+import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RendererCommon
@@ -24,15 +27,17 @@ import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
-import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 import org.webrtc.audio.AudioDeviceModule
 import org.webrtc.audio.JavaAudioDeviceModule
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 
 enum class CallMediaPhase {
     INITIALIZING,
@@ -52,8 +57,9 @@ data class CallMediaStatus(
 
 /**
  * Manages full-duplex two-way WebRTC audio & video streaming with:
- * - Main-thread SurfaceViewRenderer init/release lifecycle (never violating WebRTC ThreadUtils)
+ * - Main-thread TextureViewVideoRenderer init/bind/release lifecycle (never occluded in Compose)
  * - Guarded EGL initialization & native Throwable safety
+ * - Unified Plan video transceiver guarantee (SEND_RECV / RECV_ONLY) & safe track-to-sink binding
  * - STUN + authenticated time-limited TURN ICE server support & Relay-Only test mode
  * - ICE connection monitoring & automatic ICE-restart reconnection
  */
@@ -66,7 +72,9 @@ class WebRtcCallManager(
     private val onLocalAnswer: (String) -> Unit,
     private val onLocalIceCandidate: (sdpMid: String, sdpMLineIndex: Int, candidate: String) -> Unit,
     private val onMediaStatusChanged: (CallMediaStatus) -> Unit,
-    private val onRemoteVideoAvailable: (Boolean) -> Unit
+    private val onRemoteVideoAvailable: (Boolean) -> Unit,
+    private val onLocalVideoAvailable: (Boolean) -> Unit = {},
+    private val onCameraFacingChanged: (Boolean) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -93,16 +101,27 @@ class WebRtcCallManager(
     private var cameraCapturer: CameraVideoCapturer? = null
     private var surfaceTextureHelper: SurfaceTextureHelper? = null
 
-    private var localRenderer: SurfaceViewRenderer? = null
-    private var remoteRenderer: SurfaceViewRenderer? = null
-    private val initializedRenderers: MutableSet<SurfaceViewRenderer> =
+    // All renderer & sink references below are accessed strictly on the Main Thread
+    private var localRenderer: TextureViewVideoRenderer? = null
+    private var remoteRenderer: TextureViewVideoRenderer? = null
+    private val initializedRenderers: MutableSet<TextureViewVideoRenderer> =
         Collections.newSetFromMap(IdentityHashMap())
+    private var activeLocalSink: TextureViewVideoRenderer? = null
+    private var activeLocalSinkTrack: VideoTrack? = null
+    private var activeRemoteSink: TextureViewVideoRenderer? = null
+    private var activeRemoteSinkTrack: VideoTrack? = null
+    private var mainThreadLocalTrack: VideoTrack? = null
+    private var mainThreadRemoteTrack: VideoTrack? = null
 
     private var isFrontCamera = true
     private var started = false
     @Volatile
     private var disposed = false
     private var offerStarted = false
+    private var negotiationInProgress = false
+    private var renegotiationPending = false
+    private var mediaConfigVersion = 0L
+    private var lastOfferedMediaVersion = -1L
     private var lastAppliedOfferSdp: String? = null
     private var lastAppliedAnswerSdp: String? = null
     private var remoteDescriptionSet = false
@@ -111,8 +130,6 @@ class WebRtcCallManager(
     private var reconnectAttempts = 0
     private var disconnectMonitorRunnable: Runnable? = null
     private var connectingWatchdogRunnable: Runnable? = null
-    private var activeLocalSink: SurfaceViewRenderer? = null
-    private var activeRemoteSink: SurfaceViewRenderer? = null
 
     private val seenCandidateIds = mutableSetOf<String>()
     private val pendingRemoteCandidates = mutableListOf<IceCandidate>()
@@ -172,6 +189,12 @@ class WebRtcCallManager(
             if (started || disposed) return@runOnWebRtc
             hasTurnConfigured = iceResolution.hasTurn
             transportNote = iceResolution.statusNote
+            Log.d(
+                TAG,
+                "start() isVideoCall=$isVideoCall isCaller=$isCaller relayOnly=$relayOnlyMode " +
+                    "audioPerm=$hasAudioPermission camPerm=$hasCameraPermission " +
+                    "iceServers=${iceResolution.iceServers.size} hasTurn=$hasTurnConfigured"
+            )
 
             if (relayOnlyMode && !iceResolution.hasTurn) {
                 publishStatus(
@@ -209,6 +232,8 @@ class WebRtcCallManager(
                     factoryBuilder
                         .setVideoEncoderFactory(DefaultVideoEncoderFactory(eglCtx, true, true))
                         .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglCtx))
+                } else {
+                    Log.w(TAG, "EglBase context is null; hardware video codecs/rendering unavailable")
                 }
                 val factory = factoryBuilder.createPeerConnectionFactory()
                 peerConnectionFactory = factory
@@ -243,8 +268,19 @@ class WebRtcCallManager(
                 localAudioTrack = aTrack
                 pc.addTrack(aTrack, listOf("tj_media_stream"))
 
-                if (isVideoCall && hasCameraPermission && eglCtx != null) {
-                    startLocalVideoCapture(factory, pc, eglCtx)
+                if (isVideoCall) {
+                    if (hasCameraPermission && eglCtx != null) {
+                        val captured = startLocalVideoCapture(factory, pc, eglCtx)
+                        if (!captured) {
+                            Log.w(TAG, "Initial camera capture failed; keeping RECV_ONLY video transceiver and retry capability")
+                        }
+                    } else {
+                        Log.w(
+                            TAG,
+                            "Local video capture skipped on start (camPerm=$hasCameraPermission eglCtx=${eglCtx != null}); ensuring RECV_ONLY video transceiver"
+                        )
+                    }
+                    ensureVideoTransceiverConfigured(pc)
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "WebRTC start failed", t)
@@ -256,161 +292,461 @@ class WebRtcCallManager(
         }
     }
 
+    /**
+     * If Camera permission is granted mid-call (or retrying after a transient capture failure),
+     * spin up local camera capture, attach it to the video transceiver, and trigger safe
+     * SDP renegotiation when permitted.
+     */
+    fun enableLocalVideoIfPermitted(hasCameraPermission: Boolean) {
+        if (!isVideoCall || !hasCameraPermission) return
+        runOnWebRtc {
+            if (!started || disposed || localVideoTrack != null) return@runOnWebRtc
+            val factory = peerConnectionFactory ?: return@runOnWebRtc
+            val pc = peerConnection ?: return@runOnWebRtc
+            val eglCtx = eglBase?.eglBaseContext ?: return@runOnWebRtc
+            Log.d(TAG, "enableLocalVideoIfPermitted() starting camera capture")
+            val captured = startLocalVideoCapture(factory, pc, eglCtx)
+            if (!captured) {
+                Log.w(TAG, "enableLocalVideoIfPermitted() capture failed; camera remains retryable")
+                ensureVideoTransceiverConfigured(pc)
+                return@runOnWebRtc
+            }
+            ensureVideoTransceiverConfigured(pc)
+            requestRenegotiation("enableLocalVideoIfPermitted")
+        }
+    }
+
+    /**
+     * Retries camera initialization during an active video call if a previous capture attempt failed.
+     */
+    fun retryLocalCameraCapture() {
+        enableLocalVideoIfPermitted(hasCameraPermission = true)
+    }
+
     private fun startLocalVideoCapture(
         factory: PeerConnectionFactory,
         pc: PeerConnection,
         eglCtx: EglBase.Context
-    ) {
-        try {
-            val enumerator = Camera2Enumerator(appContext)
-            val devices = enumerator.deviceNames
-            val frontName = devices.firstOrNull { enumerator.isFrontFacing(it) }
-            val fallbackName = devices.firstOrNull()
-            val chosen = frontName ?: fallbackName ?: return
-            isFrontCamera = chosen == frontName
+    ): Boolean {
+        val enumerators = buildList<Pair<String, CameraEnumerator>> {
+            if (Camera2Enumerator.isSupported(appContext)) {
+                add("Camera2" to Camera2Enumerator(appContext))
+            }
+            add("Camera1" to Camera1Enumerator(false))
+        }
 
-            val capturer = enumerator.createCapturer(chosen, null) ?: return
-            cameraCapturer = capturer
-
-            val textureHelper = SurfaceTextureHelper.create("TjCaptureThread", eglCtx)
-            surfaceTextureHelper = textureHelper
-
-            val vSource = factory.createVideoSource(capturer.isScreencast)
-            videoSource = vSource
-            capturer.initialize(textureHelper, appContext, vSource.capturerObserver)
-            try {
-                // Optimized 480x360 @ 20fps for reliable performance on low-end Android phones & mobile data
-                capturer.startCapture(480, 360, 20)
-            } catch (e: Throwable) {
-                Log.w(TAG, "startCapture failed: ${e.message}")
+        for ((enumName, enumerator) in enumerators) {
+            val devices = try {
+                enumerator.deviceNames.toList()
+            } catch (t: Throwable) {
+                Log.w(TAG, "$enumName deviceNames failed: ${t.message}")
+                emptyList()
+            }
+            if (devices.isEmpty()) {
+                Log.w(TAG, "$enumName found 0 camera devices")
+                continue
             }
 
-            val vTrack = factory.createVideoTrack("tj_video_track", vSource).apply {
-                setEnabled(true)
-            }
-            localVideoTrack = vTrack
-            pc.addTrack(vTrack, listOf("tj_media_stream"))
-
-            postMain {
-                if (disposed) return@postMain
-                localRenderer?.let { renderer ->
-                    if (renderer in initializedRenderers && activeLocalSink !== renderer) {
-                        try {
-                            renderer.setMirror(isFrontCamera)
-                            vTrack.addSink(renderer)
-                            activeLocalSink = renderer
-                        } catch (_: Throwable) {
-                        }
-                    }
+            // Try front-facing cameras first, then back/external cameras
+            val orderedDevices = devices.sortedByDescending { name ->
+                try {
+                    enumerator.isFrontFacing(name)
+                } catch (_: Throwable) {
+                    false
                 }
             }
+
+            for (deviceName in orderedDevices) {
+                cleanupLocalCameraCaptureResources()
+                try {
+                    val frontFacing = try {
+                        enumerator.isFrontFacing(deviceName)
+                    } catch (_: Throwable) {
+                        false
+                    }
+                    val capturer = enumerator.createCapturer(deviceName, null)
+                    if (capturer == null) {
+                        Log.w(TAG, "$enumName createCapturer returned null for device=$deviceName")
+                        continue
+                    }
+                    cameraCapturer = capturer
+
+                    val textureHelper = SurfaceTextureHelper.create("TjCaptureThread", eglCtx)
+                    surfaceTextureHelper = textureHelper
+
+                    val vSource = factory.createVideoSource(capturer.isScreencast)
+                    videoSource = vSource
+                    capturer.initialize(textureHelper, appContext, vSource.capturerObserver)
+
+                    val captureStarted = startCaptureWithFallback(enumerator, deviceName, capturer)
+                    if (!captureStarted) {
+                        Log.w(
+                            TAG,
+                            "$enumName startCapture failed for all candidate formats on device=$deviceName"
+                        )
+                        cleanupLocalCameraCaptureResources()
+                        continue
+                    }
+
+                    isFrontCamera = frontFacing
+                    Log.d(
+                        TAG,
+                        "Camera capture initialized via $enumName device=$deviceName front=$isFrontCamera"
+                    )
+
+                    val vTrack = factory.createVideoTrack("tj_video_track", vSource).apply {
+                        setEnabled(true)
+                    }
+                    localVideoTrack = vTrack
+
+                    val existingVideoTransceiver = pc.transceivers.firstOrNull {
+                        it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO
+                    }
+                    if (existingVideoTransceiver != null && existingVideoTransceiver.sender.track() == null) {
+                        existingVideoTransceiver.sender.setTrack(vTrack, false)
+                        existingVideoTransceiver.direction = RtpTransceiver.RtpTransceiverDirection.SEND_RECV
+                        mediaConfigVersion++
+                        Log.d(TAG, "Attached localVideoTrack to existing video transceiver mid=${existingVideoTransceiver.mid}")
+                    } else {
+                        pc.addTrack(vTrack, listOf("tj_media_stream"))
+                        mediaConfigVersion++
+                        Log.d(TAG, "Added localVideoTrack via pc.addTrack")
+                    }
+
+                    postMain {
+                        onCameraFacingChanged(frontFacing)
+                        mainThreadLocalTrack = vTrack
+                        bindLocalRendererOnMain()
+                    }
+                    return true
+                } catch (t: Throwable) {
+                    Log.w(TAG, "$enumName capture failed on device=$deviceName: ${t.message}", t)
+                    cleanupLocalCameraCaptureResources()
+                }
+            }
+        }
+        return false
+    }
+
+    private fun cleanupLocalCameraCaptureResources() {
+        try {
+            cameraCapturer?.stopCapture()
+        } catch (_: Throwable) {
+        }
+        try {
+            cameraCapturer?.dispose()
+        } catch (_: Throwable) {
+        }
+        cameraCapturer = null
+        try {
+            surfaceTextureHelper?.dispose()
+        } catch (_: Throwable) {
+        }
+        surfaceTextureHelper = null
+        try {
+            videoSource?.dispose()
+        } catch (_: Throwable) {
+        }
+        videoSource = null
+    }
+
+    private fun startCaptureWithFallback(
+        enumerator: CameraEnumerator,
+        deviceName: String,
+        capturer: CameraVideoCapturer
+    ): Boolean {
+        val supportedSpecs = try {
+            enumerator.getSupportedFormats(deviceName).orEmpty().map { fmt ->
+                CaptureFormatSpec(
+                    width = fmt.width,
+                    height = fmt.height,
+                    maxFps = (fmt.framerate.max / 1000).coerceIn(10, 30)
+                )
+            }
+        } catch (_: Throwable) {
+            emptyList()
+        }
+        val candidates = selectPreferredCaptureFormats(supportedSpecs)
+        for ((w, h, fps) in candidates) {
+            try {
+                capturer.startCapture(w, h, fps)
+                Log.d(TAG, "Camera startCapture succeeded at ${w}x${h}@${fps}fps")
+                return true
+            } catch (e: Throwable) {
+                Log.w(TAG, "Camera startCapture failed at ${w}x${h}@${fps}fps: ${e.message}")
+            }
+        }
+        return false
+    }
+
+    /**
+     * Guarantees Unified Plan SDP negotiation always includes a video transceiver in video calls:
+     * - SEND_RECV when local camera track is available
+     * - RECV_ONLY when local camera is unavailable so remote video is still received
+     */
+    private fun ensureVideoTransceiverConfigured(pc: PeerConnection) {
+        if (!isVideoCall) return
+        val desiredDirection = desiredVideoTransceiverDirection(
+            isVideoCall = true,
+            hasLocalVideoTrack = localVideoTrack != null
+        )
+        val videoTransceivers = pc.transceivers.filter {
+            it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO
+        }
+        if (videoTransceivers.isEmpty()) {
+            try {
+                val init = RtpTransceiver.RtpTransceiverInit(desiredDirection, listOf("tj_media_stream"))
+                val added = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, init)
+                mediaConfigVersion++
+                Log.d(TAG, "Added video transceiver direction=$desiredDirection mid=${added?.mid}")
+            } catch (t: Throwable) {
+                Log.w(TAG, "addTransceiver(VIDEO) failed: ${t.message}", t)
+            }
+        } else {
+            videoTransceivers.forEach { transceiver ->
+                try {
+                    if (localVideoTrack != null && transceiver.sender.track() == null) {
+                        transceiver.sender.setTrack(localVideoTrack, false)
+                        mediaConfigVersion++
+                    }
+                    if (transceiver.direction != desiredDirection) {
+                        transceiver.direction = desiredDirection
+                        mediaConfigVersion++
+                    }
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Failed updating video transceiver direction: ${t.message}")
+                }
+            }
+        }
+        logTransceiversState("ensureVideoTransceiverConfigured", pc)
+    }
+
+    private fun logTransceiversState(contextLabel: String, pc: PeerConnection) {
+        try {
+            val summary = pc.transceivers.joinToString(" | ") { t ->
+                val rxTrack = t.receiver?.track()
+                val txTrack = t.sender?.track()
+                "mid=${t.mid},type=${t.mediaType},dir=${t.direction},cur=${t.currentDirection}," +
+                    "tx=${txTrack?.id()}(${txTrack?.enabled()}),rx=${rxTrack?.id()}(${rxTrack?.enabled()})"
+            }
+            Log.d(TAG, "[$contextLabel] transceivers(${pc.transceivers.size}): $summary")
         } catch (t: Throwable) {
-            Log.w(TAG, "Local video capture unavailable: ${t.message}", t)
+            Log.w(TAG, "[$contextLabel] transceiver log error: ${t.message}")
         }
     }
 
-    fun attachLocalRenderer(renderer: SurfaceViewRenderer) {
+    private fun syncRemoteVideoTrackFromTransceivers(contextLabel: String, pc: PeerConnection) {
+        logTransceiversState(contextLabel, pc)
+        val videoRxTrack = pc.transceivers
+            .asSequence()
+            .filter { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO }
+            .mapNotNull { it.receiver?.track() as? VideoTrack }
+            .firstOrNull()
+        if (videoRxTrack != null) {
+            handleRemoteTrackReceived(videoRxTrack, source = "transceiver_sync:$contextLabel")
+        } else if (isVideoCall) {
+            Log.w(TAG, "[$contextLabel] No remote VideoTrack found on transceivers yet")
+        }
+    }
+
+    private fun handleRemoteTrackReceived(track: MediaStreamTrack, source: String) {
+        when (track) {
+            is AudioTrack -> {
+                track.setEnabled(true)
+                Log.d(TAG, "Remote AudioTrack received ($source): id=${track.id()} enabled=${track.enabled()}")
+            }
+            is VideoTrack -> {
+                track.setEnabled(true)
+                remoteVideoTrack = track
+                Log.d(
+                    TAG,
+                    "Remote VideoTrack received ($source): id=${track.id()} state=${track.state()} enabled=${track.enabled()}"
+                )
+                postMain {
+                    mainThreadRemoteTrack = track
+                    bindRemoteRendererOnMain()
+                }
+            }
+        }
+    }
+
+    fun attachLocalRenderer(renderer: TextureViewVideoRenderer) {
         postMain {
             if (disposed) return@postMain
-            val eglCtx = eglBase?.eglBaseContext ?: return@postMain
+            val eglCtx = eglBase?.eglBaseContext
+            if (eglCtx == null) {
+                Log.e(TAG, "attachLocalRenderer aborted: eglCtx is null")
+                return@postMain
+            }
             val previous = localRenderer
             if (previous != null && previous !== renderer) {
-                releaseRendererOnMain(previous, localVideoTrack)
+                releaseRendererOnMain(previous)
             }
             localRenderer = renderer
             if (renderer !in initializedRenderers) {
                 try {
-                    renderer.init(eglCtx, null)
+                    renderer.init(eglCtx, object : RendererCommon.RendererEvents {
+                        override fun onFirstFrameRendered() {
+                            Log.d(TAG, "Local TextureViewVideoRenderer first frame rendered")
+                            postMain { onLocalVideoAvailable(true) }
+                        }
+
+                        override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
+                            Log.d(TAG, "Local video resolution: ${videoWidth}x${videoHeight} rot=$rotation")
+                        }
+                    })
                     renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                    renderer.setEnableHardwareScaler(true)
                     renderer.setMirror(isFrontCamera)
                     initializedRenderers.add(renderer)
+                    Log.d(TAG, "Local TextureViewVideoRenderer initialized")
                 } catch (t: Throwable) {
-                    Log.w(TAG, "attachLocalRenderer init failed: ${t.message}")
+                    Log.w(TAG, "attachLocalRenderer init failed: ${t.message}", t)
                     return@postMain
                 }
             }
-            runOnWebRtc {
-                if (disposed) return@runOnWebRtc
-                try {
-                    if (activeLocalSink !== renderer) {
-                        localVideoTrack?.addSink(renderer)
-                        activeLocalSink = renderer
-                    }
-                } catch (_: Throwable) {
-                }
-            }
+            bindLocalRendererOnMain()
         }
     }
 
-    fun detachLocalRenderer(renderer: SurfaceViewRenderer) {
+    fun detachLocalRenderer(renderer: TextureViewVideoRenderer) {
         postMain {
             if (localRenderer === renderer) {
                 localRenderer = null
             }
-            if (activeLocalSink === renderer) {
-                activeLocalSink = null
-            }
-            releaseRendererOnMain(renderer, localVideoTrack)
+            releaseRendererOnMain(renderer)
         }
     }
 
-    fun attachRemoteRenderer(renderer: SurfaceViewRenderer) {
+    fun attachRemoteRenderer(renderer: TextureViewVideoRenderer) {
         postMain {
             if (disposed) return@postMain
-            val eglCtx = eglBase?.eglBaseContext ?: return@postMain
+            val eglCtx = eglBase?.eglBaseContext
+            if (eglCtx == null) {
+                Log.e(TAG, "attachRemoteRenderer aborted: eglCtx is null")
+                return@postMain
+            }
             val previous = remoteRenderer
             if (previous != null && previous !== renderer) {
-                releaseRendererOnMain(previous, remoteVideoTrack)
+                releaseRendererOnMain(previous)
             }
             remoteRenderer = renderer
             if (renderer !in initializedRenderers) {
                 try {
-                    renderer.init(eglCtx, null)
+                    renderer.init(eglCtx, object : RendererCommon.RendererEvents {
+                        override fun onFirstFrameRendered() {
+                            Log.d(TAG, "Remote TextureViewVideoRenderer FIRST FRAME rendered!")
+                            postMain { onRemoteVideoAvailable(true) }
+                        }
+
+                        override fun onFrameResolutionChanged(videoWidth: Int, videoHeight: Int, rotation: Int) {
+                            Log.d(TAG, "Remote video resolution: ${videoWidth}x${videoHeight} rot=$rotation")
+                        }
+                    })
                     renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                    renderer.setEnableHardwareScaler(true)
                     renderer.setMirror(false)
                     initializedRenderers.add(renderer)
+                    Log.d(TAG, "Remote TextureViewVideoRenderer initialized")
                 } catch (t: Throwable) {
-                    Log.w(TAG, "attachRemoteRenderer init failed: ${t.message}")
+                    Log.w(TAG, "attachRemoteRenderer init failed: ${t.message}", t)
                     return@postMain
                 }
             }
-            runOnWebRtc {
-                if (disposed) return@runOnWebRtc
-                try {
-                    if (activeRemoteSink !== renderer) {
-                        remoteVideoTrack?.addSink(renderer)
-                        activeRemoteSink = renderer
-                    }
-                } catch (_: Throwable) {
-                }
-            }
+            bindRemoteRendererOnMain()
         }
     }
 
-    fun detachRemoteRenderer(renderer: SurfaceViewRenderer) {
+    fun detachRemoteRenderer(renderer: TextureViewVideoRenderer) {
         postMain {
             if (remoteRenderer === renderer) {
                 remoteRenderer = null
             }
-            if (activeRemoteSink === renderer) {
-                activeRemoteSink = null
-            }
-            releaseRendererOnMain(renderer, remoteVideoTrack)
+            releaseRendererOnMain(renderer)
         }
     }
 
-    private fun releaseRendererOnMain(renderer: SurfaceViewRenderer, track: VideoTrack?) {
+    /** Must run on Main Thread only. Never sets activeLocalSink unless addSink actually succeeded on a non-null track. */
+    private fun bindLocalRendererOnMain() {
+        if (disposed) return
+        val renderer = localRenderer ?: return
+        val track = mainThreadLocalTrack ?: return
+        if (renderer !in initializedRenderers) return
+        if (!shouldBindSink(activeLocalSink, activeLocalSinkTrack, renderer, track)) return
+
         try {
-            track?.removeSink(renderer)
+            activeLocalSink?.let { oldSink ->
+                activeLocalSinkTrack?.removeSink(oldSink)
+            }
         } catch (_: Throwable) {
         }
-        if (activeLocalSink === renderer) activeLocalSink = null
-        if (activeRemoteSink === renderer) activeRemoteSink = null
+        try {
+            renderer.setMirror(isFrontCamera)
+            track.addSink(renderer)
+            activeLocalSink = renderer
+            activeLocalSinkTrack = track
+            Log.d(TAG, "Bound local VideoTrack(${track.id()}) to TextureViewVideoRenderer")
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to bind local VideoTrack to renderer: ${t.message}", t)
+        }
+    }
+
+    /** Must run on Main Thread only. Never sets activeRemoteSink unless addSink actually succeeded on a non-null track. */
+    private fun bindRemoteRendererOnMain() {
+        if (disposed) return
+        val renderer = remoteRenderer
+        val track = mainThreadRemoteTrack
+        if (renderer == null || track == null) {
+            Log.d(
+                TAG,
+                "bindRemoteRendererOnMain deferred (rendererReady=${renderer != null}, trackReady=${track != null})"
+            )
+            return
+        }
+        if (renderer !in initializedRenderers) {
+            Log.w(TAG, "bindRemoteRendererOnMain skipped: renderer not initialized")
+            return
+        }
+        if (!shouldBindSink(activeRemoteSink, activeRemoteSinkTrack, renderer, track)) return
+
+        try {
+            activeRemoteSink?.let { oldSink ->
+                activeRemoteSinkTrack?.removeSink(oldSink)
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            track.setEnabled(true)
+            track.addSink(renderer)
+            activeRemoteSink = renderer
+            activeRemoteSinkTrack = track
+            Log.d(TAG, "Bound remote VideoTrack(${track.id()}) to TextureViewVideoRenderer")
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to bind remote VideoTrack to renderer: ${t.message}", t)
+        }
+    }
+
+    private fun releaseRendererOnMain(renderer: TextureViewVideoRenderer) {
+        if (activeLocalSink === renderer) {
+            try {
+                activeLocalSinkTrack?.removeSink(renderer)
+            } catch (_: Throwable) {
+            }
+            activeLocalSink = null
+            activeLocalSinkTrack = null
+            onLocalVideoAvailable(false)
+        }
+        if (activeRemoteSink === renderer) {
+            try {
+                activeRemoteSinkTrack?.removeSink(renderer)
+            } catch (_: Throwable) {
+            }
+            activeRemoteSink = null
+            activeRemoteSinkTrack = null
+            onRemoteVideoAvailable(false)
+        }
         if (initializedRenderers.remove(renderer)) {
             try {
                 renderer.release()
+                Log.d(TAG, "Released TextureViewVideoRenderer")
             } catch (_: Throwable) {
             }
         }
@@ -419,7 +755,7 @@ class WebRtcCallManager(
     fun createAndSendOffer() {
         runOnWebRtc {
             val pc = peerConnection ?: return@runOnWebRtc
-            if (offerStarted || disposed) return@runOnWebRtc
+            if (offerStarted || disposed || negotiationInProgress) return@runOnWebRtc
             offerStarted = true
             createOfferInternal(pc, iceRestart = false)
         }
@@ -430,9 +766,12 @@ class WebRtcCallManager(
             val pc = peerConnection ?: return@runOnWebRtc
             if (disposed) return@runOnWebRtc
             reconnectAttempts = 0
+            renegotiationPending = false
+            negotiationInProgress = false
             publishStatus(CallMediaPhase.RECONNECTING)
             scheduleConnectingWatchdog()
             if (isCaller) {
+                offerStarted = true
                 createOfferInternal(pc, iceRestart = true)
             } else {
                 val offer = lastAppliedOfferSdp
@@ -444,19 +783,92 @@ class WebRtcCallManager(
         }
     }
 
+    private fun requestRenegotiation(reason: String, fromObserver: Boolean = false) {
+        val pc = peerConnection ?: return
+        val signalingState = try {
+            pc.signalingState()
+        } catch (_: Throwable) {
+            null
+        }
+        val isStable = signalingState == PeerConnection.SignalingState.STABLE
+
+        if (fromObserver && negotiationInProgress && lastOfferedMediaVersion == mediaConfigVersion) {
+            Log.d(
+                TAG,
+                "Ignoring duplicate onRenegotiationNeeded echo during active offer (reason=$reason, ver=$mediaConfigVersion)"
+            )
+            return
+        }
+
+        val action = evaluateRenegotiationAction(
+            disposed = disposed,
+            started = started,
+            isCaller = isCaller,
+            offerStarted = offerStarted,
+            remoteDescriptionSet = remoteDescriptionSet,
+            negotiationInProgress = negotiationInProgress,
+            isSignalingStable = isStable
+        )
+        Log.d(
+            TAG,
+            "requestRenegotiation($reason) action=$action isCaller=$isCaller offerStarted=$offerStarted " +
+                "remoteSet=$remoteDescriptionSet inFlight=$negotiationInProgress signaling=$signalingState " +
+                "mediaVer=$mediaConfigVersion offeredVer=$lastOfferedMediaVersion"
+        )
+        when (action) {
+            NegotiationAction.IGNORE -> {
+                if (!isCaller && isVideoCall) {
+                    Log.d(TAG, "Callee transceiver updated; awaiting caller offer under single-offerer Firestore signaling")
+                }
+            }
+            NegotiationAction.DEFER_TO_INITIAL_OFFER -> {
+                // Initial createAndSendOffer() has not executed yet and will pick up current transceivers
+            }
+            NegotiationAction.QUEUE_PENDING -> {
+                renegotiationPending = true
+            }
+            NegotiationAction.START_OFFER -> {
+                renegotiationPending = false
+                createOfferInternal(pc, iceRestart = false)
+            }
+        }
+    }
+
     private fun createOfferInternal(pc: PeerConnection, iceRestart: Boolean) {
+        if (isVideoCall) {
+            ensureVideoTransceiverConfigured(pc)
+        }
+        negotiationInProgress = true
+        lastOfferedMediaVersion = mediaConfigVersion
         val constraints = buildSdpConstraints(iceRestart)
         pc.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(desc: SessionDescription?) {
-                val sdp = desc ?: return
+                val sdp = desc ?: run {
+                    runOnWebRtc { negotiationInProgress = false }
+                    return
+                }
+                Log.d(
+                    TAG,
+                    "createOffer success (iceRestart=$iceRestart, hasVideo=${hasVideoMediaSection(sdp.description)}, len=${sdp.description.length})"
+                )
                 runOnWebRtc {
-                    peerConnection?.setLocalDescription(object : SimpleSdpObserver() {
+                    val activePc = peerConnection
+                    if (activePc == null || disposed) {
+                        negotiationInProgress = false
+                        return@runOnWebRtc
+                    }
+                    activePc.setLocalDescription(object : SimpleSdpObserver() {
                         override fun onSetSuccess() {
+                            Log.d(TAG, "setLocalDescription(offer) success")
                             postMain { onLocalOffer(sdp.description) }
                         }
 
                         override fun onSetFailure(error: String?) {
                             Log.w(TAG, "setLocalDescription(offer) failed: $error")
+                            runOnWebRtc {
+                                negotiationInProgress = false
+                                renegotiationPending = false
+                            }
                             publishStatus(CallMediaPhase.FAILED, "Failed to prepare call media session.")
                         }
                     }, sdp)
@@ -465,6 +877,10 @@ class WebRtcCallManager(
 
             override fun onCreateFailure(error: String?) {
                 Log.w(TAG, "createOffer failed: $error")
+                runOnWebRtc {
+                    negotiationInProgress = false
+                    renegotiationPending = false
+                }
                 publishStatus(CallMediaPhase.FAILED, "Could not create call offer: ${error ?: "unknown error"}")
             }
         }, constraints)
@@ -476,26 +892,56 @@ class WebRtcCallManager(
             val pc = peerConnection ?: return@runOnWebRtc
             if (offerSdp == lastAppliedOfferSdp || disposed) return@runOnWebRtc
             lastAppliedOfferSdp = offerSdp
+            negotiationInProgress = true
+            Log.d(
+                TAG,
+                "Applying remote offer SDP (hasVideo=${hasVideoMediaSection(offerSdp)}, len=${offerSdp.length})"
+            )
 
             val remoteDesc = SessionDescription(SessionDescription.Type.OFFER, offerSdp)
             pc.setRemoteDescription(object : SimpleSdpObserver() {
                 override fun onSetSuccess() {
                     runOnWebRtc {
+                        val activePc = peerConnection
+                        if (activePc == null || disposed) {
+                            negotiationInProgress = false
+                            return@runOnWebRtc
+                        }
+                        Log.d(TAG, "setRemoteDescription(offer) success")
                         remoteDescriptionSet = true
                         flushPendingIceCandidates()
                         scheduleConnectingWatchdog()
+                        if (isVideoCall) {
+                            ensureVideoTransceiverConfigured(activePc)
+                            syncRemoteVideoTrackFromTransceivers("afterSetRemoteOffer", activePc)
+                        }
                         val constraints = buildSdpConstraints(iceRestart = false)
-                        peerConnection?.createAnswer(object : SimpleSdpObserver() {
+                        activePc.createAnswer(object : SimpleSdpObserver() {
                             override fun onCreateSuccess(answerDesc: SessionDescription?) {
-                                val sdp = answerDesc ?: return
+                                val sdp = answerDesc ?: run {
+                                    runOnWebRtc { negotiationInProgress = false }
+                                    return
+                                }
+                                Log.d(
+                                    TAG,
+                                    "createAnswer success (hasVideo=${hasVideoMediaSection(sdp.description)}, len=${sdp.description.length})"
+                                )
                                 runOnWebRtc {
-                                    peerConnection?.setLocalDescription(object : SimpleSdpObserver() {
+                                    val answerPc = peerConnection
+                                    if (answerPc == null || disposed) {
+                                        negotiationInProgress = false
+                                        return@runOnWebRtc
+                                    }
+                                    answerPc.setLocalDescription(object : SimpleSdpObserver() {
                                         override fun onSetSuccess() {
+                                            Log.d(TAG, "setLocalDescription(answer) success")
+                                            runOnWebRtc { negotiationInProgress = false }
                                             postMain { onLocalAnswer(sdp.description) }
                                         }
 
                                         override fun onSetFailure(error: String?) {
                                             Log.w(TAG, "setLocalDescription(answer) failed: $error")
+                                            runOnWebRtc { negotiationInProgress = false }
                                             publishStatus(CallMediaPhase.FAILED, "Failed to prepare call answer.")
                                         }
                                     }, sdp)
@@ -504,6 +950,7 @@ class WebRtcCallManager(
 
                             override fun onCreateFailure(error: String?) {
                                 Log.w(TAG, "createAnswer failed: $error")
+                                runOnWebRtc { negotiationInProgress = false }
                                 publishStatus(CallMediaPhase.FAILED, "Could not answer call media stream.")
                             }
                         }, constraints)
@@ -511,7 +958,10 @@ class WebRtcCallManager(
                 }
 
                 override fun onSetFailure(error: String?) {
-                    lastAppliedOfferSdp = null
+                    runOnWebRtc {
+                        lastAppliedOfferSdp = null
+                        negotiationInProgress = false
+                    }
                     Log.w(TAG, "setRemoteDescription(offer) failed: $error")
                 }
             }, remoteDesc)
@@ -524,19 +974,40 @@ class WebRtcCallManager(
             val pc = peerConnection ?: return@runOnWebRtc
             if (answerSdp == lastAppliedAnswerSdp || disposed) return@runOnWebRtc
             lastAppliedAnswerSdp = answerSdp
+            Log.d(
+                TAG,
+                "Applying remote answer SDP (hasVideo=${hasVideoMediaSection(answerSdp)}, len=${answerSdp.length})"
+            )
 
             val remoteDesc = SessionDescription(SessionDescription.Type.ANSWER, answerSdp)
             pc.setRemoteDescription(object : SimpleSdpObserver() {
                 override fun onSetSuccess() {
                     runOnWebRtc {
+                        val activePc = peerConnection
+                        if (activePc == null || disposed) {
+                            negotiationInProgress = false
+                            return@runOnWebRtc
+                        }
+                        Log.d(TAG, "setRemoteDescription(answer) success")
                         remoteDescriptionSet = true
+                        negotiationInProgress = false
                         flushPendingIceCandidates()
                         scheduleConnectingWatchdog()
+                        if (isVideoCall) {
+                            syncRemoteVideoTrackFromTransceivers("afterSetRemoteAnswer", activePc)
+                        }
+                        if (renegotiationPending) {
+                            renegotiationPending = false
+                            requestRenegotiation("pendingAfterAnswer")
+                        }
                     }
                 }
 
                 override fun onSetFailure(error: String?) {
-                    lastAppliedAnswerSdp = null
+                    runOnWebRtc {
+                        lastAppliedAnswerSdp = null
+                        negotiationInProgress = false
+                    }
                     Log.w(TAG, "setRemoteDescription(answer) failed: $error")
                 }
             }, remoteDesc)
@@ -546,25 +1017,37 @@ class WebRtcCallManager(
     fun addRemoteIceCandidates(candidates: List<IceCandidateDoc>) {
         if (candidates.isEmpty()) return
         runOnWebRtc {
+            var addedNow = 0
+            var queued = 0
             candidates.forEach { doc ->
                 if (doc.id.isNotBlank() && doc.id in seenCandidateIds) return@forEach
                 if (doc.id.isNotBlank()) seenCandidateIds.add(doc.id)
                 val ice = IceCandidate(doc.sdpMid, doc.sdpMLineIndex, doc.candidate)
                 if (remoteDescriptionSet) {
-                    peerConnection?.addIceCandidate(ice)
+                    val ok = peerConnection?.addIceCandidate(ice) ?: false
+                    if (ok) addedNow++ else Log.w(TAG, "addIceCandidate returned false for mid=${doc.sdpMid}")
                 } else {
                     pendingRemoteCandidates.add(ice)
+                    queued++
                 }
+            }
+            if (addedNow > 0 || queued > 0) {
+                Log.d(TAG, "Remote ICE candidates processed: added=$addedNow queued=$queued")
             }
         }
     }
 
     private fun flushPendingIceCandidates() {
         val pc = peerConnection ?: return
+        var flushed = 0
         val iter = pendingRemoteCandidates.iterator()
         while (iter.hasNext()) {
-            pc.addIceCandidate(iter.next())
+            val ok = pc.addIceCandidate(iter.next())
+            if (ok) flushed++
             iter.remove()
+        }
+        if (flushed > 0) {
+            Log.d(TAG, "Flushed $flushed queued remote ICE candidates")
         }
     }
 
@@ -590,6 +1073,7 @@ class WebRtcCallManager(
                 override fun onCameraSwitchDone(isFront: Boolean) {
                     isFrontCamera = isFront
                     postMain {
+                        onCameraFacingChanged(isFront)
                         try {
                             localRenderer?.let { r ->
                                 if (r in initializedRenderers) r.setMirror(isFront)
@@ -677,16 +1161,28 @@ class WebRtcCallManager(
     fun dispose() {
         if (disposed) return
         disposed = true
+        Log.d(TAG, "dispose() called")
         cancelDisconnectMonitor()
         cancelConnectingWatchdog()
 
-        // Release SurfaceViewRenderers safely on the Main Thread first
+        // Release TextureViewVideoRenderers safely on the Main Thread before shutting down EGL
+        val renderersReleasedLatch = CountDownLatch(1)
         val releaseUiRenderers = Runnable {
-            localRenderer?.let { releaseRendererOnMain(it, localVideoTrack) }
-            remoteRenderer?.let { releaseRendererOnMain(it, remoteVideoTrack) }
-            localRenderer = null
-            remoteRenderer = null
-            initializedRenderers.clear()
+            try {
+                localRenderer?.let { releaseRendererOnMain(it) }
+                remoteRenderer?.let { releaseRendererOnMain(it) }
+                localRenderer = null
+                remoteRenderer = null
+                activeLocalSink = null
+                activeLocalSinkTrack = null
+                activeRemoteSink = null
+                activeRemoteSinkTrack = null
+                mainThreadLocalTrack = null
+                mainThreadRemoteTrack = null
+                initializedRenderers.clear()
+            } finally {
+                renderersReleasedLatch.countDown()
+            }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             releaseUiRenderers.run()
@@ -696,6 +1192,10 @@ class WebRtcCallManager(
 
         try {
             executor.execute {
+                try {
+                    renderersReleasedLatch.await(350L, TimeUnit.MILLISECONDS)
+                } catch (_: Throwable) {
+                }
                 try {
                     cameraCapturer?.stopCapture()
                 } catch (_: Throwable) {
@@ -772,53 +1272,37 @@ class WebRtcCallManager(
         }
 
         override fun onTrack(transceiver: RtpTransceiver?) {
-            val track = transceiver?.receiver?.track() ?: return
+            val track = transceiver?.receiver?.track()
+            if (track == null) {
+                Log.w(TAG, "onTrack fired with null track (mid=${transceiver?.mid})")
+                return
+            }
+            Log.d(
+                TAG,
+                "onTrack fired: mid=${transceiver.mid} mediaType=${transceiver.mediaType} " +
+                    "dir=${transceiver.direction} trackKind=${track.kind()} trackId=${track.id()}"
+            )
             runOnWebRtc {
-                when (track) {
-                    is AudioTrack -> track.setEnabled(true)
-                    is VideoTrack -> {
-                        track.setEnabled(true)
-                        remoteVideoTrack = track
-                        postMain {
-                            if (disposed) return@postMain
-                            remoteRenderer?.let { r ->
-                                if (r in initializedRenderers && activeRemoteSink !== r) {
-                                    try {
-                                        track.addSink(r)
-                                        activeRemoteSink = r
-                                    } catch (_: Throwable) {
-                                    }
-                                }
-                            }
-                            onRemoteVideoAvailable(true)
-                        }
-                    }
-                }
+                handleRemoteTrackReceived(track, source = "onTrack")
             }
         }
 
         override fun onAddTrack(receiver: RtpReceiver?, mediaStreams: Array<out MediaStream>?) {
             val track = receiver?.track() ?: return
+            Log.d(
+                TAG,
+                "onAddTrack fired: trackKind=${track.kind()} trackId=${track.id()} streams=${mediaStreams?.size ?: 0}"
+            )
             runOnWebRtc {
-                if (track is VideoTrack) {
-                    track.setEnabled(true)
-                    remoteVideoTrack = track
-                    postMain {
-                        if (disposed) return@postMain
-                        remoteRenderer?.let { r ->
-                            if (r in initializedRenderers && activeRemoteSink !== r) {
-                                try {
-                                    track.addSink(r)
-                                    activeRemoteSink = r
-                                } catch (_: Throwable) {
-                                }
-                            }
-                        }
-                        onRemoteVideoAvailable(true)
-                    }
-                } else if (track is AudioTrack) {
-                    track.setEnabled(true)
-                }
+                handleRemoteTrackReceived(track, source = "onAddTrack")
+            }
+        }
+
+        override fun onAddStream(stream: MediaStream?) {
+            val videoTrack = stream?.videoTracks?.firstOrNull() ?: return
+            Log.d(TAG, "onAddStream fired with videoTrack id=${videoTrack.id()}")
+            runOnWebRtc {
+                handleRemoteTrackReceived(videoTrack, source = "onAddStream")
             }
         }
 
@@ -878,15 +1362,21 @@ class WebRtcCallManager(
         override fun onSignalingChange(newState: PeerConnection.SignalingState?) {
             Log.d(TAG, "Signaling state: $newState")
         }
-        override fun onIceConnectionReceivingChange(receiving: Boolean) {}
+        override fun onIceConnectionReceivingChange(receiving: Boolean) {
+            Log.d(TAG, "ICE receiving change: $receiving")
+        }
         override fun onIceGatheringChange(newState: PeerConnection.IceGatheringState?) {
             Log.d(TAG, "ICE gathering state: $newState")
         }
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
-        override fun onAddStream(stream: MediaStream?) {}
         override fun onRemoveStream(stream: MediaStream?) {}
         override fun onDataChannel(dataChannel: DataChannel?) {}
-        override fun onRenegotiationNeeded() {}
+        override fun onRenegotiationNeeded() {
+            Log.d(TAG, "PeerConnection onRenegotiationNeeded")
+            runOnWebRtc {
+                requestRenegotiation("onRenegotiationNeeded", fromObserver = true)
+            }
+        }
     }
 
     private open class SimpleSdpObserver : SdpObserver {
@@ -896,7 +1386,20 @@ class WebRtcCallManager(
         override fun onSetFailure(error: String?) {}
     }
 
-    private companion object {
+    internal enum class NegotiationAction {
+        IGNORE,
+        DEFER_TO_INITIAL_OFFER,
+        QUEUE_PENDING,
+        START_OFFER
+    }
+
+    internal data class CaptureFormatSpec(
+        val width: Int,
+        val height: Int,
+        val maxFps: Int
+    )
+
+    internal companion object {
         const val TAG = "WebRtcCallManager"
         const val MAX_RECONNECT_ATTEMPTS = 2
         const val CONNECTING_STALL_TIMEOUT_MS = 20_000L
@@ -909,5 +1412,73 @@ class WebRtcCallManager(
                 PeerConnectionFactory.initialize(options)
             }
         }
+
+        internal fun hasVideoMediaSection(sdp: String): Boolean =
+            sdp.lineSequence().any { it.trim().startsWith("m=video ") }
+
+        internal fun desiredVideoTransceiverDirection(
+            isVideoCall: Boolean,
+            hasLocalVideoTrack: Boolean
+        ): RtpTransceiver.RtpTransceiverDirection = when {
+            !isVideoCall -> RtpTransceiver.RtpTransceiverDirection.INACTIVE
+            hasLocalVideoTrack -> RtpTransceiver.RtpTransceiverDirection.SEND_RECV
+            else -> RtpTransceiver.RtpTransceiverDirection.RECV_ONLY
+        }
+
+        internal fun evaluateRenegotiationAction(
+            disposed: Boolean,
+            started: Boolean,
+            isCaller: Boolean,
+            offerStarted: Boolean,
+            remoteDescriptionSet: Boolean,
+            negotiationInProgress: Boolean,
+            isSignalingStable: Boolean
+        ): NegotiationAction = when {
+            disposed || !started -> NegotiationAction.IGNORE
+            !isCaller -> NegotiationAction.IGNORE
+            !offerStarted -> NegotiationAction.DEFER_TO_INITIAL_OFFER
+            negotiationInProgress || !remoteDescriptionSet || !isSignalingStable -> NegotiationAction.QUEUE_PENDING
+            else -> NegotiationAction.START_OFFER
+        }
+
+        /**
+         * Ranks hardware-supported camera capture formats preferring standard 640x480 / <=1280x720
+         * dimensions so Camera2/Camera1 and VP8/H264 hardware encoders never stall or fail at 4K/exotic sizes.
+         */
+        internal fun selectPreferredCaptureFormats(
+            supportedFormats: List<CaptureFormatSpec>
+        ): List<Triple<Int, Int, Int>> {
+            val rankedSupported = supportedFormats
+                .filter { it.width in 320..1280 && it.height in 240..720 }
+                .distinctBy { it.width to it.height }
+                .sortedWith(
+                    compareBy<CaptureFormatSpec>(
+                        { !(it.width == 640 && it.height == 480) },
+                        { abs(it.width * it.height - 640 * 480) },
+                        { -it.maxFps }
+                    )
+                )
+                .take(4)
+                .map { Triple(it.width, it.height, it.maxFps.coerceIn(10, 30)) }
+
+            val defaults = listOf(
+                Triple(640, 480, 24),
+                Triple(640, 480, 15),
+                Triple(1280, 720, 20),
+                Triple(480, 360, 20)
+            )
+            return (rankedSupported + defaults).distinctBy { Triple(it.first, it.second, it.third) }
+        }
+
+        internal fun <S, T> shouldBindSink(
+            currentSink: S?,
+            currentTrack: T?,
+            targetRenderer: S?,
+            targetTrack: T?
+        ): Boolean {
+            if (targetRenderer == null || targetTrack == null) return false
+            return currentSink !== targetRenderer || currentTrack !== targetTrack
+        }
     }
 }
+

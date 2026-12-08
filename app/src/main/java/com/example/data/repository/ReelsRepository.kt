@@ -1,0 +1,598 @@
+package com.example.data.repository
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import com.example.core.OperationType
+import com.example.core.VideoMediaMetadata
+import com.example.core.VideoUploadState
+import com.example.core.VideoUtils
+import com.example.core.handleFirestoreError
+import com.example.data.model.LikedReel
+import com.example.data.model.PublicProfile
+import com.example.data.model.ReelComment
+import com.example.data.model.ReelItem
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.UUID
+
+/**
+ * Manages TJ CHATT Reels: short-form vertical videos uploaded via the existing Cloudinary
+ * signed-upload pipeline, plus real-time likes, comments, shares, notifications, and deletion.
+ */
+class ReelsRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val socialRepository: SocialRepository,
+    private val cloudinaryClient: CloudinaryUploadClient = CloudinaryUploadClient()
+) {
+    private fun requireUserId(): String {
+        return auth.currentUser?.uid
+            ?: throw IllegalStateException("User must be signed in with Google before accessing Reels.")
+    }
+
+    private suspend fun requireFirebaseIdToken(forceRefresh: Boolean = false): String {
+        val user = auth.currentUser
+            ?: throw IllegalStateException("Please sign in with Google before uploading.")
+        val token = user.getIdToken(forceRefresh).await()?.token
+        if (token.isNullOrBlank()) {
+            throw IllegalStateException("Unable to verify Google Sign-In session. Please sign in again.")
+        }
+        return token
+    }
+
+    private suspend fun <T> withRefreshedTokenOn401(
+        initialToken: String? = null,
+        onTokenResolved: (String) -> Unit = {},
+        block: suspend (String) -> T
+    ): T {
+        val firstToken = initialToken ?: requireFirebaseIdToken(forceRefresh = false)
+        onTokenResolved(firstToken)
+        return try {
+            block(firstToken)
+        } catch (err: CloudinaryHttpException) {
+            if (err.statusCode != 401) throw err
+            val refreshed = requireFirebaseIdToken(forceRefresh = true)
+            onTokenResolved(refreshed)
+            block(refreshed)
+        }
+    }
+
+    private fun <T> Flow<T>.logAndRethrow(uid: String, path: String, op: OperationType = OperationType.LIST): Flow<T> =
+        catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val exceptionToLog = firestoreError ?: (error as? Exception)
+            if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                handleFirestoreError(exceptionToLog, op, path)
+            }
+            throw error
+        }
+
+    private fun <T> QuerySnapshot.toObjectsSafe(clazz: Class<T>): List<T> =
+        documents.mapNotNull { doc ->
+            try {
+                doc.toObject(clazz, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+    fun observeReels(uid: String): Flow<List<ReelItem>> = flow {
+        val path = "reels"
+        emitAll(
+            db.collection("reels")
+                .whereEqualTo("visibility", "public")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(ReelItem::class.java)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    fun observeLikedReelIds(uid: String): Flow<Set<String>> = flow {
+        val path = "users/$uid/liked_reels"
+        emitAll(
+            db.collection("users").document(uid).collection("liked_reels")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(LikedReel::class.java)
+                        .map { it.reelId.ifBlank { it.id } }
+                        .filter { it.isNotBlank() }
+                        .toSet()
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    fun observeReelComments(uid: String, reelId: String): Flow<List<ReelComment>> = flow {
+        val path = "reels/$reelId/comments"
+        emitAll(
+            db.collection("reels").document(reelId).collection("comments")
+                .whereEqualTo("reelVisibility", "public")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(ReelComment::class.java)
+                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    suspend fun uploadReel(
+        context: Context,
+        author: PublicProfile,
+        videoUri: Uri,
+        metadata: VideoMediaMetadata,
+        caption: String,
+        musicTitle: String = "",
+        musicArtist: String = "",
+        customThumbnailBytes: ByteArray? = null,
+        onCancelHandle: ((() -> Unit)?) -> Unit = {},
+        onProgress: (VideoUploadState.Uploading) -> Unit = {}
+    ): Result<String> {
+        val reelId = "reel_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val firestorePath = "reels/$reelId"
+        var uploadedThumbPublicId: String? = null
+        var uploadedVideoPublicId: String? = null
+        var cachedIdToken: String? = null
+
+        return try {
+            val uid = requireUserId()
+            val trimmedCaption = caption.trim()
+            val trimmedMusicTitle = musicTitle.trim()
+            val trimmedMusicArtist = musicArtist.trim()
+            require(trimmedCaption.length in 1..150) {
+                "Caption must be between 1 and 150 characters."
+            }
+            require(trimmedMusicTitle.length <= 80) {
+                "Music title cannot exceed 80 characters."
+            }
+            require(trimmedMusicArtist.length <= 60) {
+                "Music artist cannot exceed 60 characters."
+            }
+            VideoUtils.validateReelMetadata(metadata.fileSizeBytes, metadata.durationMs)?.let { msg ->
+                throw IllegalArgumentException(msg)
+            }
+
+            val thumbBytes = customThumbnailBytes ?: metadata.thumbnailBytes
+            if (thumbBytes != null && thumbBytes.size > VideoUtils.MAX_THUMBNAIL_BYTES) {
+                throw IllegalArgumentException("Thumbnail exceeds the 2 MB limit.")
+            }
+
+            val idToken = requireFirebaseIdToken()
+            cachedIdToken = idToken
+
+            var thumbnailUrl = ""
+            if (thumbBytes != null && thumbBytes.isNotEmpty()) {
+                onProgress(
+                    VideoUploadState.Uploading(
+                        progress = 0.04f,
+                        bytesTransferred = 0L,
+                        totalBytes = metadata.fileSizeBytes,
+                        stageLabel = "Uploading cover..."
+                    )
+                )
+                val thumbGrant = withRefreshedTokenOn401(
+                    initialToken = cachedIdToken,
+                    onTokenResolved = { cachedIdToken = it }
+                ) { activeToken ->
+                    cloudinaryClient.requestUploadSignature(
+                        firebaseIdToken = activeToken,
+                        videoId = reelId,
+                        resourceType = "image",
+                        fileSizeBytes = thumbBytes.size.toLong()
+                    )
+                }
+                val thumbAsset = cloudinaryClient.uploadBytes(
+                    grant = thumbGrant,
+                    bytes = thumbBytes,
+                    fileName = "thumbnail.jpg",
+                    mimeType = "image/jpeg",
+                    onCallCreated = { call -> onCancelHandle(call?.let { { it.cancel() } }) }
+                )
+                thumbnailUrl = thumbAsset.secureUrl
+                uploadedThumbPublicId = thumbAsset.publicId
+            }
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.08f,
+                    bytesTransferred = 0L,
+                    totalBytes = metadata.fileSizeBytes,
+                    stageLabel = "Authorizing Reel upload..."
+                )
+            )
+            val videoGrant = withRefreshedTokenOn401(
+                initialToken = cachedIdToken,
+                onTokenResolved = { cachedIdToken = it }
+            ) { activeToken ->
+                cloudinaryClient.requestUploadSignature(
+                    firebaseIdToken = activeToken,
+                    videoId = reelId,
+                    resourceType = "video",
+                    fileSizeBytes = metadata.fileSizeBytes
+                )
+            }
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.08f,
+                    bytesTransferred = 0L,
+                    totalBytes = metadata.fileSizeBytes,
+                    stageLabel = "Uploading Reel..."
+                )
+            )
+            val videoAsset = cloudinaryClient.uploadContentUri(
+                context = context.applicationContext,
+                grant = videoGrant,
+                contentUri = videoUri,
+                fileName = "video.${metadata.fileExtension}",
+                mimeType = metadata.mimeType,
+                expectedSizeBytes = metadata.fileSizeBytes,
+                onCallCreated = { call -> onCancelHandle(call?.let { { it.cancel() } }) },
+                onProgress = onProgress
+            )
+            uploadedVideoPublicId = videoAsset.publicId
+            onCancelHandle(null)
+
+            if (thumbnailUrl.isBlank()) {
+                thumbnailUrl = CloudinaryUploadClient.buildFallbackVideoThumbnailUrl(videoAsset.secureUrl)
+            }
+
+            val resolvedDurationMs = if (metadata.durationMs > 0L) {
+                metadata.durationMs
+            } else {
+                (videoAsset.durationSec * 1000.0).toLong().coerceIn(0L, VideoUtils.MAX_REEL_DURATION_MS)
+            }
+            if (resolvedDurationMs > VideoUtils.MAX_REEL_DURATION_MS) {
+                throw IllegalArgumentException("Reels must be 3 minutes or shorter.")
+            }
+            val resolvedFileSize = metadata.fileSizeBytes.coerceIn(1L, VideoUtils.MAX_VIDEO_FILE_SIZE_BYTES)
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.98f,
+                    bytesTransferred = resolvedFileSize,
+                    totalBytes = resolvedFileSize,
+                    stageLabel = "Publishing Reel..."
+                )
+            )
+
+            val payload = mutableMapOf<String, Any>(
+                "authorId" to uid,
+                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
+                "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                "caption" to trimmedCaption,
+                "videoUrl" to videoAsset.secureUrl.take(2048),
+                "storagePath" to videoAsset.publicId.take(256),
+                "mimeType" to metadata.mimeType.take(64),
+                "fileSizeBytes" to resolvedFileSize,
+                "durationMs" to resolvedDurationMs,
+                "visibility" to "public",
+                "likesCount" to 0L,
+                "commentsCount" to 0L,
+                "sharesCount" to 0L,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (author.avatarUrl.isNotBlank()) {
+                payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            }
+            if (trimmedMusicTitle.isNotBlank()) {
+                payload["musicTitle"] = trimmedMusicTitle
+            }
+            if (trimmedMusicArtist.isNotBlank()) {
+                payload["musicArtist"] = trimmedMusicArtist
+            }
+            if (thumbnailUrl.isNotBlank()) {
+                payload["thumbnailUrl"] = thumbnailUrl.take(2048)
+            }
+            if (!uploadedThumbPublicId.isNullOrBlank()) {
+                payload["thumbnailStoragePath"] = uploadedThumbPublicId.take(256)
+            }
+
+            db.collection("reels").document(reelId).set(payload).await()
+            Result.success(reelId)
+        } catch (e: CancellationException) {
+            onCancelHandle(null)
+            cleanupOrphanCloudinaryAssets(
+                idToken = cachedIdToken,
+                reelId = reelId,
+                hasVideo = uploadedVideoPublicId != null,
+                hasThumbnail = uploadedThumbPublicId != null
+            )
+            throw e
+        } catch (e: Exception) {
+            onCancelHandle(null)
+            cleanupOrphanCloudinaryAssets(
+                idToken = cachedIdToken,
+                reelId = reelId,
+                hasVideo = uploadedVideoPublicId != null,
+                hasThumbnail = uploadedThumbPublicId != null
+            )
+            if (e is FirebaseFirestoreException) {
+                handleFirestoreError(e, OperationType.CREATE, firestorePath)
+            }
+            val friendlyMessage = mapUploadErrorMessage(e)
+            Log.e(TAG, "Reel upload failed ($reelId): $friendlyMessage", e)
+            Result.failure(IllegalStateException(friendlyMessage, e))
+        }
+    }
+
+    suspend fun toggleReelLike(
+        reel: ReelItem,
+        currentlyLiked: Boolean,
+        actorName: String
+    ): Result<Unit> {
+        val reelId = reel.id
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "reels/$reelId"
+        return try {
+            val reelRef = db.collection("reels").document(reelId)
+            val likeRef = db.collection("users").document(uid).collection("liked_reels").document(reelId)
+            val batch = db.batch()
+            if (currentlyLiked) {
+                batch.delete(likeRef)
+                if (reel.likesCount > 0L) {
+                    batch.update(
+                        reelRef,
+                        mapOf(
+                            "likesCount" to FieldValue.increment(-1),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            } else {
+                batch.set(
+                    likeRef,
+                    mapOf(
+                        "reelId" to reelId,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.update(
+                    reelRef,
+                    mapOf(
+                        "likesCount" to FieldValue.increment(1),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+
+            if (!currentlyLiked && reel.authorId != uid && reel.authorId.isNotBlank()) {
+                socialRepository.sendNotification(
+                    recipientId = reel.authorId,
+                    senderName = actorName,
+                    type = "reel_like",
+                    title = "Reel Liked",
+                    body = "$actorName liked your Reel \"${reel.caption.take(40)}\"",
+                    targetId = reelId
+                )
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addReelComment(
+        reel: ReelItem,
+        author: PublicProfile,
+        text: String
+    ): Result<Unit> {
+        val commentId = "rcmt_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "reels/${reel.id}/comments/$commentId"
+        return try {
+            val uid = requireUserId()
+            val trimmed = text.trim()
+            require(trimmed.length in 1..500) { "Comment must be 1 to 500 characters." }
+
+            val reelRef = db.collection("reels").document(reel.id)
+            val commentRef = reelRef.collection("comments").document(commentId)
+            val batch = db.batch()
+            batch.set(
+                commentRef,
+                mapOf(
+                    "reelId" to reel.id,
+                    "reelVisibility" to "public",
+                    "authorId" to uid,
+                    "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
+                    "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                    "text" to trimmed,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                reelRef,
+                mapOf(
+                    "commentsCount" to FieldValue.increment(1),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+
+            if (reel.authorId != uid && reel.authorId.isNotBlank()) {
+                socialRepository.sendNotification(
+                    recipientId = reel.authorId,
+                    senderName = author.displayName.ifBlank { "Someone" },
+                    type = "reel_comment",
+                    title = "New Reel Comment",
+                    body = "${author.displayName} commented on your Reel: ${trimmed.take(70)}",
+                    targetId = reel.id
+                )
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteReelComment(
+        reelId: String,
+        commentId: String,
+        currentCommentsCount: Long
+    ): Result<Unit> {
+        val path = "reels/$reelId/comments/$commentId"
+        return try {
+            requireUserId()
+            val reelRef = db.collection("reels").document(reelId)
+            val commentRef = reelRef.collection("comments").document(commentId)
+            val batch = db.batch()
+            batch.delete(commentRef)
+            if (currentCommentsCount > 0L) {
+                batch.update(
+                    reelRef,
+                    mapOf(
+                        "commentsCount" to FieldValue.increment(-1),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun incrementReelShare(reelId: String): Result<Unit> {
+        val path = "reels/$reelId"
+        return try {
+            requireUserId()
+            db.collection("reels").document(reelId).update(
+                mapOf(
+                    "sharesCount" to FieldValue.increment(1),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteReel(reel: ReelItem): Result<Unit> {
+        val path = "reels/${reel.id}"
+        return try {
+            val uid = requireUserId()
+            require(reel.authorId == uid) { "You can only delete your own Reels." }
+
+            if (reel.storagePath.startsWith("tj_chatt/videos/$uid/") ||
+                reel.videoUrl.contains("res.cloudinary.com", ignoreCase = true)
+            ) {
+                val targetResource = if (reel.thumbnailStoragePath.isNotBlank()) "both" else "video"
+                withRefreshedTokenOn401 { activeToken ->
+                    cloudinaryClient.deleteVideoAssets(
+                        firebaseIdToken = activeToken,
+                        videoId = reel.id,
+                        resourceType = targetResource
+                    )
+                }
+            }
+
+            db.collection("reels").document(reel.id).delete().await()
+            try {
+                db.collection("users").document(uid)
+                    .collection("liked_reels").document(reel.id)
+                    .delete().await()
+            } catch (_: Exception) {
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is FirebaseFirestoreException) {
+                handleFirestoreError(e, OperationType.DELETE, path)
+            }
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun cleanupOrphanCloudinaryAssets(
+        idToken: String?,
+        reelId: String,
+        hasVideo: Boolean,
+        hasThumbnail: Boolean
+    ) {
+        if (idToken.isNullOrBlank() || (!hasVideo && !hasThumbnail)) return
+        val resourceType = when {
+            hasVideo && hasThumbnail -> "both"
+            hasVideo -> "video"
+            else -> "image"
+        }
+        withContext(NonCancellable) {
+            try {
+                withRefreshedTokenOn401(initialToken = idToken) { activeToken ->
+                    cloudinaryClient.deleteVideoAssets(
+                        firebaseIdToken = activeToken,
+                        videoId = reelId,
+                        resourceType = resourceType
+                    )
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Orphan Cloudinary cleanup skipped ($reelId): ${t.message}")
+            }
+        }
+    }
+
+    private fun mapUploadErrorMessage(error: Exception): String {
+        return when {
+            error is IOException && error.message?.contains("Canceled", ignoreCase = true) == true ->
+                "Reel upload was cancelled."
+            error is IOException ->
+                error.message ?: "Network error while uploading Reel. Please try again."
+            else -> error.message ?: "Reel upload failed."
+        }
+    }
+
+    companion object {
+        private const val TAG = "ReelsRepository"
+
+        fun formatMusicLabel(reel: ReelItem): String {
+            val title = reel.musicTitle.trim()
+            val artist = reel.musicArtist.trim()
+            val creator = reel.authorName.trim().ifBlank { "TJ Creator" }
+            return when {
+                title.isNotBlank() && artist.isNotBlank() -> "$title — $artist"
+                title.isNotBlank() -> "$title • $creator"
+                else -> "Original Audio • $creator"
+            }
+        }
+    }
+}

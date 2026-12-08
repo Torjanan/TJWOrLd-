@@ -10,8 +10,6 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
 import org.webrtc.PeerConnection
 import java.util.concurrent.TimeUnit
 
@@ -52,6 +50,19 @@ object TurnCredentialProvider {
         PeerConnection.IceServer.builder("stun:stun.cloudflare.com:3478").createIceServer()
     )
 
+    internal fun normalizeTurnEndpointUrl(rawEndpoint: String): String {
+        val trimmed = rawEndpoint.trim()
+        if (trimmed.isEmpty()) return ""
+        val afterScheme = trimmed.substringAfter("://", missingDelimiterValue = "")
+        if (afterScheme.isBlank()) return trimmed
+        val pathStart = afterScheme.indexOf('/')
+        return when {
+            pathStart == -1 -> "$trimmed/turn-credentials"
+            afterScheme.substring(pathStart) == "/" -> "${trimmed.dropLast(1)}/turn-credentials"
+            else -> trimmed
+        }
+    }
+
     internal fun isValidTurnEndpointUrl(rawEndpoint: String): Boolean {
         val endpoint = rawEndpoint.trim()
         if (!endpoint.startsWith("https://") && !endpoint.startsWith("http://")) return false
@@ -82,7 +93,7 @@ object TurnCredentialProvider {
 
     suspend fun resolveIceServers(): IceResolution {
         val stunServers = defaultStunServers()
-        val endpoint = BuildConfig.TURN_CREDENTIALS_ENDPOINT.trim()
+        val endpoint = normalizeTurnEndpointUrl(BuildConfig.TURN_CREDENTIALS_ENDPOINT)
         if (!isTurnEndpointConfigured()) {
             return IceResolution(
                 iceServers = stunServers,
@@ -102,8 +113,8 @@ object TurnCredentialProvider {
         }
 
         return try {
-            val idToken = Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
-            if (idToken.isNullOrBlank()) {
+            val initialToken = Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
+            if (initialToken.isNullOrBlank()) {
                 return IceResolution(
                     iceServers = stunServers,
                     hasTurn = false,
@@ -111,20 +122,12 @@ object TurnCredentialProvider {
                 )
             }
 
-            val parsed = withContext(Dispatchers.IO) {
-                val request = Request.Builder()
-                    .url(endpoint)
-                    .get()
-                    .header("Authorization", "Bearer $idToken")
-                    .header("Accept", "application/json")
-                    .build()
-                httpClient.newCall(request).execute().use { response ->
-                    val bodyText = response.body?.string().orEmpty()
-                    if (!response.isSuccessful) {
-                        throw IllegalStateException("TURN broker returned HTTP ${response.code}")
-                    }
-                    parseTurnResponse(bodyText)
-                }
+            val parsed = try {
+                fetchTurnPayload(endpoint, initialToken)
+            } catch (authError: UnauthorizedTurnException) {
+                val refreshedToken = Firebase.auth.currentUser?.getIdToken(true)?.await()?.token
+                if (refreshedToken.isNullOrBlank()) throw authError
+                fetchTurnPayload(endpoint, refreshedToken)
             }
 
             if (parsed.turnServers.isNotEmpty()) {
@@ -156,6 +159,28 @@ object TurnCredentialProvider {
         }
     }
 
+    private class UnauthorizedTurnException : IllegalStateException("TURN broker returned HTTP 401")
+
+    private suspend fun fetchTurnPayload(endpoint: String, idToken: String): ParsedTurnPayload =
+        withContext(Dispatchers.IO) {
+            val request = Request.Builder()
+                .url(endpoint)
+                .get()
+                .header("Authorization", "Bearer $idToken")
+                .header("Accept", "application/json")
+                .build()
+            httpClient.newCall(request).execute().use { response ->
+                val bodyText = response.body?.string().orEmpty()
+                if (response.code == 401) {
+                    throw UnauthorizedTurnException()
+                }
+                if (!response.isSuccessful) {
+                    throw IllegalStateException("TURN broker returned HTTP ${response.code}")
+                }
+                parseTurnResponse(bodyText)
+            }
+        }
+
     internal data class ParsedTurnPayload(
         val ttlSeconds: Long,
         val turnServers: List<PeerConnection.IceServer>,
@@ -163,18 +188,25 @@ object TurnCredentialProvider {
     )
 
     internal fun parseTurnResponse(jsonBody: String): ParsedTurnPayload {
-        val root = JSONObject(jsonBody)
-        val ttl = root.optLong("ttl", 3600L).coerceIn(120L, 86_400L)
-        val array = root.optJSONArray("iceServers") ?: JSONArray()
+        val root = JsonMiniParser(jsonBody).parseValue() as? Map<*, *>
+            ?: throw IllegalArgumentException("TURN response root must be a JSON object")
+        val rawTtl = (root["ttl"] as? Number)?.toLong() ?: 3600L
+        val ttl = rawTtl.coerceIn(120L, 86_400L)
+
+        val serverMaps: List<Map<*, *>> = when (val ice = root["iceServers"]) {
+            is List<*> -> ice.filterIsInstance<Map<*, *>>()
+            is Map<*, *> -> listOf(ice)
+            else -> emptyList()
+        }
+
         val all = mutableListOf<PeerConnection.IceServer>()
         val turnOnly = mutableListOf<PeerConnection.IceServer>()
 
-        for (i in 0 until array.length()) {
-            val item = array.optJSONObject(i) ?: continue
+        for (item in serverMaps) {
             val urls = extractUrls(item)
             if (urls.isEmpty()) continue
-            val username = item.optString("username", "")
-            val credential = item.optString("credential", "")
+            val username = (item["username"] as? String).orEmpty()
+            val credential = (item["credential"] as? String).orEmpty()
             val builder = PeerConnection.IceServer.builder(urls)
             if (username.isNotBlank() && credential.isNotBlank()) {
                 builder.setUsername(username)
@@ -189,14 +221,153 @@ object TurnCredentialProvider {
         return ParsedTurnPayload(ttlSeconds = ttl, turnServers = turnOnly, allServers = all)
     }
 
-    private fun extractUrls(item: JSONObject): List<String> {
-        val urlsArray = item.optJSONArray("urls")
-        if (urlsArray != null) {
-            return (0 until urlsArray.length())
-                .mapNotNull { urlsArray.optString(it)?.takeIf { u -> u.isNotBlank() } }
+    private fun extractUrls(item: Map<*, *>): List<String> {
+        val urlsValue = item["urls"] ?: item["url"]
+        return when (urlsValue) {
+            is List<*> -> urlsValue.mapNotNull { (it as? String)?.takeIf { u -> u.isNotBlank() } }
+            is String -> listOfNotNull(urlsValue.takeIf { it.isNotBlank() })
+            else -> emptyList()
         }
-        val singleUrls = item.optString("urls", "").takeIf { it.isNotBlank() }
-            ?: item.optString("url", "").takeIf { it.isNotBlank() }
-        return listOfNotNull(singleUrls)
+    }
+
+    private class JsonMiniParser(private val src: String) {
+        private var pos = 0
+
+        fun parseValue(): Any? {
+            skipWhitespace()
+            if (pos >= src.length) throw IllegalArgumentException("Unexpected end of JSON")
+            return when (val ch = src[pos]) {
+                '{' -> parseObject()
+                '[' -> parseArray()
+                '"' -> parseString()
+                't' -> expectLiteral("true", true)
+                'f' -> expectLiteral("false", false)
+                'n' -> expectLiteral("null", null)
+                '-', in '0'..'9' -> parseNumber()
+                else -> throw IllegalArgumentException("Unexpected JSON char '$ch' at $pos")
+            }
+        }
+
+        private fun parseObject(): Map<String, Any?> {
+            pos++ // '{'
+            val map = linkedMapOf<String, Any?>()
+            skipWhitespace()
+            if (peek('}')) {
+                pos++
+                return map
+            }
+            while (true) {
+                skipWhitespace()
+                if (!peek('"')) throw IllegalArgumentException("Expected object key at $pos")
+                val key = parseString()
+                skipWhitespace()
+                expect(':')
+                val value = parseValue()
+                map[key] = value
+                skipWhitespace()
+                when {
+                    peek(',') -> pos++
+                    peek('}') -> {
+                        pos++
+                        return map
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or '}' at $pos")
+                }
+            }
+        }
+
+        private fun parseArray(): List<Any?> {
+            pos++ // '['
+            val list = mutableListOf<Any?>()
+            skipWhitespace()
+            if (peek(']')) {
+                pos++
+                return list
+            }
+            while (true) {
+                list.add(parseValue())
+                skipWhitespace()
+                when {
+                    peek(',') -> pos++
+                    peek(']') -> {
+                        pos++
+                        return list
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or ']' at $pos")
+                }
+            }
+        }
+
+        private fun parseString(): String {
+            expect('"')
+            val sb = StringBuilder()
+            while (pos < src.length) {
+                val ch = src[pos++]
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (pos >= src.length) throw IllegalArgumentException("Unterminated escape")
+                        when (val esc = src[pos++]) {
+                            '"', '\\', '/' -> sb.append(esc)
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                if (pos + 4 > src.length) throw IllegalArgumentException("Invalid unicode escape")
+                                val code = src.substring(pos, pos + 4).toInt(16)
+                                sb.append(code.toChar())
+                                pos += 4
+                            }
+                            else -> sb.append(esc)
+                        }
+                    }
+                    else -> sb.append(ch)
+                }
+            }
+            throw IllegalArgumentException("Unterminated JSON string")
+        }
+
+        private fun parseNumber(): Number {
+            val start = pos
+            if (peek('-')) pos++
+            while (pos < src.length && src[pos].isDigit()) pos++
+            var isFloat = false
+            if (pos < src.length && src[pos] == '.') {
+                isFloat = true
+                pos++
+                while (pos < src.length && src[pos].isDigit()) pos++
+            }
+            if (pos < src.length && (src[pos] == 'e' || src[pos] == 'E')) {
+                isFloat = true
+                pos++
+                if (pos < src.length && (src[pos] == '+' || src[pos] == '-')) pos++
+                while (pos < src.length && src[pos].isDigit()) pos++
+            }
+            val token = src.substring(start, pos)
+            return if (isFloat) token.toDouble() else token.toLong()
+        }
+
+        private fun <T> expectLiteral(literal: String, value: T): T {
+            if (!src.startsWith(literal, pos)) {
+                throw IllegalArgumentException("Expected '$literal' at $pos")
+            }
+            pos += literal.length
+            return value
+        }
+
+        private fun skipWhitespace() {
+            while (pos < src.length && src[pos].isWhitespace()) pos++
+        }
+
+        private fun peek(c: Char): Boolean = pos < src.length && src[pos] == c
+
+        private fun expect(c: Char) {
+            if (pos >= src.length || src[pos] != c) {
+                throw IllegalArgumentException("Expected '$c' at $pos")
+            }
+            pos++
+        }
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forum
@@ -136,8 +137,9 @@ fun NotificationsScreen(
                             itemsIndexed(list, key = { index, notif -> "${notif.id.ifBlank { "notif" }}_$index" }) { _, notif ->
                                 val (icon, tint) = when (notif.type) {
                                     "friend_request" -> Icons.Filled.PersonAdd to EmeraldPrimary
-                                    "like" -> Icons.Filled.Favorite to CallDeclineRed
-                                    "comment" -> Icons.Filled.ChatBubble to InfoBlue
+                                    "friend_accepted" -> Icons.Filled.CheckCircle to EmeraldPrimary
+                                    "like", "video_like", "reel_like" -> Icons.Filled.Favorite to CallDeclineRed
+                                    "comment", "video_comment", "reel_comment" -> Icons.Filled.ChatBubble to InfoBlue
                                     "call" -> Icons.Filled.Call to EmeraldPrimary
                                     else -> Icons.Filled.Forum to EmeraldPrimary
                                 }

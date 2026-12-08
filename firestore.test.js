@@ -325,6 +325,23 @@ test("Conversations & Messages: participant isolation and membership checks", as
   await assertSucceeds(
     bobDb.collection("conversations").doc("dm_alice_bob").collection("messages").where("participantUids", "array-contains", BOB_UID).get()
   );
+
+  // Alice can mark Bob's message as seen; Charlie cannot update seenBy; Alice cannot tamper text
+  await assertSucceeds(
+    aliceDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_1").update({
+      seenBy: [BOB_UID, ALICE_UID],
+    })
+  );
+  await assertFails(
+    charlieDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_1").update({
+      seenBy: [BOB_UID, CHARLIE_UID],
+    })
+  );
+  await assertFails(
+    aliceDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_1").update({
+      text: "Edited",
+    })
+  );
 });
 
 test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and terminal state locking", async () => {
@@ -478,8 +495,25 @@ test("Friendships & Notifications: cross-user safety and constraints", async () 
       createdAt: pastDate(1000),
     })
   );
+  // Bob notifies Alice when accepting friend request
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_2").set({
+      recipientId: ALICE_UID,
+      senderId: BOB_UID,
+      senderName: "Bob",
+      type: "friend_accepted",
+      title: "Request Accepted",
+      body: "Bob accepted your friend request",
+      targetId: BOB_UID,
+      read: false,
+      createdAt: pastDate(800),
+    })
+  );
   await assertFails(
     aliceDb.collection("users").doc(BOB_UID).collection("notifications").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications").get()
   );
   await assertSucceeds(
     bobDb.collection("users").doc(BOB_UID).collection("notifications").doc("n_1").update({
@@ -487,3 +521,527 @@ test("Friendships & Notifications: cross-user safety and constraints", async () 
     })
   );
 });
+
+test("FCM tokens: strictly owner-isolated create, update, list, delete and cross-user denial", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("fcm_tokens").doc("tok_abc123").set({
+      userId: ALICE_UID,
+      token: "fcm_device_token_sample_1234567890",
+      platform: "android",
+      appVersion: "1.6",
+      updatedAt: pastDate(1000),
+    })
+  );
+
+  // Alice can list and delete her own FCM tokens (e.g. on sign-out)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("fcm_tokens").get()
+  );
+
+  // Bob cannot read, write, list, or delete Alice's FCM tokens
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("fcm_tokens").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("fcm_tokens").doc("tok_bob").set({
+      userId: BOB_UID,
+      token: "spoofed_token_1234567890",
+      platform: "android",
+      updatedAt: pastDate(1000),
+    })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("fcm_tokens").doc("tok_abc123").delete()
+  );
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("fcm_tokens").doc("tok_abc123").delete()
+  );
+});
+
+test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and Sending->Sent->Seen flow", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const created = pastDate(8000);
+
+  // Two distinct Gmail accounts create separate private & public records
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("private").doc("account").set({
+      userId: ALICE_UID,
+      email: "gmail1@example.com",
+      darkMode: true,
+      notificationsEnabled: true,
+      language: "Urdu",
+      blockedUserIds: [CHARLIE_UID],
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("private").doc("account").set({
+      userId: BOB_UID,
+      email: "gmail2@example.com",
+      darkMode: false,
+      notificationsEnabled: true,
+      language: "English",
+      blockedUserIds: [],
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  // Verify neither account can read the other's private settings/email/blocklist
+  await assertFails(
+    aliceDb.collection("users").doc(BOB_UID).collection("private").doc("account").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("private").doc("account").get()
+  );
+
+  // Separate conversation between Alice & Bob is invisible to Charlie
+  await assertSucceeds(
+    aliceDb.collection("conversations").doc("dm_alice_123_bob_456").set({
+      title: "",
+      groupChat: false,
+      participantUids: [ALICE_UID, BOB_UID],
+      createdBy: ALICE_UID,
+      lastMessageText: "Hello Bob",
+      lastMessageSenderId: ALICE_UID,
+      typingUids: [],
+      lastMessageAt: created,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+  await assertFails(
+    charlieDb.collection("conversations").where("participantUids", "array-contains", ALICE_UID).get()
+  );
+
+  // Step 1: Alice sends message -> initial seenBy=[ALICE_UID] (Sent/Delivered, not yet seen by Bob)
+  const msgRefAlice = aliceDb.collection("conversations").doc("dm_alice_123_bob_456").collection("messages").doc("m_receipt_1");
+  await assertSucceeds(
+    msgRefAlice.set({
+      conversationId: "dm_alice_123_bob_456",
+      senderId: ALICE_UID,
+      senderName: "Alice",
+      text: "Testing receipt state",
+      messageType: "text",
+      participantUids: [ALICE_UID, BOB_UID],
+      seenBy: [ALICE_UID],
+      createdAt: pastDate(2000),
+    })
+  );
+
+  const beforeSeenSnap = await msgRefAlice.get();
+  if (beforeSeenSnap.data().seenBy.includes(BOB_UID)) {
+    throw new Error("Expected message NOT to be marked seen by Bob initially");
+  }
+
+  // Step 2: Bob opens chat and marks message as seen
+  const msgRefBob = bobDb.collection("conversations").doc("dm_alice_123_bob_456").collection("messages").doc("m_receipt_1");
+  await assertSucceeds(
+    msgRefBob.update({
+      seenBy: [ALICE_UID, BOB_UID],
+    })
+  );
+
+  // Step 3: Alice verifies seenBy now includes BOB_UID -> UI renders "Seen"
+  const afterSeenSnap = await msgRefAlice.get();
+  if (!afterSeenSnap.data().seenBy.includes(BOB_UID)) {
+    throw new Error("Expected Alice to observe Bob in seenBy after Bob viewed message");
+  }
+
+  // Negative: Bob cannot erase Alice from seenBy
+  await assertFails(
+    msgRefBob.update({
+      seenBy: [BOB_UID],
+    })
+  );
+});
+
+test("Video Feed: upload metadata validation, likes, comments, shares, notifications, and owner-only deletion", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastDate(10000);
+
+  // Unauthenticated cannot list videos or read liked_videos
+  await assertFails(
+    unauthDb.collection("videos").where("visibility", "==", "public").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("liked_videos").get()
+  );
+
+  // Reject invalid VideoPost creates (spoofed authorId, non-https URL, bad storagePath, oversized, non-zero counts, extra id key)
+  const validVideoPayload = {
+    authorId: ALICE_UID,
+    authorName: "Alice Khan",
+    authorHandle: "@alice",
+    caption: "Morning Mountain Ride",
+    description: "Short clip from today's trail.",
+    videoUrl: "https://res.cloudinary.com/demo/video/upload/v1733450000/tj_chatt/videos/alice_123/vid_1/video.mp4",
+    thumbnailUrl: "https://res.cloudinary.com/demo/image/upload/v1733450000/tj_chatt/videos/alice_123/vid_1/thumbnail.jpg",
+    storagePath: "tj_chatt/videos/alice_123/vid_1/video",
+    thumbnailStoragePath: "tj_chatt/videos/alice_123/vid_1/thumbnail",
+    mimeType: "video/mp4",
+    fileSizeBytes: 5242880,
+    durationMs: 24500,
+    visibility: "public",
+    likesCount: 0,
+    commentsCount: 0,
+    sharesCount: 0,
+    createdAt: created,
+    updatedAt: created,
+  };
+
+  await assertFails(
+    bobDb.collection("videos").doc("vid_bad_author").set({
+      ...validVideoPayload,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("videos").doc("vid_bad_url").set({
+      ...validVideoPayload,
+      videoUrl: "http://insecure.example.com/video.mp4",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("videos").doc("vid_bad_path").set({
+      ...validVideoPayload,
+      storagePath: "videos/bob_456/vid_1/video.mp4",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("videos").doc("vid_oversize").set({
+      ...validVideoPayload,
+      fileSizeBytes: 104857601,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("videos").doc("vid_nonzero").set({
+      ...validVideoPayload,
+      likesCount: 5,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("videos").doc("vid_extra_id").set({
+      ...validVideoPayload,
+      id: "vid_extra_id",
+    })
+  );
+
+  // Valid create succeeds
+  await assertSucceeds(
+    aliceDb.collection("videos").doc("vid_1").set(validVideoPayload)
+  );
+
+  // Unfiltered list fails; visibility-filtered list succeeds
+  await assertFails(bobDb.collection("videos").get());
+  await assertSucceeds(
+    bobDb.collection("videos").where("visibility", "==", "public").get()
+  );
+
+  // Bob likes vid_1 (liked_videos + likesCount +1), then unlikes (likesCount -1)
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_videos").doc("vid_1").set({
+      videoId: "vid_1",
+      createdAt: pastDate(4000),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("videos").doc("vid_1").update({
+      likesCount: 1,
+      updatedAt: pastDate(4000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(BOB_UID).collection("liked_videos").get()
+  );
+
+  // Bob sends video_like notification to Alice
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_vlike").set({
+      recipientId: ALICE_UID,
+      senderId: BOB_UID,
+      senderName: "Bob",
+      type: "video_like",
+      title: "Video Liked",
+      body: "Bob liked your video",
+      targetId: "vid_1",
+      read: false,
+      createdAt: pastDate(3500),
+    })
+  );
+
+  // Bob unlikes
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_videos").doc("vid_1").delete()
+  );
+  await assertSucceeds(
+    bobDb.collection("videos").doc("vid_1").update({
+      likesCount: 0,
+      updatedAt: pastDate(3000),
+    })
+  );
+
+  // Bob comments & increments commentsCount, sends video_comment notification, then deletes own comment
+  await assertSucceeds(
+    bobDb.collection("videos").doc("vid_1").collection("comments").doc("vc_1").set({
+      videoId: "vid_1",
+      videoVisibility: "public",
+      authorId: BOB_UID,
+      authorName: "Bob",
+      authorHandle: "@bob",
+      text: "Great ride!",
+      createdAt: pastDate(2500),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("videos").doc("vid_1").update({
+      commentsCount: 1,
+      updatedAt: pastDate(2500),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("videos").doc("vid_1").collection("comments").where("videoVisibility", "==", "public").get()
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_vcomment").set({
+      recipientId: ALICE_UID,
+      senderId: BOB_UID,
+      senderName: "Bob",
+      type: "video_comment",
+      title: "New Video Comment",
+      body: "Bob commented on your video",
+      targetId: "vid_1",
+      read: false,
+      createdAt: pastDate(2400),
+    })
+  );
+  // Alice cannot delete Bob's comment; Bob can delete his own comment
+  await assertFails(
+    aliceDb.collection("videos").doc("vid_1").collection("comments").doc("vc_1").delete()
+  );
+  await assertSucceeds(
+    bobDb.collection("videos").doc("vid_1").collection("comments").doc("vc_1").delete()
+  );
+  await assertSucceeds(
+    bobDb.collection("videos").doc("vid_1").update({
+      commentsCount: 0,
+      updatedAt: pastDate(2200),
+    })
+  );
+
+  // Bob increments share count (+1), cannot tamper caption/storagePath/delete
+  await assertSucceeds(
+    bobDb.collection("videos").doc("vid_1").update({
+      sharesCount: 1,
+      updatedAt: pastDate(2000),
+    })
+  );
+  await assertFails(
+    bobDb.collection("videos").doc("vid_1").update({
+      caption: "Hacked Caption",
+      updatedAt: pastDate(1800),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("videos").doc("vid_1").update({
+      storagePath: "videos/alice_123/vid_1/other.mp4",
+      updatedAt: pastDate(1800),
+    })
+  );
+  await assertFails(bobDb.collection("videos").doc("vid_1").delete());
+
+  // Owner updates caption/description and deletes own video
+  await assertSucceeds(
+    aliceDb.collection("videos").doc("vid_1").update({
+      caption: "Updated Mountain Ride",
+      description: "Edited trail description",
+      updatedAt: pastDate(1500),
+    })
+  );
+  await assertSucceeds(aliceDb.collection("videos").doc("vid_1").delete());
+});
+
+test("Reels: short-video metadata validation, music fields, likes, comments, shares, notifications, and owner-only deletion", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastDate(10000);
+
+  // Unauthenticated cannot list reels or read liked_reels
+  await assertFails(
+    unauthDb.collection("reels").where("visibility", "==", "public").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("liked_reels").get()
+  );
+
+  const validReelPayload = {
+    authorId: ALICE_UID,
+    authorName: "Alice Khan",
+    authorHandle: "@alice",
+    caption: "Sunset Reel #nature",
+    musicTitle: "Emerald Skyline",
+    musicArtist: "TJ Studio",
+    videoUrl: "https://res.cloudinary.com/demo/video/upload/v1733450000/tj_chatt/videos/alice_123/reel_1/video.mp4",
+    thumbnailUrl: "https://res.cloudinary.com/demo/image/upload/v1733450000/tj_chatt/videos/alice_123/reel_1/thumbnail.jpg",
+    storagePath: "tj_chatt/videos/alice_123/reel_1/video",
+    thumbnailStoragePath: "tj_chatt/videos/alice_123/reel_1/thumbnail",
+    mimeType: "video/mp4",
+    fileSizeBytes: 3145728,
+    durationMs: 42000,
+    visibility: "public",
+    likesCount: 0,
+    commentsCount: 0,
+    sharesCount: 0,
+    createdAt: created,
+    updatedAt: created,
+  };
+
+  // Reject spoofed authorId, over-duration (> 180s), oversized musicTitle, extra id key
+  await assertFails(
+    bobDb.collection("reels").doc("reel_bad_author").set({
+      ...validReelPayload,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("reels").doc("reel_too_long").set({
+      ...validReelPayload,
+      durationMs: 180001,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("reels").doc("reel_bad_music").set({
+      ...validReelPayload,
+      musicTitle: "M".repeat(81),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("reels").doc("reel_extra_id").set({
+      ...validReelPayload,
+      id: "reel_extra_id",
+    })
+  );
+
+  // Valid create succeeds
+  await assertSucceeds(
+    aliceDb.collection("reels").doc("reel_1").set(validReelPayload)
+  );
+
+  // Unfiltered list fails; visibility-filtered list succeeds
+  await assertFails(bobDb.collection("reels").get());
+  await assertSucceeds(
+    bobDb.collection("reels").where("visibility", "==", "public").get()
+  );
+
+  // Bob likes reel_1 (liked_reels + likesCount +1 + reel_like notification)
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_reels").doc("reel_1").set({
+      reelId: "reel_1",
+      createdAt: pastDate(4000),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("reels").doc("reel_1").update({
+      likesCount: 1,
+      updatedAt: pastDate(4000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(BOB_UID).collection("liked_reels").get()
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_rlike").set({
+      recipientId: ALICE_UID,
+      senderId: BOB_UID,
+      senderName: "Bob",
+      type: "reel_like",
+      title: "Reel Liked",
+      body: "Bob liked your Reel",
+      targetId: "reel_1",
+      read: false,
+      createdAt: pastDate(3500),
+    })
+  );
+
+  // Bob comments on reel_1 & increments commentsCount, sends reel_comment notification, then deletes own comment
+  await assertSucceeds(
+    bobDb.collection("reels").doc("reel_1").collection("comments").doc("rc_1").set({
+      reelId: "reel_1",
+      reelVisibility: "public",
+      authorId: BOB_UID,
+      authorName: "Bob",
+      authorHandle: "@bob",
+      text: "Amazing Reel!",
+      createdAt: pastDate(2500),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("reels").doc("reel_1").update({
+      commentsCount: 1,
+      updatedAt: pastDate(2500),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("reels").doc("reel_1").collection("comments").where("reelVisibility", "==", "public").get()
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_rcomment").set({
+      recipientId: ALICE_UID,
+      senderId: BOB_UID,
+      senderName: "Bob",
+      type: "reel_comment",
+      title: "New Reel Comment",
+      body: "Bob commented on your Reel",
+      targetId: "reel_1",
+      read: false,
+      createdAt: pastDate(2400),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("reels").doc("reel_1").collection("comments").doc("rc_1").delete()
+  );
+  await assertSucceeds(
+    bobDb.collection("reels").doc("reel_1").collection("comments").doc("rc_1").delete()
+  );
+  await assertSucceeds(
+    bobDb.collection("reels").doc("reel_1").update({
+      commentsCount: 0,
+      updatedAt: pastDate(2200),
+    })
+  );
+
+  // Bob increments share count (+1), cannot hijack caption or delete reel_1
+  await assertSucceeds(
+    bobDb.collection("reels").doc("reel_1").update({
+      sharesCount: 1,
+      updatedAt: pastDate(2000),
+    })
+  );
+  await assertFails(
+    bobDb.collection("reels").doc("reel_1").update({
+      caption: "Hacked Reel",
+      updatedAt: pastDate(1800),
+    })
+  );
+  await assertFails(bobDb.collection("reels").doc("reel_1").delete());
+
+  // Owner updates caption/music and deletes own Reel
+  await assertSucceeds(
+    aliceDb.collection("reels").doc("reel_1").update({
+      caption: "Updated Sunset Reel",
+      musicTitle: "Calm Breeze",
+      updatedAt: pastDate(1500),
+    })
+  );
+  await assertSucceeds(aliceDb.collection("reels").doc("reel_1").delete());
+});
+
+

@@ -1,12 +1,16 @@
 package com.example.ui.navigation
 
+import android.Manifest
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +50,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -69,17 +74,22 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.BuildConfig
 import com.example.R
 import com.example.core.AppStrings
 import com.example.core.LocalAppPreferences
 import com.example.core.LocalAppStrings
+import com.example.core.NotificationDeepLink
 import com.example.core.PreferencesManager
+import com.example.core.TjNotificationHelper
 import com.example.core.UiState
 import com.example.core.stringsForLanguage
 import com.example.data.auth.attemptAutoSignIn
 import com.example.data.auth.signOut
 import com.example.data.repository.ChatAndCallRepository
+import com.example.data.repository.ReelsRepository
 import com.example.data.repository.SocialRepository
+import com.example.data.repository.VideoFeedRepository
 import com.example.ui.components.OfflineBanner
 import com.example.ui.screens.ActiveCallScreen
 import com.example.ui.screens.AiAssistantScreen
@@ -90,6 +100,7 @@ import com.example.ui.screens.HomeFeedScreen
 import com.example.ui.screens.MessagesListScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.ReelsScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
@@ -102,7 +113,11 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.firestoreSettings
 import com.google.firebase.firestore.persistentCacheSettings
+import com.google.firebase.messaging.messaging
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 object TjRoutes {
     const val FEED = "feed"
@@ -113,6 +128,7 @@ object TjRoutes {
     const val SEARCH = "search"
     const val NOTIFICATIONS = "notifications"
     const val SETTINGS = "settings"
+    const val REELS = "reels"
     const val CHAT_DETAIL = "chat/{conversationId}"
     const val USER_PROFILE = "user/{userId}"
     fun chatDetail(conversationId: String) = "chat/${Uri.encode(conversationId)}"
@@ -140,7 +156,11 @@ private val primaryTabs = listOf(
  * UID-keyed state teardown, localization, and Dark/Light theme switching.
  */
 @Composable
-fun TjChattRoot(preferencesManager: PreferencesManager) {
+fun TjChattRoot(
+    preferencesManager: PreferencesManager,
+    pendingDeepLink: NotificationDeepLink? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val localPrefs by preferencesManager.preferences.collectAsStateWithLifecycle(
@@ -196,8 +216,9 @@ fun TjChattRoot(preferencesManager: PreferencesManager) {
                                 userEmail = user.email,
                                 userDisplayName = user.displayName,
                                 userPhotoUrl = user.photoUrl?.toString(),
-                                localPrefs = localPrefs,
-                                preferencesManager = preferencesManager
+                                preferencesManager = preferencesManager,
+                                pendingDeepLink = pendingDeepLink,
+                                onDeepLinkConsumed = onDeepLinkConsumed
                             )
                         }
                     }
@@ -213,8 +234,9 @@ private fun AuthenticatedTjShell(
     userEmail: String?,
     userDisplayName: String?,
     userPhotoUrl: String?,
-    localPrefs: LocalAppPreferences,
-    preferencesManager: PreferencesManager
+    preferencesManager: PreferencesManager,
+    pendingDeepLink: NotificationDeepLink?,
+    onDeepLinkConsumed: () -> Unit
 ) {
     val context = LocalContext.current
     val appContext = context.applicationContext
@@ -222,7 +244,9 @@ private fun AuthenticatedTjShell(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val strings = LocalAppStrings.current
+    val accountPrefs by preferencesManager.preferencesFor(currentUserId).collectAsStateWithLifecycle(
+        initialValue = LocalAppPreferences()
+    )
     val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
 
     val mainViewModel: MainViewModel = viewModel(
@@ -240,9 +264,19 @@ private fun AuthenticatedTjShell(
                 }
                 val socialRepo = SocialRepository(db)
                 val chatRepo = ChatAndCallRepository(db, socialRepository = socialRepo)
+                val videoRepo = VideoFeedRepository(
+                    db = db,
+                    socialRepository = socialRepo
+                )
+                val reelsRepo = ReelsRepository(
+                    db = db,
+                    socialRepository = socialRepo
+                )
                 MainViewModel(
                     socialRepository = socialRepo,
                     chatAndCallRepository = chatRepo,
+                    videoFeedRepository = videoRepo,
+                    reelsRepository = reelsRepo,
                     preferencesManager = preferencesManager,
                     currentUserId = currentUserId
                 )
@@ -270,6 +304,14 @@ private fun AuthenticatedTjShell(
     val privateAccountState by mainViewModel.privateAccountState.collectAsStateWithLifecycle()
     val activeMessagesState by mainViewModel.activeMessagesState.collectAsStateWithLifecycle()
     val activeCommentsState by mainViewModel.activeCommentsState.collectAsStateWithLifecycle()
+    val videosState by mainViewModel.videosState.collectAsStateWithLifecycle()
+    val likedVideoIdsState by mainViewModel.likedVideoIdsState.collectAsStateWithLifecycle()
+    val activeVideoCommentsState by mainViewModel.activeVideoCommentsState.collectAsStateWithLifecycle()
+    val videoUploadState by mainViewModel.videoUploadState.collectAsStateWithLifecycle()
+    val reelsState by mainViewModel.reelsState.collectAsStateWithLifecycle()
+    val likedReelIdsState by mainViewModel.likedReelIdsState.collectAsStateWithLifecycle()
+    val activeReelCommentsState by mainViewModel.activeReelCommentsState.collectAsStateWithLifecycle()
+    val reelUploadState by mainViewModel.reelUploadState.collectAsStateWithLifecycle()
     val statusMessage by mainViewModel.statusMessage.collectAsStateWithLifecycle()
     val isRefreshingDirectory by mainViewModel.isRefreshingDirectory.collectAsStateWithLifecycle()
 
@@ -311,12 +353,17 @@ private fun AuthenticatedTjShell(
     val rawProfiles = (publicProfilesState as? UiState.Success)?.data.orEmpty()
     val rawPosts = (postsState as? UiState.Success)?.data.orEmpty()
     val likedIds = (likedPostIdsState as? UiState.Success)?.data.orEmpty()
+    val rawVideos = (videosState as? UiState.Success)?.data.orEmpty()
+    val likedVideoIds = (likedVideoIdsState as? UiState.Success)?.data.orEmpty()
+    val likedReelIds = (likedReelIdsState as? UiState.Success)?.data.orEmpty()
     val friendships = (friendshipsState as? UiState.Success)?.data.orEmpty()
     val conversations = (conversationsState as? UiState.Success)?.data.orEmpty()
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
     val activeCall = (activeCallsState as? UiState.Success)?.data?.firstOrNull()
     val privateAccount = (privateAccountState as? UiState.Success)?.data
     val blockedSet = remember(privateAccount) { privateAccount?.blockedUserIds.orEmpty().toSet() }
+    var requestedFeedTab by remember { mutableStateOf<Int?>(null) }
+    var requestedReelId by remember { mutableStateOf<String?>(null) }
 
     val visibleProfiles = remember(rawProfiles, blockedSet) {
         rawProfiles.filter { it.userId !in blockedSet }
@@ -328,6 +375,19 @@ private fun AuthenticatedTjShell(
         }
     }
     val visiblePosts = (visiblePostsState as? UiState.Success)?.data.orEmpty()
+    val visibleVideosState = remember(videosState, blockedSet) {
+        when (val s = videosState) {
+            is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
+            else -> s
+        }
+    }
+    val visibleVideos = (visibleVideosState as? UiState.Success)?.data.orEmpty()
+    val visibleReelsState = remember(reelsState, blockedSet) {
+        when (val s = reelsState) {
+            is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
+            else -> s
+        }
+    }
     val visibleStoriesState = remember(storiesState, blockedSet) {
         when (val s = storiesState) {
             is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
@@ -360,21 +420,83 @@ private fun AuthenticatedTjShell(
         mainViewModel.syncFriendsCount(acceptedFriendsCount)
     }
 
-    // In-app live alert when a new unread notification arrives while online
+    LaunchedEffect(
+        privateAccount?.userId,
+        privateAccount?.darkMode,
+        privateAccount?.notificationsEnabled,
+        privateAccount?.language
+    ) {
+        privateAccount?.let { account ->
+            mainViewModel.syncPreferencesFromAccount(account)
+        }
+    }
+
+    // Register this device's FCM token under the authenticated user's isolated subcollection
+    LaunchedEffect(currentUserId) {
+        try {
+            val fcmToken = Firebase.messaging.token.await()
+            if (fcmToken.isNotBlank()) {
+                mainViewModel.registerDeviceFcmToken(fcmToken, BuildConfig.VERSION_NAME)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+        }
+    }
+
+    // Request Android 13+ runtime notification permission once when signed in
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+    var notifPermissionRequested by remember(currentUserId) { mutableStateOf(false) }
+    LaunchedEffect(currentUserId, accountPrefs.notificationsEnabled) {
+        TjNotificationHelper.ensureChannels(appContext)
+        if (
+            accountPrefs.notificationsEnabled &&
+            !notifPermissionRequested &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !TjNotificationHelper.canPostNotifications(appContext)
+        ) {
+            notifPermissionRequested = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // In-app snackbar + OS notification banner when a new unread notification arrives while app is open
     var lastAlertedNotifId by remember { mutableStateOf<String?>(null) }
     var notificationsPrimed by remember { mutableStateOf(false) }
-    LaunchedEffect(notifications, localPrefs.notificationsEnabled) {
+    LaunchedEffect(notifications, accountPrefs.notificationsEnabled) {
         val newestUnread = notifications.firstOrNull { !it.read }
         if (!notificationsPrimed) {
             notificationsPrimed = true
             lastAlertedNotifId = newestUnread?.id
         } else if (
-            localPrefs.notificationsEnabled &&
+            accountPrefs.notificationsEnabled &&
             newestUnread != null &&
             newestUnread.id != lastAlertedNotifId
         ) {
             lastAlertedNotifId = newestUnread.id
+            TjNotificationHelper.showActivityNotification(appContext, newestUnread)
             snackbarHostState.showSnackbar("${newestUnread.title}: ${newestUnread.body}")
+        }
+    }
+
+    // High-priority Android notification for incoming ringing calls
+    var lastCallNotifId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(activeCall?.id, activeCall?.status, accountPrefs.notificationsEnabled) {
+        val call = activeCall
+        if (call != null &&
+            call.calleeId == currentUserId &&
+            call.status == "ringing" &&
+            accountPrefs.notificationsEnabled
+        ) {
+            if (call.id != lastCallNotifId) {
+                lastCallNotifId = call.id
+                TjNotificationHelper.showIncomingCallNotification(appContext, call)
+            }
+        } else {
+            lastCallNotifId = null
+            TjNotificationHelper.cancelIncomingCallNotification(appContext)
         }
     }
 
@@ -394,11 +516,71 @@ private fun AuthenticatedTjShell(
         }
     }
 
+    val currentActiveCall by rememberUpdatedState(activeCall)
+    LaunchedEffect(pendingDeepLink, currentUserId) {
+        val link = pendingDeepLink ?: return@LaunchedEffect
+        if (link.recipientId.isNotBlank() && link.recipientId != currentUserId) {
+            onDeepLinkConsumed()
+            return@LaunchedEffect
+        }
+        when (link.type) {
+            "message" -> {
+                val convId = link.conversationId.ifBlank { link.targetId }
+                if (convId.isNotBlank()) {
+                    openChatById(convId)
+                } else {
+                    navController.navigate(TjRoutes.CHATS) { launchSingleTop = true }
+                }
+            }
+            "friend_request" -> {
+                navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
+            }
+            "friend_accepted" -> {
+                if (link.targetId.isNotBlank()) {
+                    navigateToAuthorProfile(link.targetId)
+                } else {
+                    navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
+                }
+            }
+            "call" -> {
+                val ringing = currentActiveCall
+                val callAlreadyVisible = ringing != null &&
+                    (link.callId.isBlank() || ringing.id == link.callId)
+                if (!callAlreadyVisible && link.targetId.isNotBlank()) {
+                    mainViewModel.openDirectChat(link.targetId, openChatById)
+                }
+            }
+            "like", "comment" -> {
+                navController.navigate(TjRoutes.FEED) {
+                    popUpTo(TjRoutes.FEED) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+            "video_like", "video_comment" -> {
+                requestedFeedTab = 2
+                navController.navigate(TjRoutes.FEED) {
+                    popUpTo(TjRoutes.FEED) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+            "reel_like", "reel_comment" -> {
+                requestedReelId = link.targetId.takeIf { it.isNotBlank() }
+                navController.navigate(TjRoutes.REELS) {
+                    launchSingleTop = true
+                }
+            }
+        }
+        onDeepLinkConsumed()
+    }
+
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showPrimaryNav = currentRoute in primaryTabs.map { it.route }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalAppStrings provides stringsForLanguage(accountPrefs.language)) {
+        TJChattTheme(darkTheme = accountPrefs.darkMode) {
+            val strings = LocalAppStrings.current
+            Box(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
             if (isWideScreen && showPrimaryNav) {
                 NavigationRail(modifier = Modifier.fillMaxHeight()) {
@@ -427,7 +609,7 @@ private fun AuthenticatedTjShell(
             Scaffold(
                 modifier = Modifier.weight(1f),
                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                contentWindowInsets = WindowInsets.navigationBars,
+                contentWindowInsets = if (currentRoute == TjRoutes.REELS) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars,
                 bottomBar = {
                     if (!isWideScreen && showPrimaryNav) {
                         NavigationBar {
@@ -477,10 +659,19 @@ private fun AuthenticatedTjShell(
                                 likedPostIds = likedIds,
                                 storiesState = visibleStoriesState,
                                 commentsState = activeCommentsState,
+                                videosState = visibleVideosState,
+                                likedVideoIds = likedVideoIds,
+                                videoCommentsState = activeVideoCommentsState,
+                                videoUploadState = videoUploadState,
+                                requestedFeedTab = requestedFeedTab,
+                                onFeedTabRequestConsumed = { requestedFeedTab = null },
                                 unreadNotificationCount = unreadNotifications,
                                 onRefreshFeed = { mainViewModel.refreshDirectory() },
                                 onOpenFriends = {
                                     navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
+                                },
+                                onOpenReels = {
+                                    navController.navigate(TjRoutes.REELS) { launchSingleTop = true }
                                 },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
                                 onOpenNotifications = { navController.navigate(TjRoutes.NOTIFICATIONS) },
@@ -492,6 +683,26 @@ private fun AuthenticatedTjShell(
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
+                                onUploadVideo = { videoUri, caption, desc, customThumbUri, cachedMeta ->
+                                    mainViewModel.uploadVideo(
+                                        context = context,
+                                        videoUri = videoUri,
+                                        caption = caption,
+                                        description = desc,
+                                        customThumbnailUri = customThumbUri,
+                                        cachedMetadata = cachedMeta
+                                    )
+                                },
+                                onCancelVideoUpload = { mainViewModel.cancelVideoUpload() },
+                                onResetVideoUploadState = { mainViewModel.resetVideoUploadState() },
+                                onToggleVideoLike = { video, liked -> mainViewModel.toggleVideoLike(video, liked) },
+                                onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
+                                onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
+                                onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
+                                onDeleteVideoComment = { video, cmtId -> mainViewModel.deleteVideoComment(video, cmtId) },
+                                onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
+                                onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
+                                onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
                                 onBlockUser = { targetUid ->
                                     mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
                                 },
@@ -561,6 +772,9 @@ private fun AuthenticatedTjShell(
                             val myPosts = remember(rawPosts, currentUserId) {
                                 rawPosts.filter { it.authorId == currentUserId }
                             }
+                            val myVideos = remember(rawVideos, currentUserId) {
+                                rawVideos.filter { it.authorId == currentUserId }
+                            }
                             val storiesCount = remember(storiesState, currentUserId) {
                                 (storiesState as? UiState.Success)?.data?.count { it.authorId == currentUserId } ?: 0
                             }
@@ -574,6 +788,9 @@ private fun AuthenticatedTjShell(
                                 myPosts = myPosts,
                                 likedPostIds = likedIds,
                                 commentsState = activeCommentsState,
+                                myVideos = myVideos,
+                                likedVideoIds = likedVideoIds,
+                                videoCommentsState = activeVideoCommentsState,
                                 friendsCount = acceptedFriendsCount,
                                 storiesCount = storiesCount,
                                 onOpenSettings = { navController.navigate(TjRoutes.SETTINGS) },
@@ -596,6 +813,14 @@ private fun AuthenticatedTjShell(
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
+                                onToggleVideoLike = { video, liked -> mainViewModel.toggleVideoLike(video, liked) },
+                                onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
+                                onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
+                                onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
+                                onDeleteVideoComment = { video, cmtId -> mainViewModel.deleteVideoComment(video, cmtId) },
+                                onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
+                                onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
+                                onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
                                 onAuthorClick = navigateToAuthorProfile
                             )
                         }
@@ -607,10 +832,13 @@ private fun AuthenticatedTjShell(
                                 profilesState = visibleProfilesState,
                                 profiles = visibleProfiles,
                                 posts = visiblePosts,
+                                videos = visibleVideos,
                                 conversations = conversations,
                                 friendships = friendships,
                                 likedPostIds = likedIds,
                                 commentsState = activeCommentsState,
+                                likedVideoIds = likedVideoIds,
+                                videoCommentsState = activeVideoCommentsState,
                                 isRefreshingDirectory = isRefreshingDirectory,
                                 onRefreshDirectory = { mainViewModel.refreshDirectory() },
                                 onBack = { navController.popBackStack() },
@@ -628,6 +856,14 @@ private fun AuthenticatedTjShell(
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
+                                onToggleVideoLike = { video, liked -> mainViewModel.toggleVideoLike(video, liked) },
+                                onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
+                                onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
+                                onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
+                                onDeleteVideoComment = { video, cmtId -> mainViewModel.deleteVideoComment(video, cmtId) },
+                                onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
+                                onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
+                                onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
                                 onBlockUser = { targetUid ->
                                     mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
                                 },
@@ -643,6 +879,11 @@ private fun AuthenticatedTjShell(
                                 onNotificationClick = { notif ->
                                     when (notif.type) {
                                         "friend_request" -> navController.navigate(TjRoutes.FRIENDS)
+                                        "friend_accepted" -> if (notif.targetId.isNotBlank()) {
+                                            navigateToAuthorProfile(notif.targetId)
+                                        } else {
+                                            navController.navigate(TjRoutes.FRIENDS)
+                                        }
                                         "message" -> if (notif.targetId.isNotBlank()) {
                                             openChatById(notif.targetId)
                                         }
@@ -653,9 +894,65 @@ private fun AuthenticatedTjShell(
                                             popUpTo(TjRoutes.FEED) { inclusive = false }
                                             launchSingleTop = true
                                         }
+                                        "video_like", "video_comment" -> {
+                                            requestedFeedTab = 2
+                                            navController.navigate(TjRoutes.FEED) {
+                                                popUpTo(TjRoutes.FEED) { inclusive = false }
+                                                launchSingleTop = true
+                                            }
+                                        }
+                                        "reel_like", "reel_comment" -> {
+                                            requestedReelId = notif.targetId.takeIf { it.isNotBlank() }
+                                            navController.navigate(TjRoutes.REELS) {
+                                                launchSingleTop = true
+                                            }
+                                        }
                                         else -> navController.popBackStack()
                                     }
                                 }
+                            )
+                        }
+
+                        composable(TjRoutes.REELS) {
+                            ReelsScreen(
+                                currentUserId = currentUserId,
+                                profiles = visibleProfiles,
+                                conversations = conversations,
+                                reelsState = visibleReelsState,
+                                likedReelIds = likedReelIds,
+                                reelCommentsState = activeReelCommentsState,
+                                reelUploadState = reelUploadState,
+                                initialReelId = requestedReelId,
+                                isPausedByOverlay = activeCall != null,
+                                onInitialReelConsumed = { requestedReelId = null },
+                                onBack = { navController.popBackStack() },
+                                onUploadReel = { uri, caption, musicTitle, musicArtist, thumbUri, meta ->
+                                    mainViewModel.uploadReel(
+                                        context = context,
+                                        videoUri = uri,
+                                        caption = caption,
+                                        musicTitle = musicTitle,
+                                        musicArtist = musicArtist,
+                                        customThumbnailUri = thumbUri,
+                                        cachedMetadata = meta
+                                    )
+                                },
+                                onCancelReelUpload = { mainViewModel.cancelReelUpload() },
+                                onResetReelUploadState = { mainViewModel.resetReelUploadState() },
+                                onToggleReelLike = { reel, liked -> mainViewModel.toggleReelLike(reel, liked) },
+                                onOpenReelComments = { reel -> mainViewModel.selectReelForComments(reel.id) },
+                                onCloseReelComments = { mainViewModel.selectReelForComments(null) },
+                                onAddReelComment = { reel, text -> mainViewModel.addReelComment(reel, text) },
+                                onDeleteReelComment = { reel, commentId ->
+                                    mainViewModel.deleteReelComment(reel, commentId)
+                                },
+                                onShareReelExternal = { reel -> mainViewModel.incrementReelShare(reel.id) },
+                                onShareReelToChat = { reel, conv -> mainViewModel.shareReelToConversation(reel, conv) },
+                                onDeleteReel = { reel -> mainViewModel.deleteReel(reel) },
+                                onBlockUser = { targetUid ->
+                                    mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
+                                },
+                                onAuthorClick = navigateToAuthorProfile
                             )
                         }
 
@@ -705,6 +1002,9 @@ private fun AuthenticatedTjShell(
                                 onDeleteMessage = { msgId ->
                                     mainViewModel.deleteMessage(convId, msgId)
                                 },
+                                onMarkMessagesSeen = { msgs ->
+                                    mainViewModel.markConversationMessagesSeen(convId, msgs)
+                                },
                                 onAddGroupMembers = { conv, memberIds ->
                                     mainViewModel.addGroupMembers(conv, memberIds)
                                 },
@@ -723,6 +1023,9 @@ private fun AuthenticatedTjShell(
                             val userPosts = remember(rawPosts, targetUid) {
                                 rawPosts.filter { it.authorId == targetUid }
                             }
+                            val userVideos = remember(rawVideos, targetUid) {
+                                rawVideos.filter { it.authorId == targetUid }
+                            }
                             val rel = remember(friendships, targetUid) {
                                 friendships.firstOrNull { targetUid in it.participantUids }
                             }
@@ -732,10 +1035,13 @@ private fun AuthenticatedTjShell(
                                 targetProfile = targetProfile,
                                 allProfiles = rawProfiles,
                                 userPosts = userPosts,
+                                userVideos = userVideos,
                                 conversations = conversations,
                                 friendship = rel,
                                 likedPostIds = likedIds,
                                 commentsState = activeCommentsState,
+                                likedVideoIds = likedVideoIds,
+                                videoCommentsState = activeVideoCommentsState,
                                 isBlocked = targetUid in blockedSet,
                                 onBack = { navController.popBackStack() },
                                 onMessageUser = { target ->
@@ -754,6 +1060,14 @@ private fun AuthenticatedTjShell(
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
+                                onToggleVideoLike = { video, liked -> mainViewModel.toggleVideoLike(video, liked) },
+                                onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
+                                onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
+                                onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
+                                onDeleteVideoComment = { video, cmtId -> mainViewModel.deleteVideoComment(video, cmtId) },
+                                onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
+                                onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
+                                onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
                                 onAuthorClick = navigateToAuthorProfile
                             )
                         }
@@ -761,7 +1075,7 @@ private fun AuthenticatedTjShell(
                         composable(TjRoutes.SETTINGS) {
                             SettingsScreen(
                                 email = userEmail,
-                                localPrefs = localPrefs,
+                                localPrefs = accountPrefs,
                                 privateAccount = privateAccount,
                                 allProfiles = rawProfiles,
                                 onBack = { navController.popBackStack() },
@@ -772,11 +1086,39 @@ private fun AuthenticatedTjShell(
                                 onToggleBlockUser = { uid, current -> mainViewModel.toggleBlockUser(uid, current) },
                                 onLogout = {
                                     val credManager = CredentialManager.create(context)
+                                    val logoutUid = currentUserId
                                     signOut(
                                         credentialManager = credManager,
                                         scope = scope,
                                         onBeforeFirebaseSignOut = {
-                                            mainViewModel.setOfflineBeforeSignOut()
+                                            try {
+                                                val token = withTimeoutOrNull(500L) {
+                                                    Firebase.messaging.token.await()
+                                                }.orEmpty()
+                                                if (token.isNotBlank() && Firebase.auth.currentUser?.uid == logoutUid) {
+                                                    withTimeoutOrNull(600L) {
+                                                        mainViewModel.unregisterDeviceFcmToken(token)
+                                                    }
+                                                }
+                                            } catch (_: Throwable) {
+                                            }
+                                            try {
+                                                withTimeoutOrNull(500L) {
+                                                    mainViewModel.setOfflineBeforeSignOut()
+                                                }
+                                            } catch (_: Throwable) {
+                                            }
+                                        },
+                                        onSignOutComplete = {
+                                            delay(180L)
+                                            try {
+                                                val db = FirebaseFirestore.getInstance(
+                                                    appContext.getString(R.string.firestore_database_id)
+                                                )
+                                                withTimeoutOrNull(1200L) { db.terminate().await() }
+                                                withTimeoutOrNull(1200L) { db.clearPersistence().await() }
+                                            } catch (_: Throwable) {
+                                            }
                                         }
                                     )
                                 }
@@ -789,23 +1131,28 @@ private fun AuthenticatedTjShell(
 
         // Real-time Incoming / Active Call Overlay with WebRTC peer-to-peer media
         activeCall?.let { call ->
-            val partnerId = if (call.callerId == currentUserId) call.calleeId else call.callerId
-            val partnerProfile = rawProfiles.firstOrNull { it.userId == partnerId }
-            ActiveCallScreen(
-                call = call,
-                currentUserId = currentUserId,
-                partnerProfile = partnerProfile,
-                remoteIceCandidates = activeCallCandidates,
-                relayOnlyMode = localPrefs.turnRelayOnlyTest,
-                onSendOffer = { sdp -> mainViewModel.sendCallOffer(call.id, sdp) },
-                onSendAnswer = { sdp -> mainViewModel.sendCallAnswer(call.id, sdp) },
-                onSendIceCandidate = { sdpMid, index, candidate ->
-                    mainViewModel.sendIceCandidate(call, sdpMid, index, candidate)
-                },
-                onAccept = { mainViewModel.updateCallStatus(call, "accepted") },
-                onDecline = { elapsed -> mainViewModel.updateCallStatus(call, "declined", elapsed) },
-                onEnd = { elapsed -> mainViewModel.updateCallStatus(call, "ended", elapsed) }
-            )
+            key(call.id) {
+                val partnerId = if (call.callerId == currentUserId) call.calleeId else call.callerId
+                val partnerProfile = rawProfiles.firstOrNull { it.userId == partnerId }
+                ActiveCallScreen(
+                    call = call,
+                    currentUserId = currentUserId,
+                    partnerProfile = partnerProfile,
+                    remoteIceCandidates = activeCallCandidates,
+                    relayOnlyMode = accountPrefs.turnRelayOnlyTest,
+                    onSendOffer = { sdp -> mainViewModel.sendCallOffer(call.id, sdp) },
+                    onSendAnswer = { sdp -> mainViewModel.sendCallAnswer(call.id, sdp) },
+                    onSendIceCandidate = { sdpMid, index, candidate ->
+                        mainViewModel.sendIceCandidate(call, sdpMid, index, candidate)
+                    },
+                    onAccept = { mainViewModel.updateCallStatus(call, "accepted") },
+                    onDecline = { elapsed -> mainViewModel.updateCallStatus(call, "declined", elapsed) },
+                    onEnd = { elapsed -> mainViewModel.updateCallStatus(call, "ended", elapsed) },
+                    onMissed = { mainViewModel.updateCallStatus(call, "missed", 0) }
+                )
+            }
+        }
+            }
         }
     }
 }

@@ -8,6 +8,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.core.ImageUtils
 import com.example.core.PreferencesManager
 import com.example.core.UiState
+import com.example.core.VideoMediaMetadata
+import com.example.core.VideoUploadState
+import com.example.core.VideoUtils
 import com.example.data.model.AppNotification
 import com.example.data.model.CallSession
 import com.example.data.model.ChatMessage
@@ -18,14 +21,21 @@ import com.example.data.model.Post
 import com.example.data.model.PostComment
 import com.example.data.model.PrivateAccount
 import com.example.data.model.PublicProfile
+import com.example.data.model.ReelComment
+import com.example.data.model.ReelItem
 import com.example.data.model.Story
+import com.example.data.model.VideoComment
+import com.example.data.model.VideoPost
 import com.example.data.repository.ChatAndCallRepository
+import com.example.data.repository.ReelsRepository
 import com.example.data.repository.SocialRepository
+import com.example.data.repository.VideoFeedRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -37,6 +47,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -48,6 +59,8 @@ import kotlinx.coroutines.launch
 class MainViewModel(
     private val socialRepository: SocialRepository,
     private val chatAndCallRepository: ChatAndCallRepository,
+    private val videoFeedRepository: VideoFeedRepository,
+    private val reelsRepository: ReelsRepository,
     private val preferencesManager: PreferencesManager,
     val currentUserId: String
 ) : ViewModel() {
@@ -60,6 +73,19 @@ class MainViewModel(
 
     private val _activeConversationId = MutableStateFlow<String?>(null)
     private val _activePostForComments = MutableStateFlow<String?>(null)
+    private val _activeVideoForComments = MutableStateFlow<String?>(null)
+    private val _activeReelForComments = MutableStateFlow<String?>(null)
+
+    private val _videoUploadState = MutableStateFlow<VideoUploadState>(VideoUploadState.Idle)
+    val videoUploadState: StateFlow<VideoUploadState> = _videoUploadState.asStateFlow()
+
+    private val _reelUploadState = MutableStateFlow<VideoUploadState>(VideoUploadState.Idle)
+    val reelUploadState: StateFlow<VideoUploadState> = _reelUploadState.asStateFlow()
+
+    private var videoUploadJob: Job? = null
+    private var activeUploadCancel: (() -> Unit)? = null
+    private var reelUploadJob: Job? = null
+    private var activeReelUploadCancel: (() -> Unit)? = null
 
     init {
         Firebase.auth.currentUser?.takeIf { it.uid == currentUserId }?.let { user ->
@@ -113,6 +139,36 @@ class MainViewModel(
                 started = SharingStarted.WhileSubscribed(5000L),
                 initialValue = UiState.Loading
             )
+
+    private fun <K, T> StateFlow<K>.switchToUiStateFlow(
+        tag: String,
+        fallbackError: String,
+        emptyValue: T,
+        isEmptyKey: (K) -> Boolean,
+        upstream: (K) -> Flow<T>
+    ): StateFlow<UiState<T>> =
+        flatMapLatest { key ->
+            if (isEmptyKey(key)) {
+                flowOf(UiState.Success(emptyValue))
+            } else {
+                upstream(key)
+                    .map<T, UiState<T>> { UiState.Success(it) }
+                    .onStart { emit(UiState.Loading) }
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val rootError = firestoreError ?: error
+                        Log.w(tag, fallbackError, rootError)
+                        emit(UiState.Error(rootError.localizedMessage ?: fallbackError))
+                    }
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
 
     val myProfileState: StateFlow<UiState<PublicProfile?>> =
         socialRepository.observeMyProfile(currentUserId)
@@ -174,22 +230,56 @@ class MainViewModel(
             .toUiStateFlow(TAG, "Failed to load account settings")
 
     val activeMessagesState: StateFlow<UiState<List<ChatMessage>>> =
-        _activeConversationId.flatMapLatest { convId ->
-            if (convId.isNullOrBlank()) {
-                flowOf(emptyList())
-            } else {
-                chatAndCallRepository.observeMessages(currentUserId, convId)
-            }
-        }.toUiStateFlow(TAG, "Failed to load messages")
+        _activeConversationId.switchToUiStateFlow(
+            tag = TAG,
+            fallbackError = "Failed to load messages",
+            emptyValue = emptyList(),
+            isEmptyKey = { it.isNullOrBlank() },
+            upstream = { convId -> chatAndCallRepository.observeMessages(currentUserId, convId!!) }
+        )
 
     val activeCommentsState: StateFlow<UiState<List<PostComment>>> =
-        _activePostForComments.flatMapLatest { postId ->
-            if (postId.isNullOrBlank()) {
-                flowOf(emptyList())
-            } else {
-                socialRepository.observeComments(currentUserId, postId)
-            }
-        }.toUiStateFlow(TAG, "Failed to load comments")
+        _activePostForComments.switchToUiStateFlow(
+            tag = TAG,
+            fallbackError = "Failed to load comments",
+            emptyValue = emptyList(),
+            isEmptyKey = { it.isNullOrBlank() },
+            upstream = { postId -> socialRepository.observeComments(currentUserId, postId!!) }
+        )
+
+    val videosState: StateFlow<UiState<List<VideoPost>>> =
+        videoFeedRepository.observeVideos(currentUserId)
+            .toUiStateFlow(TAG, "Failed to load video feed")
+
+    val likedVideoIdsState: StateFlow<UiState<Set<String>>> =
+        videoFeedRepository.observeLikedVideoIds(currentUserId)
+            .toUiStateFlow(TAG, "Failed to load liked videos")
+
+    val activeVideoCommentsState: StateFlow<UiState<List<VideoComment>>> =
+        _activeVideoForComments.switchToUiStateFlow(
+            tag = TAG,
+            fallbackError = "Failed to load video comments",
+            emptyValue = emptyList(),
+            isEmptyKey = { it.isNullOrBlank() },
+            upstream = { videoId -> videoFeedRepository.observeVideoComments(currentUserId, videoId!!) }
+        )
+
+    val reelsState: StateFlow<UiState<List<ReelItem>>> =
+        reelsRepository.observeReels(currentUserId)
+            .toUiStateFlow(TAG, "Failed to load Reels")
+
+    val likedReelIdsState: StateFlow<UiState<Set<String>>> =
+        reelsRepository.observeLikedReelIds(currentUserId)
+            .toUiStateFlow(TAG, "Failed to load liked Reels")
+
+    val activeReelCommentsState: StateFlow<UiState<List<ReelComment>>> =
+        _activeReelForComments.switchToUiStateFlow(
+            tag = TAG,
+            fallbackError = "Failed to load Reel comments",
+            emptyValue = emptyList(),
+            isEmptyKey = { it.isNullOrBlank() },
+            upstream = { reelId -> reelsRepository.observeReelComments(currentUserId, reelId!!) }
+        )
 
     fun clearStatusMessage() {
         _statusMessage.value = null
@@ -201,6 +291,346 @@ class MainViewModel(
 
     fun selectPostForComments(postId: String?) {
         _activePostForComments.value = postId
+    }
+
+    fun selectVideoForComments(videoId: String?) {
+        _activeVideoForComments.value = videoId
+    }
+
+    fun resetVideoUploadState() {
+        val current = _videoUploadState.value
+        if (current !is VideoUploadState.Preparing && current !is VideoUploadState.Uploading) {
+            _videoUploadState.value = VideoUploadState.Idle
+        }
+    }
+
+    fun cancelVideoUpload() {
+        activeUploadCancel?.invoke()
+        activeUploadCancel = null
+        videoUploadJob?.cancel()
+        videoUploadJob = null
+        _videoUploadState.value = VideoUploadState.Idle
+        _statusMessage.value = "Video upload cancelled."
+    }
+
+    fun uploadVideo(
+        context: Context,
+        videoUri: Uri,
+        caption: String,
+        description: String,
+        customThumbnailUri: Uri? = null,
+        cachedMetadata: VideoMediaMetadata? = null
+    ) {
+        val currentState = _videoUploadState.value
+        if (currentState is VideoUploadState.Preparing || currentState is VideoUploadState.Uploading) {
+            return
+        }
+        val appContext = context.applicationContext
+        videoUploadJob = viewModelScope.launch {
+            try {
+                _videoUploadState.value = VideoUploadState.Preparing
+                val metadataResult = if (cachedMetadata != null) {
+                    Result.success(cachedMetadata)
+                } else {
+                    VideoUtils.inspectGalleryVideo(appContext, videoUri)
+                }
+                val metadata = metadataResult.getOrElse { err ->
+                    val message = err.message ?: "Could not inspect selected video."
+                    _videoUploadState.value = VideoUploadState.Error(message)
+                    return@launch
+                }
+
+                val customThumbBytes = if (customThumbnailUri != null) {
+                    val encoded = VideoUtils.encodeCustomThumbnailJpeg(appContext, customThumbnailUri)
+                    if (encoded == null) {
+                        _videoUploadState.value = VideoUploadState.Error(
+                            "Could not process selected thumbnail under 2 MB. Try another image."
+                        )
+                        return@launch
+                    }
+                    encoded
+                } else {
+                    null
+                }
+
+                val result = videoFeedRepository.uploadVideo(
+                    context = appContext,
+                    author = currentProfileOrDefault(),
+                    videoUri = videoUri,
+                    metadata = metadata,
+                    caption = caption,
+                    description = description,
+                    customThumbnailBytes = customThumbBytes,
+                    onCancelHandle = { cancelFn -> activeUploadCancel = cancelFn },
+                    onProgress = { progressState -> _videoUploadState.value = progressState }
+                )
+                activeUploadCancel = null
+                result.fold(
+                    onSuccess = { videoId ->
+                        _videoUploadState.value = VideoUploadState.Success(videoId)
+                        _statusMessage.value = "Video uploaded to feed!"
+                    },
+                    onFailure = { err ->
+                        val msg = err.message ?: "Video upload failed."
+                        _videoUploadState.value = VideoUploadState.Error(msg)
+                    }
+                )
+            } catch (e: CancellationException) {
+                activeUploadCancel?.invoke()
+                activeUploadCancel = null
+                _videoUploadState.value = VideoUploadState.Idle
+                throw e
+            }
+        }
+    }
+
+    fun toggleVideoLike(video: VideoPost, isLiked: Boolean) {
+        viewModelScope.launch {
+            val result = videoFeedRepository.toggleVideoLike(
+                video = video,
+                currentlyLiked = isLiked,
+                actorName = currentProfileOrDefault().displayName
+            )
+            result.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Failed to update video like."
+            }
+        }
+    }
+
+    fun addVideoComment(video: VideoPost, text: String) {
+        viewModelScope.launch {
+            val result = videoFeedRepository.addVideoComment(video, currentProfileOrDefault(), text)
+            result.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Failed to post comment."
+            }
+        }
+    }
+
+    fun deleteVideoComment(video: VideoPost, commentId: String) {
+        viewModelScope.launch {
+            val result = videoFeedRepository.deleteVideoComment(
+                videoId = video.id,
+                commentId = commentId,
+                currentCommentsCount = video.commentsCount
+            )
+            _statusMessage.value = result.fold(
+                onSuccess = { "Comment deleted." },
+                onFailure = { it.localizedMessage ?: "Failed to delete comment." }
+            )
+        }
+    }
+
+    fun incrementVideoShare(videoId: String) {
+        viewModelScope.launch {
+            videoFeedRepository.incrementVideoShare(videoId)
+        }
+    }
+
+    fun shareVideoToConversation(video: VideoPost, conversation: Conversation) {
+        viewModelScope.launch {
+            val summary = buildString {
+                append("🎬 Shared video by ${video.authorName}: ${video.caption}")
+                if (video.description.isNotBlank()) {
+                    append("\n${video.description.take(120)}")
+                }
+                append("\n${video.videoUrl}")
+            }.take(1800)
+            val result = chatAndCallRepository.sendMessage(
+                conversation = conversation,
+                senderName = currentProfileOrDefault().displayName,
+                text = summary,
+                messageType = "text"
+            )
+            if (result.isSuccess) {
+                videoFeedRepository.incrementVideoShare(video.id)
+                _statusMessage.value = "Video shared to chat!"
+            } else {
+                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Failed to share video."
+            }
+        }
+    }
+
+    fun deleteVideo(video: VideoPost) {
+        viewModelScope.launch {
+            val result = videoFeedRepository.deleteVideo(video)
+            _statusMessage.value = result.fold(
+                onSuccess = { "Video deleted." },
+                onFailure = { it.localizedMessage ?: "Failed to delete video." }
+            )
+        }
+    }
+
+    fun selectReelForComments(reelId: String?) {
+        _activeReelForComments.value = reelId
+    }
+
+    fun resetReelUploadState() {
+        val current = _reelUploadState.value
+        if (current !is VideoUploadState.Preparing && current !is VideoUploadState.Uploading) {
+            _reelUploadState.value = VideoUploadState.Idle
+        }
+    }
+
+    fun cancelReelUpload() {
+        activeReelUploadCancel?.invoke()
+        activeReelUploadCancel = null
+        reelUploadJob?.cancel()
+        reelUploadJob = null
+        _reelUploadState.value = VideoUploadState.Idle
+        _statusMessage.value = "Reel upload cancelled."
+    }
+
+    fun uploadReel(
+        context: Context,
+        videoUri: Uri,
+        caption: String,
+        musicTitle: String = "",
+        musicArtist: String = "",
+        customThumbnailUri: Uri? = null,
+        cachedMetadata: VideoMediaMetadata? = null
+    ) {
+        val currentState = _reelUploadState.value
+        if (currentState is VideoUploadState.Preparing || currentState is VideoUploadState.Uploading) {
+            return
+        }
+        val appContext = context.applicationContext
+        reelUploadJob = viewModelScope.launch {
+            try {
+                _reelUploadState.value = VideoUploadState.Preparing
+                val metadataResult = if (cachedMetadata != null) {
+                    Result.success(cachedMetadata)
+                } else {
+                    VideoUtils.inspectGalleryVideo(appContext, videoUri)
+                }
+                val metadata = metadataResult.getOrElse { err ->
+                    val message = err.message ?: "Could not inspect selected Reel."
+                    _reelUploadState.value = VideoUploadState.Error(message)
+                    return@launch
+                }
+
+                VideoUtils.validateReelMetadata(metadata.fileSizeBytes, metadata.durationMs)?.let { msg ->
+                    _reelUploadState.value = VideoUploadState.Error(msg)
+                    return@launch
+                }
+
+                val customThumbBytes = if (customThumbnailUri != null) {
+                    val encoded = VideoUtils.encodeCustomThumbnailJpeg(appContext, customThumbnailUri)
+                    if (encoded == null) {
+                        _reelUploadState.value = VideoUploadState.Error(
+                            "Could not process selected cover under 2 MB. Try another image."
+                        )
+                        return@launch
+                    }
+                    encoded
+                } else {
+                    null
+                }
+
+                val result = reelsRepository.uploadReel(
+                    context = appContext,
+                    author = currentProfileOrDefault(),
+                    videoUri = videoUri,
+                    metadata = metadata,
+                    caption = caption,
+                    musicTitle = musicTitle,
+                    musicArtist = musicArtist,
+                    customThumbnailBytes = customThumbBytes,
+                    onCancelHandle = { cancelFn -> activeReelUploadCancel = cancelFn },
+                    onProgress = { progressState -> _reelUploadState.value = progressState }
+                )
+                activeReelUploadCancel = null
+                result.fold(
+                    onSuccess = { reelId ->
+                        _reelUploadState.value = VideoUploadState.Success(reelId)
+                        _statusMessage.value = "Reel published!"
+                    },
+                    onFailure = { err ->
+                        val msg = err.message ?: "Reel upload failed."
+                        _reelUploadState.value = VideoUploadState.Error(msg)
+                    }
+                )
+            } catch (e: CancellationException) {
+                activeReelUploadCancel?.invoke()
+                activeReelUploadCancel = null
+                _reelUploadState.value = VideoUploadState.Idle
+                throw e
+            }
+        }
+    }
+
+    fun toggleReelLike(reel: ReelItem, isLiked: Boolean) {
+        viewModelScope.launch {
+            val result = reelsRepository.toggleReelLike(
+                reel = reel,
+                currentlyLiked = isLiked,
+                actorName = currentProfileOrDefault().displayName
+            )
+            result.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Failed to update Reel like."
+            }
+        }
+    }
+
+    fun addReelComment(reel: ReelItem, text: String) {
+        viewModelScope.launch {
+            val result = reelsRepository.addReelComment(reel, currentProfileOrDefault(), text)
+            result.onFailure {
+                _statusMessage.value = it.localizedMessage ?: "Failed to post Reel comment."
+            }
+        }
+    }
+
+    fun deleteReelComment(reel: ReelItem, commentId: String) {
+        viewModelScope.launch {
+            val result = reelsRepository.deleteReelComment(
+                reelId = reel.id,
+                commentId = commentId,
+                currentCommentsCount = reel.commentsCount
+            )
+            _statusMessage.value = result.fold(
+                onSuccess = { "Comment deleted." },
+                onFailure = { it.localizedMessage ?: "Failed to delete comment." }
+            )
+        }
+    }
+
+    fun incrementReelShare(reelId: String) {
+        viewModelScope.launch {
+            reelsRepository.incrementReelShare(reelId)
+        }
+    }
+
+    fun shareReelToConversation(reel: ReelItem, conversation: Conversation) {
+        viewModelScope.launch {
+            val musicLabel = ReelsRepository.formatMusicLabel(reel)
+            val summary = buildString {
+                append("🎥 Shared Reel by ${reel.authorName}: ${reel.caption}")
+                append("\n🎵 $musicLabel")
+                append("\n${reel.videoUrl}")
+            }.take(1800)
+            val result = chatAndCallRepository.sendMessage(
+                conversation = conversation,
+                senderName = currentProfileOrDefault().displayName,
+                text = summary,
+                messageType = "text"
+            )
+            if (result.isSuccess) {
+                reelsRepository.incrementReelShare(reel.id)
+                _statusMessage.value = "Reel shared to chat!"
+            } else {
+                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Failed to share Reel."
+            }
+        }
+    }
+
+    fun deleteReel(reel: ReelItem) {
+        viewModelScope.launch {
+            val result = reelsRepository.deleteReel(reel)
+            _statusMessage.value = result.fold(
+                onSuccess = { "Reel deleted." },
+                onFailure = { it.localizedMessage ?: "Failed to delete Reel." }
+            )
+        }
     }
 
     private fun currentProfileOrDefault(): PublicProfile {
@@ -406,6 +836,13 @@ class MainViewModel(
         }
     }
 
+    fun markConversationMessagesSeen(conversationId: String, messages: List<ChatMessage>) {
+        if (conversationId.isBlank() || messages.isEmpty()) return
+        viewModelScope.launch {
+            chatAndCallRepository.markMessagesSeen(conversationId, messages)
+        }
+    }
+
     fun sharePostToConversation(post: Post, conversation: Conversation) {
         viewModelScope.launch {
             val summary = "Shared post by ${post.authorName}: ${post.content.ifBlank { "📷 Photo" }}".take(400)
@@ -426,6 +863,16 @@ class MainViewModel(
     }
 
     fun startCall(callee: PublicProfile, callType: String) {
+        val blockedIds = (privateAccountState.value as? UiState.Success)?.data?.blockedUserIds.orEmpty()
+        if (callee.userId in blockedIds) {
+            _statusMessage.value = "Unblock ${callee.displayName} before placing a call."
+            return
+        }
+        val activeCalls = (activeCallsState.value as? UiState.Success)?.data.orEmpty()
+        if (activeCalls.isNotEmpty()) {
+            _statusMessage.value = "Finish your current call before starting another one."
+            return
+        }
         viewModelScope.launch {
             val result = chatAndCallRepository.startCall(
                 callerName = currentProfileOrDefault().displayName,
@@ -441,8 +888,8 @@ class MainViewModel(
 
     fun updateCallStatus(call: CallSession, status: String, elapsedSeconds: Int = 0) {
         viewModelScope.launch {
-            chatAndCallRepository.updateCallStatus(call.id, status)
-            if (status == "ended" || status == "declined") {
+            val updateResult = chatAndCallRepository.updateCallStatus(call.id, status)
+            if (updateResult.isSuccess && status in listOf("ended", "declined", "missed")) {
                 val partnerId = if (call.callerId == currentUserId) call.calleeId else call.callerId
                 chatAndCallRepository.logCallSummaryToChat(
                     partnerUid = partnerId,
@@ -539,29 +986,50 @@ class MainViewModel(
 
     fun setDarkMode(enabled: Boolean) {
         viewModelScope.launch {
-            preferencesManager.setDarkMode(enabled)
+            preferencesManager.setDarkMode(currentUserId, enabled)
             socialRepository.updatePrivateSettings(darkMode = enabled)
         }
     }
 
     fun setNotificationsEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            preferencesManager.setNotificationsEnabled(enabled)
+            preferencesManager.setNotificationsEnabled(currentUserId, enabled)
             socialRepository.updatePrivateSettings(notificationsEnabled = enabled)
         }
     }
 
     fun setLanguage(language: String) {
         viewModelScope.launch {
-            preferencesManager.setLanguage(language)
+            preferencesManager.setLanguage(currentUserId, language)
             socialRepository.updatePrivateSettings(language = language)
         }
     }
 
     fun setTurnRelayOnlyTest(enabled: Boolean) {
         viewModelScope.launch {
-            preferencesManager.setTurnRelayOnlyTest(enabled)
+            preferencesManager.setTurnRelayOnlyTest(currentUserId, enabled)
         }
+    }
+
+    fun syncPreferencesFromAccount(account: PrivateAccount) {
+        viewModelScope.launch {
+            preferencesManager.syncFromPrivateAccount(
+                uid = currentUserId,
+                darkMode = account.darkMode,
+                notificationsEnabled = account.notificationsEnabled,
+                language = account.language
+            )
+        }
+    }
+
+    fun registerDeviceFcmToken(token: String, appVersion: String) {
+        viewModelScope.launch {
+            socialRepository.registerFcmToken(token = token, appVersion = appVersion)
+        }
+    }
+
+    suspend fun unregisterDeviceFcmToken(token: String) {
+        socialRepository.unregisterFcmToken(uid = currentUserId, token = token)
     }
 
     fun toggleBlockUser(targetUid: String, currentBlocked: List<String>) {

@@ -139,6 +139,7 @@ data class ChatMessage(
     val audioBase64: String = "",
     val durationSec: Long = 0L,
     val participantUids: List<String> = emptyList(),
+    val seenBy: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @get:com.google.firebase.firestore.Exclude val hasPendingWrites: Boolean = false
 )
@@ -193,3 +194,98 @@ data class AiChatMessage(
     val text: String,
     val streaming: Boolean = false
 )
+
+@Keep
+@IgnoreExtraProperties
+data class VideoPost(
+    @DocumentId val id: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorHandle: String = "",
+    val authorAvatarUrl: String = "",
+    val caption: String = "",
+    val description: String = "",
+    val videoUrl: String = "",
+    val thumbnailUrl: String = "",
+    val storagePath: String = "",
+    val thumbnailStoragePath: String = "",
+    val mimeType: String = "video/mp4",
+    val fileSizeBytes: Long = 0L,
+    val durationMs: Long = 0L,
+    val visibility: String = "public",
+    val likesCount: Long = 0L,
+    val commentsCount: Long = 0L,
+    val sharesCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class LikedVideo(
+    @DocumentId val id: String = "",
+    val videoId: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class VideoComment(
+    @DocumentId val id: String = "",
+    val videoId: String = "",
+    val videoVisibility: String = "public",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorHandle: String = "",
+    val text: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ReelItem(
+    @DocumentId val id: String = "",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorHandle: String = "",
+    val authorAvatarUrl: String = "",
+    val caption: String = "",
+    val musicTitle: String = "",
+    val musicArtist: String = "",
+    val videoUrl: String = "",
+    val thumbnailUrl: String = "",
+    val storagePath: String = "",
+    val thumbnailStoragePath: String = "",
+    val mimeType: String = "video/mp4",
+    val fileSizeBytes: Long = 0L,
+    val durationMs: Long = 0L,
+    val visibility: String = "public",
+    val likesCount: Long = 0L,
+    val commentsCount: Long = 0L,
+    val sharesCount: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class LikedReel(
+    @DocumentId val id: String = "",
+    val reelId: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class ReelComment(
+    @DocumentId val id: String = "",
+    val reelId: String = "",
+    val reelVisibility: String = "public",
+    val authorId: String = "",
+    val authorName: String = "",
+    val authorHandle: String = "",
+    val text: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+

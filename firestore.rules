@@ -142,6 +142,7 @@ service cloud.firestore {
              (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 600)) &&
              data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 50 &&
              data.participantUids[0] is string &&
+             (!('seenBy' in data) || isValidStringList(data.seenBy, 50)) &&
              isValidTimestamp(data.createdAt);
     }
 
@@ -176,12 +177,85 @@ service cloud.firestore {
       return data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
              data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
-             data.type in ['friend_request', 'like', 'comment', 'message', 'call'] &&
+             data.type in ['friend_request', 'friend_accepted', 'like', 'comment', 'video_like', 'video_comment', 'reel_like', 'reel_comment', 'message', 'call'] &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 240 &&
              (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
              data.read is bool &&
              isValidTimestamp(data.createdAt);
+    }
+
+    function isValidVideoPost(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
+             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 1000)) &&
+             data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 120 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.videoUrl is string && data.videoUrl.size() >= 8 && data.videoUrl.size() <= 2048 && data.videoUrl.matches('^https://.*') &&
+             (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() >= 8 && data.thumbnailUrl.size() <= 2048 && data.thumbnailUrl.matches('^https://.*'))) &&
+             data.storagePath is string && data.storagePath.size() >= 5 && data.storagePath.size() <= 256 && data.storagePath.matches('^(tj_chatt/)?videos/' + data.authorId + '/.*') &&
+             (!('thumbnailStoragePath' in data) || (data.thumbnailStoragePath is string && data.thumbnailStoragePath.size() >= 5 && data.thumbnailStoragePath.size() <= 256 && data.thumbnailStoragePath.matches('^(tj_chatt/)?videos/' + data.authorId + '/.*'))) &&
+             data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64 && data.mimeType.matches('^video/.*') &&
+             data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000 &&
+             data.visibility == 'public' &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             data.sharesCount is int && data.sharesCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVideoComment(data) {
+      return data.videoId is string && data.videoId.size() >= 1 && data.videoId.size() <= 128 &&
+             data.videoVisibility == 'public' &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReel(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
+             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 1000)) &&
+             data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 150 &&
+             (!('musicTitle' in data) || (data.musicTitle is string && data.musicTitle.size() <= 80)) &&
+             (!('musicArtist' in data) || (data.musicArtist is string && data.musicArtist.size() <= 60)) &&
+             data.videoUrl is string && data.videoUrl.size() >= 8 && data.videoUrl.size() <= 2048 && data.videoUrl.matches('^https://.*') &&
+             (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() >= 8 && data.thumbnailUrl.size() <= 2048 && data.thumbnailUrl.matches('^https://.*'))) &&
+             data.storagePath is string && data.storagePath.size() >= 5 && data.storagePath.size() <= 256 && data.storagePath.matches('^(tj_chatt/)?videos/' + data.authorId + '/.*') &&
+             (!('thumbnailStoragePath' in data) || (data.thumbnailStoragePath is string && data.thumbnailStoragePath.size() >= 5 && data.thumbnailStoragePath.size() <= 256 && data.thumbnailStoragePath.matches('^(tj_chatt/)?videos/' + data.authorId + '/.*'))) &&
+             data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64 && data.mimeType.matches('^video/.*') &&
+             data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
+             data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 180000 &&
+             data.visibility == 'public' &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.commentsCount is int && data.commentsCount >= 0 &&
+             data.sharesCount is int && data.sharesCount >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReelComment(data) {
+      return data.reelId is string && data.reelId.size() >= 1 && data.reelId.size() <= 128 &&
+             data.reelVisibility == 'public' &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 500 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidFcmToken(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.token is string && data.token.size() >= 10 && data.token.size() <= 512 &&
+             data.platform == 'android' &&
+             (!('appVersion' in data) || (data.appVersion is string && data.appVersion.size() <= 32)) &&
+             isValidTimestamp(data.updatedAt);
     }
 
     // --- Collection Rules ---
@@ -249,6 +323,36 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(postId) && request.auth.uid == userId;
     }
 
+    match /users/{userId}/liked_videos/{videoId} {
+      allow get: if isSignedIn() && isValidId(videoId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() && isValidId(videoId) &&
+                       request.auth.uid == userId &&
+                       incoming().videoId == videoId &&
+                       incoming().keys().hasAll(['videoId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['videoId', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       exists(/databases/$(database)/documents/videos/$(videoId));
+
+      allow delete: if isSignedIn() && isValidId(videoId) && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/liked_reels/{reelId} {
+      allow get: if isSignedIn() && isValidId(reelId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() && isValidId(reelId) &&
+                       request.auth.uid == userId &&
+                       incoming().reelId == reelId &&
+                       incoming().keys().hasAll(['reelId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reelId', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       exists(/databases/$(database)/documents/reels/$(reelId));
+
+      allow delete: if isSignedIn() && isValidId(reelId) && request.auth.uid == userId;
+    }
+
     match /users/{userId}/notifications/{notificationId} {
       allow get: if isSignedIn() && isValidId(notificationId) && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
@@ -270,6 +374,20 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
 
       allow delete: if isSignedIn() && isValidId(notificationId) && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/fcm_tokens/{tokenId} {
+      allow get: if isSignedIn() && isValidId(tokenId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create, update: if isSignedIn() && isValidId(tokenId) &&
+                               request.auth.uid == userId &&
+                               incoming().userId == request.auth.uid &&
+                               incoming().keys().hasAll(['userId', 'token', 'platform', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['userId', 'token', 'platform', 'appVersion', 'updatedAt']) &&
+                               isValidFcmToken(incoming());
+
+      allow delete: if isSignedIn() && isValidId(tokenId) && request.auth.uid == userId;
     }
 
     match /posts/{postId} {
@@ -316,6 +434,104 @@ service cloud.firestore {
                          exists(/databases/$(database)/documents/posts/$(postId));
 
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) && existing().authorId == request.auth.uid;
+      }
+    }
+
+    match /videos/{videoId} {
+      allow get: if isSignedIn() && isValidId(videoId) && (resource == null || existing().authorId == request.auth.uid || existing().visibility == 'public');
+      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'public');
+
+      allow create: if isSignedIn() && isValidId(videoId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       incoming().commentsCount == 0 &&
+                       incoming().sharesCount == 0 &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'description', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
+                       isValidVideoPost(incoming());
+
+      allow update: if isSignedIn() && isValidId(videoId) &&
+                       isValidVideoPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().storagePath == existing().storagePath &&
+                       incoming().videoUrl == existing().videoUrl &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'description', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'updatedAt'])) ||
+                         (existing().visibility == 'public' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'updatedAt']) &&
+                          incoming().likesCount >= existing().likesCount - 1 &&
+                          incoming().likesCount <= existing().likesCount + 1 &&
+                          incoming().commentsCount >= existing().commentsCount - 1 &&
+                          incoming().commentsCount <= existing().commentsCount + 1 &&
+                          incoming().sharesCount >= existing().sharesCount &&
+                          incoming().sharesCount <= existing().sharesCount + 1)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(videoId) && existing().authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(videoId) && isValidId(commentId) && (existing().authorId == request.auth.uid || existing().videoVisibility == 'public');
+        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().videoVisibility == 'public');
+
+        allow create: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().videoId == videoId &&
+                         incoming().keys().hasAll(['videoId', 'videoVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['videoId', 'videoVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         isValidVideoComment(incoming()) &&
+                         exists(/databases/$(database)/documents/videos/$(videoId));
+
+        allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) && existing().authorId == request.auth.uid;
+      }
+    }
+
+    match /reels/{reelId} {
+      allow get: if isSignedIn() && isValidId(reelId) && (resource == null || existing().authorId == request.auth.uid || existing().visibility == 'public');
+      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'public');
+
+      allow create: if isSignedIn() && isValidId(reelId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       incoming().commentsCount == 0 &&
+                       incoming().sharesCount == 0 &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
+                       isValidReel(incoming());
+
+      allow update: if isSignedIn() && isValidId(reelId) &&
+                       isValidReel(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().storagePath == existing().storagePath &&
+                       incoming().videoUrl == existing().videoUrl &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'musicTitle', 'musicArtist', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'updatedAt'])) ||
+                         (existing().visibility == 'public' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'updatedAt']) &&
+                          incoming().likesCount >= existing().likesCount - 1 &&
+                          incoming().likesCount <= existing().likesCount + 1 &&
+                          incoming().commentsCount >= existing().commentsCount - 1 &&
+                          incoming().commentsCount <= existing().commentsCount + 1 &&
+                          incoming().sharesCount >= existing().sharesCount &&
+                          incoming().sharesCount <= existing().sharesCount + 1)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(reelId) && existing().authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(reelId) && isValidId(commentId) && (existing().authorId == request.auth.uid || existing().reelVisibility == 'public');
+        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().reelVisibility == 'public');
+
+        allow create: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().reelId == reelId &&
+                         incoming().keys().hasAll(['reelId', 'reelVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['reelId', 'reelVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         isValidReelComment(incoming()) &&
+                         exists(/databases/$(database)/documents/reels/$(reelId));
+
+        allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) && existing().authorId == request.auth.uid;
       }
     }
 
@@ -407,9 +623,16 @@ service cloud.firestore {
                          incoming().conversationId == conversationId &&
                          request.auth.uid in incoming().participantUids &&
                          incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'participantUids', 'createdAt']) &&
-                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoBase64', 'audioBase64', 'durationSec', 'participantUids', 'createdAt']) &&
+                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoBase64', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'createdAt']) &&
                          isValidMessage(incoming()) &&
                          request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids;
+
+        allow update: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
+                         request.auth.uid in existing().participantUids &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['seenBy']) &&
+                         isValidMessage(incoming()) &&
+                         (!('seenBy' in resource.data) || incoming().seenBy.hasAll(existing().seenBy)) &&
+                         request.auth.uid in incoming().seenBy;
 
         allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && existing().senderId == request.auth.uid;
       }

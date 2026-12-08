@@ -3,8 +3,11 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.ToneGenerator
+import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,8 +75,10 @@ import androidx.core.content.ContextCompat
 import com.example.call.CallMediaPhase
 import com.example.call.CallMediaStatus
 import com.example.call.IceResolution
+import com.example.call.TextureViewVideoRenderer
 import com.example.call.TurnCredentialProvider
 import com.example.call.WebRtcCallManager
+import com.example.core.AudioNotePlayer
 import com.example.data.model.CallSession
 import com.example.data.model.IceCandidateDoc
 import com.example.data.model.PublicProfile
@@ -83,11 +89,10 @@ import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldNeon
 import kotlinx.coroutines.delay
-import org.webrtc.SurfaceViewRenderer
 
 /**
  * Full-screen incoming and active Voice / Video Call overlay with Firestore SDP/ICE signaling,
- * authenticated TURN + STUN ICE configuration, automatic reconnect, and live WebRTC media.
+ * authenticated TURN + STUN ICE configuration, TextureView WebRTC video rendering, and live media.
  */
 @Composable
 fun ActiveCallScreen(
@@ -101,19 +106,23 @@ fun ActiveCallScreen(
     onSendIceCandidate: (sdpMid: String, sdpMLineIndex: Int, candidate: String) -> Unit,
     onAccept: () -> Unit,
     onDecline: (Int) -> Unit,
-    onEnd: (Int) -> Unit
+    onEnd: (Int) -> Unit,
+    onMissed: () -> Unit = { onEnd(0) }
 ) {
     val context = LocalContext.current
     val isCaller = call.callerId == currentUserId
     val isIncoming = call.calleeId == currentUserId && call.status == "ringing"
     val partnerName = if (isCaller) call.calleeName else call.callerName
 
-    var isMuted by remember { mutableStateOf(false) }
-    var isSpeakerOn by remember { mutableStateOf(call.callType == "video") }
-    var isVideoEnabled by remember { mutableStateOf(call.callType == "video") }
-    var useFrontCamera by remember { mutableStateOf(true) }
-    var elapsedSeconds by remember { mutableIntStateOf(0) }
-    var hasRemoteVideo by remember { mutableStateOf(false) }
+    var isMuted by remember(call.id) { mutableStateOf(false) }
+    var isSpeakerOn by remember(call.id) { mutableStateOf(call.callType == "video") }
+    var isVideoEnabled by remember(call.id) { mutableStateOf(call.callType == "video") }
+    var useFrontCamera by remember(call.id) { mutableStateOf(true) }
+    var elapsedSeconds by remember(call.id) { mutableIntStateOf(0) }
+    var hasRemoteVideo by remember(call.id) { mutableStateOf(false) }
+    var hasLocalVideo by remember(call.id) { mutableStateOf(false) }
+    var localCameraSlow by remember(call.id) { mutableStateOf(false) }
+    var actionSubmitted by remember(call.id, call.status) { mutableStateOf(false) }
     var iceResolution by remember(call.id) { mutableStateOf<IceResolution?>(null) }
     var mediaStatus by remember(call.id) {
         mutableStateOf(CallMediaStatus(relayOnlyMode = relayOnlyMode))
@@ -138,9 +147,15 @@ fun ActiveCallScreen(
     }
     var permissionPromptLaunched by remember(call.id) { mutableStateOf(false) }
 
+    // Keep system back from navigating NavHost behind the full-screen call overlay
+    BackHandler(enabled = true) {
+        // Users finish/decline active calls explicitly via the call controls.
+    }
+
     val latestOnSendOffer by rememberUpdatedState(onSendOffer)
     val latestOnSendAnswer by rememberUpdatedState(onSendAnswer)
     val latestOnSendIceCandidate by rememberUpdatedState(onSendIceCandidate)
+    val latestOnMissed by rememberUpdatedState(onMissed)
 
     val rtcManager = remember(call.id, call.callType, relayOnlyMode) {
         WebRtcCallManager(
@@ -154,7 +169,12 @@ fun ActiveCallScreen(
                 latestOnSendIceCandidate(sdpMid, index, candidate)
             },
             onMediaStatusChanged = { status -> mediaStatus = status },
-            onRemoteVideoAvailable = { available -> hasRemoteVideo = available }
+            onRemoteVideoAvailable = { available -> hasRemoteVideo = available },
+            onLocalVideoAvailable = { available ->
+                hasLocalVideo = available
+                if (available) localCameraSlow = false
+            },
+            onCameraFacingChanged = { isFront -> useFrontCamera = isFront }
         )
     }
 
@@ -187,8 +207,9 @@ fun ActiveCallScreen(
         iceResolution = TurnCredentialProvider.resolveIceServers()
     }
 
-    // Bind real Android AudioManager call routing once accepted (avoids ToneGenerator contention while ringing)
+    // Stop any playing voice note and manage Android AudioManager routing + WebRTC teardown
     DisposableEffect(call.id) {
+        AudioNotePlayer.stop()
         val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         val previousMode = audioManager?.mode ?: AudioManager.MODE_NORMAL
         @Suppress("DEPRECATION")
@@ -198,6 +219,9 @@ fun ActiveCallScreen(
         onDispose {
             rtcManager.dispose()
             try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    audioManager?.clearCommunicationDevice()
+                }
                 audioManager?.isMicrophoneMute = previousMute
                 @Suppress("DEPRECATION")
                 audioManager?.isSpeakerphoneOn = previousSpeaker
@@ -207,17 +231,11 @@ fun ActiveCallScreen(
         }
     }
 
-    LaunchedEffect(call.id, call.status, isMuted, isSpeakerOn) {
+    LaunchedEffect(call.id, call.status, isMuted, isSpeakerOn, mediaStatus.phase) {
         rtcManager.setMuted(isMuted)
         if (call.status == "accepted") {
             val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            try {
-                audioManager?.mode = AudioManager.MODE_IN_COMMUNICATION
-                audioManager?.isMicrophoneMute = isMuted
-                @Suppress("DEPRECATION")
-                audioManager?.isSpeakerphoneOn = isSpeakerOn
-            } catch (_: Exception) {
-            }
+            applyCallAudioRouting(audioManager = audioManager, isSpeakerOn = isSpeakerOn, isMuted = isMuted)
         }
     }
 
@@ -225,8 +243,41 @@ fun ActiveCallScreen(
         rtcManager.setVideoEnabled(isVideoEnabled)
     }
 
+    LaunchedEffect(call.id, hasCameraPermission) {
+        if (hasCameraPermission) {
+            rtcManager.enableLocalVideoIfPermitted(true)
+        }
+    }
+
+    // Detect slow/stalled local camera initialization so the user gets an explicit retry action
+    LaunchedEffect(call.id, call.callType, call.status, isCaller, hasCameraPermission, isVideoEnabled, hasLocalVideo) {
+        localCameraSlow = false
+        if (call.callType == "video" &&
+            isVideoEnabled &&
+            hasCameraPermission &&
+            !hasLocalVideo &&
+            (isCaller || call.status == "accepted")
+        ) {
+            delay(4_500L)
+            if (!hasLocalVideo) {
+                localCameraSlow = true
+            }
+        }
+    }
+
+    // Caller-side unanswered ring timeout (~45s) so stale ringing calls terminate cleanly
+    LaunchedEffect(call.id, isCaller, call.status) {
+        if (isCaller && call.status == "ringing") {
+            delay(45_000L)
+            if (!actionSubmitted) {
+                actionSubmitted = true
+                latestOnMissed()
+            }
+        }
+    }
+
     // Caller initializes WebRTC and sends Offer SDP once permissions & ICE servers resolve
-    LaunchedEffect(call.id, isCaller, permissionsResolved, hasAudioPermission, iceResolution) {
+    LaunchedEffect(call.id, isCaller, permissionsResolved, hasAudioPermission, hasCameraPermission, iceResolution) {
         val ice = iceResolution ?: return@LaunchedEffect
         if (isCaller && permissionsResolved) {
             rtcManager.start(ice, hasAudioPermission, hasCameraPermission)
@@ -237,7 +288,7 @@ fun ActiveCallScreen(
     }
 
     // Callee initializes WebRTC once accepted and applies Offer SDP to produce Answer SDP
-    LaunchedEffect(call.id, isCaller, call.status, call.offerSdp, permissionsResolved, hasAudioPermission, iceResolution) {
+    LaunchedEffect(call.id, isCaller, call.status, call.offerSdp, permissionsResolved, hasAudioPermission, hasCameraPermission, iceResolution) {
         val ice = iceResolution ?: return@LaunchedEffect
         if (!isCaller && call.status == "accepted" && permissionsResolved && call.offerSdp.isNotBlank()) {
             rtcManager.start(ice, hasAudioPermission, hasCameraPermission)
@@ -305,70 +356,62 @@ fun ActiveCallScreen(
     )
 
     val showRemoteVideo = call.callType == "video" && call.status == "accepted" && hasRemoteVideo
+    val showLocalPreview = call.callType == "video" && isVideoEnabled && hasCameraPermission &&
+        (isCaller || call.status == "accepted")
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(listOf(EmeraldDeep, EmeraldDark, Color(0xFF03140A)))
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .background(EmeraldDeep)
     ) {
-        // Full-screen Remote WebRTC Video Stream
+        // Remote WebRTC Video Stream (TextureView renders inside Compose hierarchy without SurfaceView occlusion)
         if (call.callType == "video" && call.status == "accepted") {
             AndroidView(
                 factory = { ctx ->
-                    SurfaceViewRenderer(ctx).also { renderer ->
-                        rtcManager.attachRemoteRenderer(renderer)
+                    TextureViewVideoRenderer(ctx).apply {
+                        rtcManager.attachRemoteRenderer(this)
                     }
                 },
                 onRelease = { renderer ->
                     rtcManager.detachRemoteRenderer(renderer)
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("remote_video_view")
             )
-            if (showRemoteVideo) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.Black.copy(alpha = 0.45f),
-                                    Color.Transparent,
-                                    Color.Black.copy(alpha = 0.55f)
-                                )
-                            )
-                        )
-                )
-            }
         }
 
-        // Local WebRTC Camera PiP
-        if (call.callType == "video" && isVideoEnabled && hasCameraPermission && (isCaller || call.status == "accepted")) {
-            AndroidView(
-                factory = { ctx ->
-                    SurfaceViewRenderer(ctx).apply {
-                        setZOrderMediaOverlay(true)
-                        rtcManager.attachLocalRenderer(this)
-                    }
-                },
-                onRelease = { renderer ->
-                    rtcManager.detachLocalRenderer(renderer)
-                },
+        // Waiting/audio gradient overlay drawn above remote view only until remote first frame renders
+        if (!showRemoteVideo) {
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(16.dp)
-                    .size(width = 114.dp, height = 166.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .border(2.dp, EmeraldNeon, RoundedCornerShape(16.dp))
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(listOf(EmeraldDeep, EmeraldDark, Color(0xFF03140A)))
+                    )
+            )
+        } else {
+            // Subtle top & bottom HUD legibility scrim over active remote video
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.45f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.55f)
+                            )
+                        )
+                    )
             )
         }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
@@ -394,7 +437,8 @@ fun ActiveCallScreen(
                 Text(
                     text = partnerName,
                     style = MaterialTheme.typography.displaySmall,
-                    color = Color.White
+                    color = Color.White,
+                    textAlign = TextAlign.Center
                 )
 
                 val badgeText = when {
@@ -432,6 +476,52 @@ fun ActiveCallScreen(
                     )
                 }
 
+                // In-call missing Camera permission recovery prompt (when mic was granted without camera)
+                if (call.callType == "video" &&
+                    permissionsResolved &&
+                    !hasCameraPermission &&
+                    (isCaller || call.status == "accepted")
+                ) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            permissionLauncher.launch(
+                                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = EmeraldNeon,
+                            contentColor = EmeraldDeep
+                        ),
+                        modifier = Modifier
+                            .height(36.dp)
+                            .testTag("grant_camera_permission_button")
+                    ) {
+                        Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Enable Camera", style = MaterialTheme.typography.labelMedium)
+                    }
+                } else if (localCameraSlow && !hasLocalVideo) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            localCameraSlow = false
+                            rtcManager.retryLocalCameraCapture()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White.copy(alpha = 0.18f),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .height(34.dp)
+                            .testTag("retry_camera_button")
+                    ) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Retry Camera", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
                 mediaStatus.errorMessage?.let { errMsg ->
                     Spacer(modifier = Modifier.height(14.dp))
                     Surface(
@@ -458,7 +548,7 @@ fun ActiveCallScreen(
                                     textAlign = TextAlign.Center
                                 )
                             }
-                            if (!hasAudioPermission) {
+                            if (!hasAudioPermission || (call.callType == "video" && !hasCameraPermission)) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Button(
                                     onClick = {
@@ -521,7 +611,11 @@ fun ActiveCallScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     IconButton(
-                        onClick = onAccept,
+                        enabled = !actionSubmitted,
+                        onClick = {
+                            actionSubmitted = true
+                            onAccept()
+                        },
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
@@ -536,7 +630,11 @@ fun ActiveCallScreen(
                         )
                     }
                     IconButton(
-                        onClick = { onDecline(elapsedSeconds) },
+                        enabled = !actionSubmitted,
+                        onClick = {
+                            actionSubmitted = true
+                            onDecline(elapsedSeconds)
+                        },
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
@@ -571,15 +669,24 @@ fun ActiveCallScreen(
                                 active = !isVideoEnabled,
                                 icon = if (isVideoEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
                                 label = if (isVideoEnabled) "Camera" else "Cam Off",
-                                onClick = { isVideoEnabled = !isVideoEnabled }
+                                onClick = {
+                                    if (!hasCameraPermission) {
+                                        permissionLauncher.launch(
+                                            arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+                                        )
+                                    } else {
+                                        isVideoEnabled = !isVideoEnabled
+                                    }
+                                }
                             )
                             CallToggleCircle(
                                 active = !useFrontCamera,
                                 icon = Icons.Filled.Cameraswitch,
                                 label = "Flip",
                                 onClick = {
-                                    useFrontCamera = !useFrontCamera
-                                    rtcManager.switchCamera()
+                                    if (hasCameraPermission && isVideoEnabled) {
+                                        rtcManager.switchCamera()
+                                    }
                                 }
                             )
                         }
@@ -592,7 +699,11 @@ fun ActiveCallScreen(
                     }
                     Spacer(modifier = Modifier.height(26.dp))
                     IconButton(
-                        onClick = { onEnd(elapsedSeconds) },
+                        enabled = !actionSubmitted,
+                        onClick = {
+                            actionSubmitted = true
+                            onEnd(elapsedSeconds)
+                        },
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
@@ -609,6 +720,73 @@ fun ActiveCallScreen(
                 }
             }
         }
+
+        // Local WebRTC Camera PiP placed LAST in Box so it always renders cleanly above backdrops & remote video
+        if (showLocalPreview) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(16.dp)
+                    .size(width = 114.dp, height = 166.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .border(2.dp, EmeraldNeon, RoundedCornerShape(16.dp))
+                    .testTag("local_camera_pip"),
+                contentAlignment = Alignment.Center
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        TextureViewVideoRenderer(ctx).apply {
+                            rtcManager.attachLocalRenderer(this)
+                        }
+                    },
+                    onRelease = { renderer ->
+                        rtcManager.detachLocalRenderer(renderer)
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (!hasLocalVideo) {
+                    CircularProgressIndicator(
+                        color = EmeraldNeon,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun applyCallAudioRouting(
+    audioManager: AudioManager?,
+    isSpeakerOn: Boolean,
+    isMuted: Boolean
+) {
+    if (audioManager == null) return
+    try {
+        audioManager.mode = AudioManager.MODE_IN_COMMUNICATION
+        audioManager.isMicrophoneMute = isMuted
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val devices = audioManager.availableCommunicationDevices
+            val targetDevice = if (isSpeakerOn) {
+                devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            } else {
+                devices.firstOrNull {
+                    it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        it.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                        it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+                        it.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                        it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                }
+            }
+            if (targetDevice != null) {
+                audioManager.setCommunicationDevice(targetDevice)
+            }
+        }
+        @Suppress("DEPRECATION")
+        audioManager.isSpeakerphoneOn = isSpeakerOn
+    } catch (_: Exception) {
     }
 }
 

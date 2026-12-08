@@ -35,7 +35,9 @@ data class AppStrings(
     val voiceCall: String = "Voice Call",
     val videoCall: String = "Video Call",
     val myFeed: String = "My Feed",
-    val discoverFeed: String = "Discover"
+    val discoverFeed: String = "Discover",
+    val tabVideos: String = "Videos",
+    val openReels: String = "Reels"
 )
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -68,7 +70,9 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         voiceCall = "وائس کال",
         videoCall = "ویڈیو کال",
         myFeed = "میرا فیڈ",
-        discoverFeed = "دریافت کریں"
+        discoverFeed = "دریافت کریں",
+        tabVideos = "ویڈیوز",
+        openReels = "ریلز"
     )
     "Pashto" -> AppStrings(
         tabFeed = "فیډ",
@@ -99,7 +103,9 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         voiceCall = "غږیزه اړیکه",
         videoCall = "ویډیو اړیکه",
         myFeed = "زما فیډ",
-        discoverFeed = "نور ولټوئ"
+        discoverFeed = "نور ولټوئ",
+        tabVideos = "ویډیوګانې",
+        openReels = "ریلز"
     )
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -130,7 +136,9 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         voiceCall = "مكالمة صوتية",
         videoCall = "مكالمة فيديو",
         myFeed = "صفحتي",
-        discoverFeed = "استكشاف"
+        discoverFeed = "استكشاف",
+        tabVideos = "فيديوهات",
+        openReels = "ريلز"
     )
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -161,7 +169,9 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         voiceCall = "Llamada de voz",
         videoCall = "Videollamada",
         myFeed = "Mi Feed",
-        discoverFeed = "Descubrir"
+        discoverFeed = "Descubrir",
+        tabVideos = "Videos",
+        openReels = "Reels"
     )
     else -> AppStrings()
 }

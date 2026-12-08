@@ -33,8 +33,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -84,11 +87,15 @@ import coil.compose.AsyncImage
 import com.example.core.ImageUtils
 import com.example.core.LocalAppStrings
 import com.example.core.UiState
+import com.example.core.VideoMediaMetadata
+import com.example.core.VideoUploadState
 import com.example.data.model.Conversation
 import com.example.data.model.Post
 import com.example.data.model.PostComment
 import com.example.data.model.PublicProfile
 import com.example.data.model.Story
+import com.example.data.model.VideoComment
+import com.example.data.model.VideoPost
 import com.example.ui.components.EmeraldHeaderBar
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FullScreenPhotoDialog
@@ -116,9 +123,16 @@ fun HomeFeedScreen(
     likedPostIds: Set<String>,
     storiesState: UiState<List<Story>>,
     commentsState: UiState<List<PostComment>>,
+    videosState: UiState<List<VideoPost>>,
+    likedVideoIds: Set<String>,
+    videoCommentsState: UiState<List<VideoComment>>,
+    videoUploadState: VideoUploadState,
+    requestedFeedTab: Int? = null,
+    onFeedTabRequestConsumed: () -> Unit = {},
     unreadNotificationCount: Int,
     onRefreshFeed: () -> Unit,
     onOpenFriends: () -> Unit,
+    onOpenReels: () -> Unit = {},
     onOpenSearch: () -> Unit,
     onOpenNotifications: () -> Unit,
     onCreatePost: (String, Uri?) -> Unit,
@@ -129,6 +143,17 @@ fun HomeFeedScreen(
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
+    onUploadVideo: (Uri, String, String, Uri?, VideoMediaMetadata?) -> Unit,
+    onCancelVideoUpload: () -> Unit,
+    onResetVideoUploadState: () -> Unit,
+    onToggleVideoLike: (VideoPost, Boolean) -> Unit,
+    onOpenVideoComments: (VideoPost) -> Unit,
+    onCloseVideoComments: () -> Unit,
+    onAddVideoComment: (VideoPost, String) -> Unit,
+    onDeleteVideoComment: (VideoPost, String) -> Unit,
+    onShareVideoExternal: (VideoPost) -> Unit,
+    onShareVideoToChat: (VideoPost, Conversation) -> Unit,
+    onDeleteVideo: (VideoPost) -> Unit,
     onBlockUser: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onCreateStory: (String, String, Uri?) -> Unit,
@@ -138,16 +163,34 @@ fun HomeFeedScreen(
     val scope = rememberCoroutineScope()
     var selectedFeedTab by remember { mutableIntStateOf(0) }
     var showCreatePostDialog by remember { mutableStateOf(false) }
+    var showUploadVideoDialog by remember { mutableStateOf(false) }
     var showCreateStoryDialog by remember { mutableStateOf(false) }
     var activeStory by remember { mutableStateOf<Story?>(null) }
     var activeCommentsPost by remember { mutableStateOf<Post?>(null) }
     var shareTargetPost by remember { mutableStateOf<Post?>(null) }
+    var activeInlineVideoId by remember { mutableStateOf<String?>(null) }
+    var fullScreenVideo by remember { mutableStateOf<VideoPost?>(null) }
+    var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
+    var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
     var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
     val activeDisplayName = myProfile?.displayName?.takeIf { it.isNotBlank() } ?: "TJ User"
     val activeHandle = myProfile?.handle?.takeIf { it.isNotBlank() } ?: "@tj_${currentUserId.take(4)}"
     val followingSet = remember(currentUserId, acceptedFriendIds) { acceptedFriendIds + currentUserId }
+
+    LaunchedEffect(requestedFeedTab) {
+        if (requestedFeedTab != null) {
+            selectedFeedTab = requestedFeedTab.coerceIn(0, 2)
+            onFeedTabRequestConsumed()
+        }
+    }
+
+    LaunchedEffect(selectedFeedTab) {
+        if (selectedFeedTab != 2) {
+            activeInlineVideoId = null
+        }
+    }
 
     val visibleStoriesState = remember(storiesState, selectedFeedTab, followingSet) {
         when (storiesState) {
@@ -171,7 +214,17 @@ fun HomeFeedScreen(
                 showLogo = true,
                 actions = {
                     OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(2.dp))
+                    IconButton(
+                        onClick = onOpenReels,
+                        modifier = Modifier.testTag("home_reels_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Movie,
+                            contentDescription = strings.openReels,
+                            tint = Color.White
+                        )
+                    }
                     IconButton(
                         onClick = onOpenSearch,
                         modifier = Modifier.testTag("home_search_button")
@@ -217,6 +270,12 @@ fun HomeFeedScreen(
                     onClick = { selectedFeedTab = 1 },
                     text = { Text(strings.discoverFeed) },
                     modifier = Modifier.testTag("feed_tab_discover")
+                )
+                Tab(
+                    selected = selectedFeedTab == 2,
+                    onClick = { selectedFeedTab = 2 },
+                    text = { Text(strings.tabVideos) },
+                    modifier = Modifier.testTag("feed_tab_videos")
                 )
             }
 
@@ -290,7 +349,7 @@ fun HomeFeedScreen(
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
                                 IconButton(onClick = { showCreatePostDialog = true }) {
                                     Icon(
                                         imageVector = Icons.Filled.Image,
@@ -298,95 +357,314 @@ fun HomeFeedScreen(
                                         tint = EmeraldPrimary
                                     )
                                 }
+                                IconButton(
+                                    onClick = {
+                                        onResetVideoUploadState()
+                                        showUploadVideoDialog = true
+                                    },
+                                    modifier = Modifier.testTag("quick_upload_video_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Videocam,
+                                        contentDescription = "Upload video",
+                                        tint = EmeraldPrimary
+                                    )
+                                }
                             }
                         }
                     }
 
-                    when (postsState) {
-                        is UiState.Loading -> {
-                            item {
-                                Box(
+                    // Quick TJ CHATT Reels Launcher Strip
+                    item {
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                .clickable { onOpenReels() }
+                                .testTag("home_reels_banner"),
+                            colors = CardDefaults.cardColors(
+                                containerColor = EmeraldDark
+                            ),
+                            shape = RoundedCornerShape(18.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(EmeraldNeon.copy(alpha = 0.20f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.PlayCircleFilled,
+                                            contentDescription = strings.openReels,
+                                            tint = EmeraldNeon,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = "TJ CHATT ${strings.openReels}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                        Text(
+                                            text = "Swipe full-screen short videos with music & likes",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.80f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Surface(
+                                    color = EmeraldNeon,
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Text(
+                                        text = "Watch",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = EmeraldDark,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (selectedFeedTab == 2) {
+                        item {
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                ),
+                                shape = RoundedCornerShape(18.dp)
+                            ) {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(32.dp),
-                                    contentAlignment = Alignment.Center
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    CircularProgressIndicator(color = EmeraldPrimary)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Share a Video",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "Upload from gallery with captions & custom thumbnails",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Button(
+                                        onClick = {
+                                            onResetVideoUploadState()
+                                            showUploadVideoDialog = true
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                        modifier = Modifier.testTag("upload_video_cta_button")
+                                    ) {
+                                        Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Upload")
+                                    }
                                 }
                             }
                         }
 
-                        is UiState.Error -> {
-                            item {
-                                EmptyStateCard(
-                                    icon = Icons.Filled.DynamicFeed,
-                                    title = "Unable to load feed",
-                                    description = postsState.message
-                                )
+                        when (videosState) {
+                            is UiState.Loading -> {
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(32.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(color = EmeraldPrimary)
+                                    }
+                                }
+                            }
+
+                            is UiState.Error -> {
+                                item {
+                                    EmptyStateCard(
+                                        icon = Icons.Filled.Videocam,
+                                        title = "Unable to load videos",
+                                        description = videosState.message
+                                    )
+                                }
+                            }
+
+                            is UiState.Success -> {
+                                val videos = videosState.data
+                                if (videos.isEmpty()) {
+                                    item {
+                                        EmptyStateCard(
+                                            icon = Icons.Filled.Videocam,
+                                            title = "No videos yet",
+                                            description = "Upload the first video from your gallery to kick off the TJ CHATT Video Feed!"
+                                        )
+                                        Button(
+                                            onClick = {
+                                                onResetVideoUploadState()
+                                                showUploadVideoDialog = true
+                                            },
+                                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Videocam, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Upload First Video")
+                                        }
+                                    }
+                                } else {
+                                    itemsIndexed(
+                                        videos,
+                                        key = { index, video -> "${video.id.ifBlank { "vid" }}_$index" }
+                                    ) { _, video ->
+                                        VideoFeedCard(
+                                            video = video,
+                                            isLiked = video.id in likedVideoIds,
+                                            isOwnVideo = video.authorId == currentUserId,
+                                            isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
+                                            authorProfile = profileById[video.authorId],
+                                            onPlayInline = { activeInlineVideoId = video.id },
+                                            onOpenFullScreen = {
+                                                activeInlineVideoId = null
+                                                fullScreenVideo = video
+                                            },
+                                            onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
+                                            onCommentClick = {
+                                                activeCommentsVideo = video
+                                                onOpenVideoComments(video)
+                                            },
+                                            onShareClick = { shareTargetVideo = video },
+                                            onDeleteClick = {
+                                                if (activeInlineVideoId == video.id) {
+                                                    activeInlineVideoId = null
+                                                }
+                                                onDeleteVideo(video)
+                                            },
+                                            onAuthorClick = { onAuthorClick(video.authorId) },
+                                            onBlockAuthorClick = if (video.authorId != currentUserId) {
+                                                { onBlockUser(video.authorId) }
+                                            } else null
+                                        )
+                                    }
+                                }
                             }
                         }
-
-                        is UiState.Success -> {
-                            val allPosts = postsState.data
-                            val posts = if (selectedFeedTab == 0) {
-                                allPosts.filter { it.authorId in followingSet }
-                            } else {
-                                allPosts
+                    } else {
+                        when (postsState) {
+                            is UiState.Loading -> {
+                                item {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(32.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CircularProgressIndicator(color = EmeraldPrimary)
+                                    }
+                                }
                             }
-                            if (posts.isEmpty()) {
+
+                            is UiState.Error -> {
                                 item {
                                     EmptyStateCard(
                                         icon = Icons.Filled.DynamicFeed,
-                                        title = if (selectedFeedTab == 0) "Your feed is empty" else "No posts yet",
-                                        description = if (selectedFeedTab == 0) {
-                                            "Only your posts and accepted friends' posts appear in ${strings.myFeed}. Share a post, add friends, or browse ${strings.discoverFeed}!"
-                                        } else {
-                                            "Be the first to share a thought or photo with your friends on TJ CHATT!"
-                                        }
+                                        title = "Unable to load feed",
+                                        description = postsState.message
                                     )
-                                    if (selectedFeedTab == 0) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                        ) {
-                                            OutlinedButton(
-                                                onClick = { selectedFeedTab = 1 },
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text("Explore ${strings.discoverFeed}")
+                                }
+                            }
+
+                            is UiState.Success -> {
+                                val allPosts = postsState.data
+                                val posts = if (selectedFeedTab == 0) {
+                                    allPosts.filter { it.authorId in followingSet }
+                                } else {
+                                    allPosts
+                                }
+                                if (posts.isEmpty()) {
+                                    item {
+                                        EmptyStateCard(
+                                            icon = Icons.Filled.DynamicFeed,
+                                            title = if (selectedFeedTab == 0) "Your feed is empty" else "No posts yet",
+                                            description = if (selectedFeedTab == 0) {
+                                                "Only your posts and accepted friends' posts appear in ${strings.myFeed}. Share a post, add friends, or browse ${strings.discoverFeed}!"
+                                            } else {
+                                                "Be the first to share a thought or photo with your friends on TJ CHATT!"
                                             }
-                                            Button(
-                                                onClick = onOpenFriends,
-                                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                                                modifier = Modifier.weight(1f)
+                                        )
+                                        if (selectedFeedTab == 0) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                Text(strings.tabFriends)
+                                                OutlinedButton(
+                                                    onClick = { selectedFeedTab = 1 },
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text("Explore ${strings.discoverFeed}")
+                                                }
+                                                Button(
+                                                    onClick = onOpenFriends,
+                                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text(strings.tabFriends)
+                                                }
                                             }
                                         }
                                     }
-                                }
-                            } else {
-                                itemsIndexed(posts, key = { index, post -> "${post.id.ifBlank { "post" }}_$index" }) { _, post ->
-                                    PostCard(
-                                        post = post,
-                                        isLiked = post.id in likedPostIds,
-                                        isOwnPost = post.authorId == currentUserId,
-                                        authorProfile = profileById[post.authorId],
-                                        onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
-                                        onCommentClick = {
-                                            activeCommentsPost = post
-                                            onOpenComments(post)
-                                        },
-                                        onShareClick = { shareTargetPost = post },
-                                        onDeleteClick = { onDeletePost(post.id) },
-                                        onAuthorClick = { onAuthorClick(post.authorId) },
-                                        onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName },
-                                        onBlockAuthorClick = if (post.authorId != currentUserId) {
-                                            { onBlockUser(post.authorId) }
-                                        } else null
-                                    )
+                                } else {
+                                    itemsIndexed(posts, key = { index, post -> "${post.id.ifBlank { "post" }}_$index" }) { _, post ->
+                                        PostCard(
+                                            post = post,
+                                            isLiked = post.id in likedPostIds,
+                                            isOwnPost = post.authorId == currentUserId,
+                                            authorProfile = profileById[post.authorId],
+                                            onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                                            onCommentClick = {
+                                                activeCommentsPost = post
+                                                onOpenComments(post)
+                                            },
+                                            onShareClick = { shareTargetPost = post },
+                                            onDeleteClick = { onDeletePost(post.id) },
+                                            onAuthorClick = { onAuthorClick(post.authorId) },
+                                            onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName },
+                                            onBlockAuthorClick = if (post.authorId != currentUserId) {
+                                                { onBlockUser(post.authorId) }
+                                            } else null
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -396,15 +674,25 @@ fun HomeFeedScreen(
         }
 
         FloatingActionButton(
-            onClick = { showCreatePostDialog = true },
+            onClick = {
+                if (selectedFeedTab == 2) {
+                    onResetVideoUploadState()
+                    showUploadVideoDialog = true
+                } else {
+                    showCreatePostDialog = true
+                }
+            },
             containerColor = EmeraldPrimary,
             contentColor = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp)
-                .testTag("create_post_fab")
+                .testTag(if (selectedFeedTab == 2) "upload_video_fab" else "create_post_fab")
         ) {
-            Icon(imageVector = Icons.Filled.Add, contentDescription = "Create post")
+            Icon(
+                imageVector = if (selectedFeedTab == 2) Icons.Filled.Videocam else Icons.Filled.Add,
+                contentDescription = if (selectedFeedTab == 2) "Upload video" else "Create post"
+            )
         }
     }
 
@@ -414,6 +702,18 @@ fun HomeFeedScreen(
             onPublish = { text, uri ->
                 onCreatePost(text, uri)
                 showCreatePostDialog = false
+            }
+        )
+    }
+
+    if (showUploadVideoDialog) {
+        UploadVideoDialog(
+            uploadState = videoUploadState,
+            onDismiss = { showUploadVideoDialog = false },
+            onCancelUpload = onCancelVideoUpload,
+            onResetUploadState = onResetVideoUploadState,
+            onUpload = { videoUri, caption, description, customThumbUri, cachedMeta ->
+                onUploadVideo(videoUri, caption, description, customThumbUri, cachedMeta)
             }
         )
     }
@@ -458,6 +758,52 @@ fun HomeFeedScreen(
             onDismiss = { shareTargetPost = null },
             onShareToChat = { conv -> onShareToChat(post, conv) },
             onExternalShareDone = { onShareExternal(post) }
+        )
+    }
+
+    activeCommentsVideo?.let { video ->
+        val latestVideo = (videosState as? UiState.Success)?.data?.firstOrNull { it.id == video.id } ?: video
+        VideoCommentsBottomSheet(
+            video = latestVideo,
+            currentUserId = currentUserId,
+            commentsState = videoCommentsState,
+            profileById = profileById,
+            onDismiss = {
+                activeCommentsVideo = null
+                onCloseVideoComments()
+            },
+            onAddComment = { text -> onAddVideoComment(latestVideo, text) },
+            onDeleteComment = { commentId -> onDeleteVideoComment(latestVideo, commentId) },
+            onAuthorClick = onAuthorClick
+        )
+    }
+
+    shareTargetVideo?.let { video ->
+        ShareVideoDialog(
+            video = video,
+            currentUserId = currentUserId,
+            conversations = conversations,
+            profiles = profiles,
+            onDismiss = { shareTargetVideo = null },
+            onShareToChat = { conv -> onShareVideoToChat(video, conv) },
+            onExternalShareDone = { onShareVideoExternal(video) }
+        )
+    }
+
+    fullScreenVideo?.let { video ->
+        val latestVideo = (videosState as? UiState.Success)?.data?.firstOrNull { it.id == video.id } ?: video
+        FullScreenVideoPlayerDialog(
+            video = latestVideo,
+            authorProfile = profileById[latestVideo.authorId],
+            isLiked = latestVideo.id in likedVideoIds,
+            onDismiss = { fullScreenVideo = null },
+            onLikeClick = { onToggleVideoLike(latestVideo, latestVideo.id in likedVideoIds) },
+            onCommentClick = {
+                activeCommentsVideo = latestVideo
+                onOpenVideoComments(latestVideo)
+            },
+            onShareClick = { shareTargetVideo = latestVideo },
+            onAuthorClick = { onAuthorClick(latestVideo.authorId) }
         )
     }
 

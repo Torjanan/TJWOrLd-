@@ -1,0 +1,1504 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.view.ViewGroup
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import com.example.core.UiState
+import com.example.core.VideoMediaMetadata
+import com.example.core.VideoUploadState
+import com.example.core.VideoUtils
+import com.example.data.model.Conversation
+import com.example.data.model.PublicProfile
+import com.example.data.model.VideoComment
+import com.example.data.model.VideoPost
+import com.example.ui.components.UserAvatar
+import com.example.ui.components.formatRelativeTime
+import com.example.ui.theme.CallDeclineRed
+import com.example.ui.theme.EmeraldDark
+import com.example.ui.theme.EmeraldDeep
+import com.example.ui.theme.EmeraldNeon
+import com.example.ui.theme.EmeraldPrimary
+
+/**
+ * Reusable Video Feed card supporting inline ExoPlayer playback, thumbnails,
+ * expandable descriptions, creator navigation, likes, comments, shares, and owner deletion.
+ */
+@Composable
+fun VideoFeedCard(
+    video: VideoPost,
+    isLiked: Boolean,
+    isOwnVideo: Boolean,
+    isActivePlayer: Boolean,
+    authorProfile: PublicProfile? = null,
+    onPlayInline: () -> Unit,
+    onOpenFullScreen: () -> Unit,
+    onLikeClick: () -> Unit,
+    onCommentClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onAuthorClick: () -> Unit = {},
+    onBlockAuthorClick: (() -> Unit)? = null
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+    var descriptionExpanded by remember { mutableStateOf(false) }
+
+    val resolvedName = authorProfile?.displayName?.ifBlank { video.authorName } ?: video.authorName
+    val resolvedHandle = authorProfile?.handle?.ifBlank { video.authorHandle } ?: video.authorHandle
+    val resolvedAvatarUrl = authorProfile?.avatarUrl?.ifBlank { video.authorAvatarUrl } ?: video.authorAvatarUrl
+    val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
+    val isOnline = authorProfile?.onlineStatus == "online"
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("video_card_${video.id}"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(20.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onAuthorClick() }
+                        .testTag("video_author_${video.id}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    UserAvatar(
+                        displayName = resolvedName,
+                        avatarUrl = resolvedAvatarUrl,
+                        avatarBase64 = resolvedAvatarBase64,
+                        size = 42.dp,
+                        isOnline = isOnline
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = resolvedName,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$resolvedHandle • ${formatRelativeTime(video.createdAt)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (isOwnVideo || onBlockAuthorClick != null) {
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.testTag("video_options_${video.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = "Video options",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            if (isOwnVideo) {
+                                DropdownMenuItem(
+                                    text = { Text("Delete Video", color = CallDeclineRed) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Delete,
+                                            contentDescription = null,
+                                            tint = CallDeclineRed
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showDeleteConfirm = true
+                                    }
+                                )
+                            } else if (onBlockAuthorClick != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Block $resolvedName") },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Block,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onBlockAuthorClick()
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (video.caption.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = video.caption,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            if (video.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                val isLong = video.description.length > 110
+                Text(
+                    text = video.description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (descriptionExpanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(enabled = isLong) {
+                        descriptionExpanded = !descriptionExpanded
+                    }
+                )
+                if (isLong) {
+                    Text(
+                        text = if (descriptionExpanded) "Show less" else "Show more",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = EmeraldPrimary,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .clickable { descriptionExpanded = !descriptionExpanded }
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(230.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.Black)
+            ) {
+                if (isActivePlayer) {
+                    VideoExoPlayerView(
+                        videoUrl = video.videoUrl,
+                        autoPlay = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    IconButton(
+                        onClick = onOpenFullScreen,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                            .testTag("fullscreen_video_${video.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Fullscreen,
+                            contentDescription = "Full screen video",
+                            tint = Color.White
+                        )
+                    }
+                } else {
+                    if (video.thumbnailUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = video.thumbnailUrl,
+                            contentDescription = "Thumbnail for ${video.caption}",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable { onPlayInline() }
+                        )
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.linearGradient(listOf(EmeraldDeep, EmeraldDark))
+                                )
+                                .clickable { onPlayInline() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Videocam,
+                                contentDescription = video.caption,
+                                tint = EmeraldNeon.copy(alpha = 0.35f),
+                                modifier = Modifier.size(64.dp)
+                            )
+                        }
+                    }
+
+                    // Scrim for legibility
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.38f)
+                                    )
+                                )
+                            )
+                    )
+
+                    // Play button
+                    Surface(
+                        onClick = onPlayInline,
+                        shape = CircleShape,
+                        color = EmeraldPrimary.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(58.dp)
+                            .testTag("play_video_${video.id}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "Play video",
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+
+                    // Full-screen button
+                    IconButton(
+                        onClick = onOpenFullScreen,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .background(Color.Black.copy(alpha = 0.55f), CircleShape)
+                            .testTag("fullscreen_video_${video.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Fullscreen,
+                            contentDescription = "Open full-screen video",
+                            tint = Color.White
+                        )
+                    }
+
+                    // Size & duration pills
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            color = Color.Black.copy(alpha = 0.68f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = VideoUtils.formatFileSizeMb(video.fileSizeBytes),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                        if (video.durationMs > 0L) {
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.72f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = VideoUtils.formatVideoDuration(video.durationMs),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onLikeClick() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("like_video_${video.id}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Like video",
+                        tint = if (isLiked) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${video.likesCount}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isLiked) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onCommentClick() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("comment_video_${video.id}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ChatBubbleOutline,
+                        contentDescription = "Comment on video",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "${video.commentsCount}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onShareClick() }
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("share_video_${video.id}"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Share,
+                        contentDescription = "Share video",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (video.sharesCount > 0) "Share (${video.sharesCount})" else "Share",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete Video?") },
+            text = {
+                Text("This permanently deletes \"${video.caption}\" and its video file. This action cannot be undone.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteClick()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = CallDeclineRed),
+                    modifier = Modifier.testTag("confirm_delete_video_button")
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Media3 ExoPlayer surface wrapped safely with lifecycle pause and automatic disposal.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun VideoExoPlayerView(
+    videoUrl: String,
+    autoPlay: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isBuffering by remember(videoUrl) { mutableStateOf(true) }
+    var playbackError by remember(videoUrl) { mutableStateOf<String?>(null) }
+
+    val exoPlayer = remember(videoUrl) {
+        ExoPlayer.Builder(context).build().apply {
+            setMediaItem(MediaItem.fromUri(videoUrl))
+            playWhenReady = autoPlay
+            prepare()
+        }
+    }
+
+    DisposableEffect(exoPlayer) {
+        val listener = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                isBuffering = playbackState == Player.STATE_BUFFERING
+                if (playbackState == Player.STATE_READY) {
+                    playbackError = null
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                isBuffering = false
+                playbackError = error.localizedMessage ?: "Unable to play video."
+            }
+        }
+        exoPlayer.addListener(listener)
+        onDispose {
+            exoPlayer.removeListener(listener)
+            exoPlayer.release()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, exoPlayer) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                exoPlayer.pause()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    Box(modifier = modifier.background(Color.Black)) {
+        AndroidView(
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    player = exoPlayer
+                    useController = true
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+            },
+            update = { view ->
+                if (view.player !== exoPlayer) {
+                    view.player = exoPlayer
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        if (isBuffering && playbackError == null) {
+            CircularProgressIndicator(
+                color = EmeraldNeon,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+
+        playbackError?.let { err ->
+            Column(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.ErrorOutline,
+                    contentDescription = "Playback error",
+                    tint = CallDeclineRed,
+                    modifier = Modifier.size(32.dp)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = err,
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                TextButton(
+                    onClick = {
+                        playbackError = null
+                        isBuffering = true
+                        exoPlayer.setMediaItem(MediaItem.fromUri(videoUrl))
+                        exoPlayer.prepare()
+                        exoPlayer.playWhenReady = true
+                    }
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = EmeraldNeon)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Retry", color = EmeraldNeon)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FullScreenVideoPlayerDialog(
+    video: VideoPost,
+    authorProfile: PublicProfile?,
+    isLiked: Boolean,
+    onDismiss: () -> Unit,
+    onLikeClick: () -> Unit,
+    onCommentClick: () -> Unit,
+    onShareClick: () -> Unit,
+    onAuthorClick: () -> Unit
+) {
+    val resolvedName = authorProfile?.displayName?.ifBlank { video.authorName } ?: video.authorName
+    val resolvedHandle = authorProfile?.handle?.ifBlank { video.authorHandle } ?: video.authorHandle
+    val resolvedAvatarUrl = authorProfile?.avatarUrl?.ifBlank { video.authorAvatarUrl } ?: video.authorAvatarUrl
+    val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            VideoExoPlayerView(
+                videoUrl = video.videoUrl,
+                autoPlay = true,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            // Top creator + close bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            onDismiss()
+                            onAuthorClick()
+                        },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    UserAvatar(
+                        displayName = resolvedName,
+                        avatarUrl = resolvedAvatarUrl,
+                        avatarBase64 = resolvedAvatarBase64,
+                        size = 38.dp,
+                        isOnline = authorProfile?.onlineStatus == "online"
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = resolvedName,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = resolvedHandle,
+                            color = EmeraldNeon,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close full-screen player",
+                        tint = Color.White
+                    )
+                }
+            }
+
+            // Bottom details + engagement bar
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))
+                    )
+                    .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 56.dp)
+            ) {
+                Text(
+                    text = video.caption,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (video.description.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = video.description,
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onLikeClick() }
+                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = "Like video",
+                            tint = if (isLiked) EmeraldNeon else Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("${video.likesCount}", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onCommentClick() }
+                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                            contentDescription = "Comments",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("${video.commentsCount}", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onShareClick() }
+                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = "Share",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (video.sharesCount > 0) "${video.sharesCount}" else "Share",
+                            color = Color.White,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UploadVideoDialog(
+    uploadState: VideoUploadState,
+    onDismiss: () -> Unit,
+    onCancelUpload: () -> Unit,
+    onResetUploadState: () -> Unit,
+    onUpload: (Uri, String, String, Uri?, VideoMediaMetadata?) -> Unit
+) {
+    val context = LocalContext.current
+    var caption by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var selectedVideoUri by remember { mutableStateOf<Uri?>(null) }
+    var customThumbnailUri by remember { mutableStateOf<Uri?>(null) }
+    var inspectedMeta by remember { mutableStateOf<VideoMediaMetadata?>(null) }
+    var inspectError by remember { mutableStateOf<String?>(null) }
+    var isInspecting by remember { mutableStateOf(false) }
+
+    val isUploading = uploadState is VideoUploadState.Preparing || uploadState is VideoUploadState.Uploading
+
+    LaunchedEffect(uploadState) {
+        if (uploadState is VideoUploadState.Success) {
+            onResetUploadState()
+            onDismiss()
+        }
+    }
+
+    LaunchedEffect(selectedVideoUri) {
+        val uri = selectedVideoUri
+        if (uri == null) {
+            inspectedMeta = null
+            inspectError = null
+            isInspecting = false
+            return@LaunchedEffect
+        }
+        isInspecting = true
+        inspectError = null
+        val result = VideoUtils.inspectGalleryVideo(context.applicationContext, uri)
+        isInspecting = false
+        result.fold(
+            onSuccess = { meta ->
+                inspectedMeta = meta
+                inspectError = null
+                if (caption.isBlank()) {
+                    val base = meta.displayName.substringBeforeLast('.').replace('_', ' ').trim()
+                    if (base.isNotBlank() && !base.startsWith("video", ignoreCase = true)) {
+                        caption = base.take(80)
+                    }
+                }
+            },
+            onFailure = { err ->
+                inspectedMeta = null
+                inspectError = err.message ?: "Unable to read selected video."
+            }
+        )
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            selectedVideoUri = uri
+            onResetUploadState()
+        }
+    }
+
+    val thumbPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            customThumbnailUri = uri
+        }
+    }
+
+    val autoThumbBitmap = remember(inspectedMeta?.thumbnailBytes) {
+        val bytes = inspectedMeta?.thumbnailBytes ?: return@remember null
+        try {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    Dialog(
+        onDismissRequest = {
+            if (!isUploading) {
+                onResetUploadState()
+                onDismiss()
+            }
+        }
+    ) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(18.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Upload Video",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    if (!isUploading) {
+                        IconButton(
+                            onClick = {
+                                onResetUploadState()
+                                onDismiss()
+                            }
+                        ) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close upload dialog")
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Gallery video selector button
+                OutlinedButton(
+                    onClick = {
+                        videoPicker.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                        )
+                    },
+                    enabled = !isUploading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("pick_gallery_video_button")
+                ) {
+                    Icon(Icons.Filled.VideoLibrary, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (selectedVideoUri == null) "Select Video from Gallery" else "Change Selected Video"
+                    )
+                }
+
+                if (isInspecting) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = EmeraldPrimary
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Inspecting video & extracting thumbnail...",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+
+                inspectError?.let { err ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = CallDeclineRed.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = err,
+                            color = CallDeclineRed,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                // Thumbnail preview + metadata summary
+                if (selectedVideoUri != null && inspectError == null && !isInspecting) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(155.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(EmeraldDeep)
+                    ) {
+                        when {
+                            customThumbnailUri != null -> {
+                                AsyncImage(
+                                    model = customThumbnailUri,
+                                    contentDescription = "Custom video thumbnail",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            autoThumbBitmap != null -> {
+                                Image(
+                                    bitmap = autoThumbBitmap,
+                                    contentDescription = "Auto-extracted video thumbnail",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                            else -> {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Videocam,
+                                        contentDescription = "Video ready",
+                                        tint = EmeraldNeon,
+                                        modifier = Modifier.size(44.dp)
+                                    )
+                                }
+                            }
+                        }
+                        inspectedMeta?.let { meta ->
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .background(Color.Black.copy(alpha = 0.55f))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${meta.displayName} (${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)})",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (meta.durationMs > 0L) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = VideoUtils.formatVideoDuration(meta.durationMs),
+                                        color = EmeraldNeon,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                thumbPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            enabled = !isUploading,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("pick_video_thumbnail_button")
+                        ) {
+                            Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (customThumbnailUri == null) "Custom Thumbnail" else "Change Thumbnail")
+                        }
+                        if (customThumbnailUri != null) {
+                            TextButton(
+                                onClick = { customThumbnailUri = null },
+                                enabled = !isUploading
+                            ) {
+                                Text("Use Auto")
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = caption,
+                    onValueChange = { if (it.length <= 120) caption = it },
+                    label = { Text("Caption (required)") },
+                    placeholder = { Text("Give your video a catchy title...") },
+                    singleLine = true,
+                    enabled = !isUploading,
+                    supportingText = { Text("${caption.length}/120") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("video_caption_input")
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { if (it.length <= 1000) description = it },
+                    label = { Text("Description (optional)") },
+                    placeholder = { Text("Tell viewers what happens in this video...") },
+                    minLines = 2,
+                    maxLines = 4,
+                    enabled = !isUploading,
+                    supportingText = { Text("${description.length}/1000") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("video_description_input")
+                )
+
+                // Upload progress or error status
+                when (uploadState) {
+                    is VideoUploadState.Preparing -> {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        LinearProgressIndicator(
+                            modifier = Modifier.fillMaxWidth(),
+                            color = EmeraldPrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Preparing video & thumbnail...",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    is VideoUploadState.Uploading -> {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        val pct = (uploadState.progress * 100).toInt().coerceIn(0, 100)
+                        LinearProgressIndicator(
+                            progress = { uploadState.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("video_upload_progress_bar"),
+                            color = EmeraldPrimary
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${uploadState.stageLabel} $pct%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmeraldPrimary
+                            )
+                            Text(
+                                text = "${VideoUtils.formatFileSizeMb(uploadState.bytesTransferred)} / ${VideoUtils.formatFileSizeMb(uploadState.totalBytes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    is VideoUploadState.Error -> {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Surface(
+                            color = CallDeclineRed.copy(alpha = 0.12f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ErrorOutline,
+                                    contentDescription = "Upload error",
+                                    tint = CallDeclineRed,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = uploadState.message,
+                                    color = CallDeclineRed,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                    else -> {}
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isUploading) {
+                        OutlinedButton(
+                            onClick = onCancelUpload,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CallDeclineRed),
+                            modifier = Modifier.testTag("cancel_video_upload_button")
+                        ) {
+                            Text("Cancel Upload")
+                        }
+                    } else {
+                        TextButton(
+                            onClick = {
+                                onResetUploadState()
+                                onDismiss()
+                            }
+                        ) {
+                            Text("Cancel")
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val canSubmit = selectedVideoUri != null &&
+                            caption.trim().isNotEmpty() &&
+                            !isInspecting &&
+                            inspectError == null
+                        Button(
+                            onClick = {
+                                val uri = selectedVideoUri ?: return@Button
+                                onUpload(uri, caption, description, customThumbnailUri, inspectedMeta)
+                            },
+                            enabled = canSubmit,
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            modifier = Modifier.testTag("publish_video_button")
+                        ) {
+                            Text(if (uploadState is VideoUploadState.Error) "Retry Upload" else "Upload")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VideoCommentsBottomSheet(
+    video: VideoPost,
+    currentUserId: String,
+    commentsState: UiState<List<VideoComment>>,
+    profileById: Map<String, PublicProfile>,
+    onDismiss: () -> Unit,
+    onAddComment: (String) -> Unit,
+    onDeleteComment: (String) -> Unit,
+    onAuthorClick: (String) -> Unit
+) {
+    var commentText by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = "Comments on \"${video.caption}\"",
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider()
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp)
+            ) {
+                when (commentsState) {
+                    is UiState.Loading -> {
+                        CircularProgressIndicator(
+                            modifier = Modifier.align(Alignment.Center),
+                            color = EmeraldPrimary
+                        )
+                    }
+                    is UiState.Error -> {
+                        Text(
+                            text = commentsState.message,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+                    }
+                    is UiState.Success -> {
+                        val list = commentsState.data
+                        if (list.isEmpty()) {
+                            Text(
+                                text = "No comments yet. Be the first to comment!",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.Center)
+                            )
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(vertical = 8.dp)
+                            ) {
+                                itemsIndexed(list, key = { index, cmt -> "${cmt.id.ifBlank { "vcmt" }}_$index" }) { _, cmt ->
+                                    val cmtAuthor = profileById[cmt.authorId]
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onAuthorClick(cmt.authorId) }
+                                            .padding(vertical = 6.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        UserAvatar(
+                                            displayName = cmt.authorName,
+                                            avatarUrl = cmtAuthor?.avatarUrl.orEmpty(),
+                                            avatarBase64 = cmtAuthor?.avatarBase64.orEmpty(),
+                                            size = 32.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = cmt.authorName,
+                                                    style = MaterialTheme.typography.titleSmall
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = formatRelativeTime(cmt.createdAt),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                text = cmt.text,
+                                                style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
+                                        if (cmt.authorId == currentUserId && cmt.id.isNotBlank()) {
+                                            IconButton(
+                                                onClick = { onDeleteComment(cmt.id) },
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Delete,
+                                                    contentDescription = "Delete comment",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = commentText,
+                    onValueChange = { commentText = it },
+                    placeholder = { Text("Write a comment...") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("video_comment_input")
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                IconButton(
+                    onClick = {
+                        if (commentText.isNotBlank()) {
+                            onAddComment(commentText)
+                            commentText = ""
+                        }
+                    },
+                    modifier = Modifier.testTag("send_video_comment_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = "Send video comment",
+                        tint = EmeraldPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ShareVideoDialog(
+    video: VideoPost,
+    currentUserId: String,
+    conversations: List<Conversation>,
+    profiles: List<PublicProfile>,
+    onDismiss: () -> Unit,
+    onShareToChat: (Conversation) -> Unit,
+    onExternalShareDone: () -> Unit
+) {
+    val context = LocalContext.current
+    val profileById = remember(profiles) { profiles.associateBy { it.userId } }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(shape = RoundedCornerShape(22.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text("Share Video", style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        val shareText = buildString {
+                            append("${video.authorName} shared a video on TJ CHATT:\n")
+                            append(video.caption)
+                            if (video.description.isNotBlank()) {
+                                append("\n${video.description}")
+                            }
+                            append("\n${video.videoUrl}")
+                        }
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, shareText)
+                        }
+                        try {
+                            context.startActivity(Intent.createChooser(shareIntent, "Share video via"))
+                        } catch (_: Throwable) {
+                        }
+                        onExternalShareDone()
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share outside app")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Share to Another App")
+                }
+
+                if (conversations.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Send to TJ CHATT", style = MaterialTheme.typography.labelLarge)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyColumn(modifier = Modifier.height(180.dp)) {
+                        itemsIndexed(conversations, key = { index, conv -> "${conv.id.ifBlank { "vconv" }}_$index" }) { _, conv ->
+                            val isSelf = conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
+                            val partnerId = conv.participantUids.firstOrNull { it != currentUserId }
+                            val partner = partnerId?.let { profileById[it] }
+                            val name = when {
+                                isSelf -> "Saved Messages"
+                                conv.groupChat -> conv.title.ifBlank { "Group Chat" }
+                                partner != null -> partner.displayName
+                                else -> "TJ Chat"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onShareToChat(conv)
+                                        onDismiss()
+                                    }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (conv.groupChat) {
+                                    Icon(Icons.Filled.Group, contentDescription = name, tint = EmeraldPrimary)
+                                } else {
+                                    UserAvatar(
+                                        displayName = name,
+                                        avatarUrl = partner?.avatarUrl.orEmpty(),
+                                        avatarBase64 = partner?.avatarBase64.orEmpty(),
+                                        size = 34.dp
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(name, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Close")
+                }
+            }
+        }
+    }
+}

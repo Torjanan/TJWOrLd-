@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,6 +89,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.core.ImageUtils
 import com.example.core.LocalAppPreferences
 import com.example.core.LocalAppStrings
@@ -95,6 +102,8 @@ import com.example.data.model.Post
 import com.example.data.model.PostComment
 import com.example.data.model.PrivateAccount
 import com.example.data.model.PublicProfile
+import com.example.data.model.VideoComment
+import com.example.data.model.VideoPost
 import com.example.ui.components.EmeraldHeaderBar
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FullScreenPhotoDialog
@@ -119,6 +128,9 @@ fun ProfileScreen(
     myPosts: List<Post>,
     likedPostIds: Set<String>,
     commentsState: UiState<List<PostComment>>,
+    myVideos: List<VideoPost>,
+    likedVideoIds: Set<String>,
+    videoCommentsState: UiState<List<VideoComment>>,
     friendsCount: Int,
     storiesCount: Int,
     onOpenSettings: () -> Unit,
@@ -131,6 +143,14 @@ fun ProfileScreen(
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
+    onToggleVideoLike: (VideoPost, Boolean) -> Unit,
+    onOpenVideoComments: (VideoPost) -> Unit,
+    onCloseVideoComments: () -> Unit,
+    onAddVideoComment: (VideoPost, String) -> Unit,
+    onDeleteVideoComment: (VideoPost, String) -> Unit,
+    onShareVideoExternal: (VideoPost) -> Unit,
+    onShareVideoToChat: (VideoPost, Conversation) -> Unit,
+    onDeleteVideo: (VideoPost) -> Unit,
     onAuthorClick: (String) -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -139,6 +159,10 @@ fun ProfileScreen(
     var showEditDialog by remember { mutableStateOf(false) }
     var activeCommentsPost by remember { mutableStateOf<Post?>(null) }
     var shareTargetPost by remember { mutableStateOf<Post?>(null) }
+    var activeInlineVideoId by remember { mutableStateOf<String?>(null) }
+    var fullScreenVideo by remember { mutableStateOf<VideoPost?>(null) }
+    var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
+    var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
     var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
 
@@ -256,6 +280,7 @@ fun ProfileScreen(
                             ) {
                                 ProfileStatColumn(label = strings.tabFriends, value = "$friendsCount")
                                 ProfileStatColumn(label = "Posts", value = "${myPosts.size}")
+                                ProfileStatColumn(label = strings.tabVideos, value = "${myVideos.size}")
                                 ProfileStatColumn(label = "Stories", value = "$storiesCount")
                             }
                             Spacer(modifier = Modifier.height(16.dp))
@@ -278,13 +303,25 @@ fun ProfileScreen(
                     TabRow(selectedTabIndex = selectedTab) {
                         Tab(
                             selected = selectedTab == 0,
-                            onClick = { selectedTab = 0 },
+                            onClick = {
+                                activeInlineVideoId = null
+                                selectedTab = 0
+                            },
                             text = { Text("Posts") }
                         )
                         Tab(
                             selected = selectedTab == 1,
-                            onClick = { selectedTab = 1 },
+                            onClick = {
+                                activeInlineVideoId = null
+                                selectedTab = 1
+                            },
                             text = { Text("Photos") }
+                        )
+                        Tab(
+                            selected = selectedTab == 2,
+                            onClick = { selectedTab = 2 },
+                            text = { Text(strings.tabVideos) },
+                            modifier = Modifier.testTag("profile_tab_videos")
                         )
                     }
                 }
@@ -316,7 +353,7 @@ fun ProfileScreen(
                             )
                         }
                     }
-                } else {
+                } else if (selectedTab == 1) {
                     if (photoPosts.isEmpty()) {
                         item {
                             EmptyStateCard(
@@ -343,6 +380,44 @@ fun ProfileScreen(
                                         .clickable { fullScreenPhoto = bmp to displayName }
                                 )
                             }
+                        }
+                    }
+                } else {
+                    if (myVideos.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                icon = Icons.Filled.Videocam,
+                                title = "No videos yet",
+                                description = "Videos you upload in the Feed appear here."
+                            )
+                        }
+                    } else {
+                        itemsIndexed(myVideos, key = { index, video -> "${video.id.ifBlank { "mv" }}_$index" }) { _, video ->
+                            VideoFeedCard(
+                                video = video,
+                                isLiked = video.id in likedVideoIds,
+                                isOwnVideo = video.authorId == currentUserId,
+                                isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
+                                authorProfile = profileById[video.authorId] ?: profile,
+                                onPlayInline = { activeInlineVideoId = video.id },
+                                onOpenFullScreen = {
+                                    activeInlineVideoId = null
+                                    fullScreenVideo = video
+                                },
+                                onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
+                                onCommentClick = {
+                                    activeCommentsVideo = video
+                                    onOpenVideoComments(video)
+                                },
+                                onShareClick = { shareTargetVideo = video },
+                                onDeleteClick = {
+                                    if (activeInlineVideoId == video.id) {
+                                        activeInlineVideoId = null
+                                    }
+                                    onDeleteVideo(video)
+                                },
+                                onAuthorClick = { onAuthorClick(video.authorId) }
+                            )
                         }
                     }
                 }
@@ -393,6 +468,52 @@ fun ProfileScreen(
         )
     }
 
+    activeCommentsVideo?.let { video ->
+        val latest = myVideos.firstOrNull { it.id == video.id } ?: video
+        VideoCommentsBottomSheet(
+            video = latest,
+            currentUserId = currentUserId,
+            commentsState = videoCommentsState,
+            profileById = profileById,
+            onDismiss = {
+                activeCommentsVideo = null
+                onCloseVideoComments()
+            },
+            onAddComment = { text -> onAddVideoComment(latest, text) },
+            onDeleteComment = { commentId -> onDeleteVideoComment(latest, commentId) },
+            onAuthorClick = onAuthorClick
+        )
+    }
+
+    shareTargetVideo?.let { video ->
+        ShareVideoDialog(
+            video = video,
+            currentUserId = currentUserId,
+            conversations = conversations,
+            profiles = allProfiles,
+            onDismiss = { shareTargetVideo = null },
+            onShareToChat = { conv -> onShareVideoToChat(video, conv) },
+            onExternalShareDone = { onShareVideoExternal(video) }
+        )
+    }
+
+    fullScreenVideo?.let { video ->
+        val latest = myVideos.firstOrNull { it.id == video.id } ?: video
+        FullScreenVideoPlayerDialog(
+            video = latest,
+            authorProfile = profileById[latest.authorId] ?: profile,
+            isLiked = latest.id in likedVideoIds,
+            onDismiss = { fullScreenVideo = null },
+            onLikeClick = { onToggleVideoLike(latest, latest.id in likedVideoIds) },
+            onCommentClick = {
+                activeCommentsVideo = latest
+                onOpenVideoComments(latest)
+            },
+            onShareClick = { shareTargetVideo = latest },
+            onAuthorClick = { onAuthorClick(latest.authorId) }
+        )
+    }
+
     fullScreenPhoto?.let { (bmp, owner) ->
         FullScreenPhotoDialog(
             bitmap = bmp,
@@ -409,10 +530,13 @@ fun UserProfileScreen(
     targetProfile: PublicProfile?,
     allProfiles: List<PublicProfile>,
     userPosts: List<Post>,
+    userVideos: List<VideoPost>,
     conversations: List<Conversation>,
     friendship: Friendship?,
     likedPostIds: Set<String>,
     commentsState: UiState<List<PostComment>>,
+    likedVideoIds: Set<String>,
+    videoCommentsState: UiState<List<VideoComment>>,
     isBlocked: Boolean,
     onBack: () -> Unit,
     onMessageUser: (PublicProfile) -> Unit,
@@ -429,12 +553,25 @@ fun UserProfileScreen(
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
+    onToggleVideoLike: (VideoPost, Boolean) -> Unit,
+    onOpenVideoComments: (VideoPost) -> Unit,
+    onCloseVideoComments: () -> Unit,
+    onAddVideoComment: (VideoPost, String) -> Unit,
+    onDeleteVideoComment: (VideoPost, String) -> Unit,
+    onShareVideoExternal: (VideoPost) -> Unit,
+    onShareVideoToChat: (VideoPost, Conversation) -> Unit,
+    onDeleteVideo: (VideoPost) -> Unit,
     onAuthorClick: (String) -> Unit
 ) {
     val profile = targetProfile ?: PublicProfile(userId = targetUserId, displayName = "TJ Member")
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
+    var selectedTab by remember { mutableIntStateOf(0) }
     var activeCommentsPost by remember { mutableStateOf<Post?>(null) }
     var shareTargetPost by remember { mutableStateOf<Post?>(null) }
+    var activeInlineVideoId by remember { mutableStateOf<String?>(null) }
+    var fullScreenVideo by remember { mutableStateOf<VideoPost?>(null) }
+    var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
+    var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
     var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -492,6 +629,7 @@ fun UserProfileScreen(
                         ) {
                             ProfileStatColumn(label = "Friends", value = "${profile.friendsCount}")
                             ProfileStatColumn(label = "Posts", value = "${userPosts.size}")
+                            ProfileStatColumn(label = "Videos", value = "${userVideos.size}")
                         }
                         Spacer(modifier = Modifier.height(16.dp))
                         if (targetUserId != currentUserId) {
@@ -579,30 +717,89 @@ fun UserProfileScreen(
                 }
             }
 
-            if (userPosts.isEmpty()) {
-                item {
-                    EmptyStateCard(
-                        icon = Icons.Filled.Person,
-                        title = "No posts yet",
-                        description = "${profile.displayName} hasn't shared any posts yet."
+            item {
+                TabRow(selectedTabIndex = selectedTab) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = {
+                            activeInlineVideoId = null
+                            selectedTab = 0
+                        },
+                        text = { Text("Posts") }
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        text = { Text("Videos") },
+                        modifier = Modifier.testTag("user_profile_tab_videos")
                     )
                 }
+            }
+
+            if (selectedTab == 0) {
+                if (userPosts.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Filled.Person,
+                            title = "No posts yet",
+                            description = "${profile.displayName} hasn't shared any posts yet."
+                        )
+                    }
+                } else {
+                    itemsIndexed(userPosts, key = { index, post -> "${post.id.ifBlank { "up" }}_$index" }) { _, post ->
+                        PostCard(
+                            post = post,
+                            isLiked = post.id in likedPostIds,
+                            isOwnPost = post.authorId == currentUserId,
+                            authorProfile = profile,
+                            onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                            onCommentClick = {
+                                activeCommentsPost = post
+                                onOpenComments(post)
+                            },
+                            onShareClick = { shareTargetPost = post },
+                            onDeleteClick = { onDeletePost(post.id) },
+                            onPhotoClick = { bmp -> fullScreenPhoto = bmp to profile.displayName }
+                        )
+                    }
+                }
             } else {
-                itemsIndexed(userPosts, key = { index, post -> "${post.id.ifBlank { "up" }}_$index" }) { _, post ->
-                    PostCard(
-                        post = post,
-                        isLiked = post.id in likedPostIds,
-                        isOwnPost = post.authorId == currentUserId,
-                        authorProfile = profile,
-                        onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
-                        onCommentClick = {
-                            activeCommentsPost = post
-                            onOpenComments(post)
-                        },
-                        onShareClick = { shareTargetPost = post },
-                        onDeleteClick = { onDeletePost(post.id) },
-                        onPhotoClick = { bmp -> fullScreenPhoto = bmp to profile.displayName }
-                    )
+                if (userVideos.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Filled.Videocam,
+                            title = "No videos yet",
+                            description = "${profile.displayName} hasn't uploaded any videos yet."
+                        )
+                    }
+                } else {
+                    itemsIndexed(userVideos, key = { index, video -> "${video.id.ifBlank { "uv" }}_$index" }) { _, video ->
+                        VideoFeedCard(
+                            video = video,
+                            isLiked = video.id in likedVideoIds,
+                            isOwnVideo = video.authorId == currentUserId,
+                            isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
+                            authorProfile = profile,
+                            onPlayInline = { activeInlineVideoId = video.id },
+                            onOpenFullScreen = {
+                                activeInlineVideoId = null
+                                fullScreenVideo = video
+                            },
+                            onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
+                            onCommentClick = {
+                                activeCommentsVideo = video
+                                onOpenVideoComments(video)
+                            },
+                            onShareClick = { shareTargetVideo = video },
+                            onDeleteClick = {
+                                if (activeInlineVideoId == video.id) {
+                                    activeInlineVideoId = null
+                                }
+                                onDeleteVideo(video)
+                            },
+                            onAuthorClick = { onAuthorClick(video.authorId) }
+                        )
+                    }
                 }
             }
         }
@@ -631,6 +828,52 @@ fun UserProfileScreen(
             onDismiss = { shareTargetPost = null },
             onShareToChat = { conv -> onShareToChat(post, conv) },
             onExternalShareDone = { onShareExternal(post) }
+        )
+    }
+
+    activeCommentsVideo?.let { video ->
+        val latest = userVideos.firstOrNull { it.id == video.id } ?: video
+        VideoCommentsBottomSheet(
+            video = latest,
+            currentUserId = currentUserId,
+            commentsState = videoCommentsState,
+            profileById = profileById,
+            onDismiss = {
+                activeCommentsVideo = null
+                onCloseVideoComments()
+            },
+            onAddComment = { text -> onAddVideoComment(latest, text) },
+            onDeleteComment = { commentId -> onDeleteVideoComment(latest, commentId) },
+            onAuthorClick = onAuthorClick
+        )
+    }
+
+    shareTargetVideo?.let { video ->
+        ShareVideoDialog(
+            video = video,
+            currentUserId = currentUserId,
+            conversations = conversations,
+            profiles = allProfiles,
+            onDismiss = { shareTargetVideo = null },
+            onShareToChat = { conv -> onShareVideoToChat(video, conv) },
+            onExternalShareDone = { onShareVideoExternal(video) }
+        )
+    }
+
+    fullScreenVideo?.let { video ->
+        val latest = userVideos.firstOrNull { it.id == video.id } ?: video
+        FullScreenVideoPlayerDialog(
+            video = latest,
+            authorProfile = profile,
+            isLiked = latest.id in likedVideoIds,
+            onDismiss = { fullScreenVideo = null },
+            onLikeClick = { onToggleVideoLike(latest, latest.id in likedVideoIds) },
+            onCommentClick = {
+                activeCommentsVideo = latest
+                onOpenVideoComments(latest)
+            },
+            onShareClick = { shareTargetVideo = latest },
+            onAuthorClick = { onAuthorClick(latest.authorId) }
         )
     }
 
@@ -759,6 +1002,7 @@ fun SettingsScreen(
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -769,6 +1013,18 @@ fun SettingsScreen(
     var appCheckDiag by remember { mutableStateOf<com.example.core.AppCheckDiagnostic?>(null) }
     var lastCrashReport by remember {
         mutableStateOf(com.example.core.CrashReporter.getLastCrashReport(context))
+    }
+    var osNotificationsAllowed by remember {
+        mutableStateOf(com.example.core.TjNotificationHelper.canPostNotifications(context))
+    }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                osNotificationsAllowed = com.example.core.TjNotificationHelper.canPostNotifications(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -809,10 +1065,33 @@ fun SettingsScreen(
                         SettingsToggleRow(
                             icon = Icons.Filled.Notifications,
                             title = strings.headerNotifications,
-                            subtitle = "Friend requests, likes, comments & messages",
+                            subtitle = "Calls, messages & friend requests (in-app + background)",
                             checked = localPrefs.notificationsEnabled,
                             onCheckedChange = onToggleNotifications
                         )
+                        if (!osNotificationsAllowed) {
+                            HorizontalDivider()
+                            SettingsActionRow(
+                                icon = Icons.Filled.Notifications,
+                                title = "OS Notifications Blocked",
+                                subtitle = "Tap to allow TJ CHATT notifications in Android Settings",
+                                onClick = {
+                                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        }
+                                    } else {
+                                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                            data = Uri.fromParts("package", context.packageName, null)
+                                        }
+                                    }
+                                    try {
+                                        context.startActivity(intent)
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            )
+                        }
                         HorizontalDivider()
                         SettingsToggleRow(
                             icon = Icons.Filled.DarkMode,

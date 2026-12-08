@@ -759,7 +759,7 @@ class SocialRepository(
             sendNotification(
                 recipientId = friendship.requesterId,
                 senderName = myName,
-                type = "friend_request",
+                type = "friend_accepted",
                 title = "Request Accepted",
                 body = "$myName accepted your friend request",
                 targetId = uid
@@ -900,4 +900,58 @@ class SocialRepository(
             Result.failure(e)
         }
     }
+
+    suspend fun registerFcmToken(
+        token: String,
+        appVersion: String
+    ): Result<Unit> {
+        val cleanToken = token.trim()
+        if (cleanToken.length < 10) return Result.success(Unit)
+        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        val docId = fcmTokenDocId(cleanToken)
+        val path = "users/$uid/fcm_tokens/$docId"
+        return try {
+            val payload = mutableMapOf<String, Any>(
+                "userId" to uid,
+                "token" to cleanToken.take(512),
+                "platform" to "android",
+                "appVersion" to appVersion.take(32),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            db.collection("users").document(uid)
+                .collection("fcm_tokens").document(docId)
+                .set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun unregisterFcmToken(uid: String, token: String): Result<Unit> {
+        val cleanToken = token.trim()
+        if (uid.isBlank() || cleanToken.length < 10) return Result.success(Unit)
+        if (auth.currentUser?.uid != uid) return Result.success(Unit)
+        val docId = fcmTokenDocId(cleanToken)
+        val path = "users/$uid/fcm_tokens/$docId"
+        return try {
+            db.collection("users").document(uid)
+                .collection("fcm_tokens").document(docId)
+                .delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+}
+
+internal fun fcmTokenDocId(token: String): String {
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(token.trim().toByteArray(Charsets.UTF_8))
+    return "tok_" + digest.joinToString("") { "%02x".format(it) }.take(32)
 }

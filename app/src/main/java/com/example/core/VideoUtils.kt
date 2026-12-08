@@ -1,0 +1,336 @@
+package com.example.core
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.OpenableColumns
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.util.Locale
+import kotlin.math.max
+
+data class VideoMediaMetadata(
+    val displayName: String,
+    val mimeType: String,
+    val fileExtension: String,
+    val fileSizeBytes: Long,
+    val durationMs: Long,
+    val thumbnailBytes: ByteArray?
+)
+
+/**
+ * Inspects gallery videos chosen through the Android Photo Picker, extracts duration and
+ * a compact JPEG thumbnail, and enforces Storage/Firestore validation limits.
+ */
+object VideoUtils {
+    const val MAX_VIDEO_FILE_SIZE_BYTES = 104_857_600L // 100 MB
+    const val MAX_VIDEO_DURATION_MS = 3_600_000L // 60 min
+    const val MAX_REEL_DURATION_MS = 180_000L // 3 min short-video cap
+    const val MAX_THUMBNAIL_BYTES = 2_097_152 // 2 MB
+    private const val MAX_THUMB_DIMENSION_PX = 1280
+
+    fun mapMimeTypeToExtension(mimeType: String?): Pair<String, String> {
+        val clean = mimeType?.trim()?.lowercase(Locale.US).orEmpty()
+        return when (clean) {
+            "video/mp4" -> "video/mp4" to "mp4"
+            "video/quicktime" -> "video/quicktime" to "mov"
+            "video/webm" -> "video/webm" to "webm"
+            "video/x-matroska", "video/mkv" -> "video/x-matroska" to "mkv"
+            "video/3gpp", "video/3gpp2" -> "video/3gpp" to "3gp"
+            "video/x-m4v", "video/m4v" -> "video/x-m4v" to "m4v"
+            else -> "video/mp4" to "mp4"
+        }
+    }
+
+    private val SUPPORTED_VIDEO_EXTENSIONS = setOf(
+        "mp4", "mov", "webm", "mkv", "3gp", "3gpp", "m4v", "avi", "ts"
+    )
+
+    fun validateReelVideoSelection(mimeType: String?, displayName: String? = null): String? {
+        val cleanMime = mimeType?.trim()?.lowercase(Locale.US).orEmpty()
+        if (cleanMime.isNotEmpty() && cleanMime != "application/octet-stream") {
+            if (!cleanMime.startsWith("video/")) {
+                return "Unsupported file format ($cleanMime). Please select a video file."
+            }
+            return null
+        }
+
+        val cleanName = displayName?.trim().orEmpty()
+        val ext = cleanName.substringAfterLast('.', "").lowercase(Locale.US)
+        if (cleanName.contains('.') && ext.isNotEmpty() && ext !in SUPPORTED_VIDEO_EXTENSIONS) {
+            return "Unsupported file format (.$ext). Please select a video file (MP4, MOV, WebM, MKV, or 3GP)."
+        }
+        return null
+    }
+
+    fun validateVideoMetadata(fileSizeBytes: Long, durationMs: Long): String? {
+        if (fileSizeBytes <= 0L) {
+            return "Unable to read the selected video file."
+        }
+        if (fileSizeBytes > MAX_VIDEO_FILE_SIZE_BYTES) {
+            return "Video is ${formatFileSizeMb(fileSizeBytes)}. Maximum allowed size is 100 MB."
+        }
+        if (durationMs < 0L || durationMs > MAX_VIDEO_DURATION_MS) {
+            return "Video duration exceeds the 60 minute limit."
+        }
+        return null
+    }
+
+    fun validateReelMetadata(fileSizeBytes: Long, durationMs: Long): String? {
+        if (fileSizeBytes <= 0L) {
+            return "Unable to read the selected Reel video file."
+        }
+        if (fileSizeBytes > MAX_VIDEO_FILE_SIZE_BYTES) {
+            return "Reel is ${formatFileSizeMb(fileSizeBytes)}. Maximum allowed size is 100 MB."
+        }
+        if (durationMs < 0L || durationMs > MAX_REEL_DURATION_MS) {
+            return "Reels must be 3 minutes or shorter."
+        }
+        return null
+    }
+
+    fun formatVideoDuration(durationMs: Long): String {
+        val safeSeconds = (durationMs.coerceAtLeast(0L) / 1000L)
+        val hours = safeSeconds / 3600L
+        val minutes = (safeSeconds % 3600L) / 60L
+        val seconds = safeSeconds % 60L
+        return if (hours > 0L) {
+            String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(Locale.US, "%d:%02d", minutes, seconds)
+        }
+    }
+
+    fun formatFileSizeMb(bytes: Long): String {
+        val mb = bytes.coerceAtLeast(0L) / (1024.0 * 1024.0)
+        return String.format(Locale.US, "%.1f MB", mb)
+    }
+
+    suspend fun inspectGalleryVideo(context: Context, uri: Uri): Result<VideoMediaMetadata> =
+        inspectVideoInternal(context = context, uri = uri, enforceReelLimits = false)
+
+    suspend fun inspectReelVideo(context: Context, uri: Uri): Result<VideoMediaMetadata> =
+        inspectVideoInternal(context = context, uri = uri, enforceReelLimits = true)
+
+    private suspend fun inspectVideoInternal(
+        context: Context,
+        uri: Uri,
+        enforceReelLimits: Boolean
+    ): Result<VideoMediaMetadata> =
+        withContext(Dispatchers.IO) {
+            try {
+                var displayName = "video.mp4"
+                var fileSize = -1L
+
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (nameIdx >= 0) {
+                            displayName = cursor.getString(nameIdx)?.takeIf { it.isNotBlank() } ?: displayName
+                        }
+                        if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                            fileSize = cursor.getLong(sizeIdx)
+                        }
+                    }
+                }
+
+                if (fileSize <= 0L) {
+                    fileSize = context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                        afd.length
+                    } ?: -1L
+                }
+
+                if (fileSize <= 0L) {
+                    fileSize = context.contentResolver.openInputStream(uri)?.use { stream ->
+                        countStreamBytesBounded(stream, MAX_VIDEO_FILE_SIZE_BYTES)
+                    } ?: -1L
+                }
+
+                val resolverMime = context.contentResolver.getType(uri)
+                if (enforceReelLimits) {
+                    validateReelVideoSelection(resolverMime, displayName)?.let { typeErr ->
+                        return@withContext Result.failure(IllegalArgumentException(typeErr))
+                    }
+                }
+
+                if (fileSize <= 0L || fileSize > MAX_VIDEO_FILE_SIZE_BYTES) {
+                    val sizeError = if (enforceReelLimits) {
+                        validateReelMetadata(fileSize, 0L)
+                    } else {
+                        validateVideoMetadata(fileSize, 0L)
+                    } ?: "Video exceeds the 100 MB upload limit."
+                    return@withContext Result.failure(IllegalArgumentException(sizeError))
+                }
+
+                val rawMime = resolverMime ?: guessMimeFromFilename(displayName)
+                val (normalizedMime, ext) = mapMimeTypeToExtension(rawMime)
+
+                var durationMs = 0L
+                var thumbBytes: ByteArray? = null
+                var hasVideoTrack = false
+                var retrieverFailed = false
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(context, uri)
+                    val durStr = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    durationMs = durStr?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    hasVideoTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO)
+                        .equals("yes", ignoreCase = true)
+
+                    val frame = retriever.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                    if (frame != null) {
+                        thumbBytes = compressBitmapToJpegBytes(frame, MAX_THUMB_DIMENSION_PX, MAX_THUMBNAIL_BYTES)
+                        if (!frame.isRecycled) frame.recycle()
+                    }
+                } catch (_: Throwable) {
+                    retrieverFailed = true
+                    // Fallback gracefully: thumbnail extraction can fail on exotic codecs
+                } finally {
+                    try {
+                        retriever.release()
+                    } catch (_: Throwable) {
+                    }
+                }
+
+                if (enforceReelLimits && (retrieverFailed || (!hasVideoTrack && durationMs <= 0L && thumbBytes == null))) {
+                    return@withContext Result.failure(
+                        IllegalArgumentException(
+                            "Unsupported or unreadable video file. Please select a valid video (MP4, MOV, WebM, MKV, or 3GP)."
+                        )
+                    )
+                }
+
+                val validationError = if (enforceReelLimits) {
+                    validateReelMetadata(fileSize, durationMs)
+                } else {
+                    validateVideoMetadata(fileSize, durationMs)
+                }
+                if (validationError != null) {
+                    return@withContext Result.failure(IllegalArgumentException(validationError))
+                }
+
+                Result.success(
+                    VideoMediaMetadata(
+                        displayName = displayName,
+                        mimeType = normalizedMime,
+                        fileExtension = ext,
+                        fileSizeBytes = fileSize,
+                        durationMs = durationMs,
+                        thumbnailBytes = thumbBytes
+                    )
+                )
+            } catch (t: Throwable) {
+                Result.failure(IllegalStateException(t.message ?: "Failed to inspect selected video.", t))
+            }
+        }
+
+    suspend fun encodeCustomThumbnailJpeg(context: Context, uri: Uri): ByteArray? =
+        withContext(Dispatchers.IO) {
+            try {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, bounds)
+                }
+                val largest = max(bounds.outWidth, bounds.outHeight)
+                var sampleSize = 1
+                while (largest / sampleSize > MAX_THUMB_DIMENSION_PX * 2) {
+                    sampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sampleSize.coerceAtLeast(1)
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, decodeOpts)
+                } ?: return@withContext null
+
+                val bytes = compressBitmapToJpegBytes(raw, MAX_THUMB_DIMENSION_PX, MAX_THUMBNAIL_BYTES)
+                if (!raw.isRecycled) raw.recycle()
+                bytes
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+    /**
+     * Streams a URI without buffering it in RAM and stops reading immediately once
+     * [maxBytes] (100 MB by default) is exceeded.
+     */
+    internal fun countStreamBytesBounded(
+        inputStream: InputStream,
+        maxBytes: Long = MAX_VIDEO_FILE_SIZE_BYTES
+    ): Long {
+        val buffer = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val remainingToCap = (maxBytes + 1L) - total
+            if (remainingToCap <= 0L) break
+            val maxToRead = minOf(buffer.size.toLong(), remainingToCap).toInt()
+            val read = inputStream.read(buffer, 0, maxToRead)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                break
+            }
+        }
+        return total
+    }
+
+    private fun guessMimeFromFilename(name: String): String {
+        val ext = name.substringAfterLast('.', "").lowercase(Locale.US)
+        return when (ext) {
+            "mov" -> "video/quicktime"
+            "webm" -> "video/webm"
+            "mkv" -> "video/x-matroska"
+            "3gp" -> "video/3gpp"
+            "m4v" -> "video/x-m4v"
+            else -> "video/mp4"
+        }
+    }
+
+    private fun compressBitmapToJpegBytes(bitmap: Bitmap, maxDim: Int, maxBytes: Int): ByteArray? {
+        val scaled = scaleDownIfNeeded(bitmap, maxDim)
+        var quality = 82
+        var bytes: ByteArray
+        do {
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            bytes = out.toByteArray()
+            quality -= 12
+        } while (bytes.size > maxBytes && quality >= 30)
+
+        if (scaled !== bitmap && !scaled.isRecycled) {
+            scaled.recycle()
+        }
+        return if (bytes.size > maxBytes || bytes.isEmpty()) null else bytes
+    }
+
+    private fun scaleDownIfNeeded(bitmap: Bitmap, maxDim: Int): Bitmap {
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= maxDim && height <= maxDim) return bitmap
+        val ratio = width.toFloat() / height.toFloat()
+        val targetW: Int
+        val targetH: Int
+        if (width >= height) {
+            targetW = maxDim
+            targetH = (maxDim / ratio).toInt().coerceAtLeast(1)
+        } else {
+            targetH = maxDim
+            targetW = (maxDim * ratio).toInt().coerceAtLeast(1)
+        }
+        return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
+    }
+}

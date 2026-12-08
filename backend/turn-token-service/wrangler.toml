@@ -1,0 +1,15 @@
+name = "tj-chatt-turn-service"
+main = "index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0220970957"
+TURN_TTL_SECONDS = "3600"
+
+# Required encrypted Worker Secrets (configure in Cloudflare Dashboard -> Settings -> Variables and Secrets,
+# or via `wrangler secret put` — NEVER put these values in wrangler.toml or the Android APK):
+# - CLOUDFLARE_TURN_KEY_ID
+# - CLOUDFLARE_TURN_API_TOKEN
+# - CLOUDINARY_CLOUD_NAME
+# - CLOUDINARY_API_KEY
+# - CLOUDINARY_API_SECRET

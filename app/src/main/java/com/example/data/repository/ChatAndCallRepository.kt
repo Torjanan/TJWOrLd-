@@ -91,20 +91,33 @@ class ChatAndCallRepository(
             }
             if (snapshot == null || !snapshot.exists()) {
                 val isSelf = partnerUid == uid
-                docRef.set(
-                    mapOf(
-                        "title" to if (isSelf) "Saved Messages" else "",
-                        "groupChat" to false,
-                        "participantUids" to if (isSelf) listOf(uid) else pair,
-                        "createdBy" to uid,
-                        "lastMessageText" to if (isSelf) "Personal cloud notes & voice memos" else "Start chatting on TJ CHATT",
-                        "lastMessageSenderId" to uid,
-                        "typingUids" to emptyList<String>(),
-                        "lastMessageAt" to FieldValue.serverTimestamp(),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                try {
+                    docRef.set(
+                        mapOf(
+                            "title" to if (isSelf) "Saved Messages" else "",
+                            "groupChat" to false,
+                            "participantUids" to if (isSelf) listOf(uid) else pair,
+                            "createdBy" to uid,
+                            "lastMessageText" to if (isSelf) "Personal cloud notes & voice memos" else "Start chatting on TJ CHATT",
+                            "lastMessageSenderId" to uid,
+                            "typingUids" to emptyList<String>(),
+                            "lastMessageAt" to FieldValue.serverTimestamp(),
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (setError: Exception) {
+                    val retrySnap = try {
+                        docRef.get().await()
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (retrySnap == null || !retrySnap.exists()) {
+                        throw setError
+                    }
+                }
             }
             Result.success(conversationId)
         } catch (e: CancellationException) {
@@ -248,6 +261,7 @@ class ChatAndCallRepository(
                 "text" to trimmedText,
                 "messageType" to messageType,
                 "participantUids" to conversation.participantUids,
+                "seenBy" to listOf(uid),
                 "createdAt" to FieldValue.serverTimestamp()
             )
             if (!photoBase64.isNullOrBlank()) {
@@ -300,6 +314,36 @@ class ChatAndCallRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markMessagesSeen(conversationId: String, messages: List<ChatMessage>): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        val unseen = messages.filter { msg ->
+            msg.id.isNotBlank() &&
+                !msg.hasPendingWrites &&
+                msg.senderId != uid &&
+                uid !in msg.seenBy
+        }.take(50)
+        if (unseen.isEmpty()) return Result.success(Unit)
+
+        val path = "conversations/$conversationId/messages"
+        return try {
+            val batch = db.batch()
+            unseen.forEach { msg ->
+                val ref = db.collection("conversations")
+                    .document(conversationId)
+                    .collection("messages")
+                    .document(msg.id)
+                batch.update(ref, mapOf("seenBy" to FieldValue.arrayUnion(uid)))
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -358,12 +402,17 @@ class ChatAndCallRepository(
                     val status = doc.getString("status")
                     val caller = doc.getString("callerId")
                     if (status == "ringing" && caller == uid) {
-                        doc.reference.update(
-                            mapOf(
-                                "status" to "ended",
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                        )
+                        try {
+                            doc.reference.update(
+                                mapOf(
+                                    "status" to "ended",
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
                     }
                 }
             } catch (e: CancellationException) {
@@ -524,12 +573,7 @@ class ChatAndCallRepository(
     ) {
         val convId = getOrCreateDirectConversation(partnerUid).getOrNull() ?: return
         val uid = auth.currentUser?.uid ?: return
-        val label = if (callType == "video") "📹 Video Call" else "📞 Voice Call"
-        val detail = when {
-            status == "declined" -> "$label • Declined"
-            durationSec > 0 -> "$label • %02d:%02d".format(durationSec / 60, durationSec % 60)
-            else -> "$label • Cancelled"
-        }
+        val detail = formatCallSummaryText(callType = callType, status = status, durationSec = durationSec)
         val conv = Conversation(
             id = convId,
             participantUids = listOf(uid, partnerUid).distinct()
@@ -541,5 +585,21 @@ class ChatAndCallRepository(
             messageType = "call_log",
             durationSec = durationSec.toLong()
         )
+    }
+
+    internal companion object {
+        internal fun formatCallSummaryText(
+            callType: String,
+            status: String,
+            durationSec: Int
+        ): String {
+            val label = if (callType == "video") "📹 Video Call" else "📞 Voice Call"
+            return when {
+                status == "declined" -> "$label • Declined"
+                status == "missed" -> "$label • Missed"
+                durationSec > 0 -> "$label • %02d:%02d".format(durationSec / 60, durationSec % 60)
+                else -> "$label • Cancelled"
+            }
+        }
     }
 }

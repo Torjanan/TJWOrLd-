@@ -1,0 +1,575 @@
+package com.example.data.repository
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import com.example.core.OperationType
+import com.example.core.VideoMediaMetadata
+import com.example.core.VideoUploadState
+import com.example.core.VideoUtils
+import com.example.core.handleFirestoreError
+import com.example.data.model.LikedVideo
+import com.example.data.model.PublicProfile
+import com.example.data.model.VideoComment
+import com.example.data.model.VideoPost
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.UUID
+
+/**
+ * Manages public Video Feed items: uploads videos and thumbnails directly to Cloudinary Free
+ * using short-lived signatures from the TJ CHATT Cloudflare Worker, tracks progress/cancellation,
+ * and syncs VideoPost, likes, comments, shares, and owner deletions in Firestore.
+ */
+class VideoFeedRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val socialRepository: SocialRepository,
+    private val cloudinaryClient: CloudinaryUploadClient = CloudinaryUploadClient()
+) {
+    private fun requireUserId(): String {
+        return auth.currentUser?.uid
+            ?: throw IllegalStateException("User must be signed in with Google before accessing videos.")
+    }
+
+    private suspend fun requireFirebaseIdToken(forceRefresh: Boolean = false): String {
+        val user = auth.currentUser
+            ?: throw IllegalStateException("Please sign in with Google before uploading.")
+        val token = user.getIdToken(forceRefresh).await()?.token
+        if (token.isNullOrBlank()) {
+            throw IllegalStateException("Unable to verify Google Sign-In session. Please sign in again.")
+        }
+        return token
+    }
+
+    private suspend fun <T> withRefreshedTokenOn401(
+        initialToken: String? = null,
+        onTokenResolved: (String) -> Unit = {},
+        block: suspend (String) -> T
+    ): T {
+        val firstToken = initialToken ?: requireFirebaseIdToken(forceRefresh = false)
+        onTokenResolved(firstToken)
+        return try {
+            block(firstToken)
+        } catch (err: CloudinaryHttpException) {
+            if (err.statusCode != 401) throw err
+            val refreshed = requireFirebaseIdToken(forceRefresh = true)
+            onTokenResolved(refreshed)
+            block(refreshed)
+        }
+    }
+
+    private fun <T> Flow<T>.logAndRethrow(uid: String, path: String, op: OperationType = OperationType.LIST): Flow<T> =
+        catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val exceptionToLog = firestoreError ?: (error as? Exception)
+            if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                handleFirestoreError(exceptionToLog, op, path)
+            }
+            throw error
+        }
+
+    private fun <T> QuerySnapshot.toObjectsSafe(clazz: Class<T>): List<T> =
+        documents.mapNotNull { doc ->
+            try {
+                doc.toObject(clazz, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+    fun observeVideos(uid: String): Flow<List<VideoPost>> = flow {
+        val path = "videos"
+        emitAll(
+            db.collection("videos")
+                .whereEqualTo("visibility", "public")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(VideoPost::class.java)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    fun observeLikedVideoIds(uid: String): Flow<Set<String>> = flow {
+        val path = "users/$uid/liked_videos"
+        emitAll(
+            db.collection("users").document(uid).collection("liked_videos")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(LikedVideo::class.java)
+                        .map { it.videoId.ifBlank { it.id } }
+                        .filter { it.isNotBlank() }
+                        .toSet()
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    fun observeVideoComments(uid: String, videoId: String): Flow<List<VideoComment>> = flow {
+        val path = "videos/$videoId/comments"
+        emitAll(
+            db.collection("videos").document(videoId).collection("comments")
+                .whereEqualTo("videoVisibility", "public")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(VideoComment::class.java)
+                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    suspend fun uploadVideo(
+        context: Context,
+        author: PublicProfile,
+        videoUri: Uri,
+        metadata: VideoMediaMetadata,
+        caption: String,
+        description: String,
+        customThumbnailBytes: ByteArray? = null,
+        onCancelHandle: ((() -> Unit)?) -> Unit = {},
+        onProgress: (VideoUploadState.Uploading) -> Unit = {}
+    ): Result<String> {
+        val videoId = "vid_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val firestorePath = "videos/$videoId"
+        var uploadedThumbPublicId: String? = null
+        var uploadedVideoPublicId: String? = null
+        var cachedIdToken: String? = null
+
+        return try {
+            val uid = requireUserId()
+            val trimmedCaption = caption.trim()
+            val trimmedDesc = description.trim()
+            require(trimmedCaption.length in 1..120) {
+                "Caption must be between 1 and 120 characters."
+            }
+            require(trimmedDesc.length <= 1000) {
+                "Description cannot exceed 1000 characters."
+            }
+            VideoUtils.validateVideoMetadata(metadata.fileSizeBytes, metadata.durationMs)?.let { msg ->
+                throw IllegalArgumentException(msg)
+            }
+
+            val thumbBytes = customThumbnailBytes ?: metadata.thumbnailBytes
+            if (thumbBytes != null && thumbBytes.size > VideoUtils.MAX_THUMBNAIL_BYTES) {
+                throw IllegalArgumentException("Thumbnail exceeds the 2 MB limit.")
+            }
+
+            val idToken = requireFirebaseIdToken()
+            cachedIdToken = idToken
+
+            var thumbnailUrl = ""
+            if (thumbBytes != null && thumbBytes.isNotEmpty()) {
+                onProgress(
+                    VideoUploadState.Uploading(
+                        progress = 0.04f,
+                        bytesTransferred = 0L,
+                        totalBytes = metadata.fileSizeBytes,
+                        stageLabel = "Uploading thumbnail..."
+                    )
+                )
+                val thumbGrant = withRefreshedTokenOn401(
+                    initialToken = cachedIdToken,
+                    onTokenResolved = { cachedIdToken = it }
+                ) { activeToken ->
+                    cloudinaryClient.requestUploadSignature(
+                        firebaseIdToken = activeToken,
+                        videoId = videoId,
+                        resourceType = "image",
+                        fileSizeBytes = thumbBytes.size.toLong()
+                    )
+                }
+                val thumbAsset = cloudinaryClient.uploadBytes(
+                    grant = thumbGrant,
+                    bytes = thumbBytes,
+                    fileName = "thumbnail.jpg",
+                    mimeType = "image/jpeg",
+                    onCallCreated = { call -> onCancelHandle(call?.let { { it.cancel() } }) }
+                )
+                thumbnailUrl = thumbAsset.secureUrl
+                uploadedThumbPublicId = thumbAsset.publicId
+            }
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.08f,
+                    bytesTransferred = 0L,
+                    totalBytes = metadata.fileSizeBytes,
+                    stageLabel = "Authorizing upload..."
+                )
+            )
+            val videoGrant = withRefreshedTokenOn401(
+                initialToken = cachedIdToken,
+                onTokenResolved = { cachedIdToken = it }
+            ) { activeToken ->
+                cloudinaryClient.requestUploadSignature(
+                    firebaseIdToken = activeToken,
+                    videoId = videoId,
+                    resourceType = "video",
+                    fileSizeBytes = metadata.fileSizeBytes
+                )
+            }
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.08f,
+                    bytesTransferred = 0L,
+                    totalBytes = metadata.fileSizeBytes,
+                    stageLabel = "Uploading video..."
+                )
+            )
+            val videoAsset = cloudinaryClient.uploadContentUri(
+                context = context.applicationContext,
+                grant = videoGrant,
+                contentUri = videoUri,
+                fileName = "video.${metadata.fileExtension}",
+                mimeType = metadata.mimeType,
+                expectedSizeBytes = metadata.fileSizeBytes,
+                onCallCreated = { call -> onCancelHandle(call?.let { { it.cancel() } }) },
+                onProgress = onProgress
+            )
+            uploadedVideoPublicId = videoAsset.publicId
+            onCancelHandle(null)
+
+            if (thumbnailUrl.isBlank()) {
+                thumbnailUrl = CloudinaryUploadClient.buildFallbackVideoThumbnailUrl(videoAsset.secureUrl)
+            }
+
+            val resolvedDurationMs = if (metadata.durationMs > 0L) {
+                metadata.durationMs
+            } else {
+                (videoAsset.durationSec * 1000.0).toLong().coerceIn(0L, VideoUtils.MAX_VIDEO_DURATION_MS)
+            }
+            val resolvedFileSize = metadata.fileSizeBytes.coerceIn(1L, VideoUtils.MAX_VIDEO_FILE_SIZE_BYTES)
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.98f,
+                    bytesTransferred = resolvedFileSize,
+                    totalBytes = resolvedFileSize,
+                    stageLabel = "Publishing video..."
+                )
+            )
+
+            val payload = mutableMapOf<String, Any>(
+                "authorId" to uid,
+                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
+                "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                "caption" to trimmedCaption,
+                "description" to trimmedDesc,
+                "videoUrl" to videoAsset.secureUrl.take(2048),
+                "storagePath" to videoAsset.publicId.take(256),
+                "mimeType" to metadata.mimeType.take(64),
+                "fileSizeBytes" to resolvedFileSize,
+                "durationMs" to resolvedDurationMs,
+                "visibility" to "public",
+                "likesCount" to 0L,
+                "commentsCount" to 0L,
+                "sharesCount" to 0L,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (author.avatarUrl.isNotBlank()) {
+                payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            }
+            if (thumbnailUrl.isNotBlank()) {
+                payload["thumbnailUrl"] = thumbnailUrl.take(2048)
+            }
+            if (!uploadedThumbPublicId.isNullOrBlank()) {
+                payload["thumbnailStoragePath"] = uploadedThumbPublicId.take(256)
+            }
+
+            db.collection("videos").document(videoId).set(payload).await()
+            Result.success(videoId)
+        } catch (e: CancellationException) {
+            onCancelHandle(null)
+            cleanupOrphanCloudinaryAssets(
+                idToken = cachedIdToken,
+                videoId = videoId,
+                hasVideo = uploadedVideoPublicId != null,
+                hasThumbnail = uploadedThumbPublicId != null
+            )
+            throw e
+        } catch (e: Exception) {
+            onCancelHandle(null)
+            cleanupOrphanCloudinaryAssets(
+                idToken = cachedIdToken,
+                videoId = videoId,
+                hasVideo = uploadedVideoPublicId != null,
+                hasThumbnail = uploadedThumbPublicId != null
+            )
+            if (e is FirebaseFirestoreException) {
+                handleFirestoreError(e, OperationType.CREATE, firestorePath)
+            }
+            val friendlyMessage = mapUploadErrorMessage(e)
+            Log.e(TAG, "Video upload failed ($videoId): $friendlyMessage", e)
+            Result.failure(IllegalStateException(friendlyMessage, e))
+        }
+    }
+
+    suspend fun toggleVideoLike(
+        video: VideoPost,
+        currentlyLiked: Boolean,
+        actorName: String
+    ): Result<Unit> {
+        val videoId = video.id
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "videos/$videoId"
+        return try {
+            val videoRef = db.collection("videos").document(videoId)
+            val likeRef = db.collection("users").document(uid).collection("liked_videos").document(videoId)
+            val batch = db.batch()
+            if (currentlyLiked) {
+                batch.delete(likeRef)
+                if (video.likesCount > 0L) {
+                    batch.update(
+                        videoRef,
+                        mapOf(
+                            "likesCount" to FieldValue.increment(-1),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            } else {
+                batch.set(
+                    likeRef,
+                    mapOf(
+                        "videoId" to videoId,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.update(
+                    videoRef,
+                    mapOf(
+                        "likesCount" to FieldValue.increment(1),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+
+            if (!currentlyLiked && video.authorId != uid && video.authorId.isNotBlank()) {
+                socialRepository.sendNotification(
+                    recipientId = video.authorId,
+                    senderName = actorName,
+                    type = "video_like",
+                    title = "Video Liked",
+                    body = "$actorName liked your video \"${video.caption.take(40)}\"",
+                    targetId = videoId
+                )
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addVideoComment(
+        video: VideoPost,
+        author: PublicProfile,
+        text: String
+    ): Result<Unit> {
+        val commentId = "vcmt_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "videos/${video.id}/comments/$commentId"
+        return try {
+            val uid = requireUserId()
+            val trimmed = text.trim()
+            require(trimmed.length in 1..500) { "Comment must be 1 to 500 characters." }
+
+            val videoRef = db.collection("videos").document(video.id)
+            val commentRef = videoRef.collection("comments").document(commentId)
+            val batch = db.batch()
+            batch.set(
+                commentRef,
+                mapOf(
+                    "videoId" to video.id,
+                    "videoVisibility" to "public",
+                    "authorId" to uid,
+                    "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
+                    "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                    "text" to trimmed,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                videoRef,
+                mapOf(
+                    "commentsCount" to FieldValue.increment(1),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+
+            if (video.authorId != uid && video.authorId.isNotBlank()) {
+                socialRepository.sendNotification(
+                    recipientId = video.authorId,
+                    senderName = author.displayName.ifBlank { "Someone" },
+                    type = "video_comment",
+                    title = "New Video Comment",
+                    body = "${author.displayName} commented on your video: ${trimmed.take(70)}",
+                    targetId = video.id
+                )
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteVideoComment(
+        videoId: String,
+        commentId: String,
+        currentCommentsCount: Long
+    ): Result<Unit> {
+        val path = "videos/$videoId/comments/$commentId"
+        return try {
+            requireUserId()
+            val videoRef = db.collection("videos").document(videoId)
+            val commentRef = videoRef.collection("comments").document(commentId)
+            val batch = db.batch()
+            batch.delete(commentRef)
+            if (currentCommentsCount > 0L) {
+                batch.update(
+                    videoRef,
+                    mapOf(
+                        "commentsCount" to FieldValue.increment(-1),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun incrementVideoShare(videoId: String): Result<Unit> {
+        val path = "videos/$videoId"
+        return try {
+            requireUserId()
+            db.collection("videos").document(videoId).update(
+                mapOf(
+                    "sharesCount" to FieldValue.increment(1),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteVideo(video: VideoPost): Result<Unit> {
+        val path = "videos/${video.id}"
+        return try {
+            val uid = requireUserId()
+            require(video.authorId == uid) { "You can only delete your own videos." }
+
+            if (video.storagePath.startsWith("tj_chatt/videos/$uid/") ||
+                video.videoUrl.contains("res.cloudinary.com", ignoreCase = true)
+            ) {
+                val targetResource = if (video.thumbnailStoragePath.isNotBlank()) "both" else "video"
+                withRefreshedTokenOn401 { activeToken ->
+                    cloudinaryClient.deleteVideoAssets(
+                        firebaseIdToken = activeToken,
+                        videoId = video.id,
+                        resourceType = targetResource
+                    )
+                }
+            }
+
+            db.collection("videos").document(video.id).delete().await()
+            try {
+                db.collection("users").document(uid)
+                    .collection("liked_videos").document(video.id)
+                    .delete().await()
+            } catch (_: Exception) {
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is FirebaseFirestoreException) {
+                handleFirestoreError(e, OperationType.DELETE, path)
+            }
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun cleanupOrphanCloudinaryAssets(
+        idToken: String?,
+        videoId: String,
+        hasVideo: Boolean,
+        hasThumbnail: Boolean
+    ) {
+        if (idToken.isNullOrBlank() || (!hasVideo && !hasThumbnail)) return
+        val resourceType = when {
+            hasVideo && hasThumbnail -> "both"
+            hasVideo -> "video"
+            else -> "image"
+        }
+        withContext(NonCancellable) {
+            try {
+                withRefreshedTokenOn401(initialToken = idToken) { activeToken ->
+                    cloudinaryClient.deleteVideoAssets(
+                        firebaseIdToken = activeToken,
+                        videoId = videoId,
+                        resourceType = resourceType
+                    )
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Orphan Cloudinary cleanup skipped ($videoId): ${t.message}")
+            }
+        }
+    }
+
+    private fun mapUploadErrorMessage(error: Exception): String {
+        return when {
+            error is IOException && error.message?.contains("Canceled", ignoreCase = true) == true ->
+                "Upload was cancelled."
+            error is IOException ->
+                error.message ?: "Network error while uploading video. Please try again."
+            else -> error.message ?: "Video upload failed."
+        }
+    }
+
+    companion object {
+        private const val TAG = "VideoFeedRepository"
+    }
+}

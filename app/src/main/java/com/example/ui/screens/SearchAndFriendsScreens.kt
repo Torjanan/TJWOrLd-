@@ -68,6 +68,8 @@ import com.example.data.model.Friendship
 import com.example.data.model.Post
 import com.example.data.model.PostComment
 import com.example.data.model.PublicProfile
+import com.example.data.model.VideoComment
+import com.example.data.model.VideoPost
 import com.example.ui.components.EmeraldHeaderBar
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FullScreenPhotoDialog
@@ -101,10 +103,13 @@ fun SearchScreen(
     profilesState: UiState<List<PublicProfile>>,
     profiles: List<PublicProfile>,
     posts: List<Post>,
+    videos: List<VideoPost>,
     conversations: List<Conversation>,
     friendships: List<Friendship>,
     likedPostIds: Set<String>,
     commentsState: UiState<List<PostComment>>,
+    likedVideoIds: Set<String>,
+    videoCommentsState: UiState<List<VideoComment>>,
     isRefreshingDirectory: Boolean,
     onRefreshDirectory: () -> Unit,
     onBack: () -> Unit,
@@ -120,6 +125,14 @@ fun SearchScreen(
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
+    onToggleVideoLike: (VideoPost, Boolean) -> Unit,
+    onOpenVideoComments: (VideoPost) -> Unit,
+    onCloseVideoComments: () -> Unit,
+    onAddVideoComment: (VideoPost, String) -> Unit,
+    onDeleteVideoComment: (VideoPost, String) -> Unit,
+    onShareVideoExternal: (VideoPost) -> Unit,
+    onShareVideoToChat: (VideoPost, Conversation) -> Unit,
+    onDeleteVideo: (VideoPost) -> Unit,
     onBlockUser: (String) -> Unit,
     onAuthorClick: (String) -> Unit
 ) {
@@ -129,12 +142,22 @@ fun SearchScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeCommentsPost by remember { mutableStateOf<Post?>(null) }
     var shareTargetPost by remember { mutableStateOf<Post?>(null) }
+    var activeInlineVideoId by remember { mutableStateOf<String?>(null) }
+    var fullScreenVideo by remember { mutableStateOf<VideoPost?>(null) }
+    var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
+    var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
     var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
-    val tabs = listOf("Users", "Posts", "Groups")
+    val tabs = listOf("Users", "Posts", "Videos", "Groups")
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
 
     LaunchedEffect(Unit) {
         onRefreshDirectory()
+    }
+
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != 2) {
+            activeInlineVideoId = null
+        }
     }
 
     val filteredUsers = remember(profiles, query, currentUserId) {
@@ -146,6 +169,15 @@ fun SearchScreen(
     val filteredPosts = remember(posts, lower) {
         posts.filter {
             lower.isEmpty() || it.content.lowercase().contains(lower) || it.authorName.lowercase().contains(lower)
+        }
+    }
+    val filteredVideos = remember(videos, lower) {
+        videos.filter {
+            lower.isEmpty() ||
+                it.caption.lowercase().contains(lower) ||
+                it.description.lowercase().contains(lower) ||
+                it.authorName.lowercase().contains(lower) ||
+                it.authorHandle.lowercase().contains(lower)
         }
     }
     val filteredGroups = remember(conversations, lower) {
@@ -358,6 +390,48 @@ fun SearchScreen(
                             }
                         }
                         2 -> {
+                            if (filteredVideos.isEmpty()) {
+                                item {
+                                    EmptyStateCard(
+                                        icon = Icons.Filled.Videocam,
+                                        title = "No matching videos",
+                                        description = "Try searching another caption, creator, or keyword."
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(filteredVideos, key = { index, video -> "${video.id.ifBlank { "svid" }}_$index" }) { _, video ->
+                                    VideoFeedCard(
+                                        video = video,
+                                        isLiked = video.id in likedVideoIds,
+                                        isOwnVideo = video.authorId == currentUserId,
+                                        isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
+                                        authorProfile = profileById[video.authorId],
+                                        onPlayInline = { activeInlineVideoId = video.id },
+                                        onOpenFullScreen = {
+                                            activeInlineVideoId = null
+                                            fullScreenVideo = video
+                                        },
+                                        onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
+                                        onCommentClick = {
+                                            activeCommentsVideo = video
+                                            onOpenVideoComments(video)
+                                        },
+                                        onShareClick = { shareTargetVideo = video },
+                                        onDeleteClick = {
+                                            if (activeInlineVideoId == video.id) {
+                                                activeInlineVideoId = null
+                                            }
+                                            onDeleteVideo(video)
+                                        },
+                                        onAuthorClick = { onAuthorClick(video.authorId) },
+                                        onBlockAuthorClick = if (video.authorId != currentUserId) {
+                                            { onBlockUser(video.authorId) }
+                                        } else null
+                                    )
+                                }
+                            }
+                        }
+                        3 -> {
                             if (filteredGroups.isEmpty()) {
                                 item {
                                     EmptyStateCard(
@@ -427,6 +501,52 @@ fun SearchScreen(
             onDismiss = { shareTargetPost = null },
             onShareToChat = { conv -> onShareToChat(post, conv) },
             onExternalShareDone = { onShareExternal(post) }
+        )
+    }
+
+    activeCommentsVideo?.let { video ->
+        val latest = videos.firstOrNull { it.id == video.id } ?: video
+        VideoCommentsBottomSheet(
+            video = latest,
+            currentUserId = currentUserId,
+            commentsState = videoCommentsState,
+            profileById = profileById,
+            onDismiss = {
+                activeCommentsVideo = null
+                onCloseVideoComments()
+            },
+            onAddComment = { text -> onAddVideoComment(latest, text) },
+            onDeleteComment = { commentId -> onDeleteVideoComment(latest, commentId) },
+            onAuthorClick = onAuthorClick
+        )
+    }
+
+    shareTargetVideo?.let { video ->
+        ShareVideoDialog(
+            video = video,
+            currentUserId = currentUserId,
+            conversations = conversations,
+            profiles = profiles,
+            onDismiss = { shareTargetVideo = null },
+            onShareToChat = { conv -> onShareVideoToChat(video, conv) },
+            onExternalShareDone = { onShareVideoExternal(video) }
+        )
+    }
+
+    fullScreenVideo?.let { video ->
+        val latest = videos.firstOrNull { it.id == video.id } ?: video
+        FullScreenVideoPlayerDialog(
+            video = latest,
+            authorProfile = profileById[latest.authorId],
+            isLiked = latest.id in likedVideoIds,
+            onDismiss = { fullScreenVideo = null },
+            onLikeClick = { onToggleVideoLike(latest, latest.id in likedVideoIds) },
+            onCommentClick = {
+                activeCommentsVideo = latest
+                onOpenVideoComments(latest)
+            },
+            onShareClick = { shareTargetVideo = latest },
+            onAuthorClick = { onAuthorClick(latest.authorId) }
         )
     }
 

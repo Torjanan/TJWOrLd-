@@ -80,6 +80,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +97,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.example.core.AudioNotePlayer
 import com.example.core.AudioNoteRecorder
@@ -576,6 +580,7 @@ fun ChatDetailScreen(
     onSendVoiceNote: (String, Long) -> Unit,
     onTypingChanged: (Boolean) -> Unit,
     onDeleteMessage: (String) -> Unit,
+    onMarkMessagesSeen: (List<ChatMessage>) -> Unit,
     onAddGroupMembers: (Conversation, List<String>) -> Unit,
     onAuthorClick: (String) -> Unit,
     onVoiceCall: (PublicProfile) -> Unit,
@@ -623,11 +628,18 @@ fun ChatDetailScreen(
         }
     }
 
+    val latestOnTypingChanged by rememberUpdatedState(onTypingChanged)
+
     DisposableEffect(Unit) {
         onDispose {
             audioRecorder.cancelRecording()
             AudioNotePlayer.stop()
-            onTypingChanged(false)
+        }
+    }
+
+    DisposableEffect(conversation?.id) {
+        onDispose {
+            latestOnTypingChanged(false)
         }
     }
 
@@ -658,10 +670,23 @@ fun ChatDetailScreen(
         }
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+
     val messages = (messagesState as? UiState.Success)?.data.orEmpty()
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+    LaunchedEffect(conversation?.id, messages, isResumed) {
+        if (
+            isResumed &&
+            conversation != null &&
+            messages.any { it.senderId != currentUserId && currentUserId !in it.seenBy && !it.hasPendingWrites }
+        ) {
+            onMarkMessagesSeen(messages)
         }
     }
 
@@ -850,6 +875,7 @@ fun ChatDetailScreen(
                             itemsIndexed(messages, key = { index, msg -> "${msg.id.ifBlank { "msg" }}_$index" }) { _, msg ->
                                 ChatMessageBubble(
                                     message = msg,
+                                    currentUserId = currentUserId,
                                     isMine = msg.senderId == currentUserId,
                                     showSenderName = conversation?.groupChat == true,
                                     isPlayingAudio = playingMessageId == msg.id,
@@ -980,6 +1006,7 @@ fun ChatDetailScreen(
                     }
                 }
             } else {
+                val canCompose = conversation != null
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -987,6 +1014,7 @@ fun ChatDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
+                        enabled = canCompose,
                         onClick = {
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -996,13 +1024,14 @@ fun ChatDetailScreen(
                         Icon(
                             imageVector = Icons.Filled.Image,
                             contentDescription = "Attach photo",
-                            tint = EmeraldPrimary
+                            tint = if (canCompose) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     OutlinedTextField(
                         value = messageInput,
                         onValueChange = { messageInput = it },
-                        placeholder = { Text(strings.typeMessage) },
+                        enabled = canCompose,
+                        placeholder = { Text(if (canCompose) strings.typeMessage else "Loading chat...") },
                         maxLines = 4,
                         shape = RoundedCornerShape(24.dp),
                         modifier = Modifier
@@ -1012,6 +1041,7 @@ fun ChatDetailScreen(
                     Spacer(modifier = Modifier.width(6.dp))
                     if (messageInput.isBlank() && pendingImageUri == null) {
                         IconButton(
+                            enabled = canCompose,
                             onClick = {
                                 val granted = ContextCompat.checkSelfPermission(
                                     context,
@@ -1036,8 +1066,9 @@ fun ChatDetailScreen(
                         }
                     } else {
                         IconButton(
+                            enabled = canCompose,
                             onClick = {
-                                if (conversation != null) {
+                                if (canCompose) {
                                     onSendMessage(messageInput, pendingImageUri)
                                     messageInput = ""
                                     pendingImageUri = null
@@ -1046,7 +1077,7 @@ fun ChatDetailScreen(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(CircleShape)
-                                .background(EmeraldPrimary)
+                                .background(if (canCompose) EmeraldPrimary else MaterialTheme.colorScheme.outline)
                                 .testTag("send_message_button")
                         ) {
                             Icon(
@@ -1196,6 +1227,7 @@ private fun GroupInfoDialog(
 @Composable
 private fun ChatMessageBubble(
     message: ChatMessage,
+    currentUserId: String,
     isMine: Boolean,
     showSenderName: Boolean,
     isPlayingAudio: Boolean,
@@ -1333,13 +1365,34 @@ private fun ChatMessageBubble(
                         color = if (isMine) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (isMine) {
+                        val isSeen = message.seenBy.any { it != currentUserId }
                         Spacer(modifier = Modifier.width(4.dp))
                         Icon(
                             imageVector = if (message.hasPendingWrites) Icons.Filled.Check else Icons.Filled.DoneAll,
-                            contentDescription = if (message.hasPendingWrites) "Queued locally" else "Synced to cloud",
-                            tint = if (message.hasPendingWrites) Color.White.copy(alpha = 0.7f) else EmeraldNeon,
+                            contentDescription = when {
+                                message.hasPendingWrites -> "Sending"
+                                isSeen -> "Seen"
+                                else -> "Sent/Delivered"
+                            },
+                            tint = when {
+                                message.hasPendingWrites -> Color.White.copy(alpha = 0.65f)
+                                isSeen -> EmeraldNeon
+                                else -> Color.White.copy(alpha = 0.72f)
+                            },
                             modifier = Modifier.size(14.dp)
                         )
+                        if (message.messageType != "call_log") {
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Text(
+                                text = when {
+                                    message.hasPendingWrites -> "Sending"
+                                    isSeen -> "Seen"
+                                    else -> "Sent/Delivered"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSeen) EmeraldNeon else Color.White.copy(alpha = 0.72f)
+                            )
+                        }
                     }
                 }
             }

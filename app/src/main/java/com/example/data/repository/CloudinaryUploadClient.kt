@@ -1,0 +1,697 @@
+package com.example.data.repository
+
+import android.content.ContentResolver
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import com.example.BuildConfig
+import com.example.call.TurnCredentialProvider
+import com.example.core.VideoUploadState
+import com.example.core.VideoUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
+import java.io.IOException
+import java.net.URLDecoder
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+data class CloudinaryUploadGrant(
+    val cloudName: String,
+    val apiKey: String,
+    val timestamp: Long,
+    val signature: String,
+    val publicId: String,
+    val resourceType: String,
+    val uploadUrl: String,
+    val maxVideoBytes: Long = VideoUtils.MAX_VIDEO_FILE_SIZE_BYTES,
+    val maxImageBytes: Long = 10_485_760L,
+    /**
+     * Informational flag from the Worker indicating that direct-to-Cloudinary transfers
+     * bypass the Worker and actual uploaded byte sizes are not enforced by the Worker.
+     */
+    val sizeLimitEnforcedByWorker: Boolean = false
+)
+
+data class CloudinaryUploadedAsset(
+    val secureUrl: String,
+    val publicId: String,
+    val bytes: Long,
+    val durationSec: Double
+)
+
+class CloudinaryHttpException(
+    val statusCode: Int,
+    message: String
+) : IllegalStateException(message)
+
+/**
+ * Signed direct-to-Cloudinary upload & owner-scoped delete client backed by the
+ * free-tier TJ CHATT Cloudflare Worker (keeping CLOUDINARY_API_SECRET off the APK).
+ */
+class CloudinaryUploadClient(
+    private val endpointProvider: () -> String = { BuildConfig.TURN_CREDENTIALS_ENDPOINT }
+) {
+    private val signingHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(20, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val mediaUploadHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(120, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            .callTimeout(0, TimeUnit.SECONDS)
+            .build()
+    }
+
+    suspend fun requestUploadSignature(
+        firebaseIdToken: String,
+        videoId: String,
+        resourceType: String,
+        fileSizeBytes: Long? = null
+    ): CloudinaryUploadGrant = withContext(Dispatchers.IO) {
+        if (fileSizeBytes != null) {
+            if (fileSizeBytes <= 0L) {
+                throw IllegalArgumentException("Unable to read selected file size.")
+            }
+            if (resourceType == "video" && fileSizeBytes > VideoUtils.MAX_VIDEO_FILE_SIZE_BYTES) {
+                throw IllegalArgumentException(
+                    "Video is ${VideoUtils.formatFileSizeMb(fileSizeBytes)}. Maximum allowed size is 100 MB."
+                )
+            }
+            if (resourceType == "image" && fileSizeBytes > VideoUtils.MAX_THUMBNAIL_BYTES) {
+                throw IllegalArgumentException("Thumbnail exceeds the 2 MB limit.")
+            }
+        }
+
+        val signUrl = deriveCloudinarySignUploadUrl(endpointProvider())
+        require(signUrl.isNotBlank()) {
+            "Cloudflare Worker endpoint is not configured for video uploads."
+        }
+
+        val payloadJson = buildSignUploadPayloadJson(
+            videoId = videoId,
+            resourceType = resourceType,
+            fileSizeBytes = fileSizeBytes
+        )
+        val request = Request.Builder()
+            .url(signUrl)
+            .post(payloadJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Authorization", "Bearer $firebaseIdToken")
+            .header("Accept", "application/json")
+            .build()
+
+        signingHttpClient.newCall(request).execute().use { response ->
+            val bodyText = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw CloudinaryHttpException(
+                    statusCode = response.code,
+                    message = mapHttpFailure(response.code, bodyText, stage = "signing")
+                )
+            }
+            parseSignedUploadResponse(bodyText)
+        }
+    }
+
+    suspend fun uploadBytes(
+        grant: CloudinaryUploadGrant,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        onCallCreated: (Call?) -> Unit = {}
+    ): CloudinaryUploadedAsset = withContext(Dispatchers.IO) {
+        require(isValidCloudinaryUploadUrl(grant.uploadUrl, grant.cloudName, grant.resourceType)) {
+            "Upload URL must target Cloudinary's HTTPS upload endpoint."
+        }
+        val mediaType = mimeType.toMediaTypeOrNull() ?: "application/octet-stream".toMediaType()
+        val multipart = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName, bytes.toRequestBody(mediaType))
+            .addFormDataPart("api_key", grant.apiKey)
+            .addFormDataPart("timestamp", grant.timestamp.toString())
+            .addFormDataPart("signature", grant.signature)
+            .addFormDataPart("public_id", grant.publicId)
+            .addFormDataPart("overwrite", "true")
+            .build()
+
+        val request = Request.Builder()
+            .url(grant.uploadUrl)
+            .post(multipart)
+            .header("Accept", "application/json")
+            .build()
+
+        val call = mediaUploadHttpClient.newCall(request)
+        onCallCreated(call)
+        try {
+            call.execute().use { response ->
+                val bodyText = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException(
+                        mapHttpFailure(response.code, bodyText, stage = "upload")
+                    )
+                }
+                parseCloudinaryUploadResponse(bodyText)
+            }
+        } finally {
+            onCallCreated(null)
+        }
+    }
+
+    suspend fun uploadContentUri(
+        context: Context,
+        grant: CloudinaryUploadGrant,
+        contentUri: Uri,
+        fileName: String,
+        mimeType: String,
+        expectedSizeBytes: Long,
+        onCallCreated: (Call?) -> Unit = {},
+        onProgress: (VideoUploadState.Uploading) -> Unit = {}
+    ): CloudinaryUploadedAsset = withContext(Dispatchers.IO) {
+        require(isValidCloudinaryUploadUrl(grant.uploadUrl, grant.cloudName, grant.resourceType)) {
+            "Upload URL must target Cloudinary's HTTPS upload endpoint."
+        }
+        val maxAllowed = grant.maxVideoBytes
+            .takeIf { it > 0L }
+            ?.coerceAtMost(VideoUtils.MAX_VIDEO_FILE_SIZE_BYTES)
+            ?: VideoUtils.MAX_VIDEO_FILE_SIZE_BYTES
+        if (expectedSizeBytes <= 0L || expectedSizeBytes > maxAllowed) {
+            throw IllegalArgumentException(
+                "Video exceeds the ${VideoUtils.formatFileSizeMb(maxAllowed)} upload limit."
+            )
+        }
+
+        val mediaType = mimeType.toMediaTypeOrNull() ?: "video/mp4".toMediaType()
+        val streamingBody = StreamingUriRequestBody(
+            contentResolver = context.contentResolver,
+            uri = contentUri,
+            contentType = mediaType,
+            totalBytes = expectedSizeBytes,
+            maxAllowedBytes = maxAllowed
+        ) { transferred, total ->
+            val safeTotal = total.coerceAtLeast(1L)
+            val ratio = (transferred.toFloat() / safeTotal.toFloat()).coerceIn(0f, 1f)
+            val scaledProgress = (0.08f + ratio * 0.87f).coerceIn(0.08f, 0.95f)
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = scaledProgress,
+                    bytesTransferred = transferred,
+                    totalBytes = safeTotal,
+                    stageLabel = "Uploading video..."
+                )
+            )
+        }
+
+        val multipart = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", fileName, streamingBody)
+            .addFormDataPart("api_key", grant.apiKey)
+            .addFormDataPart("timestamp", grant.timestamp.toString())
+            .addFormDataPart("signature", grant.signature)
+            .addFormDataPart("public_id", grant.publicId)
+            .addFormDataPart("overwrite", "true")
+            .build()
+
+        val request = Request.Builder()
+            .url(grant.uploadUrl)
+            .post(multipart)
+            .header("Accept", "application/json")
+            .build()
+
+        val call = mediaUploadHttpClient.newCall(request)
+        onCallCreated(call)
+        try {
+            call.execute().use { response ->
+                val bodyText = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw IllegalStateException(
+                        mapHttpFailure(response.code, bodyText, stage = "upload")
+                    )
+                }
+                parseCloudinaryUploadResponse(bodyText)
+            }
+        } finally {
+            onCallCreated(null)
+        }
+    }
+
+    suspend fun deleteVideoAssets(
+        firebaseIdToken: String,
+        videoId: String,
+        resourceType: String = "both"
+    ) = withContext(Dispatchers.IO) {
+        val deleteUrl = deriveCloudinaryDeleteUrl(endpointProvider())
+        require(deleteUrl.isNotBlank()) {
+            "Cloudflare Worker endpoint is not configured for video deletion."
+        }
+
+        val payloadJson =
+            "{\"videoId\":\"${escapeJson(videoId)}\",\"resourceType\":\"${escapeJson(resourceType)}\"}"
+        val request = Request.Builder()
+            .url(deleteUrl)
+            .post(payloadJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Authorization", "Bearer $firebaseIdToken")
+            .header("Accept", "application/json")
+            .build()
+
+        signingHttpClient.newCall(request).execute().use { response ->
+            val bodyText = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw CloudinaryHttpException(
+                    statusCode = response.code,
+                    message = mapHttpFailure(response.code, bodyText, stage = "delete")
+                )
+            }
+            Log.d(TAG, "Cloudinary delete succeeded for $videoId ($resourceType)")
+        }
+    }
+
+    private class StreamingUriRequestBody(
+        private val contentResolver: ContentResolver,
+        private val uri: Uri,
+        private val contentType: MediaType,
+        private val totalBytes: Long,
+        private val maxAllowedBytes: Long,
+        private val onBytesWritten: (Long, Long) -> Unit
+    ) : RequestBody() {
+        override fun contentType(): MediaType = contentType
+
+        override fun contentLength(): Long = totalBytes
+
+        override fun writeTo(sink: BufferedSink) {
+            val stream = contentResolver.openInputStream(uri)
+                ?: throw IOException("Unable to open selected video stream.")
+            stream.use { input ->
+                val buffer = ByteArray(64 * 1024)
+                var uploaded = 0L
+                var lastNotified = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read == -1) break
+                    uploaded += read
+                    if (uploaded > maxAllowedBytes) {
+                        throw IOException(
+                            "Video exceeds the ${VideoUtils.formatFileSizeMb(maxAllowedBytes)} upload limit."
+                        )
+                    }
+                    sink.write(buffer, 0, read)
+                    if (uploaded - lastNotified >= 128 * 1024 || uploaded >= totalBytes) {
+                        lastNotified = uploaded
+                        onBytesWritten(uploaded, totalBytes.coerceAtLeast(uploaded))
+                    }
+                }
+                sink.flush()
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "CloudinaryUploadClient"
+
+        internal fun deriveWorkerBaseUrl(rawTurnEndpoint: String): String {
+            val trimmed = rawTurnEndpoint.trim()
+            if (trimmed.isEmpty() || !TurnCredentialProvider.isValidTurnEndpointUrl(trimmed)) {
+                return ""
+            }
+            val withoutTrailingSlash = trimmed.trimEnd('/')
+            return when {
+                withoutTrailingSlash.endsWith("/turn-credentials") ->
+                    withoutTrailingSlash.removeSuffix("/turn-credentials")
+                else -> withoutTrailingSlash
+            }
+        }
+
+        fun deriveCloudinarySignUploadUrl(rawTurnEndpoint: String): String {
+            val base = deriveWorkerBaseUrl(rawTurnEndpoint)
+            return if (base.isEmpty()) "" else "$base/cloudinary/sign-upload"
+        }
+
+        fun deriveCloudinaryDeleteUrl(rawTurnEndpoint: String): String {
+            val base = deriveWorkerBaseUrl(rawTurnEndpoint)
+            return if (base.isEmpty()) "" else "$base/cloudinary/delete"
+        }
+
+        internal fun buildSignUploadPayloadJson(
+            videoId: String,
+            resourceType: String,
+            fileSizeBytes: Long? = null
+        ): String = buildString {
+            append("{\"videoId\":\"")
+            append(escapeJson(videoId))
+            append("\",\"resourceType\":\"")
+            append(escapeJson(resourceType))
+            append('"')
+            if (fileSizeBytes != null && fileSizeBytes > 0L) {
+                append(",\"fileSizeBytes\":")
+                append(fileSizeBytes)
+            }
+            append('}')
+        }
+
+        internal fun isValidCloudinaryUploadUrl(
+            rawUrl: String,
+            cloudName: String,
+            resourceType: String
+        ): Boolean {
+            val trimmed = rawUrl.trim()
+            val cleanCloudName = cloudName.trim()
+            val cleanResourceType = resourceType.trim().lowercase(Locale.US)
+            if (cleanCloudName.isEmpty()) return false
+            if (cleanResourceType != "video" && cleanResourceType != "image") return false
+            if (!trimmed.startsWith("https://")) return false
+            if (trimmed.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7f }) return false
+            if ('?' in trimmed || '#' in trimmed || '\\' in trimmed) return false
+
+            val afterScheme = trimmed.removePrefix("https://")
+            val slashIndex = afterScheme.indexOf('/')
+            if (slashIndex <= 0) return false
+
+            val authority = afterScheme.substring(0, slashIndex)
+            if ('@' in authority || ':' in authority) return false
+            if (authority != "api.cloudinary.com") return false
+
+            val path = afterScheme.substring(slashIndex)
+            val segments = path.split('/')
+            if (segments.size != 5) return false
+            if (segments[0].isNotEmpty() || segments[1] != "v1_1") return false
+
+            val rawCloudSegment = segments[2]
+            if (rawCloudSegment.isEmpty() || rawCloudSegment == "." || rawCloudSegment == "..") {
+                return false
+            }
+            val decodedCloudSegment = try {
+                if ('+' in rawCloudSegment) rawCloudSegment else URLDecoder.decode(rawCloudSegment, "UTF-8")
+            } catch (_: IllegalArgumentException) {
+                return false
+            }
+            if (decodedCloudSegment != cleanCloudName && rawCloudSegment != cleanCloudName) {
+                return false
+            }
+            if ('/' in decodedCloudSegment || decodedCloudSegment == "." || decodedCloudSegment == "..") {
+                return false
+            }
+
+            return segments[3] == cleanResourceType && segments[4] == "upload"
+        }
+
+        internal fun parseSignedUploadResponse(jsonBody: String): CloudinaryUploadGrant {
+            val root = MiniJsonParser(jsonBody).parseValue() as? Map<*, *>
+                ?: throw IllegalArgumentException("Signing response must be a JSON object")
+
+            val cloudName = (root["cloudName"] as? String).orEmpty().trim()
+            val apiKey = (root["apiKey"] as? String).orEmpty().trim()
+            val timestamp = (root["timestamp"] as? Number)?.toLong() ?: 0L
+            val signature = (root["signature"] as? String).orEmpty().trim()
+            val publicId = (root["publicId"] as? String).orEmpty().trim()
+            val rawResourceType = (root["resourceType"] as? String).orEmpty().trim().lowercase(Locale.US)
+            val resolvedResourceType = rawResourceType.ifBlank { "video" }
+            val uploadUrl = (root["uploadUrl"] as? String).orEmpty().trim()
+            val maxVideoBytes = (root["maxVideoBytes"] as? Number)?.toLong()
+                ?: VideoUtils.MAX_VIDEO_FILE_SIZE_BYTES
+            val maxImageBytes = (root["maxImageBytes"] as? Number)?.toLong()
+                ?: 10_485_760L
+            val sizeLimitEnforcedByWorker = (root["sizeLimitEnforcedByWorker"] as? Boolean) ?: false
+
+            require(cloudName.isNotEmpty() && apiKey.isNotEmpty() && signature.isNotEmpty()) {
+                "Incomplete upload signature response."
+            }
+            require(publicId.isNotEmpty() && timestamp > 0L) {
+                "Invalid upload signature metadata."
+            }
+            require(resolvedResourceType == "video" || resolvedResourceType == "image") {
+                "Unsupported Cloudinary upload resource type."
+            }
+            require(isValidCloudinaryUploadUrl(uploadUrl, cloudName, resolvedResourceType)) {
+                "Upload URL must target https://api.cloudinary.com/v1_1/$cloudName/$resolvedResourceType/upload."
+            }
+
+            return CloudinaryUploadGrant(
+                cloudName = cloudName,
+                apiKey = apiKey,
+                timestamp = timestamp,
+                signature = signature,
+                publicId = publicId,
+                resourceType = resolvedResourceType,
+                uploadUrl = uploadUrl,
+                maxVideoBytes = maxVideoBytes,
+                maxImageBytes = maxImageBytes,
+                sizeLimitEnforcedByWorker = sizeLimitEnforcedByWorker
+            )
+        }
+
+        internal fun parseCloudinaryUploadResponse(jsonBody: String): CloudinaryUploadedAsset {
+            val root = MiniJsonParser(jsonBody).parseValue() as? Map<*, *>
+                ?: throw IllegalArgumentException("Cloudinary response must be a JSON object")
+
+            val secureRaw = (root["secure_url"] as? String).orEmpty().trim()
+            val fallbackRaw = (root["url"] as? String).orEmpty().trim()
+            val resolvedUrl = when {
+                secureRaw.startsWith("https://") -> secureRaw
+                fallbackRaw.startsWith("https://") -> fallbackRaw
+                fallbackRaw.startsWith("http://") -> "https://" + fallbackRaw.removePrefix("http://")
+                else -> ""
+            }
+            val publicId = (root["public_id"] as? String).orEmpty().trim()
+            val bytes = (root["bytes"] as? Number)?.toLong() ?: 0L
+            val durationSec = (root["duration"] as? Number)?.toDouble() ?: 0.0
+
+            require(resolvedUrl.startsWith("https://") && publicId.isNotEmpty()) {
+                "Cloudinary did not return a valid HTTPS media URL."
+            }
+
+            return CloudinaryUploadedAsset(
+                secureUrl = resolvedUrl,
+                publicId = publicId,
+                bytes = bytes,
+                durationSec = durationSec
+            )
+        }
+
+        fun buildFallbackVideoThumbnailUrl(videoSecureUrl: String): String {
+            val clean = videoSecureUrl.trim()
+            if (!clean.startsWith("https://") || !clean.contains("/video/upload/")) {
+                return ""
+            }
+            val withFrameTransform = clean.replaceFirst(
+                "/video/upload/",
+                "/video/upload/so_1,f_jpg/"
+            )
+            val withoutQuery = withFrameTransform.substringBefore("?")
+            val lastSlash = withoutQuery.lastIndexOf('/')
+            val lastDot = withoutQuery.lastIndexOf('.')
+            return if (lastDot > lastSlash) {
+                withoutQuery.substring(0, lastDot) + ".jpg"
+            } else {
+                "$withoutQuery.jpg"
+            }
+        }
+
+        internal fun mapHttpFailure(code: Int, rawBody: String, stage: String): String {
+            val extractedError = extractErrorMessage(rawBody)
+            return when (code) {
+                401 -> if (stage == "delete") {
+                    "Please sign in with Google again before deleting this video."
+                } else {
+                    "Please sign in with Google again before uploading."
+                }
+                413 -> "Video exceeds Cloudinary Free's 100 MB file size limit."
+                420, 429 -> "Cloudinary Free monthly quota or rate limit was reached. Try again later or delete unused videos."
+                503 -> extractedError.ifBlank {
+                    "Cloudinary secrets are not configured on the Cloudflare Worker yet."
+                }
+                400 -> when {
+                    extractedError.contains("File size too large", ignoreCase = true) ->
+                        "Video exceeds Cloudinary Free's 100 MB upload limit."
+                    extractedError.contains("Invalid Signature", ignoreCase = true) ->
+                        "Upload signature verification failed. Check CLOUDINARY_API_SECRET on your Cloudflare Worker."
+                    extractedError.isNotBlank() -> extractedError
+                    else -> "Invalid $stage request (HTTP 400)."
+                }
+                in 500..599 -> "Media service temporarily unavailable (HTTP $code). Please try again."
+                else -> extractedError.ifBlank { "Video $stage failed (HTTP $code)." }
+            }
+        }
+
+        private fun extractErrorMessage(rawBody: String): String {
+            if (rawBody.isBlank()) return ""
+            return try {
+                val root = MiniJsonParser(rawBody).parseValue() as? Map<*, *> ?: return ""
+                when (val err = root["error"]) {
+                    is String -> err.take(240)
+                    is Map<*, *> -> (err["message"] as? String)?.take(240).orEmpty()
+                    else -> ""
+                }
+            } catch (_: Throwable) {
+                ""
+            }
+        }
+
+        private fun escapeJson(value: String): String = buildString(value.length) {
+            for (ch in value) {
+                when (ch) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    '\t' -> append("\\t")
+                    else -> append(ch)
+                }
+            }
+        }
+    }
+
+    private class MiniJsonParser(private val src: String) {
+        private var pos = 0
+
+        fun parseValue(): Any? {
+            skipWhitespace()
+            if (pos >= src.length) throw IllegalArgumentException("Unexpected end of JSON")
+            return when (val ch = src[pos]) {
+                '{' -> parseObject()
+                '[' -> parseArray()
+                '"' -> parseString()
+                't' -> expectLiteral("true", true)
+                'f' -> expectLiteral("false", false)
+                'n' -> expectLiteral("null", null)
+                '-', in '0'..'9' -> parseNumber()
+                else -> throw IllegalArgumentException("Unexpected JSON char '$ch' at $pos")
+            }
+        }
+
+        private fun parseObject(): Map<String, Any?> {
+            pos++
+            val map = linkedMapOf<String, Any?>()
+            skipWhitespace()
+            if (peek('}')) {
+                pos++
+                return map
+            }
+            while (true) {
+                skipWhitespace()
+                if (!peek('"')) throw IllegalArgumentException("Expected object key at $pos")
+                val key = parseString()
+                skipWhitespace()
+                expect(':')
+                val value = parseValue()
+                map[key] = value
+                skipWhitespace()
+                when {
+                    peek(',') -> pos++
+                    peek('}') -> {
+                        pos++
+                        return map
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or '}' at $pos")
+                }
+            }
+        }
+
+        private fun parseArray(): List<Any?> {
+            pos++
+            val list = mutableListOf<Any?>()
+            skipWhitespace()
+            if (peek(']')) {
+                pos++
+                return list
+            }
+            while (true) {
+                list.add(parseValue())
+                skipWhitespace()
+                when {
+                    peek(',') -> pos++
+                    peek(']') -> {
+                        pos++
+                        return list
+                    }
+                    else -> throw IllegalArgumentException("Expected ',' or ']' at $pos")
+                }
+            }
+        }
+
+        private fun parseString(): String {
+            expect('"')
+            val sb = StringBuilder()
+            while (pos < src.length) {
+                val ch = src[pos++]
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (pos >= src.length) throw IllegalArgumentException("Unterminated escape")
+                        when (val esc = src[pos++]) {
+                            '"', '\\', '/' -> sb.append(esc)
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                if (pos + 4 > src.length) throw IllegalArgumentException("Invalid unicode escape")
+                                val code = src.substring(pos, pos + 4).toInt(16)
+                                sb.append(code.toChar())
+                                pos += 4
+                            }
+                            else -> sb.append(esc)
+                        }
+                    }
+                    else -> sb.append(ch)
+                }
+            }
+            throw IllegalArgumentException("Unterminated JSON string")
+        }
+
+        private fun parseNumber(): Number {
+            val start = pos
+            if (peek('-')) pos++
+            while (pos < src.length && src[pos].isDigit()) pos++
+            var isFloat = false
+            if (pos < src.length && src[pos] == '.') {
+                isFloat = true
+                pos++
+                while (pos < src.length && src[pos].isDigit()) pos++
+            }
+            if (pos < src.length && (src[pos] == 'e' || src[pos] == 'E')) {
+                isFloat = true
+                pos++
+                if (pos < src.length && (src[pos] == '+' || src[pos] == '-')) pos++
+                while (pos < src.length && src[pos].isDigit()) pos++
+            }
+            val token = src.substring(start, pos)
+            return if (isFloat) token.toDouble() else token.toLong()
+        }
+
+        private fun <T> expectLiteral(literal: String, value: T): T {
+            if (!src.startsWith(literal, pos)) {
+                throw IllegalArgumentException("Expected '$literal' at $pos")
+            }
+            pos += literal.length
+            return value
+        }
+
+        private fun skipWhitespace() {
+            while (pos < src.length && src[pos].isWhitespace()) pos++
+        }
+
+        private fun peek(c: Char): Boolean = pos < src.length && src[pos] == c
+
+        private fun expect(c: Char) {
+            if (pos >= src.length || src[pos] != c) {
+                throw IllegalArgumentException("Expected '$c' at $pos")
+            }
+            pos++
+        }
+    }
+}

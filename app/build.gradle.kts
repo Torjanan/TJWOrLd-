@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.tjchatt.kqmzvx"
     minSdk = 24
     targetSdk = 36
-    versionCode = 6
-    versionName = "1.5"
+    versionCode = 10
+    versionName = "1.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -30,9 +30,11 @@ android {
         ?.trim('"')
         .orEmpty()
     } else ""
-    val turnEndpoint = (System.getenv("TURN_CREDENTIALS_ENDPOINT")
-      ?: project.findProperty("TURN_CREDENTIALS_ENDPOINT")?.toString()
-      ?: envEndpoint).replace("\"", "\\\"")
+    val turnEndpoint = (System.getenv("TURN_CREDENTIALS_ENDPOINT")?.takeIf { it.isNotBlank() }
+      ?: project.findProperty("TURN_CREDENTIALS_ENDPOINT")?.toString()?.takeIf { it.isNotBlank() }
+      ?: envEndpoint)
+      .trim()
+      .replace("\"", "\\\"")
     buildConfigField("String", "TURN_CREDENTIALS_ENDPOINT", "\"$turnEndpoint\"")
   }
 
@@ -126,6 +128,8 @@ dependencies {
   implementation(libs.firebase.ai)
   implementation(libs.firebase.firestore)
   implementation(libs.firebase.auth)
+  implementation(libs.firebase.messaging)
+  // implementation(libs.firebase.storage)
   implementation(libs.androidx.credentials)
   implementation(libs.androidx.credentials.play.services)
   implementation(libs.googleid)
@@ -135,6 +139,8 @@ dependencies {
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.okhttp)
   implementation(libs.stream.webrtc)
+  implementation(libs.media3.exoplayer)
+  implementation(libs.media3.ui)
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.play.services.location)

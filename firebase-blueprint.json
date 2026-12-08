@@ -150,6 +150,7 @@
         "audioBase64": { "type": "string" },
         "durationSec": { "type": "integer" },
         "participantUids": { "type": "array" },
+        "seenBy": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["conversationId", "senderId", "senderName", "text", "messageType", "participantUids", "createdAt"]
@@ -195,7 +196,7 @@
         "recipientId": { "type": "string" },
         "senderId": { "type": "string" },
         "senderName": { "type": "string" },
-        "type": { "type": "string", "enum": ["friend_request", "like", "comment", "message", "call"] },
+        "type": { "type": "string", "enum": ["friend_request", "friend_accepted", "like", "comment", "video_like", "video_comment", "reel_like", "reel_comment", "message", "call"] },
         "title": { "type": "string" },
         "body": { "type": "string" },
         "targetId": { "type": "string" },
@@ -203,6 +204,124 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["recipientId", "senderId", "senderName", "type", "title", "body", "read", "createdAt"]
+    },
+    "VideoPost": {
+      "title": "VideoPost",
+      "description": "Public video feed entry backed by Cloudinary Free media and thumbnail URLs.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHandle": { "type": "string" },
+        "authorAvatarUrl": { "type": "string" },
+        "caption": { "type": "string" },
+        "description": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "thumbnailStoragePath": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "sharesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorHandle", "caption", "description", "videoUrl", "storagePath", "mimeType", "fileSizeBytes", "durationMs", "visibility", "likesCount", "commentsCount", "sharesCount", "createdAt", "updatedAt"]
+    },
+    "VideoComment": {
+      "title": "VideoComment",
+      "description": "Comment on a video feed post.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "videoVisibility": { "type": "string", "enum": ["public"] },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHandle": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["videoId", "videoVisibility", "authorId", "authorName", "authorHandle", "text", "createdAt"]
+    },
+    "LikedVideo": {
+      "title": "LikedVideo",
+      "description": "Tracks a video liked by the current user.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["videoId", "createdAt"]
+    },
+    "FcmDeviceToken": {
+      "title": "FcmDeviceToken",
+      "description": "Owner-only Firebase Cloud Messaging device registration token for background push notifications.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "token": { "type": "string" },
+        "platform": { "type": "string", "enum": ["android"] },
+        "appVersion": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "token", "platform", "updatedAt"]
+    },
+    "ReelItem": {
+      "title": "ReelItem",
+      "description": "Public short-video Reel entry backed by Cloudinary media and thumbnail URLs.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHandle": { "type": "string" },
+        "authorAvatarUrl": { "type": "string" },
+        "caption": { "type": "string" },
+        "musicTitle": { "type": "string" },
+        "musicArtist": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "thumbnailStoragePath": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "sharesCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorHandle", "caption", "videoUrl", "storagePath", "mimeType", "fileSizeBytes", "durationMs", "visibility", "likesCount", "commentsCount", "sharesCount", "createdAt", "updatedAt"]
+    },
+    "ReelComment": {
+      "title": "ReelComment",
+      "description": "Comment on a Reel.",
+      "type": "object",
+      "properties": {
+        "reelId": { "type": "string" },
+        "reelVisibility": { "type": "string", "enum": ["public"] },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHandle": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reelId", "reelVisibility", "authorId", "authorName", "authorHandle", "text", "createdAt"]
+    },
+    "LikedReel": {
+      "title": "LikedReel",
+      "description": "Tracks a Reel liked by the current user.",
+      "type": "object",
+      "properties": {
+        "reelId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reelId", "createdAt"]
     }
   },
   "firestore": {
@@ -218,9 +337,21 @@
       "schema": { "$ref": "#/entities/LikedPost" },
       "description": "Owner-only set of liked post IDs."
     },
+    "/users/{userId}/liked_videos/{videoId}": {
+      "schema": { "$ref": "#/entities/LikedVideo" },
+      "description": "Owner-only set of liked video IDs."
+    },
+    "/users/{userId}/liked_reels/{reelId}": {
+      "schema": { "$ref": "#/entities/LikedReel" },
+      "description": "Owner-only set of liked Reel IDs."
+    },
     "/users/{userId}/notifications/{notificationId}": {
       "schema": { "$ref": "#/entities/AppNotification" },
       "description": "User notifications."
+    },
+    "/users/{userId}/fcm_tokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmDeviceToken" },
+      "description": "Owner-only FCM registration tokens for push delivery."
     },
     "/posts/{postId}": {
       "schema": { "$ref": "#/entities/Post" },
@@ -229,6 +360,22 @@
     "/posts/{postId}/comments/{commentId}": {
       "schema": { "$ref": "#/entities/PostComment" },
       "description": "Comments on a post."
+    },
+    "/videos/{videoId}": {
+      "schema": { "$ref": "#/entities/VideoPost" },
+      "description": "Video feed posts."
+    },
+    "/videos/{videoId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/VideoComment" },
+      "description": "Comments on a video feed post."
+    },
+    "/reels/{reelId}": {
+      "schema": { "$ref": "#/entities/ReelItem" },
+      "description": "Short-video Reels."
+    },
+    "/reels/{reelId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/ReelComment" },
+      "description": "Comments on a Reel."
     },
     "/stories/{storyId}": {
       "schema": { "$ref": "#/entities/Story" },
