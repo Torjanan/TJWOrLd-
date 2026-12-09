@@ -1,6 +1,12 @@
 package com.example.data.repository
 
+import android.content.Context
+import android.net.Uri
+import android.util.Log
 import com.example.core.OperationType
+import com.example.core.VideoMediaMetadata
+import com.example.core.VideoUploadState
+import com.example.core.VideoUtils
 import com.example.core.handleFirestoreError
 import com.example.data.model.CallSession
 import com.example.data.model.ChatMessage
@@ -17,12 +23,16 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -32,7 +42,8 @@ import java.util.UUID
 class ChatAndCallRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth,
-    private val socialRepository: SocialRepository
+    private val socialRepository: SocialRepository,
+    private val cloudinaryClient: CloudinaryUploadClient = CloudinaryUploadClient()
 ) {
     private fun requireUserId(): String {
         return auth.currentUser?.uid
@@ -276,10 +287,15 @@ class ChatAndCallRepository(
                 msgPayload["durationSec"] = durationSec.coerceIn(0L, 600L)
             }
 
-            val preview = when (messageType) {
-                "image" -> if (trimmedText.isNotBlank()) "📷 $trimmedText" else "📷 Photo"
-                "voice_note" -> "🎤 Voice Note (${durationSec ?: 0}s)"
-                "call_log" -> trimmedText
+            val chatVideo = VideoUtils.parseChatVideoText(trimmedText)
+            val preview = when {
+                chatVideo != null -> {
+                    val hdLabel = if (chatVideo.hd) " [HD]" else ""
+                    if (chatVideo.caption.isNotBlank()) "🎥$hdLabel ${chatVideo.caption}" else "🎥$hdLabel Video"
+                }
+                messageType == "image" -> if (trimmedText.isNotBlank()) "📷 $trimmedText" else "📷 Photo"
+                messageType == "voice_note" -> "🎤 Voice Note (${durationSec ?: 0}s)"
+                messageType == "call_log" -> trimmedText
                 else -> trimmedText
             }.take(500)
 
@@ -315,6 +331,152 @@ class ChatAndCallRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
+        }
+    }
+
+    suspend fun sendVideoMessage(
+        context: Context,
+        conversation: Conversation,
+        senderName: String,
+        videoUri: Uri,
+        metadata: VideoMediaMetadata,
+        caption: String,
+        hd: Boolean = false,
+        onCancelHandle: ((() -> Unit)?) -> Unit = {},
+        onProgress: (VideoUploadState.Uploading) -> Unit = {}
+    ): Result<String> {
+        val mediaId = "cmsg_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        var uploadedVideo = false
+        var cachedToken: String? = null
+        return try {
+            requireUserId()
+            VideoUtils.validateVideoMetadata(metadata.fileSizeBytes, metadata.durationMs)?.let { msg ->
+                throw IllegalArgumentException(msg)
+            }
+            val user = auth.currentUser
+                ?: throw IllegalStateException("Please sign in with Google before uploading.")
+            var activeToken = user.getIdToken(false).await()?.token
+                ?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("Please sign in again before sending video.")
+            cachedToken = activeToken
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.06f,
+                    bytesTransferred = 0L,
+                    totalBytes = metadata.fileSizeBytes,
+                    stageLabel = if (hd) "Authorizing HD video..." else "Authorizing video..."
+                )
+            )
+
+            val videoGrant = try {
+                cloudinaryClient.requestUploadSignature(
+                    firebaseIdToken = activeToken,
+                    videoId = mediaId,
+                    resourceType = "video",
+                    fileSizeBytes = metadata.fileSizeBytes
+                )
+            } catch (err: CloudinaryHttpException) {
+                if (err.statusCode != 401) throw err
+                activeToken = user.getIdToken(true).await()?.token
+                    ?.takeIf { it.isNotBlank() }
+                    ?: throw err
+                cachedToken = activeToken
+                cloudinaryClient.requestUploadSignature(
+                    firebaseIdToken = activeToken,
+                    videoId = mediaId,
+                    resourceType = "video",
+                    fileSizeBytes = metadata.fileSizeBytes
+                )
+            }
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.1f,
+                    bytesTransferred = 0L,
+                    totalBytes = metadata.fileSizeBytes,
+                    stageLabel = if (hd) "Uploading HD video..." else "Uploading video..."
+                )
+            )
+
+            val uploadedAsset = cloudinaryClient.uploadContentUri(
+                context = context.applicationContext,
+                grant = videoGrant,
+                contentUri = videoUri,
+                fileName = "video.${metadata.fileExtension}",
+                mimeType = metadata.mimeType,
+                expectedSizeBytes = metadata.fileSizeBytes,
+                onCallCreated = { call -> onCancelHandle(call?.let { { it.cancel() } }) },
+                onProgress = { state ->
+                    onProgress(
+                        state.copy(
+                            stageLabel = if (hd) "Uploading HD video..." else "Uploading video..."
+                        )
+                    )
+                }
+            )
+            uploadedVideo = true
+            onCancelHandle(null)
+
+            val thumbUrl = CloudinaryUploadClient.buildFallbackVideoThumbnailUrl(uploadedAsset.secureUrl)
+            val resolvedDurationMs = if (metadata.durationMs > 0L) {
+                metadata.durationMs
+            } else {
+                (uploadedAsset.durationSec * 1000.0).toLong().coerceIn(0L, VideoUtils.MAX_VIDEO_DURATION_MS)
+            }
+
+            val encodedMessage = VideoUtils.encodeChatVideoText(
+                videoUrl = uploadedAsset.secureUrl,
+                thumbnailUrl = thumbUrl,
+                durationMs = resolvedDurationMs,
+                hd = hd,
+                caption = caption
+            )
+
+            val sendResult = sendMessage(
+                conversation = conversation,
+                senderName = senderName,
+                text = encodedMessage,
+                messageType = "text",
+                durationSec = (resolvedDurationMs / 1000L).coerceIn(0L, 600L)
+            )
+            sendResult.fold(
+                onSuccess = { Result.success(mediaId) },
+                onFailure = { err ->
+                    if (uploadedVideo) {
+                        cleanupChatVideo(cachedToken, mediaId)
+                    }
+                    Result.failure(err)
+                }
+            )
+        } catch (e: CancellationException) {
+            onCancelHandle(null)
+            if (uploadedVideo) cleanupChatVideo(cachedToken, mediaId)
+            throw e
+        } catch (e: Exception) {
+            onCancelHandle(null)
+            if (uploadedVideo) cleanupChatVideo(cachedToken, mediaId)
+            val msg = when {
+                e is IOException && e.message?.contains("Canceled", ignoreCase = true) == true ->
+                    "Video upload cancelled."
+                else -> e.message ?: "Failed to send video."
+            }
+            Result.failure(IllegalStateException(msg, e))
+        }
+    }
+
+    private suspend fun cleanupChatVideo(idToken: String?, videoId: String) {
+        if (idToken.isNullOrBlank()) return
+        withContext(NonCancellable) {
+            try {
+                cloudinaryClient.deleteVideoAssets(
+                    firebaseIdToken = idToken,
+                    videoId = videoId,
+                    resourceType = "video"
+                )
+            } catch (t: Throwable) {
+                Log.w("ChatAndCallRepository", "Cleanup skipped for $videoId: ${t.message}")
+            }
         }
     }
 

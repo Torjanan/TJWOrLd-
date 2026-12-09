@@ -142,12 +142,18 @@ import com.example.data.model.PublicProfile
 import com.example.data.model.ReelComment
 import com.example.data.model.ReelItem
 import com.example.data.repository.ReelsRepository
+import com.example.ui.components.HdQualityToggleChip
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.CallDeclineRed
+import com.example.ui.theme.CosmicPink
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldNeon
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.GoldenAmber
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.VioletNeon
+import com.example.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -170,7 +176,7 @@ fun ReelsScreen(
     isPausedByOverlay: Boolean = false,
     onInitialReelConsumed: () -> Unit = {},
     onBack: () -> Unit,
-    onUploadReel: (Uri, String, String, String, Uri?, VideoMediaMetadata?) -> Unit,
+    onUploadReel: (Uri, String, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit,
     onCancelReelUpload: () -> Unit,
     onResetReelUploadState: () -> Unit,
     onToggleReelLike: (ReelItem, Boolean) -> Unit,
@@ -182,7 +188,9 @@ fun ReelsScreen(
     onShareReelToChat: (ReelItem, Conversation) -> Unit,
     onDeleteReel: (ReelItem) -> Unit,
     onBlockUser: (String) -> Unit,
-    onAuthorClick: (String) -> Unit
+    onAuthorClick: (String) -> Unit,
+    externalCreateTrigger: Int = 0,
+    onExternalCreateConsumed: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -192,6 +200,14 @@ fun ReelsScreen(
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
 
     var showUploadDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(externalCreateTrigger) {
+        if (externalCreateTrigger > 0) {
+            onResetReelUploadState()
+            showUploadDialog = true
+            onExternalCreateConsumed()
+        }
+    }
     var activeCommentsReel by remember { mutableStateOf<ReelItem?>(null) }
     var shareTargetReel by remember { mutableStateOf<ReelItem?>(null) }
     var deleteConfirmReel by remember { mutableStateOf<ReelItem?>(null) }
@@ -558,20 +574,28 @@ fun ReelsScreen(
                         showUploadDialog = true
                     },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldPrimary,
+                        containerColor = Color.Transparent,
                         contentColor = Color.White
                     ),
                     shape = RoundedCornerShape(22.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(0.dp),
                     modifier = Modifier.testTag("reels_create_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Create", fontWeight = FontWeight.SemiBold)
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(Brush.horizontalGradient(listOf(RoyalPurple, CosmicPink)))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Create", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
@@ -665,8 +689,8 @@ fun ReelsScreen(
             },
             onCancelUpload = onCancelReelUpload,
             onResetUploadState = onResetReelUploadState,
-            onUpload = { videoUri, caption, musicTitle, musicArtist, thumbUri, meta ->
-                onUploadReel(videoUri, caption, musicTitle, musicArtist, thumbUri, meta)
+            onUpload = { videoUri, caption, musicTitle, musicArtist, thumbUri, meta, hd ->
+                onUploadReel(videoUri, caption, musicTitle, musicArtist, thumbUri, meta, hd)
             }
         )
     }
@@ -819,7 +843,7 @@ private fun ReelPagerPage(
         // Buffering spinner
         if (isBuffering) {
             CircularProgressIndicator(
-                color = EmeraldNeon,
+                color = CosmicPink,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(44.dp)
@@ -854,7 +878,7 @@ private fun ReelPagerPage(
                     Spacer(modifier = Modifier.height(10.dp))
                     Button(
                         onClick = onRetryPlayback,
-                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
                         modifier = Modifier.testTag("reel_retry_button_${reel.id}")
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -865,7 +889,7 @@ private fun ReelPagerPage(
             }
         }
 
-        // Center double-tap heart burst animation
+        // Center double-tap 💛 Yellow Heart burst animation
         AnimatedVisibility(
             visible = showDoubleTapHeart,
             enter = scaleIn(
@@ -878,7 +902,7 @@ private fun ReelPagerPage(
             Icon(
                 imageVector = Icons.Filled.Favorite,
                 contentDescription = "Liked Reel",
-                tint = CallDeclineRed,
+                tint = YellowHeartGold,
                 modifier = Modifier.size(96.dp)
             )
         }
@@ -925,7 +949,7 @@ private fun ReelPagerPage(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .border(2.dp, EmeraldNeon, CircleShape)
+                        .border(2.dp, CosmicPink, CircleShape)
                         .padding(2.dp)
                 ) {
                     UserAvatar(
@@ -938,10 +962,10 @@ private fun ReelPagerPage(
                 }
             }
 
-            // Like action + count
+            // Like action + count (💛 Yellow Heart identity)
             ReelRailActionButton(
                 icon = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                iconTint = if (isLiked) CallDeclineRed else Color.White,
+                iconTint = if (isLiked) YellowHeartGold else Color.White,
                 countText = formatCompactCount(reel.likesCount),
                 contentDescription = if (isLiked) "Unlike Reel" else "Like Reel",
                 testTag = "reel_like_button_${reel.id}",
@@ -972,7 +996,7 @@ private fun ReelPagerPage(
             // Mute / Unmute toggle
             ReelRailActionButton(
                 icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                iconTint = if (isMuted) Color.White.copy(alpha = 0.78f) else EmeraldNeon,
+                iconTint = if (isMuted) Color.White.copy(alpha = 0.78f) else YellowHeartGold,
                 countText = if (isMuted) "Muted" else "Sound",
                 contentDescription = if (isMuted) "Unmute Reel" else "Mute Reel",
                 testTag = "reel_mute_button_${reel.id}",
@@ -1046,10 +1070,10 @@ private fun ReelPagerPage(
                     .clip(CircleShape)
                     .background(
                         Brush.sweepGradient(
-                            colors = listOf(EmeraldDark, EmeraldPrimary, Color(0xFF1A1F1C), EmeraldNeon, EmeraldDark)
+                            colors = listOf(RoyalPurple, CosmicPink, Color(0xFF1A1424), GoldenAmber, RoyalPurple)
                         )
                     )
-                    .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                    .border(1.5.dp, YellowHeartGold.copy(alpha = 0.85f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1089,7 +1113,7 @@ private fun ReelPagerPage(
                     Icon(
                         imageVector = Icons.Filled.Verified,
                         contentDescription = "Verified creator",
-                        tint = EmeraldNeon,
+                        tint = YellowHeartGold,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -1538,7 +1562,7 @@ private fun UploadReelDialog(
     onDismiss: () -> Unit,
     onCancelUpload: () -> Unit,
     onResetUploadState: () -> Unit,
-    onUpload: (Uri, String, String, String, Uri?, VideoMediaMetadata?) -> Unit
+    onUpload: (Uri, String, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1552,6 +1576,7 @@ private fun UploadReelDialog(
     var caption by remember { mutableStateOf("") }
     var musicTitle by remember { mutableStateOf("") }
     var musicArtist by remember { mutableStateOf("") }
+    var sendInHd by remember { mutableStateOf(false) }
 
     val inFlight = uploadState is VideoUploadState.Preparing || uploadState is VideoUploadState.Uploading
 
@@ -1737,6 +1762,19 @@ private fun UploadReelDialog(
                     }
                 }
 
+                if (selectedVideoUri != null) {
+                    HdQualityToggleChip(
+                        hdEnabled = sendInHd,
+                        onToggle = { sendInHd = it },
+                        enabled = !inFlight,
+                        detailText = inspectedMetadata?.let {
+                            VideoUtils.formatResolution(it.widthPx, it.heightPx).takeIf { r -> r.isNotBlank() }
+                        },
+                        testTag = "reel_hd_toggle",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 OutlinedTextField(
                     value = caption,
                     onValueChange = { if (it.length <= 150) caption = it },
@@ -1835,7 +1873,8 @@ private fun UploadReelDialog(
                                     musicTitle.trim(),
                                     musicArtist.trim(),
                                     customThumbUri,
-                                    inspectedMetadata
+                                    inspectedMetadata,
+                                    sendInHd
                                 )
                             },
                             enabled = selectedVideoUri != null &&

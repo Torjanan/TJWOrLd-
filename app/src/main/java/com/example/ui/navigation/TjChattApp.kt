@@ -11,52 +11,95 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.DynamicFeed
+import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.filled.PostAdd
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.DynamicFeed
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -82,22 +125,27 @@ import com.example.core.LocalAppStrings
 import com.example.core.NotificationDeepLink
 import com.example.core.PreferencesManager
 import com.example.core.TjNotificationHelper
+import com.example.core.TjRealtimeNotificationService
 import com.example.core.UiState
 import com.example.core.stringsForLanguage
 import com.example.data.auth.attemptAutoSignIn
 import com.example.data.auth.signOut
+import com.example.data.model.AppNotification
 import com.example.data.repository.ChatAndCallRepository
 import com.example.data.repository.ReelsRepository
 import com.example.data.repository.SocialRepository
 import com.example.data.repository.VideoFeedRepository
 import com.example.ui.components.OfflineBanner
+import com.example.ui.components.SpatialBackdrop
 import com.example.ui.screens.ActiveCallScreen
 import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.CallsHubScreen
 import com.example.ui.screens.ChatDetailScreen
+import com.example.ui.screens.ExploreUniverseScreen
 import com.example.ui.screens.FriendsScreen
 import com.example.ui.screens.HomeFeedScreen
-import com.example.ui.screens.MessagesListScreen
+import com.example.ui.screens.InboxScreen
 import com.example.ui.screens.NotificationsScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ReelsScreen
@@ -105,8 +153,24 @@ import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.UserProfileScreen
+import com.example.ui.theme.AquaTeal
+import com.example.ui.theme.CosmicPink
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.EmeraldNeon
+import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.FriendsIndigo
+import com.example.ui.theme.GoldenAmber
+import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.ProfileIndigo
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.SkyCyan
+import com.example.ui.theme.SpecularWhiteHigh
+import com.example.ui.theme.SpecularWhiteLow
+import com.example.ui.theme.SunsetOrange
 import com.example.ui.theme.TJChattTheme
+import com.example.ui.theme.VioletNeon
 import com.example.ui.viewmodel.AiAssistantViewModel
+import com.example.ui.viewmodel.AiWorkspaceMode
 import com.example.ui.viewmodel.MainViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -121,7 +185,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 object TjRoutes {
     const val FEED = "feed"
+    const val INBOX = "inbox"
     const val CHATS = "chats"
+    const val EXPLORE = "explore"
+    const val CALLS = "calls"
     const val FRIENDS = "friends"
     const val AI = "ai"
     const val PROFILE = "profile"
@@ -140,15 +207,15 @@ private data class BottomNavTab(
     val labelFor: (AppStrings) -> String,
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
+    val activeColor: Color,
     val testTag: String
 )
 
 private val primaryTabs = listOf(
-    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.DynamicFeed, Icons.Outlined.DynamicFeed, "nav_feed"),
-    BottomNavTab(TjRoutes.CHATS, { it.tabChats }, Icons.AutoMirrored.Filled.Chat, Icons.Outlined.ChatBubbleOutline, "nav_chats"),
-    BottomNavTab(TjRoutes.FRIENDS, { it.tabFriends }, Icons.Filled.Group, Icons.Outlined.Group, "nav_friends"),
-    BottomNavTab(TjRoutes.AI, { it.tabAi }, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_ai"),
-    BottomNavTab(TjRoutes.PROFILE, { it.tabProfile }, Icons.Filled.Person, Icons.Outlined.PersonOutline, "nav_profile")
+    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.Home, Icons.Outlined.Home, EmeraldPrimary, "nav_feed"),
+    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, ElectricBlue, "nav_inbox"),
+    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.Movie, Icons.Outlined.Movie, CosmicPink, "nav_reels"),
+    BottomNavTab(TjRoutes.EXPLORE, { it.tabExplore }, Icons.Filled.Explore, Icons.Outlined.Explore, SkyCyan, "nav_explore")
 )
 
 /**
@@ -228,6 +295,7 @@ fun TjChattRoot(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AuthenticatedTjShell(
     currentUserId: String,
@@ -312,19 +380,34 @@ private fun AuthenticatedTjShell(
     val likedReelIdsState by mainViewModel.likedReelIdsState.collectAsStateWithLifecycle()
     val activeReelCommentsState by mainViewModel.activeReelCommentsState.collectAsStateWithLifecycle()
     val reelUploadState by mainViewModel.reelUploadState.collectAsStateWithLifecycle()
+    val storyUploadState by mainViewModel.storyUploadState.collectAsStateWithLifecycle()
+    val chatVideoUploadState by mainViewModel.chatVideoUploadState.collectAsStateWithLifecycle()
     val statusMessage by mainViewModel.statusMessage.collectAsStateWithLifecycle()
     val isRefreshingDirectory by mainViewModel.isRefreshingDirectory.collectAsStateWithLifecycle()
 
     val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
     val aiUiState by aiViewModel.uiState.collectAsStateWithLifecycle()
+    val aiSelectedMode by aiViewModel.selectedMode.collectAsStateWithLifecycle()
+    val aiImageGenState by aiViewModel.imageGenState.collectAsStateWithLifecycle()
+
+    var showCreateHubSheet by remember { mutableStateOf(false) }
+    var externalFeedCreateTrigger by remember { mutableIntStateOf(0) }
+    var externalFeedCreateAction by remember { mutableStateOf<String?>(null) }
+    var externalReelCreateTrigger by remember { mutableIntStateOf(0) }
 
     val isOffline = rememberNetworkOfflineState(context)
+    var hasNotificationPermission by remember {
+        mutableStateOf(TjNotificationHelper.canPostNotifications(appContext))
+    }
 
-    // Real foreground/background presence tracking
+    // Real foreground/background presence tracking & runtime notification permission check
     DisposableEffect(lifecycleOwner, currentUserId) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> mainViewModel.setOnlineStatus(true)
+                Lifecycle.Event.ON_RESUME -> {
+                    hasNotificationPermission = TjNotificationHelper.canPostNotifications(appContext)
+                }
                 Lifecycle.Event.ON_STOP -> mainViewModel.setOnlineStatus(false)
                 else -> {}
             }
@@ -363,6 +446,7 @@ private fun AuthenticatedTjShell(
     val privateAccount = (privateAccountState as? UiState.Success)?.data
     val blockedSet = remember(privateAccount) { privateAccount?.blockedUserIds.orEmpty().toSet() }
     var requestedFeedTab by remember { mutableStateOf<Int?>(null) }
+    var requestedInboxTab by remember { mutableStateOf<Int?>(null) }
     var requestedReelId by remember { mutableStateOf<String?>(null) }
 
     val visibleProfiles = remember(rawProfiles, blockedSet) {
@@ -388,6 +472,7 @@ private fun AuthenticatedTjShell(
             else -> s
         }
     }
+    val visibleReels = (visibleReelsState as? UiState.Success)?.data.orEmpty()
     val visibleStoriesState = remember(storiesState, blockedSet) {
         when (val s = storiesState) {
             is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
@@ -447,18 +532,30 @@ private fun AuthenticatedTjShell(
     // Request Android 13+ runtime notification permission once when signed in
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { granted ->
+        hasNotificationPermission = granted || TjNotificationHelper.canPostNotifications(appContext)
+    }
     var notifPermissionRequested by remember(currentUserId) { mutableStateOf(false) }
     LaunchedEffect(currentUserId, accountPrefs.notificationsEnabled) {
         TjNotificationHelper.ensureChannels(appContext)
+        hasNotificationPermission = TjNotificationHelper.canPostNotifications(appContext)
         if (
             accountPrefs.notificationsEnabled &&
             !notifPermissionRequested &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            !TjNotificationHelper.canPostNotifications(appContext)
+            !hasNotificationPermission
         ) {
             notifPermissionRequested = true
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Keep lightweight background listener active when notifications are enabled so alerts & calls ring when minimized
+    LaunchedEffect(currentUserId, accountPrefs.notificationsEnabled, hasNotificationPermission) {
+        if (accountPrefs.notificationsEnabled && hasNotificationPermission) {
+            TjRealtimeNotificationService.start(appContext, currentUserId)
+        } else {
+            TjRealtimeNotificationService.stop(appContext)
         }
     }
 
@@ -483,8 +580,9 @@ private fun AuthenticatedTjShell(
 
     // High-priority Android notification for incoming ringing calls
     var lastCallNotifId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(activeCall?.id, activeCall?.status, accountPrefs.notificationsEnabled) {
-        val call = activeCall
+    LaunchedEffect(activeCallsState, accountPrefs.notificationsEnabled) {
+        val callsState = activeCallsState
+        val call = (callsState as? UiState.Success)?.data?.firstOrNull()
         if (call != null &&
             call.calleeId == currentUserId &&
             call.status == "ringing" &&
@@ -494,7 +592,7 @@ private fun AuthenticatedTjShell(
                 lastCallNotifId = call.id
                 TjNotificationHelper.showIncomingCallNotification(appContext, call)
             }
-        } else {
+        } else if (callsState is UiState.Success) {
             lastCallNotifId = null
             TjNotificationHelper.cancelIncomingCallNotification(appContext)
         }
@@ -529,7 +627,8 @@ private fun AuthenticatedTjShell(
                 if (convId.isNotBlank()) {
                     openChatById(convId)
                 } else {
-                    navController.navigate(TjRoutes.CHATS) { launchSingleTop = true }
+                    requestedInboxTab = 0
+                    navController.navigate(TjRoutes.INBOX) { launchSingleTop = true }
                 }
             }
             "friend_request" -> {
@@ -546,8 +645,22 @@ private fun AuthenticatedTjShell(
                 val ringing = currentActiveCall
                 val callAlreadyVisible = ringing != null &&
                     (link.callId.isBlank() || ringing.id == link.callId)
-                if (!callAlreadyVisible && link.targetId.isNotBlank()) {
+                if (callAlreadyVisible && link.action == "accept" && ringing!!.status == "ringing") {
+                    mainViewModel.updateCallStatus(ringing, "accepted")
+                } else if (!callAlreadyVisible && link.targetId.isNotBlank()) {
                     mainViewModel.openDirectChat(link.targetId, openChatById)
+                }
+            }
+            "notifications" -> {
+                navController.navigate(TjRoutes.NOTIFICATIONS) {
+                    launchSingleTop = true
+                }
+            }
+            "inbox" -> {
+                requestedInboxTab = 0
+                navController.navigate(TjRoutes.INBOX) {
+                    popUpTo(TjRoutes.FEED) { saveState = true }
+                    launchSingleTop = true
                 }
             }
             "like", "comment" -> {
@@ -573,6 +686,43 @@ private fun AuthenticatedTjShell(
         onDeepLinkConsumed()
     }
 
+    val handleNotificationClick: (AppNotification) -> Unit = { notif ->
+        when (notif.type) {
+            "friend_request" -> navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
+            "friend_accepted" -> if (notif.targetId.isNotBlank()) {
+                navigateToAuthorProfile(notif.targetId)
+            } else {
+                navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
+            }
+            "message" -> if (notif.targetId.isNotBlank()) {
+                openChatById(notif.targetId)
+            }
+            "call" -> if (notif.targetId.isNotBlank()) {
+                mainViewModel.openDirectChat(notif.targetId, openChatById)
+            } else {
+                navController.navigate(TjRoutes.CALLS) { launchSingleTop = true }
+            }
+            "like", "comment" -> navController.navigate(TjRoutes.FEED) {
+                popUpTo(TjRoutes.FEED) { inclusive = false }
+                launchSingleTop = true
+            }
+            "video_like", "video_comment" -> {
+                requestedFeedTab = 2
+                navController.navigate(TjRoutes.FEED) {
+                    popUpTo(TjRoutes.FEED) { inclusive = false }
+                    launchSingleTop = true
+                }
+            }
+            "reel_like", "reel_comment" -> {
+                requestedReelId = notif.targetId.takeIf { it.isNotBlank() }
+                navController.navigate(TjRoutes.REELS) {
+                    launchSingleTop = true
+                }
+            }
+            else -> {}
+        }
+    }
+
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
     val showPrimaryNav = currentRoute in primaryTabs.map { it.route }
@@ -580,13 +730,34 @@ private fun AuthenticatedTjShell(
     CompositionLocalProvider(LocalAppStrings provides stringsForLanguage(accountPrefs.language)) {
         TJChattTheme(darkTheme = accountPrefs.darkMode) {
             val strings = LocalAppStrings.current
+            SpatialBackdrop(isDark = accountPrefs.darkMode) {
             Box(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.fillMaxSize()) {
             if (isWideScreen && showPrimaryNav) {
-                NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                NavigationRail(
+                    containerColor = if (accountPrefs.darkMode) Color(0xCC090E1E) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    header = {
+                        FloatingActionButton(
+                            onClick = { showCreateHubSheet = true },
+                            containerColor = RoyalPurple,
+                            contentColor = Color.White,
+                            elevation = FloatingActionButtonDefaults.elevation(4.dp),
+                            modifier = Modifier
+                                .padding(top = 8.dp, bottom = 6.dp)
+                                .testTag("nav_create")
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = strings.tabCreate)
+                        }
+                    },
+                    modifier = Modifier.fillMaxHeight()
+                ) {
                     primaryTabs.forEach { tab ->
                         val selected = currentRoute == tab.route
                         val label = tab.labelFor(strings)
+                        val activeTint by animateColorAsState(
+                            targetValue = if (selected) tab.activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            label = "rail_tint_${tab.route}"
+                        )
                         NavigationRailItem(
                             selected = selected,
                             onClick = {
@@ -597,40 +768,236 @@ private fun AuthenticatedTjShell(
                                 }
                             },
                             icon = {
-                                TabIconWithBadge(tab, label, selected, pendingRequestsCount)
+                                TabIconWithBadge(
+                                    tab = tab,
+                                    label = label,
+                                    selected = selected,
+                                    pendingRequestsCount = pendingRequestsCount,
+                                    unreadNotificationsCount = unreadNotifications
+                                )
                             },
-                            label = { Text(label) },
+                            label = {
+                                Text(
+                                    text = label,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            colors = NavigationRailItemDefaults.colors(
+                                selectedIconColor = activeTint,
+                                selectedTextColor = activeTint,
+                                indicatorColor = tab.activeColor.copy(alpha = 0.16f),
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
                             modifier = Modifier.testTag(tab.testTag)
                         )
                     }
+                    HorizontalDivider(
+                        modifier = Modifier
+                            .padding(vertical = 8.dp, horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    )
+                    NavigationRailItem(
+                        selected = false,
+                        onClick = { navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true } },
+                        icon = {
+                            if (pendingRequestsCount > 0) {
+                                BadgedBox(badge = { Badge { Text("$pendingRequestsCount") } }) {
+                                    Icon(Icons.Filled.Group, contentDescription = strings.tabFriends)
+                                }
+                            } else {
+                                Icon(Icons.Filled.Group, contentDescription = strings.tabFriends)
+                            }
+                        },
+                        label = { Text(strings.tabFriends, maxLines = 1) },
+                        colors = NavigationRailItemDefaults.colors(
+                            unselectedIconColor = FriendsIndigo,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.testTag("rail_friends")
+                    )
+                    NavigationRailItem(
+                        selected = false,
+                        onClick = { navController.navigate(TjRoutes.CALLS) { launchSingleTop = true } },
+                        icon = { Icon(Icons.Filled.Call, contentDescription = strings.tabCalls) },
+                        label = { Text(strings.tabCalls, maxLines = 1) },
+                        colors = NavigationRailItemDefaults.colors(
+                            unselectedIconColor = AquaTeal,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.testTag("rail_calls")
+                    )
+                    NavigationRailItem(
+                        selected = false,
+                        onClick = { navController.navigate(TjRoutes.AI) { launchSingleTop = true } },
+                        icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = "TJ AI") },
+                        label = { Text("TJ AI", maxLines = 1) },
+                        colors = NavigationRailItemDefaults.colors(
+                            unselectedIconColor = VioletNeon,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.testTag("rail_ai")
+                    )
+                    NavigationRailItem(
+                        selected = false,
+                        onClick = { navController.navigate(TjRoutes.NOTIFICATIONS) { launchSingleTop = true } },
+                        icon = {
+                            if (unreadNotifications > 0) {
+                                BadgedBox(badge = { Badge { Text("$unreadNotifications") } }) {
+                                    Icon(Icons.Filled.Notifications, contentDescription = strings.headerNotifications)
+                                }
+                            } else {
+                                Icon(Icons.Filled.Notifications, contentDescription = strings.headerNotifications)
+                            }
+                        },
+                        label = { Text(strings.headerNotifications, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        colors = NavigationRailItemDefaults.colors(
+                            unselectedIconColor = SunsetOrange,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.testTag("rail_notifications")
+                    )
+                    NavigationRailItem(
+                        selected = false,
+                        onClick = { navController.navigate(TjRoutes.PROFILE) { launchSingleTop = true } },
+                        icon = { Icon(Icons.Filled.Person, contentDescription = strings.tabProfile) },
+                        label = { Text(strings.tabProfile, maxLines = 1) },
+                        colors = NavigationRailItemDefaults.colors(
+                            unselectedIconColor = ProfileIndigo,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        modifier = Modifier.testTag("rail_profile")
+                    )
                 }
             }
 
             Scaffold(
                 modifier = Modifier.weight(1f),
+                containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 contentWindowInsets = if (currentRoute == TjRoutes.REELS) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars,
                 bottomBar = {
                     if (!isWideScreen && showPrimaryNav) {
-                        NavigationBar {
-                            primaryTabs.forEach { tab ->
-                                val selected = currentRoute == tab.route
-                                val label = tab.labelFor(strings)
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = {
-                                        navController.navigate(tab.route) {
-                                            popUpTo(TjRoutes.FEED) { saveState = true }
-                                            launchSingleTop = true
-                                            restoreState = true
+                        val isDarkTheme = accountPrefs.darkMode
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(32.dp),
+                                color = if (isDarkTheme) Color(0xDC0B1124) else Color(0xF0FFFFFF),
+                                border = BorderStroke(
+                                    width = 0.95.dp,
+                                    brush = Brush.verticalGradient(
+                                        if (isDarkTheme) {
+                                            listOf(
+                                                SpecularWhiteHigh,
+                                                SkyCyan.copy(alpha = 0.30f),
+                                                SpecularWhiteLow
+                                            )
+                                        } else {
+                                            listOf(
+                                                Color.White,
+                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                            )
                                         }
-                                    },
-                                    icon = {
-                                        TabIconWithBadge(tab, label, selected, pendingRequestsCount)
-                                    },
-                                    label = { Text(label) },
-                                    modifier = Modifier.testTag(tab.testTag)
-                                )
+                                    )
+                                ),
+                                shadowElevation = 14.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(64.dp)
+                                        .padding(horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
+                                    // Left 2 tabs: Home | Chats
+                                    primaryTabs.take(2).forEach { tab ->
+                                        val selected = currentRoute == tab.route
+                                        val label = tab.labelFor(strings)
+                                        FloatingDockNavItem(
+                                            tab = tab,
+                                            label = label,
+                                            selected = selected,
+                                            pendingRequestsCount = pendingRequestsCount,
+                                            unreadNotificationsCount = unreadNotifications,
+                                            onClick = {
+                                                navController.navigate(tab.route) {
+                                                    popUpTo(TjRoutes.FEED) { saveState = true }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+
+                                    // Center Floating Cosmic Create Orb
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.weight(0.92f)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .shadow(10.dp, CircleShape)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(
+                                                            EmeraldPrimary,
+                                                            ElectricBlue,
+                                                            RoyalPurple,
+                                                            CosmicPink
+                                                        )
+                                                    )
+                                                )
+                                                .border(
+                                                    1.2.dp,
+                                                    Color.White.copy(alpha = 0.72f),
+                                                    CircleShape
+                                                )
+                                                .clickable { showCreateHubSheet = true }
+                                                .testTag("nav_create")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Add,
+                                                contentDescription = strings.tabCreate,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(25.dp)
+                                            )
+                                        }
+                                    }
+
+                                    // Right 2 tabs: Reels | Explore
+                                    primaryTabs.drop(2).forEach { tab ->
+                                        val selected = currentRoute == tab.route
+                                        val label = tab.labelFor(strings)
+                                        FloatingDockNavItem(
+                                            tab = tab,
+                                            label = label,
+                                            selected = selected,
+                                            pendingRequestsCount = pendingRequestsCount,
+                                            unreadNotificationsCount = unreadNotifications,
+                                            onClick = {
+                                                navController.navigate(tab.route) {
+                                                    popUpTo(TjRoutes.FEED) { saveState = true }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -640,6 +1007,7 @@ private fun AuthenticatedTjShell(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding)
                 ) {
                     OfflineBanner(isOffline = isOffline)
                     NavHost(
@@ -665,17 +1033,22 @@ private fun AuthenticatedTjShell(
                                 videoUploadState = videoUploadState,
                                 requestedFeedTab = requestedFeedTab,
                                 onFeedTabRequestConsumed = { requestedFeedTab = null },
-                                unreadNotificationCount = unreadNotifications,
                                 onRefreshFeed = { mainViewModel.refreshDirectory() },
                                 onOpenFriends = {
                                     navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
                                 },
                                 onOpenReels = {
-                                    navController.navigate(TjRoutes.REELS) { launchSingleTop = true }
+                                    navController.navigate(TjRoutes.REELS) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onOpenAi = {
+                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
                                 },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
-                                onOpenNotifications = { navController.navigate(TjRoutes.NOTIFICATIONS) },
-                                onCreatePost = { text, uri -> mainViewModel.createPost(context, text, uri) },
+                                onCreatePost = { text, uri, hd -> mainViewModel.createPost(context, text, uri, hd) },
                                 onToggleLike = { post, liked -> mainViewModel.toggleLike(post, liked) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
@@ -683,14 +1056,15 @@ private fun AuthenticatedTjShell(
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
-                                onUploadVideo = { videoUri, caption, desc, customThumbUri, cachedMeta ->
+                                onUploadVideo = { videoUri, caption, desc, customThumbUri, cachedMeta, hd ->
                                     mainViewModel.uploadVideo(
                                         context = context,
                                         videoUri = videoUri,
                                         caption = caption,
                                         description = desc,
                                         customThumbnailUri = customThumbUri,
-                                        cachedMetadata = cachedMeta
+                                        cachedMetadata = cachedMeta,
+                                        hd = hd
                                     )
                                 },
                                 onCancelVideoUpload = { mainViewModel.cancelVideoUpload() },
@@ -707,17 +1081,116 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
                                 },
                                 onAuthorClick = navigateToAuthorProfile,
-                                onCreateStory = { cap, hex, uri -> mainViewModel.createStory(context, cap, hex, uri) },
-                                onMarkStoryViewed = { storyId -> mainViewModel.markStoryViewed(storyId) }
+                                storyUploadState = storyUploadState,
+                                onCreateStory = { cap, hex, uri, hd -> mainViewModel.createStory(context, cap, hex, uri, hd) },
+                                onCreateVideoStory = { videoUri, cap, hex, cachedMeta, hd ->
+                                    mainViewModel.uploadStoryVideo(
+                                        context = context,
+                                        videoUri = videoUri,
+                                        caption = cap,
+                                        backgroundHex = hex,
+                                        cachedMetadata = cachedMeta,
+                                        hd = hd
+                                    )
+                                },
+                                onCancelStoryUpload = { mainViewModel.cancelStoryUpload() },
+                                onResetStoryUploadState = { mainViewModel.resetStoryUploadState() },
+                                onDeleteStory = { story -> mainViewModel.deleteStory(story) },
+                                onMarkStoryViewed = { storyId -> mainViewModel.markStoryViewed(storyId) },
+                                savedPostIds = accountPrefs.savedPostIds,
+                                onToggleSavePost = { postId -> mainViewModel.toggleSavedPost(postId) },
+                                onOpenNotifications = {
+                                    navController.navigate(TjRoutes.NOTIFICATIONS) { launchSingleTop = true }
+                                },
+                                onOpenCalls = {
+                                    navController.navigate(TjRoutes.CALLS) { launchSingleTop = true }
+                                },
+                                onOpenProfile = {
+                                    navController.navigate(TjRoutes.PROFILE) { launchSingleTop = true }
+                                },
+                                unreadNotificationsCount = unreadNotifications,
+                                externalCreateTrigger = externalFeedCreateTrigger,
+                                externalCreateAction = externalFeedCreateAction,
+                                onExternalCreateConsumed = {
+                                    externalFeedCreateTrigger = 0
+                                    externalFeedCreateAction = null
+                                }
                             )
                         }
 
-                        composable(TjRoutes.CHATS) {
-                            MessagesListScreen(
+                        composable(TjRoutes.EXPLORE) {
+                            ExploreUniverseScreen(
+                                currentUserId = currentUserId,
+                                profiles = visibleProfiles,
+                                conversations = conversations,
+                                posts = visiblePosts,
+                                reels = visibleReels,
+                                isLiteMode = accountPrefs.universeLiteMode,
+                                onToggleLiteMode = { mainViewModel.setUniverseLiteMode(it) },
+                                onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
+                                onOpenFriends = {
+                                    navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
+                                },
+                                onOpenGroups = {
+                                    requestedInboxTab = 1
+                                    navController.navigate(TjRoutes.INBOX) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onOpenAi = {
+                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+                                },
+                                onOpenCalls = {
+                                    navController.navigate(TjRoutes.CALLS) { launchSingleTop = true }
+                                },
+                                onOpenReels = {
+                                    navController.navigate(TjRoutes.REELS) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onOpenVideos = {
+                                    requestedFeedTab = 2
+                                    navController.navigate(TjRoutes.FEED) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onOpenNotifications = {
+                                    navController.navigate(TjRoutes.NOTIFICATIONS) { launchSingleTop = true }
+                                },
+                                onOpenProfile = navigateToAuthorProfile,
+                                onOpenConversation = { conv -> openChatById(conv.id) }
+                            )
+                        }
+
+                        composable(TjRoutes.CALLS) {
+                            CallsHubScreen(
+                                currentUserId = currentUserId,
+                                isOffline = isOffline,
+                                profiles = visibleProfiles,
+                                acceptedFriendIds = acceptedFriendIds,
+                                notificationsState = notificationsState,
+                                onBack = { navController.popBackStack() },
+                                onVoiceCall = { friend -> mainViewModel.startCall(friend, "voice") },
+                                onVideoCall = { friend -> mainViewModel.startCall(friend, "video") },
+                                onAuthorClick = navigateToAuthorProfile
+                            )
+                        }
+
+                        composable(TjRoutes.INBOX) {
+                            InboxScreen(
                                 currentUserId = currentUserId,
                                 isOffline = isOffline,
                                 conversationsState = conversationsState,
+                                notificationsState = notificationsState,
                                 profiles = rawProfiles,
+                                requestedTab = requestedInboxTab,
+                                onTabRequestConsumed = { requestedInboxTab = null },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
                                 onOpenConversation = openChatById,
                                 onOpenSavedMessages = {
@@ -728,7 +1201,34 @@ private fun AuthenticatedTjShell(
                                 },
                                 onCreateGroup = { title, memberIds ->
                                     mainViewModel.createGroupChat(title, memberIds, openChatById)
-                                }
+                                },
+                                onMarkAllNotificationsRead = { mainViewModel.markAllNotificationsRead(it) },
+                                onNotificationClick = handleNotificationClick
+                            )
+                        }
+
+                        composable(TjRoutes.CHATS) {
+                            InboxScreen(
+                                currentUserId = currentUserId,
+                                isOffline = isOffline,
+                                conversationsState = conversationsState,
+                                notificationsState = notificationsState,
+                                profiles = rawProfiles,
+                                requestedTab = 0,
+                                onTabRequestConsumed = {},
+                                onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
+                                onOpenConversation = openChatById,
+                                onOpenSavedMessages = {
+                                    mainViewModel.openSavedMessages(openChatById)
+                                },
+                                onStartDirectChat = { partnerUid ->
+                                    mainViewModel.openDirectChat(partnerUid, openChatById)
+                                },
+                                onCreateGroup = { title, memberIds ->
+                                    mainViewModel.createGroupChat(title, memberIds, openChatById)
+                                },
+                                onMarkAllNotificationsRead = { mainViewModel.markAllNotificationsRead(it) },
+                                onNotificationClick = handleNotificationClick
                             )
                         }
 
@@ -753,7 +1253,9 @@ private fun AuthenticatedTjShell(
                                 onAuthorClick = navigateToAuthorProfile,
                                 onBlockUser = { targetUid ->
                                     mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
-                                }
+                                },
+                                showBack = true,
+                                onBack = { navController.popBackStack() }
                             )
                         }
 
@@ -761,10 +1263,18 @@ private fun AuthenticatedTjShell(
                             AiAssistantScreen(
                                 messages = aiMessages,
                                 uiState = aiUiState,
+                                selectedMode = aiSelectedMode,
+                                imageGenState = aiImageGenState,
+                                onSelectMode = { aiViewModel.selectMode(it) },
+                                onBack = { navController.popBackStack() },
                                 onSendPrompt = { aiViewModel.sendPrompt(context, it) },
+                                onGenerateImage = { aiViewModel.generateAiImage(context, it) },
                                 onRetryFailed = { aiViewModel.retryLastFailed(context) },
+                                onRetryImageFailed = { aiViewModel.retryFailedImage(context) },
                                 onCancel = { aiViewModel.cancelGeneration() },
-                                onDismissError = { aiViewModel.clearError() }
+                                onCancelImage = { aiViewModel.cancelImageGeneration() },
+                                onDismissError = { aiViewModel.clearError() },
+                                onDismissImageError = { aiViewModel.clearImageError() }
                             )
                         }
 
@@ -774,6 +1284,12 @@ private fun AuthenticatedTjShell(
                             }
                             val myVideos = remember(rawVideos, currentUserId) {
                                 rawVideos.filter { it.authorId == currentUserId }
+                            }
+                            val myReels = remember(visibleReels, currentUserId) {
+                                visibleReels.filter { it.authorId == currentUserId }
+                            }
+                            val savedPosts = remember(visiblePosts, accountPrefs.savedPostIds) {
+                                visiblePosts.filter { it.id in accountPrefs.savedPostIds }
                             }
                             val storiesCount = remember(storiesState, currentUserId) {
                                 (storiesState as? UiState.Success)?.data?.count { it.authorId == currentUserId } ?: 0
@@ -821,7 +1337,18 @@ private fun AuthenticatedTjShell(
                                 onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
                                 onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
                                 onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
-                                onAuthorClick = navigateToAuthorProfile
+                                onAuthorClick = navigateToAuthorProfile,
+                                myReels = myReels,
+                                savedPosts = savedPosts,
+                                savedPostIds = accountPrefs.savedPostIds,
+                                onToggleSavePost = { postId -> mainViewModel.toggleSavedPost(postId) },
+                                onOpenReels = {
+                                    navController.navigate(TjRoutes.REELS) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
                             )
                         }
 
@@ -867,7 +1394,9 @@ private fun AuthenticatedTjShell(
                                 onBlockUser = { targetUid ->
                                     mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
                                 },
-                                onAuthorClick = navigateToAuthorProfile
+                                onAuthorClick = navigateToAuthorProfile,
+                                savedPostIds = accountPrefs.savedPostIds,
+                                onToggleSavePost = { postId -> mainViewModel.toggleSavedPost(postId) }
                             )
                         }
 
@@ -876,40 +1405,7 @@ private fun AuthenticatedTjShell(
                                 notificationsState = notificationsState,
                                 onBack = { navController.popBackStack() },
                                 onMarkAllRead = { mainViewModel.markAllNotificationsRead(it) },
-                                onNotificationClick = { notif ->
-                                    when (notif.type) {
-                                        "friend_request" -> navController.navigate(TjRoutes.FRIENDS)
-                                        "friend_accepted" -> if (notif.targetId.isNotBlank()) {
-                                            navigateToAuthorProfile(notif.targetId)
-                                        } else {
-                                            navController.navigate(TjRoutes.FRIENDS)
-                                        }
-                                        "message" -> if (notif.targetId.isNotBlank()) {
-                                            openChatById(notif.targetId)
-                                        }
-                                        "call" -> if (notif.targetId.isNotBlank()) {
-                                            mainViewModel.openDirectChat(notif.targetId, openChatById)
-                                        }
-                                        "like", "comment" -> navController.navigate(TjRoutes.FEED) {
-                                            popUpTo(TjRoutes.FEED) { inclusive = false }
-                                            launchSingleTop = true
-                                        }
-                                        "video_like", "video_comment" -> {
-                                            requestedFeedTab = 2
-                                            navController.navigate(TjRoutes.FEED) {
-                                                popUpTo(TjRoutes.FEED) { inclusive = false }
-                                                launchSingleTop = true
-                                            }
-                                        }
-                                        "reel_like", "reel_comment" -> {
-                                            requestedReelId = notif.targetId.takeIf { it.isNotBlank() }
-                                            navController.navigate(TjRoutes.REELS) {
-                                                launchSingleTop = true
-                                            }
-                                        }
-                                        else -> navController.popBackStack()
-                                    }
-                                }
+                                onNotificationClick = handleNotificationClick
                             )
                         }
 
@@ -925,8 +1421,15 @@ private fun AuthenticatedTjShell(
                                 initialReelId = requestedReelId,
                                 isPausedByOverlay = activeCall != null,
                                 onInitialReelConsumed = { requestedReelId = null },
-                                onBack = { navController.popBackStack() },
-                                onUploadReel = { uri, caption, musicTitle, musicArtist, thumbUri, meta ->
+                                onBack = {
+                                    if (!navController.popBackStack()) {
+                                        navController.navigate(TjRoutes.FEED) {
+                                            popUpTo(TjRoutes.FEED) { inclusive = false }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
+                                onUploadReel = { uri, caption, musicTitle, musicArtist, thumbUri, meta, hd ->
                                     mainViewModel.uploadReel(
                                         context = context,
                                         videoUri = uri,
@@ -934,7 +1437,8 @@ private fun AuthenticatedTjShell(
                                         musicTitle = musicTitle,
                                         musicArtist = musicArtist,
                                         customThumbnailUri = thumbUri,
-                                        cachedMetadata = meta
+                                        cachedMetadata = meta,
+                                        hd = hd
                                     )
                                 },
                                 onCancelReelUpload = { mainViewModel.cancelReelUpload() },
@@ -952,7 +1456,9 @@ private fun AuthenticatedTjShell(
                                 onBlockUser = { targetUid ->
                                     mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
                                 },
-                                onAuthorClick = navigateToAuthorProfile
+                                onAuthorClick = navigateToAuthorProfile,
+                                externalCreateTrigger = externalReelCreateTrigger,
+                                onExternalCreateConsumed = { externalReelCreateTrigger = 0 }
                             )
                         }
 
@@ -973,15 +1479,27 @@ private fun AuthenticatedTjShell(
                                 partner = partner,
                                 allProfiles = visibleProfiles,
                                 messagesState = activeMessagesState,
+                                chatVideoUploadState = chatVideoUploadState,
+                                allConversations = conversations,
+                                onForwardMessage = { msg, targetConv ->
+                                    mainViewModel.forwardChatMessageToConversation(msg, targetConv)
+                                },
                                 onBack = {
                                     mainViewModel.selectConversation(null)
                                     navController.popBackStack()
                                 },
-                                onSendMessage = { text, uri ->
+                                onSendMessage = { text, uri, hd ->
                                     if (conversation != null) {
-                                        mainViewModel.sendChatMessage(context, conversation, text, uri)
+                                        mainViewModel.sendChatMessage(context, conversation, text, uri, hd = hd)
                                     }
                                 },
+                                onSendVideoMessage = { videoUri, caption, hd, meta ->
+                                    if (conversation != null) {
+                                        mainViewModel.sendChatVideo(context, conversation, videoUri, caption, hd, meta)
+                                    }
+                                },
+                                onCancelVideoUpload = { mainViewModel.cancelChatVideoUpload() },
+                                onResetVideoUploadState = { mainViewModel.resetChatVideoUploadState() },
                                 onSendVoiceNote = { audioBase64, durationSec ->
                                     if (conversation != null) {
                                         mainViewModel.sendChatMessage(
@@ -1084,6 +1602,7 @@ private fun AuthenticatedTjShell(
                                 onToggleTurnRelayOnly = { mainViewModel.setTurnRelayOnlyTest(it) },
                                 onChangeLanguage = { mainViewModel.setLanguage(it) },
                                 onToggleBlockUser = { uid, current -> mainViewModel.toggleBlockUser(uid, current) },
+                                onToggleUniverseLiteMode = { mainViewModel.setUniverseLiteMode(it) },
                                 onLogout = {
                                     val credManager = CredentialManager.create(context)
                                     val logoutUid = currentUserId
@@ -1091,6 +1610,8 @@ private fun AuthenticatedTjShell(
                                         credentialManager = credManager,
                                         scope = scope,
                                         onBeforeFirebaseSignOut = {
+                                            TjRealtimeNotificationService.stop(appContext)
+                                            TjNotificationHelper.clearSessionNotificationState()
                                             try {
                                                 val token = withTimeoutOrNull(500L) {
                                                     Firebase.messaging.token.await()
@@ -1129,6 +1650,57 @@ private fun AuthenticatedTjShell(
             }
         }
 
+        // Cosmic Create Universe Modal Bottom Sheet
+        if (showCreateHubSheet) {
+            CreateUniverseBottomSheet(
+                onDismiss = { showCreateHubSheet = false },
+                onCreatePost = {
+                    showCreateHubSheet = false
+                    externalFeedCreateAction = "post"
+                    externalFeedCreateTrigger++
+                    navController.navigate(TjRoutes.FEED) {
+                        popUpTo(TjRoutes.FEED) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onCreateStory = {
+                    showCreateHubSheet = false
+                    externalFeedCreateAction = "story"
+                    externalFeedCreateTrigger++
+                    navController.navigate(TjRoutes.FEED) {
+                        popUpTo(TjRoutes.FEED) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onUploadVideo = {
+                    showCreateHubSheet = false
+                    externalFeedCreateAction = "video"
+                    externalFeedCreateTrigger++
+                    navController.navigate(TjRoutes.FEED) {
+                        popUpTo(TjRoutes.FEED) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onCreateReel = {
+                    showCreateHubSheet = false
+                    externalReelCreateTrigger++
+                    navController.navigate(TjRoutes.REELS) {
+                        popUpTo(TjRoutes.FEED) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                onOpenAiStudio = {
+                    showCreateHubSheet = false
+                    aiViewModel.selectMode(AiWorkspaceMode.IMAGE_GEN)
+                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+                }
+            )
+        }
+
         // Real-time Incoming / Active Call Overlay with WebRTC peer-to-peer media
         activeCall?.let { call ->
             key(call.id) {
@@ -1153,7 +1725,200 @@ private fun AuthenticatedTjShell(
             }
         }
             }
+            }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CreateUniverseBottomSheet(
+    onDismiss: () -> Unit,
+    onCreatePost: () -> Unit,
+    onCreateStory: () -> Unit,
+    onUploadVideo: () -> Unit,
+    onCreateReel: () -> Unit,
+    onOpenAiStudio: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = if (isDark) Color(0xF50B1124) else MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Create in TJ Universe",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Share HD stories, posts, reels, videos, or generate AI art",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+
+            CreateHubActionTile(
+                title = "Create Post",
+                subtitle = "Write an update or share an HD photo to your feed",
+                icon = Icons.Filled.PostAdd,
+                accentColor = EmeraldPrimary,
+                testTag = "create_hub_post",
+                onClick = onCreatePost
+            )
+            CreateHubActionTile(
+                title = "Create Story",
+                subtitle = "24-hour gradient photo or video story",
+                icon = Icons.Filled.AutoStories,
+                accentColor = SunsetOrange,
+                testTag = "create_hub_story",
+                onClick = onCreateStory
+            )
+            CreateHubActionTile(
+                title = "Upload Video",
+                subtitle = "Share HD horizontal or long-form video",
+                icon = Icons.Filled.Videocam,
+                accentColor = ElectricBlue,
+                testTag = "create_hub_video",
+                onClick = onUploadVideo
+            )
+            CreateHubActionTile(
+                title = "Create Reel",
+                subtitle = "Publish a full-screen vertical reel with music",
+                icon = Icons.Filled.Movie,
+                accentColor = CosmicPink,
+                testTag = "create_hub_reel",
+                onClick = onCreateReel
+            )
+            CreateHubActionTile(
+                title = "TJ AI Image & Creative Studio",
+                subtitle = "Generate artwork or chat with TJ AI",
+                icon = Icons.Filled.AutoAwesome,
+                accentColor = RoyalPurple,
+                testTag = "create_hub_ai",
+                onClick = onOpenAiStudio
+            )
+        }
+    }
+}
+
+@Composable
+private fun CreateHubActionTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accentColor: Color,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = accentColor.copy(alpha = 0.09f)
+        ),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                color = accentColor,
+                shape = CircleShape,
+                modifier = Modifier.size(44.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingDockNavItem(
+    tab: BottomNavTab,
+    label: String,
+    selected: Boolean,
+    pendingRequestsCount: Int,
+    unreadNotificationsCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val activeTint by animateColorAsState(
+        targetValue = if (selected) tab.activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        label = "dock_tint_${tab.route}"
+    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .then(
+                if (selected) {
+                    Modifier
+                        .background(tab.activeColor.copy(alpha = 0.16f))
+                        .border(0.8.dp, tab.activeColor.copy(alpha = 0.38f), RoundedCornerShape(22.dp))
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .testTag(tab.testTag)
+    ) {
+        TabIconWithBadge(
+            tab = tab,
+            label = label,
+            selected = selected,
+            pendingRequestsCount = pendingRequestsCount,
+            unreadNotificationsCount = unreadNotificationsCount,
+            tint = activeTint
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = activeTint,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1162,15 +1927,22 @@ private fun TabIconWithBadge(
     tab: BottomNavTab,
     label: String,
     selected: Boolean,
-    pendingRequestsCount: Int
+    pendingRequestsCount: Int,
+    unreadNotificationsCount: Int,
+    tint: Color = Color.Unspecified
 ) {
     val icon = if (selected) tab.selectedIcon else tab.unselectedIcon
-    if (tab.route == TjRoutes.FRIENDS && pendingRequestsCount > 0) {
-        BadgedBox(badge = { Badge { Text("$pendingRequestsCount") } }) {
-            Icon(icon, contentDescription = label)
+    val badgeCount = when (tab.route) {
+        TjRoutes.FRIENDS -> pendingRequestsCount
+        TjRoutes.INBOX -> unreadNotificationsCount
+        else -> 0
+    }
+    if (badgeCount > 0) {
+        BadgedBox(badge = { Badge { Text("$badgeCount") } }) {
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
         }
     } else {
-        Icon(icon, contentDescription = label)
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
     }
 }
 

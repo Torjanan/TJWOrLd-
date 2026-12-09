@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,13 +39,15 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -76,9 +79,15 @@ import com.example.ui.components.FullScreenPhotoDialog
 import com.example.ui.components.OnlineSyncPill
 import com.example.ui.components.PostCard
 import com.example.ui.components.SharePostDialog
+import com.example.ui.components.TjSegmentedTabs
 import com.example.ui.components.UserAvatar
+import com.example.ui.theme.AquaTeal
 import com.example.ui.theme.CallDeclineRed
+import com.example.ui.theme.EmeraldNeon
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.FriendsIndigo
+import com.example.ui.theme.SkyCyan
+import com.example.ui.theme.TjUniverseSection
 
 private fun matchesPersonQuery(profile: PublicProfile, rawQuery: String): Boolean {
     val clean = rawQuery.trim().lowercase().removePrefix("@")
@@ -134,7 +143,9 @@ fun SearchScreen(
     onShareVideoToChat: (VideoPost, Conversation) -> Unit,
     onDeleteVideo: (VideoPost) -> Unit,
     onBlockUser: (String) -> Unit,
-    onAuthorClick: (String) -> Unit
+    onAuthorClick: (String) -> Unit,
+    savedPostIds: Set<String> = emptySet(),
+    onToggleSavePost: ((String) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -204,8 +215,10 @@ fun SearchScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerSearch,
+            subtitle = "Find People • Posts • Videos • Groups",
             showBack = true,
             onBack = onBack,
+            section = TjUniverseSection.EXPLORE,
             actions = {
                 IconButton(onClick = onRefreshDirectory) {
                     Icon(
@@ -235,22 +248,25 @@ fun SearchScreen(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(50),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedBorderColor = SkyCyan.copy(alpha = 0.8f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("search_input")
             )
 
-            TabRow(selectedTabIndex = selectedTab) {
-                tabs.forEachIndexed { idx, label ->
-                    Tab(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
-                        text = { Text(label) }
-                    )
-                }
-            }
+            TjSegmentedTabs(
+                tabs = tabs,
+                selectedIndex = selectedTab,
+                onSelectTab = { selectedTab = it },
+                activeColor = SkyCyan
+            )
 
             PullToRefreshBox(
                 isRefreshing = isRefreshingDirectory,
@@ -384,7 +400,9 @@ fun SearchScreen(
                                         onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName },
                                         onBlockAuthorClick = if (post.authorId != currentUserId) {
                                             { onBlockUser(post.authorId) }
-                                        } else null
+                                        } else null,
+                                        isSaved = post.id in savedPostIds,
+                                        onSaveClick = onToggleSavePost?.let { toggle -> { toggle(post.id) } }
                                     )
                                 }
                             }
@@ -446,6 +464,12 @@ fun SearchScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = 5.dp),
+                                        shape = RoundedCornerShape(20.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                        ),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                         onClick = { onOpenGroup(group.id) }
                                     ) {
                                         Row(
@@ -577,19 +601,22 @@ fun FriendsScreen(
     onVoiceCall: (PublicProfile) -> Unit,
     onVideoCall: (PublicProfile) -> Unit,
     onAuthorClick: (String) -> Unit,
-    onBlockUser: (String) -> Unit
+    onBlockUser: (String) -> Unit,
+    showBack: Boolean = false,
+    onBack: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var filterQuery by remember { mutableStateOf("") }
+    var onlineOnly by remember { mutableStateOf(false) }
     val tabs = listOf(strings.myFriends, strings.requests, strings.suggestions)
 
     val allProfiles = (profilesState as? UiState.Success)?.data.orEmpty()
     val friendships = (friendshipsState as? UiState.Success)?.data.orEmpty()
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
 
-    val accepted = remember(friendships, filterQuery, profileById) {
+    val accepted = remember(friendships, filterQuery, profileById, onlineOnly) {
         friendships.filter { f ->
             if (f.status != "accepted") return@filter false
             val partnerId = f.participantUids.firstOrNull { it != currentUserId }.orEmpty()
@@ -598,7 +625,17 @@ fun FriendsScreen(
                 displayName = if (f.requesterId == partnerId) f.requesterName else f.recipientName,
                 handle = if (f.requesterId == partnerId) f.requesterHandle else f.recipientHandle
             )
-            matchesPersonQuery(partner, filterQuery)
+            val matchesOnline = !onlineOnly || partner.onlineStatus == "online"
+            matchesOnline && matchesPersonQuery(partner, filterQuery)
+        }
+    }
+    val onlineFriendsCount = remember(friendships, profileById, currentUserId) {
+        friendships.count { f ->
+            if (f.status != "accepted") false
+            else {
+                val partnerId = f.participantUids.firstOrNull { it != currentUserId }.orEmpty()
+                profileById[partnerId]?.onlineStatus == "online"
+            }
         }
     }
     val incomingRequests = remember(friendships, currentUserId, filterQuery, profileById) {
@@ -626,8 +663,12 @@ fun FriendsScreen(
     val connectedUids = remember(friendships, currentUserId) {
         friendships.flatMap { it.participantUids }.toSet() + currentUserId
     }
-    val suggestions = remember(allProfiles, connectedUids, filterQuery) {
-        allProfiles.filter { it.userId !in connectedUids && matchesPersonQuery(it, filterQuery) }
+    val suggestions = remember(allProfiles, connectedUids, filterQuery, onlineOnly) {
+        allProfiles.filter {
+            it.userId !in connectedUids &&
+                (!onlineOnly || it.onlineStatus == "online") &&
+                matchesPersonQuery(it, filterQuery)
+        }
     }
 
     val shareInvite = {
@@ -648,7 +689,11 @@ fun FriendsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerFriends,
+            subtitle = "$onlineFriendsCount online • Find & Connect",
+            showBack = showBack,
             showLogo = true,
+            onBack = onBack,
+            section = TjUniverseSection.FRIENDS,
             actions = {
                 OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshingDirectory)
                 IconButton(onClick = onOpenSearch, modifier = Modifier.testTag("friends_search_button")) {
@@ -667,44 +712,64 @@ fun FriendsScreen(
                 .widthIn(max = 700.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
-            OutlinedTextField(
-                value = filterQuery,
-                onValueChange = {
-                    filterQuery = it
-                    if (it.isNotBlank() && accepted.isEmpty() && selectedTab == 0 && suggestions.isNotEmpty()) {
-                        selectedTab = 2
-                    }
-                },
-                placeholder = { Text("Search friends or find anyone...") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = strings.headerSearch) },
-                trailingIcon = {
-                    if (filterQuery.isNotEmpty()) {
-                        IconButton(onClick = { filterQuery = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-            )
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = filterQuery,
+                    onValueChange = {
+                        filterQuery = it
+                        if (it.isNotBlank() && accepted.isEmpty() && selectedTab == 0 && suggestions.isNotEmpty()) {
+                            selectedTab = 2
+                        }
+                    },
+                    placeholder = { Text("Search friends or find anyone...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = strings.headerSearch) },
+                    trailingIcon = {
+                        if (filterQuery.isNotEmpty()) {
+                            IconButton(onClick = { filterQuery = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(50),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedBorderColor = FriendsIndigo.copy(alpha = 0.8f),
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = onlineOnly,
+                    onClick = { onlineOnly = !onlineOnly },
+                    label = { Text("Online ($onlineFriendsCount)") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = AquaTeal.copy(alpha = 0.2f),
+                        selectedLabelColor = AquaTeal
+                    )
+                )
+            }
 
-            TabRow(selectedTabIndex = selectedTab) {
-                tabs.forEachIndexed { idx, label ->
+            TjSegmentedTabs(
+                tabs = tabs.mapIndexed { idx, label ->
                     val count = when (idx) {
                         0 -> accepted.size
                         1 -> incomingRequests.size + outgoingRequests.size
                         else -> suggestions.size
                     }
-                    Tab(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
-                        text = { Text(if (count > 0) "$label ($count)" else label) }
-                    )
-                }
-            }
+                    if (count > 0) "$label ($count)" else label
+                },
+                selectedIndex = selectedTab,
+                onSelectTab = { selectedTab = it },
+                activeColor = FriendsIndigo
+            )
 
             PullToRefreshBox(
                 isRefreshing = isRefreshingDirectory,
@@ -799,6 +864,11 @@ fun FriendsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { onAuthorClick(requester.userId) },
+                                            shape = RoundedCornerShape(20.dp),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                            ),
                                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                                         ) {
                                             Row(
@@ -859,6 +929,11 @@ fun FriendsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { onAuthorClick(recipient.userId) },
+                                            shape = RoundedCornerShape(20.dp),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                            ),
                                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                                         ) {
                                             Row(
@@ -960,17 +1035,19 @@ private fun PersonActionRow(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clickable { onOpenProfile() },
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             UserAvatar(
                 displayName = profile.displayName,
                 avatarUrl = profile.avatarUrl,
                 avatarBase64 = profile.avatarBase64,
-                size = 46.dp,
+                size = 48.dp,
                 isOnline = profile.onlineStatus == "online"
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -986,6 +1063,7 @@ private fun PersonActionRow(
                 "accepted" -> {
                     Button(
                         onClick = onMessage,
+                        shape = RoundedCornerShape(50),
                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
                     ) {
                         Text("Message")
@@ -995,18 +1073,19 @@ private fun PersonActionRow(
                     if (friendship.recipientId == currentUserId) {
                         Button(
                             onClick = onAcceptRequest,
+                            shape = RoundedCornerShape(50),
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
                         ) {
                             Text("Accept")
                         }
                     } else {
-                        OutlinedButton(onClick = onCancelOrRemove) {
+                        OutlinedButton(onClick = onCancelOrRemove, shape = RoundedCornerShape(50)) {
                             Text("Cancel")
                         }
                     }
                 }
                 else -> {
-                    OutlinedButton(onClick = onAddFriend) {
+                    OutlinedButton(onClick = onAddFriend, shape = RoundedCornerShape(50)) {
                         Text("Add Friend")
                     }
                 }
@@ -1031,17 +1110,19 @@ private fun FriendCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onOpenProfile() },
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             UserAvatar(
                 displayName = profile.displayName,
                 avatarUrl = profile.avatarUrl,
                 avatarBase64 = profile.avatarBase64,
-                size = 48.dp,
+                size = 50.dp,
                 isOnline = profile.onlineStatus == "online"
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -1050,19 +1131,20 @@ private fun FriendCard(
                 Text(
                     if (profile.onlineStatus == "online") "Online • ${profile.handle}" else profile.handle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (profile.onlineStatus == "online") EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (profile.onlineStatus == "online") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             IconButton(onClick = onVoiceCall) {
-                Icon(Icons.Filled.Call, contentDescription = "Voice call ${profile.displayName}", tint = EmeraldPrimary)
+                Icon(Icons.Filled.Call, contentDescription = "Voice call ${profile.displayName}", tint = MaterialTheme.colorScheme.primary)
             }
             IconButton(onClick = onVideoCall) {
-                Icon(Icons.Filled.Videocam, contentDescription = "Video call ${profile.displayName}", tint = EmeraldPrimary)
+                Icon(Icons.Filled.Videocam, contentDescription = "Video call ${profile.displayName}", tint = MaterialTheme.colorScheme.primary)
             }
             Button(
                 onClick = onMessage,
+                shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                contentPadding = PaddingValues(horizontal = 12.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp)
             ) {
                 Text("Chat")
             }

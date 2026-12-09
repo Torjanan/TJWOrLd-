@@ -1,38 +1,92 @@
 package com.example.data.repository
 
+import android.graphics.Bitmap
+import android.util.Log
 import com.example.data.model.AiChatMessage
 import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Content
+import com.google.firebase.ai.type.ImagePart
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ResponseModality
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * Streams multi-turn responses from Gemini via Firebase AI Logic (protected by App Check & Auth),
- * with explicit App Check verification and automatic unary fallback if SSE streaming stalls on slow networks.
+ * Streams multi-turn responses and generates images from Gemini via Firebase AI Logic
+ * (protected by App Check & Auth). Uses `gemini-4-hydrogen` (ThinkingLevel.LOW) as primary
+ * with automatic split-timeout failover to `gemini-3.5-flash-lite` (ThinkingLevel.MINIMAL)
+ * on overload, 429, 503, 504, or timeout, plus `gemini-nano-banana-2.1` for image generation.
  */
 class AiAssistantRepository {
-    private val model by lazy {
+    private val systemPrompt = content {
+        text(
+            "You are TJ AI Assistant inside TJ CHATT DIGITAL UNIVERSE, a futuristic social, " +
+                "communication, and creative workspace platform. Help users write posts and messages, " +
+                "translate languages, write clean code, summarize threads, and brainstorm creative ideas " +
+                "concisely, warmly, and clearly."
+        )
+    }
+
+    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
         Firebase.ai.generativeModel(
-            modelName = "gemini-3.8-flash",
-            systemInstruction = content {
-                text(
-                    "You are TJ AI Assistant inside TJ CHATT, a social and messaging platform. " +
-                        "Help users write messages, translate languages, summarize conversations or posts, " +
-                        "and brainstorm ideas concisely, warmly, and clearly."
-                )
+            modelName = modelName,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            },
+            systemInstruction = systemPrompt
+        )
+
+    private val primaryModel by lazy {
+        // gemini-4-hydrogen defaults to HIGH and rejects MINIMAL with HTTP 400; LOW minimizes latency safely.
+        createModel(modelName = PRIMARY_MODEL_NAME, level = ThinkingLevel.LOW)
+    }
+
+    private val fallbackModel by lazy {
+        createModel(modelName = FALLBACK_MODEL_NAME, level = ThinkingLevel.MINIMAL)
+    }
+
+    private val imageModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = IMAGE_MODEL_NAME,
+            generationConfig = generationConfig {
+                responseModalities = listOf(ResponseModality.IMAGE)
             }
         )
+    }
+
+    private suspend fun maybeRefreshAppCheck(forceRefreshAppCheck: Boolean) {
+        if (!forceRefreshAppCheck) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if ((now - lastForceRefreshMs) > 60_000L) {
+            lastForceRefreshMs = now
+            try {
+                withTimeout(8_000L) {
+                    FirebaseAppCheck.getInstance().getAppCheckToken(true).await()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // Let Firebase.ai report exact attestation status or proceed with cached token
+            }
+        }
     }
 
     suspend fun streamReply(
@@ -46,21 +100,7 @@ class AiAssistantRepository {
             throw IllegalStateException("Please sign in with Google before using TJ AI.")
         }
 
-        if (forceRefreshAppCheck) {
-            val now = android.os.SystemClock.elapsedRealtime()
-            if ((now - lastForceRefreshMs) > 60_000L) {
-                lastForceRefreshMs = now
-                try {
-                    withTimeout(8_000L) {
-                        FirebaseAppCheck.getInstance().getAppCheckToken(true).await()
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    // Let Firebase.ai report exact attestation status or proceed with cached token
-                }
-            }
-        }
+        maybeRefreshAppCheck(forceRefreshAppCheck)
 
         val history = priorMessages
             .filter { !it.streaming && it.text.isNotBlank() && it.id != "welcome" }
@@ -72,64 +112,141 @@ class AiAssistantRepository {
             }
 
         onStatus("Thinking...")
-        val chat = model.startChat(history = history)
-        val accumulated = StringBuilder()
-        var streamStalled = false
-
         try {
-            withTimeout(45_000L) {
-                coroutineScope {
-                    var gotFirstChunk = false
-                    var streamJob: Job? = null
-                    val watchdogJob = launch {
-                        delay(18_000L)
-                        if (!gotFirstChunk) {
-                            streamStalled = true
-                            streamJob?.cancel()
-                        }
-                    }
-                    streamJob = launch {
-                        chat.sendMessageStream(prompt).collect { chunk ->
-                            val text = chunk.text.orEmpty()
-                            if (text.isNotEmpty()) {
-                                gotFirstChunk = true
-                                watchdogJob.cancel()
-                                accumulated.append(text)
-                                onChunk(accumulated.toString())
-                            }
-                        }
-                    }
-                    streamJob.join()
-                    watchdogJob.cancel()
-                }
+            withTimeout(PRIMARY_TIMEOUT_MS) {
+                streamWithModel(
+                    model = primaryModel,
+                    prompt = prompt,
+                    history = history,
+                    onChunk = onChunk
+                )
             }
         } catch (e: TimeoutCancellationException) {
-            if (accumulated.isBlank()) {
-                streamStalled = true
-            } else {
-                return@withContext accumulated.toString()
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) timed out; failing over to $FALLBACK_MODEL_NAME", e)
+            onChunk("")
+            onStatus("Switching to fast model...")
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                streamWithModel(
+                    model = fallbackModel,
+                    prompt = prompt,
+                    history = history,
+                    onChunk = onChunk
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) {
+                throw e
+            }
+            Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error; failing over to $FALLBACK_MODEL_NAME", e)
+            onChunk("")
+            onStatus("Model busy, switching to fast model...")
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                streamWithModel(
+                    model = fallbackModel,
+                    prompt = prompt,
+                    history = history,
+                    onChunk = onChunk
+                )
             }
         }
-
-        if (accumulated.isNotBlank()) {
-            return@withContext accumulated.toString()
-        }
-
-        // Fallback to unary request when stream stalled or produced no text chunks.
-        if (streamStalled || accumulated.isBlank()) {
-            onStatus("Fetching direct response...")
-            val fallbackChat = model.startChat(history = history)
-            val response = withTimeout(25_000L) {
-                fallbackChat.sendMessage(prompt)
-            }
-            return@withContext response.text.orEmpty()
-        }
-
-        accumulated.toString()
     }
 
-    private companion object {
+    suspend fun generateImage(
+        prompt: String,
+        forceRefreshAppCheck: Boolean = false
+    ): Bitmap = withContext(Dispatchers.IO) {
+        if (Firebase.auth.currentUser == null) {
+            throw IllegalStateException("Please sign in with Google before generating images with TJ AI.")
+        }
+
+        maybeRefreshAppCheck(forceRefreshAppCheck)
+
+        withTimeout(IMAGE_TIMEOUT_MS) {
+            val response = imageModel.generateContent(prompt)
+            val generatedBitmap = response.candidates
+                .firstOrNull()
+                ?.content
+                ?.parts
+                ?.filterIsInstance<ImagePart>()
+                ?.firstOrNull()
+                ?.image
+            generatedBitmap ?: throw IllegalStateException(
+                "TJ AI did not return an image for this prompt. Try refining your description."
+            )
+        }
+    }
+
+    private suspend fun streamWithModel(
+        model: GenerativeModel,
+        prompt: String,
+        history: List<Content>,
+        onChunk: (String) -> Unit
+    ): String {
+        val chat = model.startChat(history = history)
+        val accumulated = StringBuilder()
+        chat.sendMessageStream(prompt).collect { chunk ->
+            val text = chunk.text
+            if (!text.isNullOrEmpty()) {
+                accumulated.append(text)
+                onChunk(accumulated.toString())
+            }
+        }
+        if (accumulated.isNotBlank()) {
+            return accumulated.toString()
+        }
+
+        val fallbackChat = model.startChat(history = history)
+        val unary = fallbackChat.sendMessage(prompt)
+        return unary.text.orEmpty()
+    }
+
+    internal companion object {
+        private const val TAG = "AiAssistantRepo"
+        const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
+        const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
+        const val IMAGE_MODEL_NAME = "gemini-nano-banana-2.1"
+        private const val PRIMARY_TIMEOUT_MS = 25_000L
+        private const val FALLBACK_TIMEOUT_MS = 35_000L
+        private const val IMAGE_TIMEOUT_MS = 60_000L
+
+        private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+        private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+        private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+            "unavailable",
+            "overloaded",
+            "high demand",
+            "resource exhausted",
+            "resource_exhausted",
+            "quota",
+            "rate limit",
+            "too many requests",
+            "deadline exceeded",
+            "try again later"
+        )
+
         @Volatile
         private var lastForceRefreshMs: Long = 0L
+
+        fun isTransientAiFailure(e: Throwable): Boolean {
+            if (e is RequestTimeoutException || e is QuotaExceededException) {
+                return true
+            }
+            if (e is ServerException) {
+                return isTransientMessage(e.message.orEmpty())
+            }
+            return false
+        }
+
+        internal fun isTransientMessage(rawMessage: String): Boolean {
+            val message = rawMessage.lowercase()
+            if ("app check" in message || "appcheck" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
+        }
     }
 }

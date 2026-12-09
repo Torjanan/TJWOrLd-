@@ -24,6 +24,8 @@ import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
@@ -31,7 +33,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import java.io.IOException
+import java.util.Collections
 import java.util.UUID
 
 /**
@@ -150,6 +154,7 @@ class ReelsRepository(
         musicTitle: String = "",
         musicArtist: String = "",
         customThumbnailBytes: ByteArray? = null,
+        hd: Boolean = false,
         onCancelHandle: ((() -> Unit)?) -> Unit = {},
         onProgress: (VideoUploadState.Uploading) -> Unit = {}
     ): Result<String> {
@@ -177,84 +182,114 @@ class ReelsRepository(
                 throw IllegalArgumentException(msg)
             }
 
-            val thumbBytes = customThumbnailBytes ?: metadata.thumbnailBytes
-            if (thumbBytes != null && thumbBytes.size > VideoUtils.MAX_THUMBNAIL_BYTES) {
+            if (customThumbnailBytes != null && customThumbnailBytes.size > VideoUtils.MAX_THUMBNAIL_BYTES) {
                 throw IllegalArgumentException("Thumbnail exceeds the 2 MB limit.")
             }
 
             val idToken = requireFirebaseIdToken()
             cachedIdToken = idToken
 
+            val activeCalls = Collections.synchronizedSet(mutableSetOf<Call>())
+            fun publishActiveCanceller() {
+                onCancelHandle {
+                    activeCalls.toList().forEach { runCatching { it.cancel() } }
+                }
+            }
+
             var thumbnailUrl = ""
-            if (thumbBytes != null && thumbBytes.isNotEmpty()) {
-                onProgress(
-                    VideoUploadState.Uploading(
-                        progress = 0.04f,
-                        bytesTransferred = 0L,
-                        totalBytes = metadata.fileSizeBytes,
-                        stageLabel = "Uploading cover..."
-                    )
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.05f,
+                    bytesTransferred = 0L,
+                    totalBytes = metadata.fileSizeBytes,
+                    stageLabel = if (hd) "Authorizing HD Reel..." else "Authorizing Reel upload..."
                 )
-                val thumbGrant = withRefreshedTokenOn401(
+            )
+
+            val videoAsset = coroutineScope {
+                val customThumbDeferred = if (customThumbnailBytes != null && customThumbnailBytes.isNotEmpty()) {
+                    async {
+                        val thumbGrant = withRefreshedTokenOn401(
+                            initialToken = cachedIdToken,
+                            onTokenResolved = { cachedIdToken = it }
+                        ) { activeToken ->
+                            cloudinaryClient.requestUploadSignature(
+                                firebaseIdToken = activeToken,
+                                videoId = reelId,
+                                resourceType = "image",
+                                fileSizeBytes = customThumbnailBytes.size.toLong()
+                            )
+                        }
+                        var registeredThumbCall: Call? = null
+                        cloudinaryClient.uploadBytes(
+                            grant = thumbGrant,
+                            bytes = customThumbnailBytes,
+                            fileName = "thumbnail.jpg",
+                            mimeType = "image/jpeg",
+                            onCallCreated = { call ->
+                                registeredThumbCall?.let { activeCalls.remove(it) }
+                                registeredThumbCall = call
+                                if (call != null) {
+                                    activeCalls.add(call)
+                                    publishActiveCanceller()
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    null
+                }
+
+                val videoGrant = withRefreshedTokenOn401(
                     initialToken = cachedIdToken,
                     onTokenResolved = { cachedIdToken = it }
                 ) { activeToken ->
                     cloudinaryClient.requestUploadSignature(
                         firebaseIdToken = activeToken,
                         videoId = reelId,
-                        resourceType = "image",
-                        fileSizeBytes = thumbBytes.size.toLong()
+                        resourceType = "video",
+                        fileSizeBytes = metadata.fileSizeBytes
                     )
                 }
-                val thumbAsset = cloudinaryClient.uploadBytes(
-                    grant = thumbGrant,
-                    bytes = thumbBytes,
-                    fileName = "thumbnail.jpg",
-                    mimeType = "image/jpeg",
-                    onCallCreated = { call -> onCancelHandle(call?.let { { it.cancel() } }) }
-                )
-                thumbnailUrl = thumbAsset.secureUrl
-                uploadedThumbPublicId = thumbAsset.publicId
-            }
 
-            onProgress(
-                VideoUploadState.Uploading(
-                    progress = 0.08f,
-                    bytesTransferred = 0L,
-                    totalBytes = metadata.fileSizeBytes,
-                    stageLabel = "Authorizing Reel upload..."
+                onProgress(
+                    VideoUploadState.Uploading(
+                        progress = 0.08f,
+                        bytesTransferred = 0L,
+                        totalBytes = metadata.fileSizeBytes,
+                        stageLabel = if (hd) "Uploading HD Reel..." else "Uploading Reel..."
+                    )
                 )
-            )
-            val videoGrant = withRefreshedTokenOn401(
-                initialToken = cachedIdToken,
-                onTokenResolved = { cachedIdToken = it }
-            ) { activeToken ->
-                cloudinaryClient.requestUploadSignature(
-                    firebaseIdToken = activeToken,
-                    videoId = reelId,
-                    resourceType = "video",
-                    fileSizeBytes = metadata.fileSizeBytes
+                var registeredVideoCall: Call? = null
+                val uploadedVideo = cloudinaryClient.uploadContentUri(
+                    context = context.applicationContext,
+                    grant = videoGrant,
+                    contentUri = videoUri,
+                    fileName = "video.${metadata.fileExtension}",
+                    mimeType = metadata.mimeType,
+                    expectedSizeBytes = metadata.fileSizeBytes,
+                    onCallCreated = { call ->
+                        registeredVideoCall?.let { activeCalls.remove(it) }
+                        registeredVideoCall = call
+                        if (call != null) {
+                            activeCalls.add(call)
+                            publishActiveCanceller()
+                        }
+                    },
+                    onProgress = { state ->
+                        onProgress(
+                            if (hd) state.copy(stageLabel = "Uploading HD Reel...") else state
+                        )
+                    }
                 )
-            }
 
-            onProgress(
-                VideoUploadState.Uploading(
-                    progress = 0.08f,
-                    bytesTransferred = 0L,
-                    totalBytes = metadata.fileSizeBytes,
-                    stageLabel = "Uploading Reel..."
-                )
-            )
-            val videoAsset = cloudinaryClient.uploadContentUri(
-                context = context.applicationContext,
-                grant = videoGrant,
-                contentUri = videoUri,
-                fileName = "video.${metadata.fileExtension}",
-                mimeType = metadata.mimeType,
-                expectedSizeBytes = metadata.fileSizeBytes,
-                onCallCreated = { call -> onCancelHandle(call?.let { { it.cancel() } }) },
-                onProgress = onProgress
-            )
+                val thumbAsset = customThumbDeferred?.await()
+                if (thumbAsset != null) {
+                    thumbnailUrl = thumbAsset.secureUrl
+                    uploadedThumbPublicId = thumbAsset.publicId
+                }
+                uploadedVideo
+            }
             uploadedVideoPublicId = videoAsset.publicId
             onCancelHandle(null)
 

@@ -1,14 +1,25 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,28 +27,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.CloudDone
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,82 +56,176 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
 import com.example.data.auth.onGoogleSignInClicked
-import com.example.ui.components.TjBrandOrb
-import com.example.ui.theme.EmeraldBright
-import com.example.ui.theme.EmeraldDark
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.EmeraldNeon
-import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.CinzelFontFamily
+import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.PlusJakartaFontFamily
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.sin
+
+// Next-Gen Spatial Enchanted Universe Palette
+private val VoidObsidian = Color(0xFF04060E)
+private val VividCyan = Color(0xFF00F0FF)
+private val VividAqua = Color(0xFF2CEAA3)
+private val VividPurple = Color(0xFF9D4EDD)
+private val VividMagenta = Color(0xFFFF38B8)
+private val VividGold = Color(0xFFFFD84D)
+private val SoftWhite = Color(0xFFF8FAFC)
+
+private val RopeShadow = Color(0xFF2C1909)
+private val RopeCore = Color(0xFF8C5B28)
+private val RopeStrand = Color(0xFFD99E52)
+private val RopeHighlight = Color(0xFFFFE49E)
 
 /**
- * Animated emerald splash screen matching the TJ CHATT brand identity.
+ * Next-Generation Cinematic Enchanted Tree Splash Screen.
+ * Uses pre-bundled 3D Unreal-Engine-grade bioluminescent tree backdrop paired with crisp
+ * spatial glass medallion and hanging TJWOrLd typography.
  */
 @Composable
 fun SplashScreen() {
-    val infiniteTransition = rememberInfiniteTransition(label = "splash_pulse")
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.05f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_scale"
-    )
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isLifecycleActive by remember { mutableStateOf(true) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            isLifecycleActive = when (event) {
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE -> false
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> true
+                else -> isLifecycleActive
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val pulse: Float
+    val shimmer: Float
+    if (isLifecycleActive) {
+        val infiniteTransition = rememberInfiniteTransition(label = "nextgen_splash")
+        pulse = infiniteTransition.animateFloat(
+            initialValue = 0.98f,
+            targetValue = 1.03f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1600),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "splash_pulse"
+        ).value
+        shimmer = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(5200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "splash_shimmer"
+        ).value
+    } else {
+        pulse = 1f
+        shimmer = 0f
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(EmeraldDeep, EmeraldDark, Color(0xFF03180C))
-                )
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(VoidObsidian),
         contentAlignment = Alignment.Center
     ) {
+        // 3D Photorealistic Enchanted Fantasy Tree Backdrop
+        Image(
+            painter = painterResource(id = R.drawable.img_enchanted_tree_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Cinematic depth vignette for optical clarity
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0x99030612),
+                            Color(0x4D050918),
+                            Color(0x88030612),
+                            Color(0xCC02040B)
+                        )
+                    )
+                )
+        )
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawAmbientFireflies(shimmerPhase = shimmer)
+        }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(24.dp)
+            modifier = Modifier
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
         ) {
-            TjBrandOrb(
+            IlluminatedPersonalMedallion(
                 size = 128.dp,
-                modifier = Modifier.scale(pulse)
+                pulseScale = pulse,
+                showSuspensionRing = false,
+                modifier = Modifier.testTag("splash_personal_logo")
             )
             Spacer(modifier = Modifier.height(22.dp))
-            Text(
-                text = "TJ CHATT",
-                style = MaterialTheme.typography.displaySmall,
-                color = Color.White
+            HangingWorldTypography(
+                fontSizeSp = 40f,
+                modifier = Modifier.testTag("splash_title")
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "By TOR JANAN",
-                style = MaterialTheme.typography.titleMedium,
-                color = Color.White.copy(alpha = 0.85f)
-            )
+            Spacer(modifier = Modifier.height(6.dp))
+            EnchantedPrismUnderline(modifier = Modifier.width(172.dp))
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Connect • Chat • Share",
-                style = MaterialTheme.typography.labelLarge,
-                color = EmeraldNeon
+                text = "NEXT-GEN SOCIAL UNIVERSE",
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 12.sp,
+                color = VividCyan.copy(alpha = 0.92f),
+                letterSpacing = 2.4.sp
             )
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.height(30.dp))
             CircularProgressIndicator(
-                color = EmeraldNeon,
-                strokeWidth = 2.5.dp,
+                color = VividGold,
+                trackColor = Color.White.copy(alpha = 0.14f),
+                strokeWidth = 2.6.dp,
                 modifier = Modifier.size(28.dp)
             )
         }
@@ -128,79 +233,285 @@ fun SplashScreen() {
 }
 
 /**
- * Google Sign-In authentication screen backed by Jetpack Credential Manager.
+ * TJWOrLd – Next-Generation Enchanted Tree Spatial Login Experience.
+ * Photorealistic 3D enchanted tree artwork layered cleanly beneath braided tree-branch ropes,
+ * upper-left 3D illuminated personal creator medallion, hanging TJWOrLd typography, and a
+ * central translucent spatial-glass "Continue with Google" pill with zero rectangular boxes.
  */
 @Composable
 fun AuthScreen(
     onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isLifecycleActive by remember { mutableStateOf(true) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            isLifecycleActive = when (event) {
+                Lifecycle.Event.ON_STOP, Lifecycle.Event.ON_PAUSE -> false
+                Lifecycle.Event.ON_START, Lifecycle.Event.ON_RESUME -> true
+                else -> isLifecycleActive
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val shimmerPhase = if (isLifecycleActive) {
+        val infiniteTransition = rememberInfiniteTransition(label = "nextgen_login")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(5600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "shimmer_phase"
+        ).value
+    } else {
+        0f
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(EmeraldDeep, EmeraldDark, MaterialTheme.colorScheme.background)
-                )
-            )
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.Center
+            .background(VoidObsidian)
     ) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            TjBrandOrb(size = 96.dp)
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = "TJ CHATT",
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White
-            )
-            Text(
-                text = "By TOR JANAN",
-                style = MaterialTheme.typography.labelMedium,
-                color = EmeraldNeon
-            )
-            Spacer(modifier = Modifier.height(24.dp))
+        // 1. 3D Cinematic Enchanted Tree Background
+        Image(
+            painter = painterResource(id = R.drawable.img_enchanted_tree_bg),
+            contentDescription = "Enchanted Digital Universe Tree",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
+        )
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-            ) {
-                Column(
+        // 2. Optical Vignette & Deep Atmospheric Scrim for Crisp Readability Without Hiding the Tree
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color(0xB3030612),
+                        0.28f to Color(0x45040816),
+                        0.55f to Color(0x5A040714),
+                        0.82f to Color(0x9E030610),
+                        1.0f to Color(0xD902040A)
+                    )
+                )
+        )
+
+        // 3. Responsive Safe-Area Scene Overlays
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            val w = maxWidth
+            val h = maxHeight
+            val needsScroll = h < 520.dp
+            val effectiveH = if (needsScroll) 620.dp else h
+            val sceneW = w.coerceAtMost(520.dp)
+            val centerX = w / 2f
+
+            // Branch anchors mapped harmoniously to the 3D tree's sweeping upper-left and upper-right boughs
+            val logoSize = if (w < 380.dp) 68.dp else 78.dp
+            val logoAnchorX = (centerX - sceneW * 0.36f).coerceAtLeast(18.dp + logoSize / 2f)
+            val logoBranchY = effectiveH * 0.125f
+            val logoRopeLen = 28.dp
+            val logoTopY = logoBranchY + logoRopeLen
+
+            val leftRopeAttachX = centerX - sceneW * 0.33f
+            val leftRopeAttachY = effectiveH * 0.185f
+            val rightRopeAttachX = centerX + sceneW * 0.33f
+            val rightRopeAttachY = effectiveH * 0.185f
+            val ropeSagY = effectiveH * 0.228f
+
+            val titleWidth = (sceneW * 0.66f).coerceIn(210.dp, 310.dp)
+            val titleTopY = effectiveH * 0.270f
+            val titleRopeLeftX = centerX - (titleWidth * 0.28f)
+            val titleRopeRightX = centerX + (titleWidth * 0.28f)
+
+            val density = LocalDensity.current
+
+            val sceneModifier = if (needsScroll) {
+                Modifier
+                    .fillMaxWidth()
+                    .height(effectiveH)
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxSize()
+            }
+
+            Box(modifier = sceneModifier) {
+                // Lightweight Braided Ropes, Branch Lashings & Living Firefly Glows
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    with(density) {
+                        val cxPx = centerX.toPx()
+                        val leftJoin = Offset(leftRopeAttachX.toPx(), leftRopeAttachY.toPx())
+                        val rightJoin = Offset(rightRopeAttachX.toPx(), rightRopeAttachY.toPx())
+                        val logoJoin = Offset(logoAnchorX.toPx(), logoBranchY.toPx())
+
+                        // Horizontal braided rope spanning cleanly across upper-middle between left & right branches
+                        val ropeMidControl = Offset(
+                            x = cxPx,
+                            y = ropeSagY.toPx() + (ropeSagY.toPx() - leftJoin.y) * 0.72f
+                        )
+                        drawRealisticCatenaryRope(
+                            start = leftJoin,
+                            control = ropeMidControl,
+                            end = rightJoin,
+                            thickness = 5.dp.toPx()
+                        )
+                        drawBranchWrappedLashing(center = leftJoin, radius = 6.5.dp.toPx(), angleDeg = -20f)
+                        drawBranchWrappedLashing(center = rightJoin, radius = 6.5.dp.toPx(), angleDeg = 20f)
+
+                        // Upper-left vertical braided rope suspending Personal Creator Logo
+                        val logoRingPoint = Offset(logoAnchorX.toPx(), logoTopY.toPx() + 3.dp.toPx())
+                        drawRealisticVerticalRope(
+                            top = logoJoin,
+                            bottom = logoRingPoint,
+                            thickness = 4.dp.toPx()
+                        )
+                        drawBranchWrappedLashing(center = logoJoin, radius = 5.8.dp.toPx(), angleDeg = -14f)
+
+                        // Vertical suspension ropes dropping from horizontal rope onto TJWOrLd title
+                        val titleRingY = titleTopY.toPx() + 6.dp.toPx()
+                        val tLeftX = titleRopeLeftX.toPx()
+                        val tRightX = titleRopeRightX.toPx()
+                        val leftTopAttach = evalQuadraticBezier(
+                            p0 = leftJoin,
+                            p1 = ropeMidControl,
+                            p2 = rightJoin,
+                            t = ((tLeftX - leftJoin.x) / (rightJoin.x - leftJoin.x)).coerceIn(0.15f, 0.85f)
+                        )
+                        val rightTopAttach = evalQuadraticBezier(
+                            p0 = leftJoin,
+                            p1 = ropeMidControl,
+                            p2 = rightJoin,
+                            t = ((tRightX - leftJoin.x) / (rightJoin.x - leftJoin.x)).coerceIn(0.15f, 0.85f)
+                        )
+                        drawRealisticVerticalRope(
+                            top = leftTopAttach,
+                            bottom = Offset(tLeftX, titleRingY),
+                            thickness = 3.6.dp.toPx()
+                        )
+                        drawRealisticVerticalRope(
+                            top = rightTopAttach,
+                            bottom = Offset(tRightX, titleRingY),
+                            thickness = 3.6.dp.toPx()
+                        )
+                        drawRopeKnot(center = leftTopAttach, radius = 4.6.dp.toPx())
+                        drawRopeKnot(center = rightTopAttach, radius = 4.6.dp.toPx())
+                        drawTitleEyeletRing(center = Offset(tLeftX, titleRingY + 1.dp.toPx()), radius = 3.6.dp.toPx())
+                        drawTitleEyeletRing(center = Offset(tRightX, titleRingY + 1.dp.toPx()), radius = 3.6.dp.toPx())
+
+                        // Subtle glowing hanging crystal ornaments on left & right boughs to complement 3D tree
+                        drawLuminousOrbPendant(
+                            branchAnchor = Offset(centerX.toPx() - sceneW.toPx() * 0.42f, effectiveH.toPx() * 0.25f),
+                            center = Offset(centerX.toPx() - sceneW.toPx() * 0.42f, effectiveH.toPx() * 0.36f),
+                            radius = 7.dp.toPx(),
+                            coreColor = VividCyan,
+                            glowColor = VividAqua,
+                            shimmerPhase = shimmerPhase + 0.8f
+                        )
+                        drawLuminousOrbPendant(
+                            branchAnchor = Offset(centerX.toPx() + sceneW.toPx() * 0.41f, effectiveH.toPx() * 0.23f),
+                            center = Offset(centerX.toPx() + sceneW.toPx() * 0.41f, effectiveH.toPx() * 0.34f),
+                            radius = 7.dp.toPx(),
+                            coreColor = VividMagenta,
+                            glowColor = VividGold,
+                            shimmerPhase = shimmerPhase + 2.2f
+                        )
+
+                        // Soft floating firefly motes
+                        drawAmbientFireflies(shimmerPhase = shimmerPhase)
+                    }
+                }
+
+                // Upper-Left 3D Illuminated Personal Logo Medallion
+                IlluminatedPersonalMedallion(
+                    size = logoSize,
+                    pulseScale = 1f,
+                    showSuspensionRing = true,
                     modifier = Modifier
+                        .offset(x = logoAnchorX - logoSize / 2f, y = logoTopY)
+                        .testTag("login_personal_logo")
+                )
+
+                // Upper-Middle Hanging TJWOrLd Typography (Zero Boxes)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .width(titleWidth)
+                        .offset(x = centerX - titleWidth / 2f, y = titleTopY)
+                        .testTag("login_hanging_title")
+                ) {
+                    HangingWorldTypography(fontSizeSp = if (w < 360.dp) 34f else 39f)
+                    Spacer(modifier = Modifier.height(5.dp))
+                    EnchantedPrismUnderline(modifier = Modifier.width(titleWidth * 0.72f))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "NEXT-GEN DIGITAL UNIVERSE",
+                        fontFamily = PlusJakartaFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = VividCyan.copy(alpha = 0.92f),
+                        letterSpacing = 1.8.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Central Spatial Frosted-Glass Google Sign-In Pill (Zero Rectangular Containers)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(top = effectiveH * 0.16f)
+                        .widthIn(max = 356.dp)
                         .fillMaxWidth()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .padding(horizontal = 24.dp)
                 ) {
                     Text(
-                        text = "Welcome Back!",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "Enter the Living Universe",
+                        fontFamily = OutfitFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp,
+                        color = SoftWhite,
+                        letterSpacing = 0.3.sp,
+                        textAlign = TextAlign.Center,
+                        style = TextStyle(
+                            shadow = Shadow(
+                                color = Color.Black.copy(alpha = 0.85f),
+                                offset = Offset(0f, 3f),
+                                blurRadius = 14f
+                            )
+                        )
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Sign in to sync chats, calls, stories, and feed across all your devices.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
+                        text = "Spatial Chats  •  HD Calls  •  Reels  •  TJ AI",
+                        fontFamily = PlusJakartaFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 12.sp,
+                        color = VividGold.copy(alpha = 0.92f),
+                        letterSpacing = 0.5.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Spacer(modifier = Modifier.height(22.dp))
 
-                    Button(
+                    SpatialGlassGoogleSignInPill(
+                        isLoading = isLoading,
                         onClick = {
                             errorMessage = null
                             isLoading = true
@@ -220,83 +531,78 @@ fun AuthScreen(
                                     isLoading = false
                                 }
                             )
-                        },
-                        enabled = !isLoading,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldPrimary,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp)
-                            .testTag("google_sign_in_button")
-                    ) {
-                        if (isLoading) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.White,
-                                modifier = Modifier.size(26.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "G",
-                                        color = EmeraldPrimary,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = "Continue with Google",
-                                style = MaterialTheme.typography.titleSmall
-                            )
                         }
-                    }
+                    )
 
                     if (!errorMessage.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(14.dp))
                         Surface(
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xCC3B0A1F),
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, VividMagenta.copy(alpha = 0.78f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = errorMessage.orEmpty(),
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(12.dp),
-                                textAlign = TextAlign.Center
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ErrorOutline,
+                                    contentDescription = "Sign-in error",
+                                    tint = VividGold,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = errorMessage.orEmpty(),
+                                    color = SoftWhite,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.height(22.dp))
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()
+                // Minimal Frosted Capsule Signature Near Forest Roots (Zero Version Labels)
+                Surface(
+                    color = Color(0x8A070D20),
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(
+                        width = 0.9.dp,
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                Color.White.copy(alpha = 0.35f),
+                                VividCyan.copy(alpha = 0.45f),
+                                VividPurple.copy(alpha = 0.40f)
+                            )
+                        )
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 18.dp, start = 20.dp, end = 20.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
                     ) {
-                        AuthFeatureRow(
-                            icon = Icons.Filled.Forum,
-                            text = "Real-time 1-on-1 & Group Messaging"
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = VividGold,
+                            modifier = Modifier.size(13.dp)
                         )
-                        AuthFeatureRow(
-                            icon = Icons.Filled.Call,
-                            text = "Voice & Video Calling Across Devices"
-                        )
-                        AuthFeatureRow(
-                            icon = Icons.Filled.CloudDone,
-                            text = "Offline-First Cache & Seamless Sync"
-                        )
-                        AuthFeatureRow(
-                            icon = Icons.Filled.AutoAwesome,
-                            text = "Built-in TJ AI Assistant"
+                        Spacer(modifier = Modifier.width(7.dp))
+                        Text(
+                            text = "By TOR JANAN  •  Secured with Google",
+                            fontFamily = PlusJakartaFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 11.5.sp,
+                            color = SoftWhite.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -305,30 +611,597 @@ fun AuthScreen(
     }
 }
 
+/**
+ * 3D Crystal-Obsidian Illuminated Personal Creator Medallion preserving `R.drawable.tj_creator_photo`.
+ */
 @Composable
-private fun AuthFeatureRow(icon: ImageVector, text: String) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+private fun IlluminatedPersonalMedallion(
+    size: Dp,
+    pulseScale: Float = 1f,
+    showSuspensionRing: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .scale(pulseScale),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = this.size.minDimension / 2f
+            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+
+            // Soft volumetric radial halo behind portrait
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        VividCyan.copy(alpha = 0.55f),
+                        VividPurple.copy(alpha = 0.34f),
+                        VividGold.copy(alpha = 0.16f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = radius * 1.24f
+                ),
+                radius = radius * 1.24f,
+                center = center
+            )
+
+            // Deep shadow rim for 3D detachment
+            drawCircle(
+                color = VoidObsidian.copy(alpha = 0.90f),
+                radius = radius * 0.91f,
+                center = Offset(center.x, center.y + 3f)
+            )
+
+            // Brushed metallic prismatic bezel
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    colors = listOf(
+                        SoftWhite.copy(alpha = 0.92f),
+                        VividCyan,
+                        VividPurple,
+                        VividGold,
+                        VividAqua,
+                        SoftWhite.copy(alpha = 0.92f)
+                    ),
+                    center = center
+                ),
+                radius = radius * 0.88f,
+                center = center,
+                style = Stroke(width = (size.toPx() * 0.062f).coerceAtLeast(3.dp.toPx()))
+            )
+
+            if (showSuspensionRing) {
+                drawCircle(
+                    color = VividGold,
+                    radius = (size.toPx() * 0.072f).coerceAtLeast(3.8.dp.toPx()),
+                    center = Offset(center.x, center.y - radius * 0.90f),
+                    style = Stroke(width = 2.4.dp.toPx())
+                )
+            }
+        }
+
+        Image(
+            painter = painterResource(id = R.drawable.tj_creator_photo),
+            contentDescription = "TJWOrLd Personal Creator Logo",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size * 0.80f)
+                .clip(CircleShape)
+                .border(1.2.dp, SoftWhite.copy(alpha = 0.85f), CircleShape)
+        )
+
+        // Subtle optical crystal top-left specular gleam
+        Canvas(modifier = Modifier.size(size * 0.80f)) {
+            drawArc(
+                brush = Brush.verticalGradient(
+                    colors = listOf(SoftWhite.copy(alpha = 0.55f), Color.Transparent)
+                ),
+                startAngle = 200f,
+                sweepAngle = 110f,
+                useCenter = false,
+                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+            )
+        }
+    }
+}
+
+/**
+ * Floating luminous typography displaying exact brand name "TJWOrLd".
+ */
+@Composable
+private fun HangingWorldTypography(
+    fontSizeSp: Float,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+    ) {
+        Text(
+            text = "TJWOrLd",
+            fontFamily = CinzelFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSizeSp.sp,
+            letterSpacing = 2.0.sp,
+            color = VividCyan.copy(alpha = 0.32f),
+            style = TextStyle(
+                shadow = Shadow(
+                    color = VividPurple.copy(alpha = 0.82f),
+                    offset = Offset(0f, 4f),
+                    blurRadius = 22f
+                )
+            ),
+            maxLines = 1
+        )
+        Text(
+            text = "TJWOrLd",
+            fontFamily = CinzelFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = fontSizeSp.sp,
+            letterSpacing = 2.0.sp,
+            style = TextStyle(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        SoftWhite,
+                        Color(0xFFEAF7FF),
+                        VividGold
+                    )
+                ),
+                shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.88f),
+                    offset = Offset(0f, 3.5f),
+                    blurRadius = 8f
+                )
+            ),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun EnchantedPrismUnderline(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier.height(10.dp)) {
+        val w = size.width
+        val h = size.height
+        val vine = Path().apply {
+            moveTo(0f, h * 0.55f)
+            cubicTo(w * 0.25f, h * 0.15f, w * 0.42f, h * 0.85f, w * 0.50f, h * 0.45f)
+            cubicTo(w * 0.58f, h * 0.85f, w * 0.75f, h * 0.15f, w, h * 0.55f)
+        }
+        drawPath(
+            path = vine,
+            brush = Brush.horizontalGradient(
+                listOf(Color.Transparent, VividCyan, VividGold, VividMagenta, Color.Transparent)
+            ),
+            style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
+        )
+        drawCircle(
+            color = VividGold,
+            radius = 2.6.dp.toPx(),
+            center = Offset(w * 0.50f, h * 0.45f)
+        )
+    }
+}
+
+/**
+ * Spatial frosted-glass pill Google Sign-In button with top specular edge and Official Google G logo.
+ */
+@Composable
+private fun SpatialGlassGoogleSignInPill(
+    isLoading: Boolean,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.965f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "google_pill_press"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .border(
-                1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-                RoundedCornerShape(12.dp)
-            )
-            .padding(horizontal = 12.dp, vertical = 9.dp)
+            .scale(scale)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = text,
-            tint = EmeraldBright,
-            modifier = Modifier.size(18.dp)
+        // Subtle ambient prismatic aura behind glass pill
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .height(62.dp)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            VividCyan.copy(alpha = 0.26f),
+                            VividPurple.copy(alpha = 0.30f),
+                            VividMagenta.copy(alpha = 0.24f),
+                            VividAqua.copy(alpha = 0.24f)
+                        )
+                    )
+                )
         )
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(58.dp)
+                .minimumInteractiveComponentSize()
+                .shadow(18.dp, RoundedCornerShape(50), ambientColor = VividCyan, spotColor = VividPurple)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color(0xD6151E3F),
+                            Color(0xDE0B1126)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.35.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.72f),
+                            VividCyan.copy(alpha = 0.88f),
+                            VividPurple.copy(alpha = 0.85f),
+                            VividGold.copy(alpha = 0.78f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(50)
+                )
+                .clickable(
+                    enabled = !isLoading,
+                    interactionSource = interactionSource,
+                    indication = ripple(color = VividCyan),
+                    role = Role.Button,
+                    onClick = onClick
+                )
+                .testTag("google_sign_in_button")
+        ) {
+            if (isLoading) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    CircularProgressIndicator(
+                        color = VividGold,
+                        strokeWidth = 2.4.dp,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = "Connecting...",
+                        fontFamily = PlusJakartaFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                        color = SoftWhite
+                    )
+                }
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 22.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.White,
+                        shadowElevation = 4.dp,
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            OfficialGoogleGLogo(modifier = Modifier.size(19.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Text(
+                        text = "Continue with Google",
+                        fontFamily = PlusJakartaFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp,
+                        color = SoftWhite,
+                        letterSpacing = 0.25.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.22f
+        val pad = stroke / 2f
+        val arcSize = Size(size.width - stroke, size.height - stroke)
+        val topLeft = Offset(pad, pad)
+
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = 212f,
+            sweepAngle = 116f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 138f,
+            sweepAngle = 76f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 42f,
+            sweepAngle = 98f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -5f,
+            sweepAngle = 50f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke, cap = StrokeCap.Butt)
+        )
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(size.width * 0.50f, size.height * 0.50f),
+            end = Offset(size.width - stroke * 0.15f, size.height * 0.50f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Butt
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Realistic Braided Ropes, Branch Lashings, Ornaments & Ambient Fireflies
+// ---------------------------------------------------------------------------
+
+private fun evalQuadraticBezier(
+    p0: Offset,
+    p1: Offset,
+    p2: Offset,
+    t: Float
+): Offset {
+    val u = 1f - t
+    return Offset(
+        x = u * u * p0.x + 2f * u * t * p1.x + t * t * p2.x,
+        y = u * u * p0.y + 2f * u * t * p1.y + t * t * p2.y
+    )
+}
+
+private fun DrawScope.drawRealisticCatenaryRope(
+    start: Offset,
+    control: Offset,
+    end: Offset,
+    thickness: Float
+) {
+    val ropePath = Path().apply {
+        moveTo(start.x, start.y)
+        quadraticTo(control.x, control.y, end.x, end.y)
+    }
+
+    drawPath(
+        path = ropePath,
+        color = Color.Black.copy(alpha = 0.55f),
+        style = Stroke(width = thickness * 1.45f, cap = StrokeCap.Round)
+    )
+    drawPath(
+        path = ropePath,
+        color = RopeShadow,
+        style = Stroke(width = thickness * 1.1f, cap = StrokeCap.Round)
+    )
+    drawPath(
+        path = ropePath,
+        color = RopeCore,
+        style = Stroke(width = thickness * 0.78f, cap = StrokeCap.Round)
+    )
+
+    val steps = 42
+    for (i in 0 until steps) {
+        val t0 = i.toFloat() / steps
+        val t1 = (i + 0.65f) / steps
+        val pt0 = evalQuadraticBezier(start, control, end, t0)
+        val pt1 = evalQuadraticBezier(start, control, end, t1)
+        val twistColor = if (i % 2 == 0) RopeStrand else RopeHighlight
+        drawLine(
+            color = twistColor.copy(alpha = if (i % 2 == 0) 0.90f else 0.72f),
+            start = pt0 - Offset(0f, thickness * 0.14f),
+            end = pt1 + Offset(0f, thickness * 0.14f),
+            strokeWidth = thickness * 0.34f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+private fun DrawScope.drawRealisticVerticalRope(
+    top: Offset,
+    bottom: Offset,
+    thickness: Float
+) {
+    val len = hypot((bottom.x - top.x).toDouble(), (bottom.y - top.y).toDouble()).toFloat().coerceAtLeast(1f)
+    val steps = (len / (thickness * 1.4f)).toInt().coerceIn(5, 22)
+
+    drawLine(
+        color = Color.Black.copy(alpha = 0.45f),
+        start = top + Offset(1.5f, 1.5f),
+        end = bottom + Offset(1.5f, 1.5f),
+        strokeWidth = thickness * 1.25f,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = RopeShadow,
+        start = top,
+        end = bottom,
+        strokeWidth = thickness,
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = RopeCore,
+        start = top,
+        end = bottom,
+        strokeWidth = thickness * 0.65f,
+        cap = StrokeCap.Round
+    )
+
+    for (i in 0 until steps) {
+        val t0 = i.toFloat() / steps
+        val t1 = (i + 0.65f) / steps
+        val x0 = top.x + (bottom.x - top.x) * t0 - thickness * 0.22f
+        val y0 = top.y + (bottom.y - top.y) * t0
+        val x1 = top.x + (bottom.x - top.x) * t1 + thickness * 0.22f
+        val y1 = top.y + (bottom.y - top.y) * t1
+        drawLine(
+            color = if (i % 2 == 0) RopeStrand else RopeHighlight.copy(alpha = 0.85f),
+            start = Offset(x0, y0),
+            end = Offset(x1, y1),
+            strokeWidth = thickness * 0.36f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+private fun DrawScope.drawBranchWrappedLashing(
+    center: Offset,
+    radius: Float,
+    angleDeg: Float
+) {
+    val rad = Math.toRadians(angleDeg.toDouble())
+    val dx = cos(rad).toFloat() * radius
+    val dy = sin(rad).toFloat() * radius
+    for (i in -1..1) {
+        val off = Offset(dx * i * 0.32f, dy * i * 0.32f)
+        drawLine(
+            color = RopeShadow,
+            start = center + off - Offset(-dy * 0.7f, dx * 0.7f),
+            end = center + off + Offset(-dy * 0.7f, dx * 0.7f),
+            strokeWidth = radius * 0.56f,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = RopeStrand,
+            start = center + off - Offset(-dy * 0.58f, dx * 0.58f),
+            end = center + off + Offset(-dy * 0.58f, dx * 0.58f),
+            strokeWidth = radius * 0.28f,
+            cap = StrokeCap.Round
+        )
+    }
+    drawRopeKnot(center = center + Offset(0f, radius * 0.42f), radius = radius * 0.54f)
+}
+
+private fun DrawScope.drawRopeKnot(
+    center: Offset,
+    radius: Float
+) {
+    drawCircle(color = Color.Black.copy(alpha = 0.50f), radius = radius * 1.18f, center = center + Offset(1f, 2f))
+    drawCircle(color = RopeShadow, radius = radius, center = center)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(RopeHighlight, RopeStrand, RopeCore),
+            center = center - Offset(radius * 0.28f, radius * 0.28f),
+            radius = radius * 1.15f
+        ),
+        radius = radius * 0.86f,
+        center = center
+    )
+}
+
+private fun DrawScope.drawTitleEyeletRing(
+    center: Offset,
+    radius: Float
+) {
+    drawCircle(color = RopeShadow, radius = radius * 1.25f, center = center)
+    drawCircle(color = VividGold, radius = radius, center = center, style = Stroke(width = 2.0f))
+    drawCircle(color = SoftWhite.copy(alpha = 0.78f), radius = radius * 0.50f, center = center)
+}
+
+private fun DrawScope.drawLuminousOrbPendant(
+    branchAnchor: Offset,
+    center: Offset,
+    radius: Float,
+    coreColor: Color,
+    glowColor: Color,
+    shimmerPhase: Float
+) {
+    val sway = sin(shimmerPhase).toFloat() * (radius * 0.35f)
+    val orbCenter = Offset(center.x + sway, center.y)
+    drawRealisticVerticalRope(
+        top = branchAnchor,
+        bottom = Offset(orbCenter.x, orbCenter.y - radius * 1.05f),
+        thickness = (radius * 0.26f).coerceAtLeast(2.2f)
+    )
+    val pulse = 0.78f + 0.22f * ((sin(shimmerPhase * 1.5f) + 1f) / 2f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(glowColor.copy(alpha = 0.58f * pulse), coreColor.copy(alpha = 0.22f), Color.Transparent),
+            center = orbCenter,
+            radius = radius * 2.5f
+        ),
+        radius = radius * 2.5f,
+        center = orbCenter
+    )
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(SoftWhite, glowColor, coreColor),
+            center = orbCenter - Offset(radius * 0.28f, radius * 0.28f),
+            radius = radius * 1.1f
+        ),
+        radius = radius,
+        center = orbCenter
+    )
+    drawCircle(
+        color = SoftWhite.copy(alpha = 0.7f),
+        radius = radius,
+        center = orbCenter,
+        style = Stroke(width = 1.2f, join = StrokeJoin.Round)
+    )
+}
+
+private fun DrawScope.drawAmbientFireflies(shimmerPhase: Float) {
+    val w = size.width
+    val h = size.height
+    val motes = listOf(
+        Triple(0.14f, 0.44f, VividCyan),
+        Triple(0.84f, 0.42f, VividGold),
+        Triple(0.24f, 0.70f, VividAqua),
+        Triple(0.75f, 0.68f, VividMagenta),
+        Triple(0.46f, 0.20f, VividGold),
+        Triple(0.62f, 0.84f, VividCyan)
+    )
+    motes.forEachIndexed { idx, (fx, fy, color) ->
+        val driftX = sin(shimmerPhase + idx * 1.4f).toFloat() * (w * 0.018f)
+        val driftY = cos(shimmerPhase * 0.85f + idx).toFloat() * (h * 0.014f)
+        val alpha = 0.35f + 0.55f * ((sin(shimmerPhase * 1.6f + idx * 1.1f) + 1f) / 2f)
+        val pt = Offset(w * fx + driftX, h * fy + driftY)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(color.copy(alpha = 0.50f * alpha), Color.Transparent),
+                center = pt,
+                radius = 12f
+            ),
+            radius = 12f,
+            center = pt
+        )
+        drawCircle(
+            color = SoftWhite.copy(alpha = 0.9f * alpha),
+            radius = 2.2f,
+            center = pt
         )
     }
 }

@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Outer TJ circle ring (monochrome white outline on transparent canvas) -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,1.4 A10.6,10.6 0 1,1 11.99,1.4 Z M12,3.1 A8.9,8.9 0 1,0 12.01,3.1 Z" />
+    <!-- Center double-line V emblem (Gmail-style hollow double-line outline) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M5.9,7.5 L12.0,18.1 L18.1,7.5 L15.3,7.5 L12.0,13.3 L8.7,7.5 Z"
+        android:strokeWidth="1.25"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

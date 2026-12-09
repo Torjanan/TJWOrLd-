@@ -96,6 +96,9 @@ class TextureViewVideoRenderer @JvmOverloads constructor(
     }
 
     fun clearImage() {
+        synchronized(layoutLock) {
+            isFirstFrameRendered = false
+        }
         eglRenderer.clearImage()
     }
 

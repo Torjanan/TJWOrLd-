@@ -11,14 +11,46 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
+data class PhotoEncodingProfile(
+    val hd: Boolean,
+    val maxDimensionPx: Int,
+    val startQuality: Int,
+    val minQuality: Int,
+    val qualityStep: Int,
+    val maxBase64Length: Int,
+    val useArgb8888: Boolean
+)
+
 /**
- * Compresses Photo Picker images into compact JPEG Base64 strings (< 150 KB)
- * and safely caches/downsamples decoded Base64 bitmaps to prevent OutOfMemoryError crashes.
+ * Compresses Photo Picker images into compact JPEG Base64 strings (< 156 KB)
+ * supporting both Standard and HD quality profiles, and safely caches/downsamples
+ * decoded Base64 bitmaps to prevent OutOfMemoryError crashes.
  */
 object ImageUtils {
-    private const val MAX_DIMENSION_PX = 640
-    private const val MAX_DECODE_DIMENSION_PX = 960
-    private const val MAX_BASE64_LENGTH = 150_000
+    private const val MAX_DECODE_DIMENSION_PX = 1280
+    private const val FIRESTORE_SAFE_BASE64_LIMIT = 156_000
+
+    internal fun encodingProfile(hd: Boolean): PhotoEncodingProfile = if (hd) {
+        PhotoEncodingProfile(
+            hd = true,
+            maxDimensionPx = 1280,
+            startQuality = 92,
+            minQuality = 44,
+            qualityStep = 6,
+            maxBase64Length = FIRESTORE_SAFE_BASE64_LIMIT,
+            useArgb8888 = true
+        )
+    } else {
+        PhotoEncodingProfile(
+            hd = false,
+            maxDimensionPx = 720,
+            startQuality = 78,
+            minQuality = 30,
+            qualityStep = 12,
+            maxBase64Length = 88_000,
+            useArgb8888 = false
+        )
+    }
 
     private val bitmapCache: LruCache<String, Bitmap> by lazy {
         val maxKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
@@ -30,43 +62,86 @@ object ImageUtils {
         }
     }
 
-    suspend fun encodeUriToCompactBase64(context: Context, uri: Uri): String? =
-        withContext(Dispatchers.IO) {
-            try {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, bounds)
-                }
-                val largest = max(bounds.outWidth, bounds.outHeight)
-                var sampleSize = 1
-                while (largest / sampleSize > MAX_DIMENSION_PX * 2) {
-                    sampleSize *= 2
-                }
-
-                val decodeOpts = BitmapFactory.Options().apply {
-                    inSampleSize = sampleSize.coerceAtLeast(1)
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                }
-                val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream, null, decodeOpts)
-                } ?: return@withContext null
-
-                val scaled = scaleDownIfNeeded(rawBitmap, MAX_DIMENSION_PX)
-                var quality = 80
-                var encoded: String
-                do {
-                    val out = ByteArrayOutputStream()
-                    scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
-                    encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                    quality -= 15
-                } while (encoded.length > MAX_BASE64_LENGTH && quality >= 25)
-
-                if (scaled !== rawBitmap) rawBitmap.recycle()
-                if (encoded.length > MAX_BASE64_LENGTH) null else encoded
-            } catch (_: Throwable) {
-                null
+    suspend fun encodeUriToCompactBase64(
+        context: Context,
+        uri: Uri,
+        hd: Boolean = false
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            val profile = encodingProfile(hd)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
             }
+            val largest = max(bounds.outWidth, bounds.outHeight)
+            var sampleSize = 1
+            while (largest / sampleSize > profile.maxDimensionPx * 2) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize.coerceAtLeast(1)
+                inPreferredConfig = if (profile.useArgb8888) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
+            }
+            val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return@withContext null
+
+            var workingBitmap = scaleDownIfNeeded(rawBitmap, profile.maxDimensionPx)
+            if (workingBitmap !== rawBitmap && !rawBitmap.isRecycled) {
+                rawBitmap.recycle()
+            }
+
+            var encoded = compressWithinLimit(
+                bitmap = workingBitmap,
+                startQuality = profile.startQuality,
+                minQuality = profile.minQuality,
+                step = profile.qualityStep,
+                maxBase64Length = profile.maxBase64Length
+            )
+
+            // Safety fallback for very dense 1280px textures in HD mode: step down to 960px
+            if (encoded == null && hd && max(workingBitmap.width, workingBitmap.height) > 960) {
+                val fallbackBitmap = scaleDownIfNeeded(workingBitmap, 960)
+                if (fallbackBitmap !== workingBitmap && !workingBitmap.isRecycled) {
+                    workingBitmap.recycle()
+                }
+                workingBitmap = fallbackBitmap
+                encoded = compressWithinLimit(
+                    bitmap = workingBitmap,
+                    startQuality = 88,
+                    minQuality = 35,
+                    step = 7,
+                    maxBase64Length = FIRESTORE_SAFE_BASE64_LIMIT
+                )
+            }
+
+            if (!workingBitmap.isRecycled) {
+                workingBitmap.recycle()
+            }
+            encoded
+        } catch (_: Throwable) {
+            null
         }
+    }
+
+    private fun compressWithinLimit(
+        bitmap: Bitmap,
+        startQuality: Int,
+        minQuality: Int,
+        step: Int,
+        maxBase64Length: Int
+    ): String? {
+        var quality = startQuality
+        var encoded: String
+        do {
+            val out = ByteArrayOutputStream()
+            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
+            encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            quality -= step
+        } while (encoded.length > maxBase64Length && quality >= minQuality)
+        return if (encoded.length > maxBase64Length) null else encoded
+    }
 
     fun decodeBase64ToBitmap(base64: String?): Bitmap? {
         if (base64.isNullOrBlank()) return null

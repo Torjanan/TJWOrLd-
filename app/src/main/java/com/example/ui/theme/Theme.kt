@@ -15,11 +15,11 @@ private val LightColorScheme = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = EmeraldSoft,
     onPrimaryContainer = EmeraldDark,
-    secondary = EmeraldDark,
+    secondary = ElectricBlue,
     onSecondary = Color.White,
     secondaryContainer = LightSurfaceVariant,
     onSecondaryContainer = LightOnSurface,
-    tertiary = EmeraldBright,
+    tertiary = RoyalPurple,
     onTertiary = Color.White,
     background = LightBackground,
     onBackground = LightOnSurface,
@@ -28,20 +28,21 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = LightSurfaceVariant,
     onSurfaceVariant = LightOnSurfaceMuted,
     outline = LightOutline,
+    outlineVariant = LightOutline.copy(alpha = 0.65f),
     error = CallDeclineRed,
     onError = Color.White
 )
 
 private val DarkColorScheme = darkColorScheme(
     primary = EmeraldBright,
-    onPrimary = EmeraldDeep,
+    onPrimary = UniverseVoid,
     primaryContainer = EmeraldSoftDark,
     onPrimaryContainer = EmeraldNeon,
-    secondary = EmeraldNeon,
-    onSecondary = EmeraldDeep,
+    secondary = SkyCyan,
+    onSecondary = UniverseVoid,
     secondaryContainer = DarkSurfaceVariant,
     onSecondaryContainer = DarkOnSurface,
-    tertiary = EmeraldPrimary,
+    tertiary = VioletNeon,
     onTertiary = Color.White,
     background = DarkBackground,
     onBackground = DarkOnSurface,
@@ -50,15 +51,16 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = DarkSurfaceVariant,
     onSurfaceVariant = DarkOnSurfaceMuted,
     outline = DarkOutline,
+    outlineVariant = DarkOutline.copy(alpha = 0.7f),
     error = Color(0xFFF87171),
     onError = Color(0xFF450A0A)
 )
 
 private val TjShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp)
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(26.dp),
+    extraLarge = RoundedCornerShape(32.dp)
 )
 
 @Composable

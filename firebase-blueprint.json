@@ -94,6 +94,13 @@
         "caption": { "type": "string" },
         "backgroundHex": { "type": "string" },
         "photoBase64": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "thumbnailStoragePath": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "durationMs": { "type": "integer" },
         "visibility": { "type": "string", "enum": ["public"] },
         "viewersCount": { "type": "integer" },
         "createdAt": { "type": "string", "format": "date-time" }

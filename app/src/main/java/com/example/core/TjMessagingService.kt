@@ -61,13 +61,17 @@ class TjMessagingService : FirebaseMessagingService() {
         if (type == "call") {
             val callId = data["callId"].orEmpty()
             val callerId = data["senderId"].orEmpty().ifBlank { data["targetId"].orEmpty() }
+            val callerName = data["senderName"].orEmpty()
+            val isVideo = data["callType"] == "video"
             TjNotificationHelper.showCallNotification(
                 context = applicationContext,
                 callId = callId,
                 title = title,
                 body = body,
+                callerName = callerName,
                 callerId = callerId,
-                recipientId = recipientId
+                recipientId = recipientId,
+                isVideoCall = isVideo
             )
         } else {
             val conversationId = data["conversationId"].orEmpty()
@@ -86,7 +90,8 @@ class TjMessagingService : FirebaseMessagingService() {
                 targetId = targetId,
                 conversationId = conversationId,
                 recipientId = recipientId,
-                tag = tag
+                tag = tag,
+                dedupKey = message.messageId?.let { "fcm_$it" }
             )
         }
     }

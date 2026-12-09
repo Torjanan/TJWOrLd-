@@ -82,10 +82,20 @@ class MainViewModel(
     private val _reelUploadState = MutableStateFlow<VideoUploadState>(VideoUploadState.Idle)
     val reelUploadState: StateFlow<VideoUploadState> = _reelUploadState.asStateFlow()
 
+    private val _storyUploadState = MutableStateFlow<VideoUploadState>(VideoUploadState.Idle)
+    val storyUploadState: StateFlow<VideoUploadState> = _storyUploadState.asStateFlow()
+
+    private val _chatVideoUploadState = MutableStateFlow<VideoUploadState>(VideoUploadState.Idle)
+    val chatVideoUploadState: StateFlow<VideoUploadState> = _chatVideoUploadState.asStateFlow()
+
     private var videoUploadJob: Job? = null
     private var activeUploadCancel: (() -> Unit)? = null
     private var reelUploadJob: Job? = null
     private var activeReelUploadCancel: (() -> Unit)? = null
+    private var storyUploadJob: Job? = null
+    private var activeStoryUploadCancel: (() -> Unit)? = null
+    private var chatVideoUploadJob: Job? = null
+    private var activeChatVideoUploadCancel: (() -> Unit)? = null
 
     init {
         Firebase.auth.currentUser?.takeIf { it.uid == currentUserId }?.let { user ->
@@ -319,7 +329,8 @@ class MainViewModel(
         caption: String,
         description: String,
         customThumbnailUri: Uri? = null,
-        cachedMetadata: VideoMediaMetadata? = null
+        cachedMetadata: VideoMediaMetadata? = null,
+        hd: Boolean = false
     ) {
         val currentState = _videoUploadState.value
         if (currentState is VideoUploadState.Preparing || currentState is VideoUploadState.Uploading) {
@@ -341,7 +352,7 @@ class MainViewModel(
                 }
 
                 val customThumbBytes = if (customThumbnailUri != null) {
-                    val encoded = VideoUtils.encodeCustomThumbnailJpeg(appContext, customThumbnailUri)
+                    val encoded = VideoUtils.encodeCustomThumbnailJpeg(appContext, customThumbnailUri, hd = hd)
                     if (encoded == null) {
                         _videoUploadState.value = VideoUploadState.Error(
                             "Could not process selected thumbnail under 2 MB. Try another image."
@@ -361,6 +372,7 @@ class MainViewModel(
                     caption = caption,
                     description = description,
                     customThumbnailBytes = customThumbBytes,
+                    hd = hd,
                     onCancelHandle = { cancelFn -> activeUploadCancel = cancelFn },
                     onProgress = { progressState -> _videoUploadState.value = progressState }
                 )
@@ -487,7 +499,8 @@ class MainViewModel(
         musicTitle: String = "",
         musicArtist: String = "",
         customThumbnailUri: Uri? = null,
-        cachedMetadata: VideoMediaMetadata? = null
+        cachedMetadata: VideoMediaMetadata? = null,
+        hd: Boolean = false
     ) {
         val currentState = _reelUploadState.value
         if (currentState is VideoUploadState.Preparing || currentState is VideoUploadState.Uploading) {
@@ -514,7 +527,7 @@ class MainViewModel(
                 }
 
                 val customThumbBytes = if (customThumbnailUri != null) {
-                    val encoded = VideoUtils.encodeCustomThumbnailJpeg(appContext, customThumbnailUri)
+                    val encoded = VideoUtils.encodeCustomThumbnailJpeg(appContext, customThumbnailUri, hd = hd)
                     if (encoded == null) {
                         _reelUploadState.value = VideoUploadState.Error(
                             "Could not process selected cover under 2 MB. Try another image."
@@ -535,6 +548,7 @@ class MainViewModel(
                     musicTitle = musicTitle,
                     musicArtist = musicArtist,
                     customThumbnailBytes = customThumbBytes,
+                    hd = hd,
                     onCancelHandle = { cancelFn -> activeReelUploadCancel = cancelFn },
                     onProgress = { progressState -> _reelUploadState.value = progressState }
                 )
@@ -649,16 +663,16 @@ class MainViewModel(
         }
     }
 
-    fun createPost(context: Context, content: String, imageUri: Uri?) {
+    fun createPost(context: Context, content: String, imageUri: Uri?, hd: Boolean = false) {
         viewModelScope.launch {
-            val base64 = imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it) }
+            val base64 = imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
             if (imageUri != null && base64 == null) {
                 _statusMessage.value = "Could not compress image under size limit. Try another photo."
                 return@launch
             }
             val result = socialRepository.createPost(currentProfileOrDefault(), content, base64)
             _statusMessage.value = result.fold(
-                onSuccess = { "Post shared!" },
+                onSuccess = { if (hd && imageUri != null) "HD Post shared!" else "Post shared!" },
                 onFailure = { it.localizedMessage ?: "Failed to create post." }
             )
         }
@@ -702,9 +716,19 @@ class MainViewModel(
         }
     }
 
-    fun createStory(context: Context, caption: String, backgroundHex: String, imageUri: Uri?) {
+    fun createStory(
+        context: Context,
+        caption: String,
+        backgroundHex: String,
+        imageUri: Uri?,
+        hd: Boolean = false
+    ) {
         viewModelScope.launch {
-            val base64 = imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it) }
+            val base64 = imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
+            if (imageUri != null && base64 == null) {
+                _statusMessage.value = "Could not compress story photo under size limit. Try another photo."
+                return@launch
+            }
             val result = socialRepository.createStory(
                 author = currentProfileOrDefault(),
                 caption = caption,
@@ -712,8 +736,97 @@ class MainViewModel(
                 photoBase64 = base64
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "Story published!" },
+                onSuccess = { if (hd && imageUri != null) "HD Story published!" else "Story published!" },
                 onFailure = { it.localizedMessage ?: "Failed to publish story." }
+            )
+        }
+    }
+
+    fun resetStoryUploadState() {
+        val current = _storyUploadState.value
+        if (current !is VideoUploadState.Preparing && current !is VideoUploadState.Uploading) {
+            _storyUploadState.value = VideoUploadState.Idle
+        }
+    }
+
+    fun cancelStoryUpload() {
+        activeStoryUploadCancel?.invoke()
+        activeStoryUploadCancel = null
+        storyUploadJob?.cancel()
+        storyUploadJob = null
+        _storyUploadState.value = VideoUploadState.Idle
+        _statusMessage.value = "Story video upload cancelled."
+    }
+
+    fun uploadStoryVideo(
+        context: Context,
+        videoUri: Uri,
+        caption: String,
+        backgroundHex: String,
+        cachedMetadata: VideoMediaMetadata? = null,
+        hd: Boolean = false
+    ) {
+        val currentState = _storyUploadState.value
+        if (currentState is VideoUploadState.Preparing || currentState is VideoUploadState.Uploading) {
+            return
+        }
+        val appContext = context.applicationContext
+        storyUploadJob = viewModelScope.launch {
+            try {
+                _storyUploadState.value = VideoUploadState.Preparing
+                val metadataResult = if (cachedMetadata != null) {
+                    Result.success(cachedMetadata)
+                } else {
+                    VideoUtils.inspectStoryVideo(appContext, videoUri)
+                }
+                val metadata = metadataResult.getOrElse { err ->
+                    val message = err.message ?: "Could not inspect selected Story video."
+                    _storyUploadState.value = VideoUploadState.Error(message)
+                    return@launch
+                }
+
+                VideoUtils.validateStoryVideoMetadata(metadata.fileSizeBytes, metadata.durationMs)?.let { msg ->
+                    _storyUploadState.value = VideoUploadState.Error(msg)
+                    return@launch
+                }
+
+                val result = socialRepository.createVideoStory(
+                    context = appContext,
+                    author = currentProfileOrDefault(),
+                    caption = caption,
+                    backgroundHex = backgroundHex,
+                    videoUri = videoUri,
+                    metadata = metadata,
+                    hd = hd,
+                    onCancelHandle = { cancelFn -> activeStoryUploadCancel = cancelFn },
+                    onProgress = { progressState -> _storyUploadState.value = progressState }
+                )
+                activeStoryUploadCancel = null
+                result.fold(
+                    onSuccess = { storyId ->
+                        _storyUploadState.value = VideoUploadState.Success(storyId)
+                        _statusMessage.value = "Video story published!"
+                    },
+                    onFailure = { err ->
+                        val msg = err.message ?: "Story video upload failed."
+                        _storyUploadState.value = VideoUploadState.Error(msg)
+                    }
+                )
+            } catch (e: CancellationException) {
+                activeStoryUploadCancel?.invoke()
+                activeStoryUploadCancel = null
+                _storyUploadState.value = VideoUploadState.Idle
+                throw e
+            }
+        }
+    }
+
+    fun deleteStory(story: Story) {
+        viewModelScope.launch {
+            val result = socialRepository.deleteStory(story)
+            _statusMessage.value = result.fold(
+                onSuccess = { "Story deleted." },
+                onFailure = { it.localizedMessage ?: "Failed to delete story." }
             )
         }
     }
@@ -804,10 +917,11 @@ class MainViewModel(
         imageUri: Uri? = null,
         messageType: String = if (imageUri != null) "image" else "text",
         audioBase64: String? = null,
-        durationSec: Long? = null
+        durationSec: Long? = null,
+        hd: Boolean = false
     ) {
         viewModelScope.launch {
-            val base64 = imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it) }
+            val base64 = imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
             if (imageUri != null && base64 == null) {
                 _statusMessage.value = "Photo is too large to send."
                 return@launch
@@ -823,6 +937,81 @@ class MainViewModel(
             )
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to send message."
+            }
+        }
+    }
+
+    fun resetChatVideoUploadState() {
+        val current = _chatVideoUploadState.value
+        if (current !is VideoUploadState.Preparing && current !is VideoUploadState.Uploading) {
+            _chatVideoUploadState.value = VideoUploadState.Idle
+        }
+    }
+
+    fun cancelChatVideoUpload() {
+        activeChatVideoUploadCancel?.invoke()
+        activeChatVideoUploadCancel = null
+        chatVideoUploadJob?.cancel()
+        chatVideoUploadJob = null
+        _chatVideoUploadState.value = VideoUploadState.Idle
+        _statusMessage.value = "Video send cancelled."
+    }
+
+    fun sendChatVideo(
+        context: Context,
+        conversation: Conversation,
+        videoUri: Uri,
+        caption: String,
+        hd: Boolean = false,
+        cachedMetadata: VideoMediaMetadata? = null
+    ) {
+        val currentState = _chatVideoUploadState.value
+        if (currentState is VideoUploadState.Preparing || currentState is VideoUploadState.Uploading) {
+            return
+        }
+        val appContext = context.applicationContext
+        chatVideoUploadJob = viewModelScope.launch {
+            try {
+                _chatVideoUploadState.value = VideoUploadState.Preparing
+                val metadataResult = if (cachedMetadata != null) {
+                    Result.success(cachedMetadata)
+                } else {
+                    VideoUtils.inspectGalleryVideo(appContext, videoUri)
+                }
+                val metadata = metadataResult.getOrElse { err ->
+                    val message = err.message ?: "Could not inspect selected video."
+                    _chatVideoUploadState.value = VideoUploadState.Error(message)
+                    _statusMessage.value = message
+                    return@launch
+                }
+
+                val result = chatAndCallRepository.sendVideoMessage(
+                    context = appContext,
+                    conversation = conversation,
+                    senderName = currentProfileOrDefault().displayName,
+                    videoUri = videoUri,
+                    metadata = metadata,
+                    caption = caption,
+                    hd = hd,
+                    onCancelHandle = { cancelFn -> activeChatVideoUploadCancel = cancelFn },
+                    onProgress = { progressState -> _chatVideoUploadState.value = progressState }
+                )
+                activeChatVideoUploadCancel = null
+                result.fold(
+                    onSuccess = { mediaId ->
+                        _chatVideoUploadState.value = VideoUploadState.Success(mediaId)
+                    },
+                    onFailure = { err ->
+                        val msg = err.message ?: "Failed to send video."
+                        _chatVideoUploadState.value = VideoUploadState.Error(msg)
+                        _statusMessage.value = msg
+                    }
+                )
+            } catch (e: CancellationException) {
+                activeChatVideoUploadCancel?.invoke()
+                activeChatVideoUploadCancel = null
+                _chatVideoUploadState.value = VideoUploadState.Idle
+                throw e
             }
         }
     }
@@ -984,10 +1173,43 @@ class MainViewModel(
         }
     }
 
+    fun forwardChatMessageToConversation(message: ChatMessage, targetConversation: Conversation) {
+        viewModelScope.launch {
+            val forwardedText = when {
+                message.text.isNotBlank() -> "↪ Forwarded:\n${message.text}".take(1950)
+                message.photoBase64.isNotBlank() -> "↪ Forwarded Photo"
+                else -> "↪ Forwarded Message"
+            }
+            val result = chatAndCallRepository.sendMessage(
+                conversation = targetConversation,
+                senderName = currentProfileOrDefault().displayName,
+                text = forwardedText,
+                messageType = if (message.photoBase64.isNotBlank()) "image" else "text",
+                photoBase64 = message.photoBase64.takeIf { it.isNotBlank() }
+            )
+            _statusMessage.value = result.fold(
+                onSuccess = { "Message forwarded!" },
+                onFailure = { it.localizedMessage ?: "Failed to forward message." }
+            )
+        }
+    }
+
     fun setDarkMode(enabled: Boolean) {
         viewModelScope.launch {
             preferencesManager.setDarkMode(currentUserId, enabled)
             socialRepository.updatePrivateSettings(darkMode = enabled)
+        }
+    }
+
+    fun setUniverseLiteMode(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesManager.setUniverseLiteMode(currentUserId, enabled)
+        }
+    }
+
+    fun toggleSavedPost(postId: String) {
+        viewModelScope.launch {
+            preferencesManager.toggleSavedPost(currentUserId, postId)
         }
     }
 

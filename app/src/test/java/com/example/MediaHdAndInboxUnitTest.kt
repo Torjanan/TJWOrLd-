@@ -1,0 +1,104 @@
+package com.example
+
+import com.example.core.ImageUtils
+import com.example.core.TjNotificationHelper
+import com.example.core.VideoUtils
+import com.example.core.stringsForLanguage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MediaHdAndInboxUnitTest {
+
+    @Test
+    fun `hd photo encoding profile increases dimension quality and stays under firestore limit`() {
+        val standard = ImageUtils.encodingProfile(hd = false)
+        val hd = ImageUtils.encodingProfile(hd = true)
+
+        assertFalse(standard.hd)
+        assertTrue(hd.hd)
+        assertEquals(720, standard.maxDimensionPx)
+        assertEquals(1280, hd.maxDimensionPx)
+        assertTrue(hd.startQuality > standard.startQuality)
+        assertTrue(hd.useArgb8888)
+        assertFalse(standard.useArgb8888)
+        assertTrue(hd.maxBase64Length <= 156_000)
+    }
+
+    @Test
+    fun `chat video payload round-trips cleanly and sanitizes pipe delimiters`() {
+        val encoded = VideoUtils.encodeChatVideoText(
+            videoUrl = "https://res.cloudinary.com/demo/video/upload/sample.mp4",
+            thumbnailUrl = "https://res.cloudinary.com/demo/image/upload/thumb.jpg",
+            durationMs = 45_000L,
+            hd = true,
+            caption = "Check | this\nHD clip"
+        )
+
+        assertTrue(encoded.length <= 2000)
+        val parsed = VideoUtils.parseChatVideoText(encoded)
+        assertNotNull(parsed)
+        assertTrue(parsed!!.hd)
+        assertEquals(45_000L, parsed.durationMs)
+        assertEquals("https://res.cloudinary.com/demo/video/upload/sample.mp4", parsed.videoUrl)
+        assertEquals("https://res.cloudinary.com/demo/image/upload/thumb.jpg", parsed.thumbnailUrl)
+        assertEquals("Check / this HD clip", parsed.caption)
+    }
+
+    @Test
+    fun `chat video parser rejects plain text and non-https urls`() {
+        assertNull(VideoUtils.parseChatVideoText("Hello there!"))
+        assertNull(
+            VideoUtils.parseChatVideoText("[TJ_VIDEO]|1|1000|https://img|http://insecure.mp4|test")
+        )
+    }
+
+    @Test
+    fun `resolution formatter labels 4k 1080p 720p and standard dimensions`() {
+        assertEquals("4K (3840×2160)", VideoUtils.formatResolution(3840, 2160))
+        assertEquals("1080p HD", VideoUtils.formatResolution(1080, 1920))
+        assertEquals("720p HD", VideoUtils.formatResolution(1280, 720))
+        assertEquals("640×480", VideoUtils.formatResolution(640, 480))
+        assertEquals("", VideoUtils.formatResolution(0, 1080))
+    }
+
+    @Test
+    fun `notification extras preserve call accept action and inbox routing`() {
+        val callLink = TjNotificationHelper.parseNotificationExtras(
+            mapOf(
+                "notif_type" to "call",
+                "call_id" to "call_123",
+                "notif_target" to "caller_1",
+                "recipient_id" to "callee_2",
+                "call_action" to "accept"
+            )
+        )
+        assertNotNull(callLink)
+        assertEquals("call", callLink!!.type)
+        assertEquals("call_123", callLink.callId)
+        assertEquals("caller_1", callLink.targetId)
+        assertEquals("callee_2", callLink.recipientId)
+        assertEquals("accept", callLink.action)
+    }
+
+    @Test
+    fun `localized strings provide inbox and universe labels across languages`() {
+        assertEquals("Inbox", stringsForLanguage("English").tabInbox)
+        assertEquals("Explore", stringsForLanguage("English").tabExplore)
+        assertEquals("Create", stringsForLanguage("English").tabCreate)
+        assertEquals("Calls", stringsForLanguage("English").tabCalls)
+        assertEquals("Saved", stringsForLanguage("English").savedPosts)
+
+        assertEquals("ان باکس", stringsForLanguage("Urdu").tabInbox)
+        assertTrue(stringsForLanguage("Urdu").tabExplore.isNotBlank())
+        assertEquals("انباکس", stringsForLanguage("Pashto").tabInbox)
+        assertTrue(stringsForLanguage("Pashto").tabExplore.isNotBlank())
+        assertEquals("الوارد", stringsForLanguage("Arabic").tabInbox)
+        assertTrue(stringsForLanguage("Arabic").tabExplore.isNotBlank())
+        assertEquals("Buzón", stringsForLanguage("Spanish").tabInbox)
+        assertTrue(stringsForLanguage("Spanish").tabExplore.isNotBlank())
+    }
+}

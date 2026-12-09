@@ -8,9 +8,13 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,6 +29,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,15 +38,18 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
@@ -62,9 +70,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -79,6 +86,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -86,12 +94,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
 import com.example.core.ImageUtils
 import com.example.core.LocalAppPreferences
 import com.example.core.LocalAppStrings
@@ -102,6 +113,7 @@ import com.example.data.model.Post
 import com.example.data.model.PostComment
 import com.example.data.model.PrivateAccount
 import com.example.data.model.PublicProfile
+import com.example.data.model.ReelItem
 import com.example.data.model.VideoComment
 import com.example.data.model.VideoPost
 import com.example.ui.components.EmeraldHeaderBar
@@ -110,9 +122,24 @@ import com.example.ui.components.FullScreenPhotoDialog
 import com.example.ui.components.OnlineSyncPill
 import com.example.ui.components.PostCard
 import com.example.ui.components.SharePostDialog
+import com.example.ui.components.TjSegmentedTabs
 import com.example.ui.components.UserAvatar
 import com.example.ui.theme.CallDeclineRed
+import com.example.ui.theme.CosmicPink
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.EmeraldDark
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.EmeraldTeal
+import com.example.ui.theme.GoldenAmber
+import com.example.ui.theme.ProfileIndigo
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.SkyCyan
+import com.example.ui.theme.SpecularWhiteHigh
+import com.example.ui.theme.SpecularWhiteLow
+import com.example.ui.theme.TjUniverseSection
+import com.example.ui.theme.UniverseGlassDark
+import com.example.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -151,7 +178,12 @@ fun ProfileScreen(
     onShareVideoExternal: (VideoPost) -> Unit,
     onShareVideoToChat: (VideoPost, Conversation) -> Unit,
     onDeleteVideo: (VideoPost) -> Unit,
-    onAuthorClick: (String) -> Unit
+    onAuthorClick: (String) -> Unit,
+    myReels: List<ReelItem> = emptyList(),
+    savedPosts: List<Post> = emptyList(),
+    savedPostIds: Set<String> = emptySet(),
+    onToggleSavePost: ((String) -> Unit)? = null,
+    onOpenReels: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -183,7 +215,9 @@ fun ProfileScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerProfile,
+            subtitle = "Creator Identity & Digital Passport",
             showLogo = true,
+            section = TjUniverseSection.PROFILE,
             actions = {
                 OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
                 IconButton(
@@ -218,206 +252,343 @@ fun ProfileScreen(
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
                 item {
+                    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(12.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        shape = RoundedCornerShape(28.dp),
+                        border = BorderStroke(
+                            0.95.dp,
+                            Brush.verticalGradient(
+                                if (isDark) listOf(SpecularWhiteHigh, SkyCyan.copy(alpha = 0.28f), SpecularWhiteLow)
+                                else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                            )
+                        ),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
+                        )
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            UserAvatar(
-                                displayName = displayName,
-                                avatarUrl = profile?.avatarUrl.orEmpty(),
-                                avatarBase64 = profile?.avatarBase64.orEmpty(),
-                                size = 86.dp,
-                                isOnline = true,
-                                showVerifiedBadge = profile?.verifiedBadge == true
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = displayName,
-                                    style = MaterialTheme.typography.headlineSmall
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(
-                                    imageVector = Icons.Filled.CheckCircle,
-                                    contentDescription = "Active member",
-                                    tint = EmeraldPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Text(
-                                text = handle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (!userEmail.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = "$userEmail • ID ${currentUserId.take(6)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = EmeraldPrimary
-                                )
-                            }
-                            if (bio.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = bio,
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                ProfileStatColumn(label = strings.tabFriends, value = "$friendsCount")
-                                ProfileStatColumn(label = "Posts", value = "${myPosts.size}")
-                                ProfileStatColumn(label = strings.tabVideos, value = "${myVideos.size}")
-                                ProfileStatColumn(label = "Stories", value = "$storiesCount")
-                            }
-                            Spacer(modifier = Modifier.height(16.dp))
-                            OutlinedButton(
-                                onClick = { showEditDialog = true },
-                                shape = RoundedCornerShape(14.dp),
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("edit_profile_button")
+                                    .height(114.dp)
                             ) {
-                                Icon(Icons.Filled.Edit, contentDescription = strings.editProfile, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(strings.editProfile)
+                                Image(
+                                    painter = painterResource(id = R.drawable.img_profile_nebula_banner),
+                                    contentDescription = "Profile hero nebula banner",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Black.copy(alpha = 0.14f),
+                                                    (if (isDark) Color(0xFF0E1428) else MaterialTheme.colorScheme.surface).copy(alpha = 0.85f)
+                                                )
+                                            )
+                                        )
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 42.dp, start = 20.dp, end = 20.dp, bottom = 20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(94.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .padding(4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    UserAvatar(
+                                        displayName = displayName,
+                                        avatarUrl = profile?.avatarUrl.orEmpty(),
+                                        avatarBase64 = profile?.avatarBase64.orEmpty(),
+                                        size = 86.dp,
+                                        isOnline = true,
+                                        showVerifiedBadge = profile?.verifiedBadge == true
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = displayName,
+                                        style = MaterialTheme.typography.headlineSmall
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = Icons.Filled.CheckCircle,
+                                        contentDescription = "Active member",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                Text(
+                                    text = handle,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (!userEmail.isNullOrBlank()) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                    ) {
+                                        Text(
+                                            text = "$userEmail • ID ${currentUserId.take(6)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                                if (bio.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Text(
+                                        text = bio,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ProfileStatColumn(label = strings.tabFriends, value = "$friendsCount", modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = "Posts", value = "${myPosts.size}", modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = strings.openReels, value = "${myReels.size}", modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = strings.tabVideos, value = "${myVideos.size}", modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = "Stories", value = "$storiesCount", modifier = Modifier.weight(1f))
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                                OutlinedButton(
+                                    onClick = { showEditDialog = true },
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("edit_profile_button")
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = strings.editProfile, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(strings.editProfile)
+                                }
                             }
                         }
                     }
                 }
 
                 item {
-                    TabRow(selectedTabIndex = selectedTab) {
-                        Tab(
-                            selected = selectedTab == 0,
-                            onClick = {
-                                activeInlineVideoId = null
-                                selectedTab = 0
-                            },
-                            text = { Text("Posts") }
-                        )
-                        Tab(
-                            selected = selectedTab == 1,
-                            onClick = {
-                                activeInlineVideoId = null
-                                selectedTab = 1
-                            },
-                            text = { Text("Photos") }
-                        )
-                        Tab(
-                            selected = selectedTab == 2,
-                            onClick = { selectedTab = 2 },
-                            text = { Text(strings.tabVideos) },
-                            modifier = Modifier.testTag("profile_tab_videos")
-                        )
-                    }
+                    TjSegmentedTabs(
+                        tabs = listOf("Posts", strings.openReels, "Photos", strings.tabVideos, strings.savedPosts),
+                        selectedIndex = selectedTab,
+                        onSelectTab = { idx ->
+                            if (idx != 3) activeInlineVideoId = null
+                            selectedTab = idx
+                        },
+                        activeColor = ProfileIndigo,
+                        testTags = listOf("", "profile_tab_reels", "", "profile_tab_videos", "profile_tab_saved")
+                    )
                 }
 
-                if (selectedTab == 0) {
-                    if (myPosts.isEmpty()) {
-                        item {
-                            EmptyStateCard(
-                                icon = Icons.Filled.Person,
-                                title = "No posts yet",
-                                description = "Your posts from the newsfeed appear here."
-                            )
-                        }
-                    } else {
-                        itemsIndexed(myPosts, key = { index, post -> "${post.id.ifBlank { "mp" }}_$index" }) { _, post ->
-                            PostCard(
-                                post = post,
-                                isLiked = post.id in likedPostIds,
-                                isOwnPost = post.authorId == currentUserId,
-                                authorProfile = profileById[post.authorId] ?: profile,
-                                onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
-                                onCommentClick = {
-                                    activeCommentsPost = post
-                                    onOpenComments(post)
-                                },
-                                onShareClick = { shareTargetPost = post },
-                                onDeleteClick = { onDeletePost(post.id) },
-                                onPhotoClick = { bmp -> fullScreenPhoto = bmp to displayName }
-                            )
-                        }
-                    }
-                } else if (selectedTab == 1) {
-                    if (photoPosts.isEmpty()) {
-                        item {
-                            EmptyStateCard(
-                                icon = Icons.Filled.Photo,
-                                title = "No photos yet",
-                                description = "Photos you share in posts appear here."
-                            )
-                        }
-                    } else {
-                        itemsIndexed(photoPosts, key = { index, post -> "${post.id.ifBlank { "pp" }}_$index" }) { _, post ->
-                            val bmp = remember(post.photoBase64) {
-                                ImageUtils.decodeBase64ToBitmap(post.photoBase64)?.asImageBitmap()
+                when (selectedTab) {
+                    0 -> {
+                        if (myPosts.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Filled.Person,
+                                    title = "No posts yet",
+                                    description = "Your posts from the newsfeed appear here.",
+                                    accentColor = ProfileIndigo
+                                )
                             }
-                            if (bmp != null) {
-                                Image(
-                                    bitmap = bmp,
-                                    contentDescription = "Shared photo",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                        .height(210.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .clickable { fullScreenPhoto = bmp to displayName }
+                        } else {
+                            itemsIndexed(myPosts, key = { index, post -> "${post.id.ifBlank { "mp" }}_$index" }) { _, post ->
+                                PostCard(
+                                    post = post,
+                                    isLiked = post.id in likedPostIds,
+                                    isOwnPost = post.authorId == currentUserId,
+                                    authorProfile = profileById[post.authorId] ?: profile,
+                                    isSaved = post.id in savedPostIds,
+                                    onSaveClick = onToggleSavePost?.let { cb -> { cb(post.id) } },
+                                    onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                                    onCommentClick = {
+                                        activeCommentsPost = post
+                                        onOpenComments(post)
+                                    },
+                                    onShareClick = { shareTargetPost = post },
+                                    onDeleteClick = { onDeletePost(post.id) },
+                                    onPhotoClick = { bmp -> fullScreenPhoto = bmp to displayName }
                                 )
                             }
                         }
                     }
-                } else {
-                    if (myVideos.isEmpty()) {
-                        item {
-                            EmptyStateCard(
-                                icon = Icons.Filled.Videocam,
-                                title = "No videos yet",
-                                description = "Videos you upload in the Feed appear here."
-                            )
-                        }
-                    } else {
-                        itemsIndexed(myVideos, key = { index, video -> "${video.id.ifBlank { "mv" }}_$index" }) { _, video ->
-                            VideoFeedCard(
-                                video = video,
-                                isLiked = video.id in likedVideoIds,
-                                isOwnVideo = video.authorId == currentUserId,
-                                isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
-                                authorProfile = profileById[video.authorId] ?: profile,
-                                onPlayInline = { activeInlineVideoId = video.id },
-                                onOpenFullScreen = {
-                                    activeInlineVideoId = null
-                                    fullScreenVideo = video
-                                },
-                                onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
-                                onCommentClick = {
-                                    activeCommentsVideo = video
-                                    onOpenVideoComments(video)
-                                },
-                                onShareClick = { shareTargetVideo = video },
-                                onDeleteClick = {
-                                    if (activeInlineVideoId == video.id) {
-                                        activeInlineVideoId = null
+                    1 -> {
+                        if (myReels.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Filled.Movie,
+                                    title = "No Reels yet",
+                                    description = "Short vertical Reels you publish appear here.",
+                                    accentColor = CosmicPink
+                                )
+                            }
+                        } else {
+                            itemsIndexed(myReels, key = { index, reel -> "pr_${reel.id.ifBlank { "r" }}_$index" }) { _, reel ->
+                                Card(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .clickable { onOpenReels() },
+                                    shape = RoundedCornerShape(18.dp),
+                                    border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
+                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(46.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(Brush.linearGradient(listOf(RoyalPurple, CosmicPink))),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Filled.Movie, contentDescription = null, tint = YellowHeartGold)
+                                        }
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = reel.caption.ifBlank { "TJ CHATT Reel" },
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                text = "💛 ${reel.likesCount} • 💬 ${reel.commentsCount}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                        TextButton(onClick = onOpenReels) {
+                                            Text("Watch", color = CosmicPink)
+                                        }
                                     }
-                                    onDeleteVideo(video)
-                                },
-                                onAuthorClick = { onAuthorClick(video.authorId) }
-                            )
+                                }
+                            }
+                        }
+                    }
+                    2 -> {
+                        if (photoPosts.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Filled.Photo,
+                                    title = "No photos yet",
+                                    description = "Photos you share in posts appear here.",
+                                    accentColor = ProfileIndigo
+                                )
+                            }
+                        } else {
+                            itemsIndexed(photoPosts, key = { index, post -> "${post.id.ifBlank { "pp" }}_$index" }) { _, post ->
+                                val bmp = remember(post.photoBase64) {
+                                    ImageUtils.decodeBase64ToBitmap(post.photoBase64)?.asImageBitmap()
+                                }
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = "Shared photo",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                                            .height(210.dp)
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable { fullScreenPhoto = bmp to displayName }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    3 -> {
+                        if (myVideos.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Filled.Videocam,
+                                    title = "No videos yet",
+                                    description = "Videos you upload in the Feed appear here.",
+                                    accentColor = ProfileIndigo
+                                )
+                            }
+                        } else {
+                            itemsIndexed(myVideos, key = { index, video -> "${video.id.ifBlank { "mv" }}_$index" }) { _, video ->
+                                VideoFeedCard(
+                                    video = video,
+                                    isLiked = video.id in likedVideoIds,
+                                    isOwnVideo = video.authorId == currentUserId,
+                                    isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
+                                    authorProfile = profileById[video.authorId] ?: profile,
+                                    onPlayInline = { activeInlineVideoId = video.id },
+                                    onOpenFullScreen = {
+                                        activeInlineVideoId = null
+                                        fullScreenVideo = video
+                                    },
+                                    onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
+                                    onCommentClick = {
+                                        activeCommentsVideo = video
+                                        onOpenVideoComments(video)
+                                    },
+                                    onShareClick = { shareTargetVideo = video },
+                                    onDeleteClick = {
+                                        if (activeInlineVideoId == video.id) {
+                                            activeInlineVideoId = null
+                                        }
+                                        onDeleteVideo(video)
+                                    },
+                                    onAuthorClick = { onAuthorClick(video.authorId) }
+                                )
+                            }
+                        }
+                    }
+                    else -> {
+                        if (savedPosts.isEmpty()) {
+                            item {
+                                EmptyStateCard(
+                                    icon = Icons.Filled.Bookmark,
+                                    title = "No saved posts yet",
+                                    description = "Tap the bookmark icon on any post in the feed to save it here.",
+                                    accentColor = GoldenAmber
+                                )
+                            }
+                        } else {
+                            itemsIndexed(savedPosts, key = { index, post -> "sp_${post.id.ifBlank { "s" }}_$index" }) { _, post ->
+                                PostCard(
+                                    post = post,
+                                    isLiked = post.id in likedPostIds,
+                                    isOwnPost = post.authorId == currentUserId,
+                                    authorProfile = profileById[post.authorId],
+                                    isSaved = post.id in savedPostIds,
+                                    onSaveClick = onToggleSavePost?.let { cb -> { cb(post.id) } },
+                                    onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                                    onCommentClick = {
+                                        activeCommentsPost = post
+                                        onOpenComments(post)
+                                    },
+                                    onShareClick = { shareTargetPost = post },
+                                    onDeleteClick = { onDeletePost(post.id) },
+                                    onAuthorClick = { onAuthorClick(post.authorId) },
+                                    onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName }
+                                )
+                            }
                         }
                     }
                 }
@@ -579,7 +750,8 @@ fun UserProfileScreen(
             title = profile.displayName,
             subtitle = if (profile.onlineStatus == "online") "Online now" else profile.handle,
             showBack = true,
-            onBack = onBack
+            onBack = onBack,
+            section = TjUniverseSection.PROFILE
         )
 
         LazyColumn(
@@ -590,126 +762,187 @@ fun UserProfileScreen(
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
             item {
+                val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(12.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(28.dp),
+                    border = BorderStroke(
+                        0.95.dp,
+                        Brush.verticalGradient(
+                            if (isDark) listOf(SpecularWhiteHigh, SkyCyan.copy(alpha = 0.28f), SpecularWhiteLow)
+                            else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        )
+                    ),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
+                    )
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        UserAvatar(
-                            displayName = profile.displayName,
-                            avatarUrl = profile.avatarUrl,
-                            avatarBase64 = profile.avatarBase64,
-                            size = 86.dp,
-                            isOnline = profile.onlineStatus == "online",
-                            showVerifiedBadge = profile.verifiedBadge
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(profile.displayName, style = MaterialTheme.typography.headlineSmall)
-                        Text(
-                            text = profile.handle,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (profile.bio.isNotBlank()) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(profile.bio, style = MaterialTheme.typography.bodyMedium)
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(106.dp)
                         ) {
-                            ProfileStatColumn(label = "Friends", value = "${profile.friendsCount}")
-                            ProfileStatColumn(label = "Posts", value = "${userPosts.size}")
-                            ProfileStatColumn(label = "Videos", value = "${userVideos.size}")
+                            Image(
+                                painter = painterResource(id = R.drawable.img_profile_nebula_banner),
+                                contentDescription = "Member banner",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Black.copy(alpha = 0.14f),
+                                                (if (isDark) Color(0xFF0E1428) else MaterialTheme.colorScheme.surface).copy(alpha = 0.85f)
+                                            )
+                                        )
+                                    )
+                            )
                         }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        if (targetUserId != currentUserId) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 42.dp, start = 20.dp, end = 20.dp, bottom = 20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(94.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .padding(4.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Button(
-                                    onClick = { onMessageUser(profile) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Message")
-                                }
-                                OutlinedButton(
-                                    onClick = { onVoiceCall(profile) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Call")
-                                }
-                                IconButton(onClick = { onVideoCall(profile) }) {
-                                    Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = EmeraldPrimary)
-                                }
+                                UserAvatar(
+                                    displayName = profile.displayName,
+                                    avatarUrl = profile.avatarUrl,
+                                    avatarBase64 = profile.avatarBase64,
+                                    size = 86.dp,
+                                    isOnline = profile.onlineStatus == "online",
+                                    showVerifiedBadge = profile.verifiedBadge
+                                )
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(profile.displayName, style = MaterialTheme.typography.headlineSmall)
+                            Text(
+                                text = profile.handle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (profile.bio.isNotBlank()) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = profile.bio,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                when (friendship?.status) {
-                                    "accepted" -> {
-                                        OutlinedButton(
-                                            onClick = { onRemoveFriendship(friendship.id) },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Friends (Remove)")
+                                ProfileStatColumn(label = "Friends", value = "${profile.friendsCount}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = "Posts", value = "${userPosts.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = "Videos", value = "${userVideos.size}", modifier = Modifier.weight(1f))
+                            }
+                            Spacer(modifier = Modifier.height(16.dp))
+                            if (targetUserId != currentUserId) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Button(
+                                        onClick = { onMessageUser(profile) },
+                                        shape = RoundedCornerShape(50),
+                                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Message")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { onVoiceCall(profile) },
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Call")
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                    ) {
+                                        IconButton(onClick = { onVideoCall(profile) }) {
+                                            Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = MaterialTheme.colorScheme.primary)
                                         }
                                     }
-                                    "pending" -> {
-                                        if (friendship.recipientId == currentUserId) {
-                                            Button(
-                                                onClick = { onAcceptRequest(friendship) },
-                                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text("Accept Request")
-                                            }
-                                        } else {
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    when (friendship?.status) {
+                                        "accepted" -> {
                                             OutlinedButton(
                                                 onClick = { onRemoveFriendship(friendship.id) },
+                                                shape = RoundedCornerShape(50),
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Text("Cancel Request")
+                                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Friends (Remove)")
+                                            }
+                                        }
+                                        "pending" -> {
+                                            if (friendship.recipientId == currentUserId) {
+                                                Button(
+                                                    onClick = { onAcceptRequest(friendship) },
+                                                    shape = RoundedCornerShape(50),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text("Accept Request")
+                                                }
+                                            } else {
+                                                OutlinedButton(
+                                                    onClick = { onRemoveFriendship(friendship.id) },
+                                                    shape = RoundedCornerShape(50),
+                                                    modifier = Modifier.weight(1f)
+                                                ) {
+                                                    Text("Cancel Request")
+                                                }
+                                            }
+                                        }
+                                        else -> {
+                                            OutlinedButton(
+                                                onClick = { onSendFriendRequest(profile) },
+                                                shape = RoundedCornerShape(50),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text("Add Friend")
                                             }
                                         }
                                     }
-                                    else -> {
-                                        OutlinedButton(
-                                            onClick = { onSendFriendRequest(profile) },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Add Friend")
-                                        }
+                                    OutlinedButton(
+                                        onClick = onToggleBlock,
+                                        shape = RoundedCornerShape(50),
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CallDeclineRed)
+                                    ) {
+                                        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(if (isBlocked) "Unblock" else "Block")
                                     }
-                                }
-                                OutlinedButton(
-                                    onClick = onToggleBlock,
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CallDeclineRed)
-                                ) {
-                                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (isBlocked) "Unblock" else "Block")
                                 }
                             }
                         }
@@ -718,22 +951,15 @@ fun UserProfileScreen(
             }
 
             item {
-                TabRow(selectedTabIndex = selectedTab) {
-                    Tab(
-                        selected = selectedTab == 0,
-                        onClick = {
-                            activeInlineVideoId = null
-                            selectedTab = 0
-                        },
-                        text = { Text("Posts") }
-                    )
-                    Tab(
-                        selected = selectedTab == 1,
-                        onClick = { selectedTab = 1 },
-                        text = { Text("Videos") },
-                        modifier = Modifier.testTag("user_profile_tab_videos")
-                    )
-                }
+                TjSegmentedTabs(
+                    tabs = listOf("Posts", "Videos"),
+                    selectedIndex = selectedTab,
+                    onSelectTab = { idx ->
+                        if (idx == 0) activeInlineVideoId = null
+                        selectedTab = idx
+                    },
+                    testTags = listOf("", "user_profile_tab_videos")
+                )
             }
 
             if (selectedTab == 0) {
@@ -887,14 +1113,32 @@ fun UserProfileScreen(
 }
 
 @Composable
-private fun ProfileStatColumn(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+private fun ProfileStatColumn(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = if (isDark) Color(0x90101730) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        border = BorderStroke(
+            0.85.dp,
+            if (isDark) SpecularWhiteLow else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
         )
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+        ) {
+            Text(text = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -999,7 +1243,8 @@ fun SettingsScreen(
     onToggleTurnRelayOnly: (Boolean) -> Unit,
     onChangeLanguage: (String) -> Unit,
     onToggleBlockUser: (String, List<String>) -> Unit,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onToggleUniverseLiteMode: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1030,8 +1275,10 @@ fun SettingsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerSettings,
+            subtitle = "Account, Theme & Digital Universe",
             showBack = true,
-            onBack = onBack
+            onBack = onBack,
+            section = TjUniverseSection.SETTINGS
         )
 
         LazyColumn(
@@ -1043,9 +1290,19 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
+                val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                 Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    shape = RoundedCornerShape(26.dp),
+                    border = BorderStroke(
+                        0.9.dp,
+                        Brush.verticalGradient(
+                            if (isDark) listOf(SpecularWhiteHigh, SpecularWhiteLow)
+                            else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                        )
+                    ),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
+                    )
                 ) {
                     Column {
                         SettingsActionRow(
@@ -1096,10 +1353,19 @@ fun SettingsScreen(
                         SettingsToggleRow(
                             icon = Icons.Filled.DarkMode,
                             title = "Appearance (Dark Mode)",
-                            subtitle = if (localPrefs.darkMode) "Dark Emerald active" else "Light Emerald active",
+                            subtitle = if (localPrefs.darkMode) "Midnight Universe active" else "Light Glass active",
                             checked = localPrefs.darkMode,
                             onCheckedChange = onToggleDarkMode,
                             testTag = "dark_mode_switch"
+                        )
+                        HorizontalDivider()
+                        SettingsToggleRow(
+                            icon = Icons.Filled.Explore,
+                            title = "3D Universe Eco Mode (2D)",
+                            subtitle = if (localPrefs.universeLiteMode) "Lightweight 2D battery saver enabled" else "Interactive 3D orbital canvas active",
+                            checked = localPrefs.universeLiteMode,
+                            onCheckedChange = onToggleUniverseLiteMode,
+                            testTag = "universe_eco_mode_switch"
                         )
                         HorizontalDivider()
                         SettingsActionRow(
@@ -1171,7 +1437,7 @@ fun SettingsScreen(
                         containerColor = CallDeclineRed.copy(alpha = 0.12f),
                         contentColor = CallDeclineRed
                     ),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
@@ -1400,7 +1666,20 @@ private fun SettingsActionRow(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = title, tint = EmeraldPrimary)
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = title,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
@@ -1430,10 +1709,23 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = title, tint = EmeraldPrimary)
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = title,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+        }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)

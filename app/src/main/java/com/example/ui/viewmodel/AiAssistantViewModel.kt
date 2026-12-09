@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -21,6 +22,15 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.UUID
 
+enum class AiWorkspaceMode(val label: String, val hint: String) {
+    CHAT("Chat", "Ask TJ AI anything..."),
+    IMAGE_GEN("Image Gen", "Describe an image for TJ AI to create..."),
+    WRITING("Writing", "Describe what to write, polish, or caption..."),
+    TRANSLATE("Translate", "Paste text and target language (Urdu, Pashto, Arabic, English...)"),
+    CODING("Coding", "Ask for Kotlin, Compose, Python, JS, or bug fixes..."),
+    CREATIVE("Creative", "Brainstorm 3D universe ideas, stories, or scripts...")
+}
+
 sealed interface AiUiState {
     data object Idle : AiUiState
     data class Generating(val statusText: String = "Thinking...") : AiUiState
@@ -32,19 +42,35 @@ sealed interface AiUiState {
     ) : AiUiState
 }
 
+sealed interface ImageGenUiState {
+    data object Idle : ImageGenUiState
+    data class Generating(val prompt: String) : ImageGenUiState
+    data class Success(val bitmap: Bitmap, val prompt: String) : ImageGenUiState
+    data class Error(
+        val message: String,
+        val isAppCheckError: Boolean = false,
+        val debugTokenUuid: String? = null,
+        val failedPrompt: String? = null
+    ) : ImageGenUiState
+}
+
 /**
- * ViewModel for TJ AI Assistant powered by Firebase AI Logic streaming + App Check diagnostics.
+ * ViewModel for TJ AI Workspace powered by Firebase AI Logic streaming + real image generation
+ * + App Check diagnostics.
  */
 class AiAssistantViewModel(
     private val repository: AiAssistantRepository = AiAssistantRepository()
 ) : ViewModel() {
+
+    private val _selectedMode = MutableStateFlow(AiWorkspaceMode.CHAT)
+    val selectedMode: StateFlow<AiWorkspaceMode> = _selectedMode.asStateFlow()
 
     private val _messages = MutableStateFlow(
         listOf(
             AiChatMessage(
                 id = "welcome",
                 fromUser = false,
-                text = "Hello! I'm TJ AI Assistant. Ask me anything — write posts, translate messages, summarize threads, or brainstorm ideas!"
+                text = "Welcome to TJ AI Studio! Switch between Chat, Image Gen, Writing, Translate, Coding, and Creative tools anytime."
             )
         )
     )
@@ -53,11 +79,19 @@ class AiAssistantViewModel(
     private val _uiState = MutableStateFlow<AiUiState>(AiUiState.Idle)
     val uiState: StateFlow<AiUiState> = _uiState.asStateFlow()
 
+    private val _imageGenState = MutableStateFlow<ImageGenUiState>(ImageGenUiState.Idle)
+    val imageGenState: StateFlow<ImageGenUiState> = _imageGenState.asStateFlow()
+
     private val _appCheckDiagnostic = MutableStateFlow<AppCheckDiagnostic?>(null)
     val appCheckDiagnostic: StateFlow<AppCheckDiagnostic?> = _appCheckDiagnostic.asStateFlow()
 
     private var generationJob: Job? = null
+    private var imageGenerationJob: Job? = null
     private var activeAssistantMsgId: String? = null
+
+    fun selectMode(mode: AiWorkspaceMode) {
+        _selectedMode.value = mode
+    }
 
     fun refreshAppCheckDiagnostic(context: Context, forceRefresh: Boolean = true) {
         viewModelScope.launch {
@@ -67,7 +101,23 @@ class AiAssistantViewModel(
 
     fun sendPrompt(context: Context, userText: String, forceRefreshAppCheck: Boolean = false) {
         val trimmed = userText.trim()
-        if (trimmed.isEmpty() || _uiState.value is AiUiState.Generating) return
+        if (trimmed.isEmpty()) return
+
+        if (_selectedMode.value == AiWorkspaceMode.IMAGE_GEN) {
+            generateAiImage(context, trimmed, forceRefreshAppCheck)
+            return
+        }
+
+        if (_uiState.value is AiUiState.Generating) return
+
+        val modePrefix = when (_selectedMode.value) {
+            AiWorkspaceMode.WRITING -> "[Writing Studio Mode] "
+            AiWorkspaceMode.TRANSLATE -> "[Translation Mode] "
+            AiWorkspaceMode.CODING -> "[Coding Assistant Mode] "
+            AiWorkspaceMode.CREATIVE -> "[Creative Studio Mode] "
+            else -> ""
+        }
+        val modelPrompt = modePrefix + trimmed
 
         val priorHistory = _messages.value
         val userMsg = AiChatMessage(
@@ -89,7 +139,7 @@ class AiAssistantViewModel(
         generationJob = viewModelScope.launch {
             try {
                 val finalReply = repository.streamReply(
-                    prompt = trimmed,
+                    prompt = modelPrompt,
                     priorMessages = priorHistory,
                     forceRefreshAppCheck = forceRefreshAppCheck,
                     onStatus = { status ->
@@ -152,6 +202,46 @@ class AiAssistantViewModel(
         }
     }
 
+    fun generateAiImage(
+        context: Context,
+        promptText: String,
+        forceRefreshAppCheck: Boolean = false
+    ) {
+        val trimmed = promptText.trim()
+        if (trimmed.isEmpty() || _imageGenState.value is ImageGenUiState.Generating) return
+
+        _imageGenState.value = ImageGenUiState.Generating(trimmed)
+        imageGenerationJob = viewModelScope.launch {
+            try {
+                val bitmap = repository.generateImage(
+                    prompt = trimmed,
+                    forceRefreshAppCheck = forceRefreshAppCheck
+                )
+                _imageGenState.value = ImageGenUiState.Success(bitmap = bitmap, prompt = trimmed)
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Image generation timed out", e)
+                _imageGenState.value = ImageGenUiState.Error(
+                    message = "Image generation timed out. Check your connection and tap Retry.",
+                    failedPrompt = trimmed
+                )
+            } catch (e: CancellationException) {
+                if (_imageGenState.value is ImageGenUiState.Generating) {
+                    _imageGenState.value = ImageGenUiState.Idle
+                }
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "Firebase AI image generation failed", e)
+                val mapped = mapErrorToUiState(context, e, trimmed)
+                _imageGenState.value = ImageGenUiState.Error(
+                    message = mapped.message,
+                    isAppCheckError = mapped.isAppCheckError,
+                    debugTokenUuid = mapped.debugTokenUuid,
+                    failedPrompt = mapped.failedPrompt
+                )
+            }
+        }
+    }
+
     fun cancelGeneration() {
         val pendingId = activeAssistantMsgId
         generationJob?.cancel()
@@ -168,9 +258,34 @@ class AiAssistantViewModel(
         _uiState.value = AiUiState.Idle
     }
 
+    fun cancelImageGeneration() {
+        imageGenerationJob?.cancel()
+        imageGenerationJob = null
+        if (_imageGenState.value is ImageGenUiState.Generating) {
+            _imageGenState.value = ImageGenUiState.Idle
+        }
+    }
+
     fun retryLastFailed(context: Context) {
         val failed = (_uiState.value as? AiUiState.Error)?.failedPrompt ?: return
         sendPrompt(context, failed, forceRefreshAppCheck = true)
+    }
+
+    fun retryFailedImage(context: Context) {
+        val failed = (_imageGenState.value as? ImageGenUiState.Error)?.failedPrompt ?: return
+        generateAiImage(context, failed, forceRefreshAppCheck = true)
+    }
+
+    fun clearError() {
+        if (_uiState.value is AiUiState.Error) {
+            _uiState.value = AiUiState.Idle
+        }
+    }
+
+    fun clearImageError() {
+        if (_imageGenState.value is ImageGenUiState.Error) {
+            _imageGenState.value = ImageGenUiState.Idle
+        }
     }
 
     private fun mapErrorToUiState(
@@ -180,14 +295,18 @@ class AiAssistantViewModel(
     ): AiUiState.Error {
         val raw = buildString {
             append(e.localizedMessage ?: e.javaClass.simpleName)
-            e.cause?.localizedMessage?.let { append(" ").append(it) }
-        }
+            e.cause?.localizedMessage?.let { causeMsg ->
+                if (causeMsg.isNotBlank() && !contains(causeMsg)) {
+                    append(" (").append(causeMsg).append(")")
+                }
+            }
+        }.trim()
         val lower = raw.lowercase()
         val localToken = getLocalAppCheckDebugTokenOrNull(context)
 
         if (lower.contains("too many attempts")) {
             val msg = if (BuildConfig.DEBUG) {
-                "Firebase App Check temporarily rate-limited this device ('Too many attempts'). Wait about 1 minute, make sure your device debug token is added in Firebase Console -> App Check -> Apps -> Manage debug tokens, then tap Retry."
+                "App Check rate-limited token exchange ('Too many attempts'). Wait ~1 minute, verify the token below is in Firebase Console -> App Check -> Apps -> Manage debug tokens, then tap Retry."
             } else {
                 "Security verification was temporarily rate-limited. Wait about 1 minute and tap Retry."
             }
@@ -199,17 +318,34 @@ class AiAssistantViewModel(
             )
         }
 
-        val isAppCheck = lower.contains("403") ||
-            lower.contains("app check") ||
+        val isApiOrBillingIssue = lower.contains("has not been used") ||
+            lower.contains("is disabled") ||
+            lower.contains("billing") ||
+            lower.contains("blaze") ||
+            lower.contains("generative language") ||
+            lower.contains("ai logic api")
+        if (isApiOrBillingIssue) {
+            return AiUiState.Error(
+                message = "Firebase AI service reported a project configuration/billing restriction: ${raw.take(200)}",
+                isAppCheckError = false,
+                debugTokenUuid = null,
+                failedPrompt = prompt
+            )
+        }
+
+        val isExplicitAppCheck = lower.contains("app check") ||
             lower.contains("appcheck") ||
             lower.contains("attestation") ||
-            lower.contains("firebase-appcheck")
+            lower.contains("firebase-appcheck") ||
+            lower.contains("app_check")
+        val is403AppCheck = lower.contains("403") && !lower.contains("permission_denied")
 
-        if (isAppCheck) {
+        if (isExplicitAppCheck || is403AppCheck) {
+            val detail = raw.take(160)
             val msg = if (BuildConfig.DEBUG) {
-                "Firebase App Check rejected this debug APK request. Register this phone's debug token UUID in Firebase Console -> App Check -> Apps -> TJ CHATT -> Manage debug tokens, or install a signed Release build."
+                "App Check attestation did not pass ($detail). If you reinstalled or wiped app data on this phone, register the current Device Debug Token below in Firebase Console -> App Check -> Manage debug tokens, then tap Retry."
             } else {
-                "Firebase App Check verification failed. Ensure Google Play / reCAPTCHA App Check is active for this signed release."
+                "App Check verification failed ($detail). Ensure reCAPTCHA / Play Integrity App Check is enabled for this signed build."
             }
             return AiUiState.Error(
                 message = msg,
@@ -219,9 +355,16 @@ class AiAssistantViewModel(
             )
         }
 
-        if (lower.contains("429") || lower.contains("quota") || lower.contains("resource_exhausted")) {
+        if (lower.contains("429") || lower.contains("quota") || lower.contains("resource_exhausted") || lower.contains("resource exhausted")) {
             return AiUiState.Error(
-                message = "TJ AI quota limit reached temporarily. Please wait a minute and try again.",
+                message = "TJ AI quota limit reached temporarily. Please wait a minute and tap Retry.",
+                failedPrompt = prompt
+            )
+        }
+
+        if (lower.contains("overloaded") || lower.contains("high demand") || lower.contains("503") || lower.contains("504") || lower.contains("try again later")) {
+            return AiUiState.Error(
+                message = "TJ AI servers are experiencing high demand right now. Please wait a few seconds and tap Retry.",
                 failedPrompt = prompt
             )
         }
@@ -233,7 +376,7 @@ class AiAssistantViewModel(
             )
         }
 
-        if (e is IOException || lower.contains("unable to resolve host") || lower.contains("network") || lower.contains("unavailable")) {
+        if (e is IOException || lower.contains("unable to resolve host") || lower.contains("network") || lower.contains("failed to connect")) {
             return AiUiState.Error(
                 message = "Network connection unavailable. Check Wi-Fi or mobile data and tap Retry.",
                 failedPrompt = prompt
@@ -244,12 +387,6 @@ class AiAssistantViewModel(
             message = raw.ifBlank { "Unable to reach TJ AI right now." },
             failedPrompt = prompt
         )
-    }
-
-    fun clearError() {
-        if (_uiState.value is AiUiState.Error) {
-            _uiState.value = AiUiState.Idle
-        }
     }
 
     private companion object {

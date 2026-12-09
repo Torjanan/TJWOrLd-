@@ -89,6 +89,13 @@ data class Story(
     val caption: String = "",
     val backgroundHex: String = "#0E9F4C",
     val photoBase64: String = "",
+    val videoUrl: String = "",
+    val thumbnailUrl: String = "",
+    val storagePath: String = "",
+    val thumbnailStoragePath: String = "",
+    val mimeType: String = "",
+    val fileSizeBytes: Long = 0L,
+    val durationMs: Long = 0L,
     val visibility: String = "public",
     val viewersCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null

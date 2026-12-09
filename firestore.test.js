@@ -1044,4 +1044,145 @@ test("Reels: short-video metadata validation, music fields, likes, comments, sha
   await assertSucceeds(aliceDb.collection("reels").doc("reel_1").delete());
 });
 
+test("Stories: text, photo, and video upload metadata validation, viewersCount update, and owner-only deletion", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastDate(8000);
+
+  await assertFails(
+    unauthDb.collection("stories").where("visibility", "==", "public").get()
+  );
+
+  // Text story succeeds
+  await assertSucceeds(
+    aliceDb.collection("stories").doc("story_text_1").set({
+      authorId: ALICE_UID,
+      authorName: "Alice Khan",
+      caption: "Hello from TJ CHATT!",
+      backgroundHex: "#0E9F4C",
+      visibility: "public",
+      viewersCount: 0,
+      createdAt: created,
+    })
+  );
+
+  // Photo story with empty caption succeeds
+  await assertSucceeds(
+    aliceDb.collection("stories").doc("story_photo_1").set({
+      authorId: ALICE_UID,
+      authorName: "Alice Khan",
+      caption: "",
+      backgroundHex: "#073A1E",
+      photoBase64: "/9j/4AAQSkZJRgABAQAAAQABAAD/",
+      visibility: "public",
+      viewersCount: 0,
+      createdAt: created,
+    })
+  );
+
+  const validVideoStoryPayload = {
+    authorId: ALICE_UID,
+    authorName: "Alice Khan",
+    authorAvatarUrl: "https://example.com/alice.jpg",
+    caption: "",
+    backgroundHex: "#0E9F4C",
+    videoUrl: "https://res.cloudinary.com/demo/video/upload/v1733450000/tj_chatt/videos/alice_123/story_vid1/video.mp4",
+    thumbnailUrl: "https://res.cloudinary.com/demo/image/upload/v1733450000/tj_chatt/videos/alice_123/story_vid1/thumbnail.jpg",
+    storagePath: "tj_chatt/videos/alice_123/story_vid1/video",
+    thumbnailStoragePath: "tj_chatt/videos/alice_123/story_vid1/thumbnail",
+    mimeType: "video/mp4",
+    fileSizeBytes: 4194304,
+    durationMs: 18500,
+    visibility: "public",
+    viewersCount: 0,
+    createdAt: created,
+  };
+
+  // Reject empty story (no caption, photoBase64, or videoUrl)
+  await assertFails(
+    aliceDb.collection("stories").doc("story_empty").set({
+      authorId: ALICE_UID,
+      authorName: "Alice Khan",
+      caption: "",
+      backgroundHex: "#0E9F4C",
+      visibility: "public",
+      viewersCount: 0,
+      createdAt: created,
+    })
+  );
+
+  // Reject spoofed authorId, insecure videoUrl, wrong storagePath, oversize, over-duration, extra id
+  await assertFails(
+    bobDb.collection("stories").doc("story_bad_author").set(validVideoStoryPayload)
+  );
+  await assertFails(
+    aliceDb.collection("stories").doc("story_bad_url").set({
+      ...validVideoStoryPayload,
+      videoUrl: "http://insecure.example.com/story.mp4",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("stories").doc("story_bad_path").set({
+      ...validVideoStoryPayload,
+      storagePath: "tj_chatt/videos/bob_456/story_vid1/video",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("stories").doc("story_oversize").set({
+      ...validVideoStoryPayload,
+      fileSizeBytes: 104857601,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("stories").doc("story_too_long").set({
+      ...validVideoStoryPayload,
+      durationMs: 180001,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("stories").doc("story_extra_id").set({
+      ...validVideoStoryPayload,
+      id: "story_extra_id",
+    })
+  );
+
+  // Valid video story (empty caption) succeeds
+  await assertSucceeds(
+    aliceDb.collection("stories").doc("story_vid_1").set(validVideoStoryPayload)
+  );
+
+  // Valid video story with caption succeeds
+  await assertSucceeds(
+    aliceDb.collection("stories").doc("story_vid_2").set({
+      ...validVideoStoryPayload,
+      caption: "Evening walk!",
+    })
+  );
+
+  // Bob can query public stories and increment viewersCount by +1, cannot tamper caption/videoUrl or delete
+  await assertSucceeds(
+    bobDb.collection("stories").where("visibility", "==", "public").get()
+  );
+  await assertSucceeds(
+    bobDb.collection("stories").doc("story_vid_1").update({
+      viewersCount: 1,
+    })
+  );
+  await assertFails(
+    bobDb.collection("stories").doc("story_vid_1").update({
+      caption: "Tampered",
+    })
+  );
+  await assertFails(
+    bobDb.collection("stories").doc("story_vid_1").delete()
+  );
+
+  // Owner can delete own video story
+  await assertSucceeds(
+    aliceDb.collection("stories").doc("story_vid_1").delete()
+  );
+});
+
+
 

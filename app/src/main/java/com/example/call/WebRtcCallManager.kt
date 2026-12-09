@@ -1,6 +1,8 @@
 package com.example.call
 
 import android.content.Context
+import android.content.Intent
+import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -24,6 +26,7 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.RendererCommon
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpTransceiver
+import org.webrtc.ScreenCapturerAndroid
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import org.webrtc.SurfaceTextureHelper
@@ -31,6 +34,8 @@ import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 import org.webrtc.audio.AudioDeviceModule
 import org.webrtc.audio.JavaAudioDeviceModule
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.CountDownLatch
@@ -38,6 +43,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 enum class CallMediaPhase {
     INITIALIZING,
@@ -74,7 +81,10 @@ class WebRtcCallManager(
     private val onMediaStatusChanged: (CallMediaStatus) -> Unit,
     private val onRemoteVideoAvailable: (Boolean) -> Unit,
     private val onLocalVideoAvailable: (Boolean) -> Unit = {},
-    private val onCameraFacingChanged: (Boolean) -> Unit = {}
+    private val onCameraFacingChanged: (Boolean) -> Unit = {},
+    private val onScreenShareChanged: (Boolean) -> Unit = {},
+    private val onRemoteScreenShareChanged: (Boolean) -> Unit = {},
+    private val onScreenShareError: (String) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -101,6 +111,13 @@ class WebRtcCallManager(
     private var cameraCapturer: CameraVideoCapturer? = null
     private var surfaceTextureHelper: SurfaceTextureHelper? = null
 
+    private var screenCapturer: ScreenCapturerAndroid? = null
+    private var screenSurfaceTextureHelper: SurfaceTextureHelper? = null
+    private var screenVideoSource: VideoSource? = null
+    private var localScreenTrack: VideoTrack? = null
+    private var controlDataChannel: DataChannel? = null
+    private var latestControlMessage: String? = null
+
     // All renderer & sink references below are accessed strictly on the Main Thread
     private var localRenderer: TextureViewVideoRenderer? = null
     private var remoteRenderer: TextureViewVideoRenderer? = null
@@ -112,8 +129,12 @@ class WebRtcCallManager(
     private var activeRemoteSinkTrack: VideoTrack? = null
     private var mainThreadLocalTrack: VideoTrack? = null
     private var mainThreadRemoteTrack: VideoTrack? = null
+    private var mainThreadLocalScreenMode = false
+    private var mainThreadRemoteScreenMode = false
 
     private var isFrontCamera = true
+    private var isScreenSharing = false
+    private var isCameraEnabledDesired = isVideoCall
     private var started = false
     @Volatile
     private var disposed = false
@@ -268,6 +289,15 @@ class WebRtcCallManager(
                 localAudioTrack = aTrack
                 pc.addTrack(aTrack, listOf("tj_media_stream"))
 
+                if (isCaller) {
+                    try {
+                        val dc = pc.createDataChannel("tj_control", DataChannel.Init())
+                        attachControlDataChannel(dc)
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "createDataChannel(tj_control) failed: ${t.message}")
+                    }
+                }
+
                 if (isVideoCall) {
                     if (hasCameraPermission && eglCtx != null) {
                         val captured = startLocalVideoCapture(factory, pc, eglCtx)
@@ -277,11 +307,11 @@ class WebRtcCallManager(
                     } else {
                         Log.w(
                             TAG,
-                            "Local video capture skipped on start (camPerm=$hasCameraPermission eglCtx=${eglCtx != null}); ensuring RECV_ONLY video transceiver"
+                            "Local video capture skipped on start (camPerm=$hasCameraPermission eglCtx=${eglCtx != null}); ensuring video transceiver"
                         )
                     }
-                    ensureVideoTransceiverConfigured(pc)
                 }
+                ensureVideoTransceiverConfigured(pc)
             } catch (t: Throwable) {
                 Log.e(TAG, "WebRTC start failed", t)
                 publishStatus(
@@ -300,7 +330,7 @@ class WebRtcCallManager(
     fun enableLocalVideoIfPermitted(hasCameraPermission: Boolean) {
         if (!isVideoCall || !hasCameraPermission) return
         runOnWebRtc {
-            if (!started || disposed || localVideoTrack != null) return@runOnWebRtc
+            if (!started || disposed || localVideoTrack != null || isScreenSharing) return@runOnWebRtc
             val factory = peerConnectionFactory ?: return@runOnWebRtc
             val pc = peerConnection ?: return@runOnWebRtc
             val eglCtx = eglBase?.eglBaseContext ?: return@runOnWebRtc
@@ -395,28 +425,33 @@ class WebRtcCallManager(
                     )
 
                     val vTrack = factory.createVideoTrack("tj_video_track", vSource).apply {
-                        setEnabled(true)
+                        setEnabled(isCameraEnabledDesired)
                     }
                     localVideoTrack = vTrack
 
-                    val existingVideoTransceiver = pc.transceivers.firstOrNull {
-                        it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO
-                    }
-                    if (existingVideoTransceiver != null && existingVideoTransceiver.sender.track() == null) {
-                        existingVideoTransceiver.sender.setTrack(vTrack, false)
-                        existingVideoTransceiver.direction = RtpTransceiver.RtpTransceiverDirection.SEND_RECV
-                        mediaConfigVersion++
-                        Log.d(TAG, "Attached localVideoTrack to existing video transceiver mid=${existingVideoTransceiver.mid}")
-                    } else {
-                        pc.addTrack(vTrack, listOf("tj_media_stream"))
-                        mediaConfigVersion++
-                        Log.d(TAG, "Added localVideoTrack via pc.addTrack")
-                    }
+                    if (!isScreenSharing) {
+                        val existingVideoTransceiver = pc.transceivers.firstOrNull {
+                            it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO
+                        }
+                        if (existingVideoTransceiver != null) {
+                            if (existingVideoTransceiver.sender.track() == null) {
+                                existingVideoTransceiver.sender.setTrack(vTrack, false)
+                            }
+                            existingVideoTransceiver.direction = RtpTransceiver.RtpTransceiverDirection.SEND_RECV
+                            mediaConfigVersion++
+                            Log.d(TAG, "Attached localVideoTrack to existing video transceiver mid=${existingVideoTransceiver.mid}")
+                        } else {
+                            pc.addTrack(vTrack, listOf("tj_media_stream"))
+                            mediaConfigVersion++
+                            Log.d(TAG, "Added localVideoTrack via pc.addTrack")
+                        }
 
-                    postMain {
-                        onCameraFacingChanged(frontFacing)
-                        mainThreadLocalTrack = vTrack
-                        bindLocalRendererOnMain()
+                        postMain {
+                            onCameraFacingChanged(frontFacing)
+                            mainThreadLocalScreenMode = false
+                            mainThreadLocalTrack = vTrack
+                            bindLocalRendererOnMain()
+                        }
                     }
                     return true
                 } catch (t: Throwable) {
@@ -480,16 +515,19 @@ class WebRtcCallManager(
     }
 
     /**
-     * Guarantees Unified Plan SDP negotiation always includes a video transceiver in video calls:
-     * - SEND_RECV when local camera track is available
-     * - RECV_ONLY when local camera is unavailable so remote video is still received
+     * Guarantees Unified Plan SDP negotiation includes a bidirectional video transceiver
+     * in both video calls (camera/screen) and voice calls (screen sharing on demand).
      */
     private fun ensureVideoTransceiverConfigured(pc: PeerConnection) {
-        if (!isVideoCall) return
-        val desiredDirection = desiredVideoTransceiverDirection(
-            isVideoCall = true,
-            hasLocalVideoTrack = localVideoTrack != null
-        )
+        val activeSendTrack = localScreenTrack ?: localVideoTrack
+        val desiredDirection = if (isVideoCall) {
+            desiredVideoTransceiverDirection(
+                isVideoCall = true,
+                hasLocalVideoTrack = activeSendTrack != null
+            )
+        } else {
+            RtpTransceiver.RtpTransceiverDirection.SEND_RECV
+        }
         val videoTransceivers = pc.transceivers.filter {
             it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO
         }
@@ -505,8 +543,8 @@ class WebRtcCallManager(
         } else {
             videoTransceivers.forEach { transceiver ->
                 try {
-                    if (localVideoTrack != null && transceiver.sender.track() == null) {
-                        transceiver.sender.setTrack(localVideoTrack, false)
+                    if (activeSendTrack != null && transceiver.sender.track() == null) {
+                        transceiver.sender.setTrack(activeSendTrack, false)
                         mediaConfigVersion++
                     }
                     if (transceiver.direction != desiredDirection) {
@@ -595,8 +633,14 @@ class WebRtcCallManager(
                             Log.d(TAG, "Local video resolution: ${videoWidth}x${videoHeight} rot=$rotation")
                         }
                     })
-                    renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
-                    renderer.setMirror(isFrontCamera)
+                    renderer.setScalingType(
+                        if (mainThreadLocalScreenMode) {
+                            RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                        } else {
+                            RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                        }
+                    )
+                    renderer.setMirror(!mainThreadLocalScreenMode && isFrontCamera)
                     initializedRenderers.add(renderer)
                     Log.d(TAG, "Local TextureViewVideoRenderer initialized")
                 } catch (t: Throwable) {
@@ -642,7 +686,13 @@ class WebRtcCallManager(
                             Log.d(TAG, "Remote video resolution: ${videoWidth}x${videoHeight} rot=$rotation")
                         }
                     })
-                    renderer.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                    renderer.setScalingType(
+                        if (mainThreadRemoteScreenMode) {
+                            RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                        } else {
+                            RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                        }
+                    )
                     renderer.setMirror(false)
                     initializedRenderers.add(renderer)
                     Log.d(TAG, "Remote TextureViewVideoRenderer initialized")
@@ -665,12 +715,22 @@ class WebRtcCallManager(
     }
 
     /** Must run on Main Thread only. Never sets activeLocalSink unless addSink actually succeeded on a non-null track. */
-    private fun bindLocalRendererOnMain() {
+    private fun bindLocalRendererOnMain(forceRebind: Boolean = false) {
         if (disposed) return
         val renderer = localRenderer ?: return
         val track = mainThreadLocalTrack ?: return
         if (renderer !in initializedRenderers) return
-        if (!shouldBindSink(activeLocalSink, activeLocalSinkTrack, renderer, track)) return
+        if (!forceRebind && !shouldBindSink(activeLocalSink, activeLocalSinkTrack, renderer, track)) {
+            renderer.setScalingType(
+                if (mainThreadLocalScreenMode) {
+                    RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                } else {
+                    RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                }
+            )
+            renderer.setMirror(!mainThreadLocalScreenMode && isFrontCamera)
+            return
+        }
 
         try {
             activeLocalSink?.let { oldSink ->
@@ -679,11 +739,18 @@ class WebRtcCallManager(
         } catch (_: Throwable) {
         }
         try {
-            renderer.setMirror(isFrontCamera)
+            renderer.setScalingType(
+                if (mainThreadLocalScreenMode) {
+                    RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                } else {
+                    RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                }
+            )
+            renderer.setMirror(!mainThreadLocalScreenMode && isFrontCamera)
             track.addSink(renderer)
             activeLocalSink = renderer
             activeLocalSinkTrack = track
-            Log.d(TAG, "Bound local VideoTrack(${track.id()}) to TextureViewVideoRenderer")
+            Log.d(TAG, "Bound local VideoTrack(${track.id()}) to TextureViewVideoRenderer (screen=$mainThreadLocalScreenMode)")
         } catch (t: Throwable) {
             Log.w(TAG, "Failed to bind local VideoTrack to renderer: ${t.message}", t)
         }
@@ -705,7 +772,16 @@ class WebRtcCallManager(
             Log.w(TAG, "bindRemoteRendererOnMain skipped: renderer not initialized")
             return
         }
-        if (!shouldBindSink(activeRemoteSink, activeRemoteSinkTrack, renderer, track)) return
+        if (!shouldBindSink(activeRemoteSink, activeRemoteSinkTrack, renderer, track)) {
+            renderer.setScalingType(
+                if (mainThreadRemoteScreenMode) {
+                    RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                } else {
+                    RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                }
+            )
+            return
+        }
 
         try {
             activeRemoteSink?.let { oldSink ->
@@ -714,6 +790,13 @@ class WebRtcCallManager(
         } catch (_: Throwable) {
         }
         try {
+            renderer.setScalingType(
+                if (mainThreadRemoteScreenMode) {
+                    RendererCommon.ScalingType.SCALE_ASPECT_FIT
+                } else {
+                    RendererCommon.ScalingType.SCALE_ASPECT_FILL
+                }
+            )
             track.setEnabled(true)
             track.addSink(renderer)
             activeRemoteSink = renderer
@@ -911,10 +994,8 @@ class WebRtcCallManager(
                         remoteDescriptionSet = true
                         flushPendingIceCandidates()
                         scheduleConnectingWatchdog()
-                        if (isVideoCall) {
-                            ensureVideoTransceiverConfigured(activePc)
-                            syncRemoteVideoTrackFromTransceivers("afterSetRemoteOffer", activePc)
-                        }
+                        ensureVideoTransceiverConfigured(activePc)
+                        syncRemoteVideoTrackFromTransceivers("afterSetRemoteOffer", activePc)
                         val constraints = buildSdpConstraints(iceRestart = false)
                         activePc.createAnswer(object : SimpleSdpObserver() {
                             override fun onCreateSuccess(answerDesc: SessionDescription?) {
@@ -993,9 +1074,7 @@ class WebRtcCallManager(
                         negotiationInProgress = false
                         flushPendingIceCandidates()
                         scheduleConnectingWatchdog()
-                        if (isVideoCall) {
-                            syncRemoteVideoTrackFromTransceivers("afterSetRemoteAnswer", activePc)
-                        }
+                        syncRemoteVideoTrackFromTransceivers("afterSetRemoteAnswer", activePc)
                         if (renegotiationPending) {
                             renegotiationPending = false
                             requestRenegotiation("pendingAfterAnswer")
@@ -1063,12 +1142,19 @@ class WebRtcCallManager(
 
     fun setVideoEnabled(enabled: Boolean) {
         runOnWebRtc {
-            localVideoTrack?.setEnabled(enabled)
+            isCameraEnabledDesired = enabled
+            if (!isScreenSharing) {
+                localVideoTrack?.setEnabled(enabled)
+                if (isVideoCall) {
+                    sendControlMessage(if (enabled) CONTROL_VIDEO_CAMERA else CONTROL_VIDEO_OFF)
+                }
+            }
         }
     }
 
     fun switchCamera() {
         runOnWebRtc {
+            if (isScreenSharing) return@runOnWebRtc
             cameraCapturer?.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
                 override fun onCameraSwitchDone(isFront: Boolean) {
                     isFrontCamera = isFront
@@ -1076,7 +1162,7 @@ class WebRtcCallManager(
                         onCameraFacingChanged(isFront)
                         try {
                             localRenderer?.let { r ->
-                                if (r in initializedRenderers) r.setMirror(isFront)
+                                if (r in initializedRenderers) r.setMirror(!mainThreadLocalScreenMode && isFront)
                             }
                         } catch (_: Throwable) {
                         }
@@ -1087,6 +1173,335 @@ class WebRtcCallManager(
                     Log.w(TAG, "switchCamera error: $errorDescription")
                 }
             })
+        }
+    }
+
+    /**
+     * Starts live screen capture using MediaProjection consent data.
+     * Caller MUST ensure ScreenShareForegroundService (mediaProjection type) is already active.
+     */
+    fun startScreenShare(
+        mediaProjectionData: Intent,
+        displayWidth: Int,
+        displayHeight: Int
+    ) {
+        runOnWebRtc {
+            if (disposed || !started) {
+                ScreenShareForegroundService.stop(appContext)
+                postMain { onScreenShareError("Start an active call before sharing your screen.") }
+                return@runOnWebRtc
+            }
+            val factory = peerConnectionFactory
+            val pc = peerConnection
+            val eglCtx = eglBase?.eglBaseContext
+            if (factory == null || pc == null || eglCtx == null) {
+                ScreenShareForegroundService.stop(appContext)
+                postMain { onScreenShareError("Video engine is not ready for screen sharing yet.") }
+                return@runOnWebRtc
+            }
+
+            if (isScreenSharing) {
+                stopScreenShareInternal(resumeCamera = false, notifyUi = false)
+            }
+
+            try {
+                try {
+                    cameraCapturer?.stopCapture()
+                } catch (_: Throwable) {
+                }
+
+                val projectionCallback = object : MediaProjection.Callback() {
+                    override fun onStop() {
+                        Log.d(TAG, "MediaProjection system stop callback fired")
+                        runOnWebRtc {
+                            if (isScreenSharing && !disposed) {
+                                stopScreenShareInternal(
+                                    resumeCamera = isVideoCall && isCameraEnabledDesired,
+                                    notifyUi = true
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val capturer = ScreenCapturerAndroid(mediaProjectionData, projectionCallback)
+                val textureHelper = SurfaceTextureHelper.create("TjScreenCaptureThread", eglCtx)
+                val vSource = factory.createVideoSource(true)
+                capturer.initialize(textureHelper, appContext, vSource.capturerObserver)
+
+                val (capW, capH) = computeScreenShareCaptureSize(displayWidth, displayHeight)
+                capturer.startCapture(capW, capH, SCREEN_SHARE_FPS)
+
+                val sTrack = factory.createVideoTrack("tj_screen_track", vSource).apply {
+                    setEnabled(true)
+                }
+
+                screenCapturer = capturer
+                screenSurfaceTextureHelper = textureHelper
+                screenVideoSource = vSource
+                localScreenTrack = sTrack
+                isScreenSharing = true
+
+                val existingVideoTransceiver = pc.transceivers.firstOrNull {
+                    it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO
+                }
+                if (existingVideoTransceiver != null) {
+                    existingVideoTransceiver.sender.setTrack(sTrack, false)
+                    if (existingVideoTransceiver.direction != RtpTransceiver.RtpTransceiverDirection.SEND_RECV) {
+                        existingVideoTransceiver.direction = RtpTransceiver.RtpTransceiverDirection.SEND_RECV
+                        mediaConfigVersion++
+                        requestRenegotiation("startScreenShare_direction")
+                    }
+                } else {
+                    pc.addTrack(sTrack, listOf("tj_media_stream"))
+                    mediaConfigVersion++
+                    requestRenegotiation("startScreenShare_addTrack")
+                }
+
+                sendControlMessage(CONTROL_VIDEO_SCREEN)
+                Log.d(TAG, "Screen sharing started at ${capW}x${capH}@${SCREEN_SHARE_FPS}fps")
+                postMain {
+                    onScreenShareChanged(true)
+                    mainThreadLocalScreenMode = true
+                    mainThreadLocalTrack = sTrack
+                    bindLocalRendererOnMain(forceRebind = true)
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to start screen share", t)
+                cleanupScreenShareResources()
+                isScreenSharing = false
+                ScreenShareForegroundService.stop(appContext)
+                if (isVideoCall && isCameraEnabledDesired) {
+                    resumeCameraAfterScreenShare(factory, pc, eglCtx)
+                }
+                postMain {
+                    onScreenShareChanged(false)
+                    onScreenShareError(
+                        "Screen sharing could not start: ${t.localizedMessage ?: t.javaClass.simpleName}"
+                    )
+                }
+            }
+        }
+    }
+
+    fun stopScreenShare() {
+        runOnWebRtc {
+            if (!isScreenSharing) {
+                ScreenShareForegroundService.stop(appContext)
+                return@runOnWebRtc
+            }
+            stopScreenShareInternal(
+                resumeCamera = isVideoCall && isCameraEnabledDesired,
+                notifyUi = true
+            )
+        }
+    }
+
+    private fun stopScreenShareInternal(resumeCamera: Boolean, notifyUi: Boolean) {
+        val pc = peerConnection
+        val factory = peerConnectionFactory
+        val eglCtx = eglBase?.eglBaseContext
+
+        isScreenSharing = false
+        val videoTransceiver = pc?.transceivers?.firstOrNull {
+            it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO
+        }
+        try {
+            if (resumeCamera && localVideoTrack != null) {
+                videoTransceiver?.sender?.setTrack(localVideoTrack, false)
+            } else {
+                videoTransceiver?.sender?.setTrack(null, false)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Error detaching screen share sender track: ${t.message}")
+        }
+
+        cleanupScreenShareResources()
+        ScreenShareForegroundService.stop(appContext)
+
+        if (resumeCamera && factory != null && pc != null && eglCtx != null) {
+            resumeCameraAfterScreenShare(factory, pc, eglCtx)
+            sendControlMessage(CONTROL_VIDEO_CAMERA)
+        } else {
+            sendControlMessage(CONTROL_VIDEO_OFF)
+            if (notifyUi) {
+                postMain {
+                    onScreenShareChanged(false)
+                    mainThreadLocalScreenMode = false
+                    mainThreadLocalTrack = null
+                    activeLocalSink?.let { sink ->
+                        try {
+                            activeLocalSinkTrack?.removeSink(sink)
+                        } catch (_: Throwable) {
+                        }
+                        try {
+                            sink.clearImage()
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    activeLocalSink = null
+                    activeLocalSinkTrack = null
+                    onLocalVideoAvailable(false)
+                }
+            }
+        }
+    }
+
+    private fun resumeCameraAfterScreenShare(
+        factory: PeerConnectionFactory,
+        pc: PeerConnection,
+        eglCtx: EglBase.Context
+    ) {
+        var resumed = false
+        val existingTrack = localVideoTrack
+        val existingCapturer = cameraCapturer
+        if (existingTrack != null && existingCapturer != null) {
+            try {
+                existingCapturer.startCapture(640, 480, 24)
+                existingTrack.setEnabled(isCameraEnabledDesired)
+                val transceiver = pc.transceivers.firstOrNull {
+                    it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO
+                }
+                transceiver?.sender?.setTrack(existingTrack, false)
+                resumed = true
+                postMain {
+                    onScreenShareChanged(false)
+                    mainThreadLocalScreenMode = false
+                    mainThreadLocalTrack = existingTrack
+                    bindLocalRendererOnMain(forceRebind = true)
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Fast camera resume failed (${t.message}); recreating camera capturer")
+                try {
+                    existingTrack.dispose()
+                } catch (_: Throwable) {
+                }
+                localVideoTrack = null
+                cleanupLocalCameraCaptureResources()
+            }
+        }
+
+        if (!resumed) {
+            val startedCam = startLocalVideoCapture(factory, pc, eglCtx)
+            postMain {
+                onScreenShareChanged(false)
+                if (!startedCam) {
+                    mainThreadLocalScreenMode = false
+                    mainThreadLocalTrack = null
+                    onLocalVideoAvailable(false)
+                }
+            }
+        }
+    }
+
+    private fun cleanupScreenShareResources() {
+        try {
+            screenCapturer?.stopCapture()
+        } catch (_: Throwable) {
+        }
+        try {
+            screenCapturer?.dispose()
+        } catch (_: Throwable) {
+        }
+        screenCapturer = null
+        try {
+            screenSurfaceTextureHelper?.dispose()
+        } catch (_: Throwable) {
+        }
+        screenSurfaceTextureHelper = null
+        try {
+            localScreenTrack?.dispose()
+        } catch (_: Throwable) {
+        }
+        localScreenTrack = null
+        try {
+            screenVideoSource?.dispose()
+        } catch (_: Throwable) {
+        }
+        screenVideoSource = null
+    }
+
+    private fun attachControlDataChannel(dc: DataChannel?) {
+        if (dc == null) return
+        controlDataChannel = dc
+        dc.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previousAmount: Long) {}
+
+            override fun onStateChange() {
+                if (dc.state() == DataChannel.State.OPEN) {
+                    runOnWebRtc {
+                        val msg = latestControlMessage
+                        if (msg != null) {
+                            sendControlMessage(msg)
+                        } else if (isScreenSharing) {
+                            sendControlMessage(CONTROL_VIDEO_SCREEN)
+                        } else if (isVideoCall && isCameraEnabledDesired) {
+                            sendControlMessage(CONTROL_VIDEO_CAMERA)
+                        }
+                    }
+                }
+            }
+
+            override fun onMessage(buffer: DataChannel.Buffer?) {
+                val raw = buffer?.data ?: return
+                val bytes = ByteArray(raw.remaining())
+                raw.get(bytes)
+                val msg = String(bytes, StandardCharsets.UTF_8).trim()
+                handleControlMessage(msg)
+            }
+        })
+    }
+
+    private fun sendControlMessage(message: String) {
+        latestControlMessage = message
+        val dc = controlDataChannel ?: return
+        if (dc.state() != DataChannel.State.OPEN) return
+        try {
+            val bytes = message.toByteArray(StandardCharsets.UTF_8)
+            dc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
+        } catch (t: Throwable) {
+            Log.w(TAG, "sendControlMessage($message) failed: ${t.message}")
+        }
+    }
+
+    private fun handleControlMessage(message: String) {
+        Log.d(TAG, "Received remote control message: $message")
+        when (message) {
+            CONTROL_VIDEO_SCREEN -> {
+                postMain {
+                    mainThreadRemoteScreenMode = true
+                    onRemoteScreenShareChanged(true)
+                    remoteRenderer?.let { r ->
+                        if (r in initializedRenderers) {
+                            r.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+                        }
+                    }
+                }
+            }
+            CONTROL_VIDEO_CAMERA -> {
+                postMain {
+                    mainThreadRemoteScreenMode = false
+                    onRemoteScreenShareChanged(false)
+                    remoteRenderer?.let { r ->
+                        if (r in initializedRenderers) {
+                            r.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                        }
+                    }
+                }
+            }
+            CONTROL_VIDEO_OFF -> {
+                postMain {
+                    mainThreadRemoteScreenMode = false
+                    onRemoteScreenShareChanged(false)
+                    remoteRenderer?.let { r ->
+                        if (r in initializedRenderers) {
+                            r.setScalingType(RendererCommon.ScalingType.SCALE_ASPECT_FILL)
+                            r.clearImage()
+                        }
+                    }
+                    onRemoteVideoAvailable(false)
+                }
+            }
         }
     }
 
@@ -1204,6 +1619,14 @@ class WebRtcCallManager(
                     cameraCapturer?.dispose()
                 } catch (_: Throwable) {
                 }
+                cleanupScreenShareResources()
+                ScreenShareForegroundService.stop(appContext)
+                try {
+                    controlDataChannel?.unregisterObserver()
+                    controlDataChannel?.dispose()
+                } catch (_: Throwable) {
+                }
+                controlDataChannel = null
                 try {
                     surfaceTextureHelper?.dispose()
                 } catch (_: Throwable) {
@@ -1251,12 +1674,7 @@ class WebRtcCallManager(
     private fun buildSdpConstraints(iceRestart: Boolean): MediaConstraints {
         return MediaConstraints().apply {
             mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveAudio", "true"))
-            mandatory.add(
-                MediaConstraints.KeyValuePair(
-                    "OfferToReceiveVideo",
-                    if (isVideoCall) "true" else "false"
-                )
-            )
+            mandatory.add(MediaConstraints.KeyValuePair("OfferToReceiveVideo", "true"))
             if (iceRestart) {
                 mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
             }
@@ -1370,7 +1788,14 @@ class WebRtcCallManager(
         }
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>?) {}
         override fun onRemoveStream(stream: MediaStream?) {}
-        override fun onDataChannel(dataChannel: DataChannel?) {}
+        override fun onDataChannel(dataChannel: DataChannel?) {
+            Log.d(TAG, "onDataChannel received: ${dataChannel?.label()}")
+            runOnWebRtc {
+                if (dataChannel?.label() == "tj_control") {
+                    attachControlDataChannel(dataChannel)
+                }
+            }
+        }
         override fun onRenegotiationNeeded() {
             Log.d(TAG, "PeerConnection onRenegotiationNeeded")
             runOnWebRtc {
@@ -1403,6 +1828,10 @@ class WebRtcCallManager(
         const val TAG = "WebRtcCallManager"
         const val MAX_RECONNECT_ATTEMPTS = 2
         const val CONNECTING_STALL_TIMEOUT_MS = 20_000L
+        private const val SCREEN_SHARE_FPS = 20
+        private const val CONTROL_VIDEO_SCREEN = "video_mode:screen"
+        private const val CONTROL_VIDEO_CAMERA = "video_mode:camera"
+        private const val CONTROL_VIDEO_OFF = "video_mode:off"
         val factoryInitialized = AtomicBoolean(false)
 
         fun ensureFactoryInitialized(context: Context) {
@@ -1411,6 +1840,25 @@ class WebRtcCallManager(
                     .createInitializationOptions()
                 PeerConnectionFactory.initialize(options)
             }
+        }
+
+        /**
+         * Scales screen dimensions cleanly within 1280px max edge and rounds both width & height
+         * to multiples of 16 so hardware VP8/H264 encoders never reject odd screen sizes.
+         */
+        internal fun computeScreenShareCaptureSize(
+            displayWidth: Int,
+            displayHeight: Int
+        ): Pair<Int, Int> {
+            val safeW = displayWidth.coerceAtLeast(320)
+            val safeH = displayHeight.coerceAtLeast(320)
+            val maxEdge = max(safeW, safeH)
+            val scale = if (maxEdge > 1280) 1280f / maxEdge.toFloat() else 1f
+            val scaledW = (safeW * scale).roundToInt().coerceAtLeast(320)
+            val scaledH = (safeH * scale).roundToInt().coerceAtLeast(320)
+            val alignedW = ((scaledW + 8) / 16 * 16).coerceIn(320, 1280)
+            val alignedH = ((scaledH + 8) / 16 * 16).coerceIn(320, 1280)
+            return alignedW to alignedH
         }
 
         internal fun hasVideoMediaSection(sdp: String): Boolean =

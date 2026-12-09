@@ -1,6 +1,12 @@
 package com.example.data.repository
 
+import android.content.Context
+import android.net.Uri
+import android.util.Log
 import com.example.core.OperationType
+import com.example.core.VideoMediaMetadata
+import com.example.core.VideoUploadState
+import com.example.core.VideoUtils
 import com.example.core.handleFirestoreError
 import com.example.data.model.AppNotification
 import com.example.data.model.Friendship
@@ -23,13 +29,16 @@ import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -38,11 +47,39 @@ import java.util.UUID
  */
 class SocialRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val cloudinaryClient: CloudinaryUploadClient = CloudinaryUploadClient()
 ) {
     private fun requireUserId(): String {
         return auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+    }
+
+    private suspend fun requireFirebaseIdToken(forceRefresh: Boolean = false): String {
+        val user = auth.currentUser
+            ?: throw IllegalStateException("Please sign in with Google before uploading.")
+        val token = user.getIdToken(forceRefresh).await()?.token
+        if (token.isNullOrBlank()) {
+            throw IllegalStateException("Unable to verify Google Sign-In session. Please sign in again.")
+        }
+        return token
+    }
+
+    private suspend fun <T> withRefreshedTokenOn401(
+        initialToken: String? = null,
+        onTokenResolved: (String) -> Unit = {},
+        block: suspend (String) -> T
+    ): T {
+        val firstToken = initialToken ?: requireFirebaseIdToken(forceRefresh = false)
+        onTokenResolved(firstToken)
+        return try {
+            block(firstToken)
+        } catch (err: CloudinaryHttpException) {
+            if (err.statusCode != 401) throw err
+            val refreshed = requireFirebaseIdToken(forceRefresh = true)
+            onTokenResolved(refreshed)
+            block(refreshed)
+        }
     }
 
     private fun <T> Flow<T>.logAndRethrow(uid: String, path: String, op: OperationType = OperationType.LIST): Flow<T> =
@@ -670,6 +707,218 @@ class SocialRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
+        }
+    }
+
+    suspend fun createVideoStory(
+        context: Context,
+        author: PublicProfile,
+        caption: String,
+        backgroundHex: String,
+        videoUri: Uri,
+        metadata: VideoMediaMetadata,
+        hd: Boolean = false,
+        onCancelHandle: ((() -> Unit)?) -> Unit = {},
+        onProgress: (VideoUploadState.Uploading) -> Unit = {}
+    ): Result<String> {
+        val storyId = "story_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "stories/$storyId"
+        var uploadedThumbPublicId: String? = null
+        var uploadedVideoPublicId: String? = null
+        var cachedIdToken: String? = null
+
+        return try {
+            val uid = requireUserId()
+            val trimmed = caption.trim()
+            require(trimmed.length <= 300) { "Story caption cannot exceed 300 characters." }
+            VideoUtils.validateStoryVideoMetadata(metadata.fileSizeBytes, metadata.durationMs)?.let { msg ->
+                throw IllegalArgumentException(msg)
+            }
+
+            val idToken = requireFirebaseIdToken()
+            cachedIdToken = idToken
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.05f,
+                    bytesTransferred = 0L,
+                    totalBytes = metadata.fileSizeBytes,
+                    stageLabel = if (hd) "Authorizing HD Story..." else "Authorizing Story upload..."
+                )
+            )
+            val videoGrant = withRefreshedTokenOn401(
+                initialToken = cachedIdToken,
+                onTokenResolved = { cachedIdToken = it }
+            ) { activeToken ->
+                cloudinaryClient.requestUploadSignature(
+                    firebaseIdToken = activeToken,
+                    videoId = storyId,
+                    resourceType = "video",
+                    fileSizeBytes = metadata.fileSizeBytes
+                )
+            }
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.08f,
+                    bytesTransferred = 0L,
+                    totalBytes = metadata.fileSizeBytes,
+                    stageLabel = if (hd) "Uploading HD Story video..." else "Uploading Story video..."
+                )
+            )
+            val videoAsset = cloudinaryClient.uploadContentUri(
+                context = context.applicationContext,
+                grant = videoGrant,
+                contentUri = videoUri,
+                fileName = "video.${metadata.fileExtension}",
+                mimeType = metadata.mimeType,
+                expectedSizeBytes = metadata.fileSizeBytes,
+                onCallCreated = { call -> onCancelHandle(call?.let { { it.cancel() } }) },
+                onProgress = { state ->
+                    onProgress(
+                        if (hd) state.copy(stageLabel = "Uploading HD Story video...") else state
+                    )
+                }
+            )
+            uploadedVideoPublicId = videoAsset.publicId
+            onCancelHandle(null)
+
+            val thumbnailUrl = CloudinaryUploadClient.buildFallbackVideoThumbnailUrl(videoAsset.secureUrl)
+
+            val resolvedDurationMs = if (metadata.durationMs > 0L) {
+                metadata.durationMs
+            } else {
+                (videoAsset.durationSec * 1000.0).toLong().coerceIn(0L, VideoUtils.MAX_STORY_DURATION_MS)
+            }
+            if (resolvedDurationMs > VideoUtils.MAX_STORY_DURATION_MS) {
+                throw IllegalArgumentException("Story videos must be 3 minutes or shorter.")
+            }
+            val resolvedFileSize = metadata.fileSizeBytes.coerceIn(1L, VideoUtils.MAX_VIDEO_FILE_SIZE_BYTES)
+
+            onProgress(
+                VideoUploadState.Uploading(
+                    progress = 0.98f,
+                    bytesTransferred = resolvedFileSize,
+                    totalBytes = resolvedFileSize,
+                    stageLabel = "Publishing Story..."
+                )
+            )
+
+            val payload = mutableMapOf<String, Any>(
+                "authorId" to uid,
+                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
+                "caption" to trimmed,
+                "backgroundHex" to backgroundHex.take(7),
+                "videoUrl" to videoAsset.secureUrl.take(2048),
+                "storagePath" to videoAsset.publicId.take(256),
+                "mimeType" to metadata.mimeType.take(64),
+                "fileSizeBytes" to resolvedFileSize,
+                "durationMs" to resolvedDurationMs,
+                "visibility" to "public",
+                "viewersCount" to 0L,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            if (author.avatarUrl.isNotBlank()) {
+                payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            }
+            if (thumbnailUrl.isNotBlank()) {
+                payload["thumbnailUrl"] = thumbnailUrl.take(2048)
+            }
+            if (!uploadedThumbPublicId.isNullOrBlank()) {
+                payload["thumbnailStoragePath"] = uploadedThumbPublicId.take(256)
+            }
+
+            db.collection("stories").document(storyId).set(payload).await()
+            Result.success(storyId)
+        } catch (e: CancellationException) {
+            onCancelHandle(null)
+            cleanupOrphanStoryAssets(
+                idToken = cachedIdToken,
+                storyId = storyId,
+                hasVideo = uploadedVideoPublicId != null,
+                hasThumbnail = uploadedThumbPublicId != null
+            )
+            throw e
+        } catch (e: Exception) {
+            onCancelHandle(null)
+            cleanupOrphanStoryAssets(
+                idToken = cachedIdToken,
+                storyId = storyId,
+                hasVideo = uploadedVideoPublicId != null,
+                hasThumbnail = uploadedThumbPublicId != null
+            )
+            if (e is FirebaseFirestoreException) {
+                handleFirestoreError(e, OperationType.CREATE, path)
+            }
+            val friendlyMessage = when {
+                e is IOException && e.message?.contains("Canceled", ignoreCase = true) == true ->
+                    "Story upload was cancelled."
+                e is IOException ->
+                    e.message ?: "Network error while uploading Story video. Please try again."
+                else -> e.message ?: "Story video upload failed."
+            }
+            Log.e("SocialRepository", "Story video upload failed ($storyId): $friendlyMessage", e)
+            Result.failure(IllegalStateException(friendlyMessage, e))
+        }
+    }
+
+    suspend fun deleteStory(story: Story): Result<Unit> {
+        val path = "stories/${story.id}"
+        return try {
+            val uid = requireUserId()
+            require(story.authorId == uid) { "You can only delete your own Story." }
+
+            if (story.videoUrl.isNotBlank() && (
+                    story.storagePath.startsWith("tj_chatt/videos/$uid/") ||
+                        story.videoUrl.contains("res.cloudinary.com", ignoreCase = true)
+                    )
+            ) {
+                val targetResource = if (story.thumbnailStoragePath.isNotBlank()) "both" else "video"
+                withRefreshedTokenOn401 { activeToken ->
+                    cloudinaryClient.deleteVideoAssets(
+                        firebaseIdToken = activeToken,
+                        videoId = story.id,
+                        resourceType = targetResource
+                    )
+                }
+            }
+
+            db.collection("stories").document(story.id).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is FirebaseFirestoreException) {
+                handleFirestoreError(e, OperationType.DELETE, path)
+            }
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun cleanupOrphanStoryAssets(
+        idToken: String?,
+        storyId: String,
+        hasVideo: Boolean,
+        hasThumbnail: Boolean
+    ) {
+        if (idToken.isNullOrBlank() || (!hasVideo && !hasThumbnail)) return
+        val resourceType = when {
+            hasVideo && hasThumbnail -> "both"
+            hasVideo -> "video"
+            else -> "image"
+        }
+        withContext(NonCancellable) {
+            try {
+                withRefreshedTokenOn401(initialToken = idToken) { activeToken ->
+                    cloudinaryClient.deleteVideoAssets(
+                        firebaseIdToken = activeToken,
+                        videoId = storyId,
+                        resourceType = resourceType
+                    )
+                }
+            } catch (t: Throwable) {
+                Log.w("SocialRepository", "Orphan Story Cloudinary cleanup skipped ($storyId): ${t.message}")
+            }
         }
     }
 

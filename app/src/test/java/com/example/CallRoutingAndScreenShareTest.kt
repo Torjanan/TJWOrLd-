@@ -1,0 +1,131 @@
+package com.example
+
+import com.example.call.CallAudioRoute
+import com.example.call.CallAudioRoutingLogic
+import com.example.call.WebRtcCallManager
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CallRoutingAndScreenShareTest {
+
+    @Test
+    fun resolveInitialRoute_prioritizesBluetoothEvenOnVideoCalls() {
+        val availableWithBt = setOf(
+            CallAudioRoute.SPEAKER,
+            CallAudioRoute.EARPIECE,
+            CallAudioRoute.BLUETOOTH
+        )
+        assertEquals(
+            CallAudioRoute.BLUETOOTH,
+            CallAudioRoutingLogic.resolveInitialRoute(availableWithBt, isVideoCall = true)
+        )
+        assertEquals(
+            CallAudioRoute.BLUETOOTH,
+            CallAudioRoutingLogic.resolveInitialRoute(availableWithBt, isVideoCall = false)
+        )
+    }
+
+    @Test
+    fun resolveInitialRoute_prioritizesWiredHeadsetOverSpeaker() {
+        val availableWithHeadset = setOf(
+            CallAudioRoute.SPEAKER,
+            CallAudioRoute.WIRED_HEADSET
+        )
+        assertEquals(
+            CallAudioRoute.WIRED_HEADSET,
+            CallAudioRoutingLogic.resolveInitialRoute(availableWithHeadset, isVideoCall = true)
+        )
+    }
+
+    @Test
+    fun resolveInitialRoute_usesSpeakerForVideoAndEarpieceForVoiceWithoutExternalAudio() {
+        val phoneOnly = setOf(CallAudioRoute.EARPIECE, CallAudioRoute.SPEAKER)
+        assertEquals(
+            CallAudioRoute.SPEAKER,
+            CallAudioRoutingLogic.resolveInitialRoute(phoneOnly, isVideoCall = true)
+        )
+        assertEquals(
+            CallAudioRoute.EARPIECE,
+            CallAudioRoutingLogic.resolveInitialRoute(phoneOnly, isVideoCall = false)
+        )
+    }
+
+    @Test
+    fun resolveRouteOnDeviceChange_switchesWhenBluetoothConnectsAndFallsBackWhenDisconnected() {
+        val beforeBt = setOf(CallAudioRoute.EARPIECE, CallAudioRoute.SPEAKER)
+        val withBt = setOf(CallAudioRoute.EARPIECE, CallAudioRoute.SPEAKER, CallAudioRoute.BLUETOOTH)
+
+        // Mid-call Bluetooth connection automatically switches from Speaker -> Bluetooth
+        assertEquals(
+            CallAudioRoute.BLUETOOTH,
+            CallAudioRoutingLogic.resolveRouteOnDeviceChange(
+                currentRoute = CallAudioRoute.SPEAKER,
+                previousAvailable = beforeBt,
+                newAvailable = withBt,
+                isVideoCall = true
+            )
+        )
+
+        // User explicitly switched to Speaker while Bluetooth remains connected -> respect Speaker
+        assertEquals(
+            CallAudioRoute.SPEAKER,
+            CallAudioRoutingLogic.resolveRouteOnDeviceChange(
+                currentRoute = CallAudioRoute.SPEAKER,
+                previousAvailable = withBt,
+                newAvailable = withBt,
+                isVideoCall = true
+            )
+        )
+
+        // Bluetooth disconnects while active -> fall back cleanly
+        assertEquals(
+            CallAudioRoute.SPEAKER,
+            CallAudioRoutingLogic.resolveRouteOnDeviceChange(
+                currentRoute = CallAudioRoute.BLUETOOTH,
+                previousAvailable = withBt,
+                newAvailable = beforeBt,
+                isVideoCall = true
+            )
+        )
+        assertEquals(
+            CallAudioRoute.EARPIECE,
+            CallAudioRoutingLogic.resolveRouteOnDeviceChange(
+                currentRoute = CallAudioRoute.BLUETOOTH,
+                previousAvailable = withBt,
+                newAvailable = beforeBt,
+                isVideoCall = false
+            )
+        )
+    }
+
+    @Test
+    fun nextRoute_cyclesAcrossOrderedAvailableRoutes() {
+        val ordered = CallAudioRoutingLogic.orderedRoutes(
+            setOf(CallAudioRoute.EARPIECE, CallAudioRoute.BLUETOOTH, CallAudioRoute.SPEAKER)
+        )
+        assertEquals(
+            listOf(CallAudioRoute.BLUETOOTH, CallAudioRoute.SPEAKER, CallAudioRoute.EARPIECE),
+            ordered
+        )
+        assertEquals(CallAudioRoute.SPEAKER, CallAudioRoutingLogic.nextRoute(CallAudioRoute.BLUETOOTH, ordered))
+        assertEquals(CallAudioRoute.EARPIECE, CallAudioRoutingLogic.nextRoute(CallAudioRoute.SPEAKER, ordered))
+        assertEquals(CallAudioRoute.BLUETOOTH, CallAudioRoutingLogic.nextRoute(CallAudioRoute.EARPIECE, ordered))
+    }
+
+    @Test
+    fun computeScreenShareCaptureSize_clampsMaxDimensionAndAlignsTo16() {
+        val (portraitW, portraitH) = WebRtcCallManager.computeScreenShareCaptureSize(1080, 2400)
+        assertTrue(portraitW in 320..1280)
+        assertTrue(portraitH in 320..1280)
+        assertEquals(0, portraitW % 16)
+        assertEquals(0, portraitH % 16)
+        assertTrue(portraitH > portraitW)
+
+        val (landscapeW, landscapeH) = WebRtcCallManager.computeScreenShareCaptureSize(2560, 1440)
+        assertEquals(1280, landscapeW)
+        assertEquals(720, landscapeH)
+        assertEquals(0, landscapeW % 16)
+        assertEquals(0, landscapeH % 16)
+    }
+}

@@ -95,7 +95,18 @@ service cloud.firestore {
              data.caption is string && data.caption.size() <= 300 &&
              data.backgroundHex is string && data.backgroundHex.size() == 7 &&
              (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 160000)) &&
-             (data.caption.size() > 0 || ('photoBase64' in data && data.photoBase64.size() > 0)) &&
+             (!('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() >= 8 && data.videoUrl.size() <= 2048 && data.videoUrl.matches('^https://.*'))) &&
+             (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() >= 8 && data.thumbnailUrl.size() <= 2048 && data.thumbnailUrl.matches('^https://.*'))) &&
+             (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() >= 5 && data.storagePath.size() <= 256 && data.storagePath.matches('^(tj_chatt/)?videos/' + data.authorId + '/.*'))) &&
+             (!('thumbnailStoragePath' in data) || (data.thumbnailStoragePath is string && data.thumbnailStoragePath.size() >= 5 && data.thumbnailStoragePath.size() <= 256 && data.thumbnailStoragePath.matches('^(tj_chatt/)?videos/' + data.authorId + '/.*'))) &&
+             (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64 && data.mimeType.matches('^video/.*'))) &&
+             (!('fileSizeBytes' in data) || (data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600)) &&
+             (!('durationMs' in data) || (data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 180000)) &&
+             (
+               data.caption.size() > 0 ||
+               ('photoBase64' in data && data.photoBase64.size() > 0) ||
+               ('videoUrl' in data && data.videoUrl.size() > 0)
+             ) &&
              data.visibility == 'public' &&
              data.viewersCount is int && data.viewersCount >= 0 &&
              isValidTimestamp(data.createdAt);
@@ -543,7 +554,11 @@ service cloud.firestore {
                        incoming().authorId == request.auth.uid &&
                        incoming().viewersCount == 0 &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'caption', 'backgroundHex', 'visibility', 'viewersCount', 'createdAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorAvatarUrl', 'caption', 'backgroundHex', 'photoBase64', 'visibility', 'viewersCount', 'createdAt']) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorName', 'authorAvatarUrl', 'caption', 'backgroundHex',
+                         'photoBase64', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath',
+                         'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'viewersCount', 'createdAt'
+                       ]) &&
                        isValidStory(incoming());
 
       allow update: if isSignedIn() && isValidId(storyId) &&

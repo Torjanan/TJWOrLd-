@@ -1,14 +1,26 @@
 package com.example.ui.components
 
 import android.content.Intent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
@@ -32,7 +45,9 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
@@ -40,7 +55,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,17 +71,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -81,25 +100,134 @@ import com.example.core.LocalAppStrings
 import com.example.data.model.Conversation
 import com.example.data.model.Post
 import com.example.data.model.PublicProfile
+import com.example.ui.theme.CosmicPink
+import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.EmeraldDark
 import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldNeon
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.EmeraldTeal
+import com.example.ui.theme.GoldenAmber
+import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.SkyCyan
+import com.example.ui.theme.SpecularWhiteHigh
+import com.example.ui.theme.SpecularWhiteLow
+import com.example.ui.theme.TjUniverseSection
+import com.example.ui.theme.UniverseGlassDark
+import com.example.ui.theme.UniverseGlassLight
+import com.example.ui.theme.UniverseVoid
+import com.example.ui.theme.VioletNeon
+import com.example.ui.theme.YellowHeartGold
+import com.example.ui.theme.accent
 import com.google.firebase.Timestamp
 import java.util.concurrent.TimeUnit
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * Branded glowing emerald TJ orb featuring the creator portrait and bold TJ emblem,
+ * Futuristic 3D orbital emblem for TJ CHATT DIGITAL UNIVERSE, combining tilted planetary rings,
+ * multicolor nebula depth, and the signature TJ core without heavy GPU overhead.
+ */
+@Composable
+fun UniverseOrbitalLogo(
+    size: Dp = 112.dp,
+    animate: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val orbitAngle = if (animate) {
+        val transition = rememberInfiniteTransition(label = "universe_orbit")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "orbit_deg"
+        ).value
+    } else {
+        28f
+    }
+
+    Box(
+        modifier = modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val minDim = this.size.minDimension
+            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+            val radius = minDim / 2f
+
+            // Ambient holographic nebula halo
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        SkyCyan.copy(alpha = 0.42f),
+                        RoyalPurple.copy(alpha = 0.28f),
+                        CosmicPink.copy(alpha = 0.12f),
+                        Color.Transparent
+                    ),
+                    center = center,
+                    radius = radius
+                ),
+                radius = radius,
+                center = center
+            )
+
+            // Outer tilted orbital ring 1
+            rotate(degrees = orbitAngle * 0.6f, pivot = center) {
+                drawOval(
+                    brush = Brush.linearGradient(
+                        colors = listOf(NeonCyan, RoyalPurple, CosmicPink, YellowHeartGold)
+                    ),
+                    topLeft = Offset(center.x - radius * 0.94f, center.y - radius * 0.36f),
+                    size = Size(radius * 1.88f, radius * 0.72f),
+                    style = Stroke(width = (minDim * 0.032f).coerceAtLeast(2.2f))
+                )
+            }
+
+            // Counter-tilted orbital ring 2
+            rotate(degrees = -orbitAngle * 0.45f - 48f, pivot = center) {
+                drawOval(
+                    brush = Brush.linearGradient(
+                        colors = listOf(EmeraldNeon, SkyCyan, VioletNeon)
+                    ),
+                    topLeft = Offset(center.x - radius * 0.86f, center.y - radius * 0.32f),
+                    size = Size(radius * 1.72f, radius * 0.64f),
+                    style = Stroke(width = (minDim * 0.025f).coerceAtLeast(1.8f))
+                )
+            }
+
+            // Orbiting energy satellite node
+            val rad = Math.toRadians(orbitAngle.toDouble())
+            val satX = center.x + (radius * 0.80f * cos(rad)).toFloat()
+            val satY = center.y + (radius * 0.34f * sin(rad)).toFloat()
+            drawCircle(
+                color = YellowHeartGold,
+                radius = (minDim * 0.048f).coerceAtLeast(3.2f),
+                center = Offset(satX, satY)
+            )
+        }
+
+        // Inner TJ creator core orb
+        TjBrandOrb(size = size * 0.66f)
+    }
+}
+
+/**
+ * Branded glowing TJ orb featuring the creator portrait and bold TJ emblem,
  * shown on Splash, Auth, and app headers.
  */
 @Composable
 fun TjBrandOrb(
     size: Dp = 96.dp,
+    accentColors: List<Color> = listOf(EmeraldNeon, SkyCyan, VioletNeon),
     modifier: Modifier = Modifier
 ) {
-    val photoSize = size * 0.82f
+    val photoSize = size * 0.80f
     val badgeHeight = (size.value * 0.30f).dp.coerceAtLeast(14.dp)
     val badgeFontSize = (size.value * 0.16f).coerceAtLeast(8.5f).sp
     Box(
@@ -112,8 +240,8 @@ fun TjBrandOrb(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        EmeraldNeon.copy(alpha = 0.52f),
-                        EmeraldPrimary.copy(alpha = 0.18f),
+                        accentColors.first().copy(alpha = 0.50f),
+                        accentColors.last().copy(alpha = 0.22f),
                         Color.Transparent
                     ),
                     center = center,
@@ -123,12 +251,10 @@ fun TjBrandOrb(
                 center = center
             )
             drawCircle(
-                brush = Brush.linearGradient(
-                    colors = listOf(EmeraldNeon, EmeraldPrimary)
-                ),
-                radius = radius * 0.86f,
+                brush = Brush.linearGradient(colors = accentColors),
+                radius = radius * 0.85f,
                 center = center,
-                style = Stroke(width = (size.toPx() * 0.045f).coerceAtLeast(2.5f))
+                style = Stroke(width = (size.toPx() * 0.048f).coerceAtLeast(2.2f))
             )
         }
         Image(
@@ -143,8 +269,10 @@ fun TjBrandOrb(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .clip(RoundedCornerShape(50))
-                .background(EmeraldDeep)
-                .border(1.5.dp, EmeraldNeon, RoundedCornerShape(50))
+                .background(
+                    Brush.horizontalGradient(listOf(UniverseVoid, EmeraldDark))
+                )
+                .border(1.3.dp, accentColors.first(), RoundedCornerShape(50))
                 .padding(horizontal = (size.value * 0.06f).dp.coerceAtLeast(4.dp), vertical = 1.dp),
             contentAlignment = Alignment.Center
         ) {
@@ -162,8 +290,121 @@ fun TjBrandOrb(
 }
 
 /**
- * Reusable emerald gradient top bar matching the TJ CHATT header style.
- * Always displays the TJ portrait emblem in the heading unless explicitly disabled.
+ * Lightweight ambient spatial backdrop giving translucent glass cards luminous depth
+ * across Midnight Obsidian (dark) and Clean Editorial Glass (light) themes.
+ */
+@Composable
+fun SpatialBackdrop(
+    isDark: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            if (isDark) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            RoyalPurple.copy(alpha = 0.16f),
+                            ElectricBlue.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.14f, h * 0.12f),
+                        radius = w * 0.72f
+                    ),
+                    center = Offset(w * 0.14f, h * 0.12f),
+                    radius = w * 0.72f
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            SkyCyan.copy(alpha = 0.11f),
+                            EmeraldTeal.copy(alpha = 0.06f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.88f, h * 0.56f),
+                        radius = w * 0.68f
+                    ),
+                    center = Offset(w * 0.88f, h * 0.56f),
+                    radius = w * 0.68f
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            CosmicPink.copy(alpha = 0.09f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.25f, h * 0.88f),
+                        radius = w * 0.60f
+                    ),
+                    center = Offset(w * 0.25f, h * 0.88f),
+                    radius = w * 0.60f
+                )
+            } else {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            SkyCyan.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.85f, h * 0.10f),
+                        radius = w * 0.65f
+                    ),
+                    center = Offset(w * 0.85f, h * 0.10f),
+                    radius = w * 0.65f
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            RoyalPurple.copy(alpha = 0.06f),
+                            Color.Transparent
+                        ),
+                        center = Offset(w * 0.15f, h * 0.75f),
+                        radius = w * 0.58f
+                    ),
+                    center = Offset(w * 0.15f, h * 0.75f),
+                    radius = w * 0.58f
+                )
+            }
+        }
+        content()
+    }
+}
+
+/**
+ * Reusable spatial frosted glass container with top-lit specular hairline border.
+ */
+@Composable
+fun UniverseGlassCard(
+    modifier: Modifier = Modifier,
+    borderColors: List<Color> = listOf(SpecularWhiteHigh, SkyCyan.copy(alpha = 0.35f), SpecularWhiteLow),
+    cornerRadius: Dp = 26.dp,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f || isSystemInDarkTheme() && MaterialTheme.colorScheme.surface.red < 0.2f
+    val containerColor = if (isDark) UniverseGlassDark else UniverseGlassLight
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(cornerRadius),
+        color = containerColor,
+        border = BorderStroke(
+            width = 0.9.dp,
+            brush = Brush.verticalGradient(borderColors)
+        ),
+        shadowElevation = if (isDark) 0.dp else 2.dp
+    ) {
+        Column(content = content)
+    }
+}
+
+/**
+ * Sleek translucent spatial glass top bar supporting per-section atmospheric accents.
  */
 @Composable
 fun EmeraldHeaderBar(
@@ -172,46 +413,57 @@ fun EmeraldHeaderBar(
     showBack: Boolean = false,
     showLogo: Boolean = true,
     onBack: () -> Unit = {},
+    section: TjUniverseSection = TjUniverseSection.HOME,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    Surface(
-        color = Color.Transparent,
+    val themeAccent = section.accent()
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.horizontalGradient(
-                    colors = listOf(EmeraldDeep, EmeraldDark, Color(0xFF0A4D27))
-                )
-            )
+            .background(Brush.verticalGradient(colors = themeAccent.headerGradient))
     ) {
         Row(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showBack) {
-                IconButton(
+                Surface(
                     onClick = onBack,
-                    modifier = Modifier.minimumInteractiveComponentSize()
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.10f),
+                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.22f)),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .minimumInteractiveComponentSize()
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = Color.White
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.width(10.dp))
             }
             if (showLogo) {
-                TjBrandOrb(size = if (showBack) 34.dp else 40.dp)
+                TjBrandOrb(
+                    size = if (showBack) 34.dp else 40.dp,
+                    accentColors = listOf(themeAccent.accentSecondary, themeAccent.accent, EmeraldNeon)
+                )
                 Spacer(modifier = Modifier.width(10.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
                     color = Color.White,
+                    letterSpacing = 0.3.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -219,7 +471,7 @@ fun EmeraldHeaderBar(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldNeon,
+                        color = themeAccent.accentSecondary.copy(alpha = 0.92f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -227,14 +479,167 @@ fun EmeraldHeaderBar(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 content = actions
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.18f),
+                            themeAccent.accent.copy(alpha = 0.55f),
+                            themeAccent.accentSecondary.copy(alpha = 0.55f),
+                            Color.White.copy(alpha = 0.15f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+    }
+}
+
+/**
+ * Spatial glass pill segmented selector with specular rim and luminous active capsule.
+ */
+@Composable
+fun TjSegmentedTabs(
+    tabs: List<String>,
+    selectedIndex: Int,
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    testTags: List<String> = emptyList(),
+    activeColor: Color = MaterialTheme.colorScheme.primary
+) {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(50),
+        color = if (isDark) Color(0xA60E152B) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+        border = BorderStroke(
+            width = 0.9.dp,
+            brush = Brush.verticalGradient(
+                if (isDark) listOf(SpecularWhiteHigh, SpecularWhiteLow)
+                else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            )
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                val bgColor by animateColorAsState(
+                    targetValue = if (selected) activeColor else Color.Transparent,
+                    label = "tab_bg_$index"
+                )
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "tab_fg_$index"
+                )
+                val tag = testTags.getOrNull(index).orEmpty()
+                Surface(
+                    onClick = { onSelectTab(index) },
+                    shape = RoundedCornerShape(50),
+                    color = bgColor,
+                    border = if (selected) BorderStroke(0.8.dp, Color.White.copy(alpha = 0.35f)) else null,
+                    shadowElevation = if (selected) 3.dp else 0.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier)
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Yellow Heart 💛 reaction pill used across Feed Posts, Videos, and Reels.
+ */
+@Composable
+fun YellowHeartButton(
+    isLiked: Boolean,
+    count: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    darkBackdrop: Boolean = false
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (isLiked) 1.08f else 1f,
+        label = "yellow_heart_scale"
+    )
+    val bgColor = when {
+        isLiked && darkBackdrop -> YellowHeartGold.copy(alpha = 0.24f)
+        isLiked -> YellowHeartGold.copy(alpha = 0.18f)
+        darkBackdrop -> Color.White.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    }
+    val borderColor = if (isLiked) YellowHeartGold.copy(alpha = 0.72f) else Color.Transparent
+    val textColor = when {
+        isLiked && darkBackdrop -> YellowHeartGold
+        isLiked -> GoldenAmber
+        darkBackdrop -> Color.White
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                contentDescription = if (isLiked) "Yellow heart liked" else "Like with yellow heart",
+                tint = if (isLiked) YellowHeartGold else textColor,
+                modifier = Modifier
+                    .size(18.dp)
+                    .scale(scale)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isLiked) "$count 💛" else "$count",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (isLiked) FontWeight.Bold else FontWeight.SemiBold,
+                color = textColor
             )
         }
     }
 }
 
 /**
- * Displays user avatar from Base64, remote URL, or emerald initials with optional online indicator.
+ * Displays user avatar from Base64, remote URL, or gradient initials with optional online indicator.
  */
 @Composable
 fun UserAvatar(
@@ -244,6 +649,7 @@ fun UserAvatar(
     size: Dp = 44.dp,
     isOnline: Boolean = false,
     showVerifiedBadge: Boolean = false,
+    ringColors: List<Color> = listOf(EmeraldPrimary, SkyCyan, RoyalPurple),
     modifier: Modifier = Modifier
 ) {
     val decodedBitmap = remember(avatarBase64) {
@@ -254,9 +660,8 @@ fun UserAvatar(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(listOf(EmeraldPrimary, EmeraldDark))
-                ),
+                .background(Brush.linearGradient(ringColors))
+                .border(1.4.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             when {
@@ -308,7 +713,7 @@ fun UserAvatar(
             Icon(
                 imageVector = Icons.Filled.CheckCircle,
                 contentDescription = "Verified",
-                tint = EmeraldBright,
+                tint = SkyCyan,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size((size.value * 0.30f).dp.coerceAtLeast(14.dp))
@@ -336,7 +741,7 @@ fun OfflineBanner(isOffline: Boolean) {
             Icon(
                 imageVector = Icons.Filled.CloudOff,
                 contentDescription = strings.offlineQueued,
-                tint = EmeraldNeon,
+                tint = YellowHeartGold,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -356,31 +761,112 @@ fun OnlineSyncPill(
 ) {
     val strings = LocalAppStrings.current
     val (icon, text, tint) = when {
-        isOffline -> Triple(Icons.Filled.CloudOff, strings.offlineQueued, Color(0xFFFBBF24))
-        isSyncing -> Triple(Icons.Filled.CloudSync, strings.syncingNow, EmeraldNeon)
+        isOffline -> Triple(Icons.Filled.CloudOff, strings.offlineQueued, YellowHeartGold)
+        isSyncing -> Triple(Icons.Filled.CloudSync, strings.syncingNow, SkyCyan)
         else -> Triple(Icons.Filled.CloudDone, strings.onlineSynced, EmeraldNeon)
     }
     Surface(
-        color = Color.White.copy(alpha = 0.14f),
+        color = Color.White.copy(alpha = 0.10f),
+        border = BorderStroke(0.85.dp, Color.White.copy(alpha = 0.22f)),
         shape = RoundedCornerShape(50)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = text,
                 tint = tint,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(12.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
+                color = Color.White.copy(alpha = 0.94f),
                 maxLines = 1
             )
+        }
+    }
+}
+
+@Composable
+fun HdQualityToggleChip(
+    hdEnabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    detailText: String? = null,
+    testTag: String = "hd_quality_toggle"
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (hdEnabled) {
+            ElectricBlue.copy(alpha = 0.16f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+        },
+        label = "hd_chip_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (hdEnabled) {
+            NeonCyan
+        } else {
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+        },
+        label = "hd_chip_border"
+    )
+    Surface(
+        onClick = { if (enabled) onToggle(!hdEnabled) },
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = containerColor,
+        border = BorderStroke(1.2.dp, borderColor),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (hdEnabled) ElectricBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))
+                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Hd,
+                    contentDescription = if (hdEnabled) "HD quality enabled" else "Standard quality",
+                    tint = if (hdEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Column {
+                Text(
+                    text = if (hdEnabled) "HD Quality • ON" else "Standard Quality",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (hdEnabled) SkyCyan else MaterialTheme.colorScheme.onSurface
+                )
+                val subtitle = buildString {
+                    append(if (hdEnabled) "High clarity upload" else "Faster upload")
+                    if (!detailText.isNullOrBlank()) {
+                        append(" • ")
+                        append(detailText)
+                    }
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -390,14 +876,19 @@ fun EmptyStateCard(
     icon: ImageVector,
     title: String,
     description: String,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier
             .fillMaxWidth()
             .padding(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+        border = BorderStroke(
+            0.9.dp,
+            Brush.verticalGradient(listOf(SpecularWhiteHigh, accentColor.copy(alpha = 0.35f), SpecularWhiteLow))
+        ),
+        shape = RoundedCornerShape(26.dp)
     ) {
         Column(
             modifier = Modifier
@@ -407,29 +898,39 @@ fun EmptyStateCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(72.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(accentColor.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.22f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = accentColor,
+                        modifier = Modifier.size(26.dp)
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
         }
     }
@@ -447,7 +948,9 @@ fun PostCard(
     onDeleteClick: () -> Unit,
     onAuthorClick: () -> Unit = {},
     onPhotoClick: (ImageBitmap) -> Unit = {},
-    onBlockAuthorClick: (() -> Unit)? = null
+    onBlockAuthorClick: (() -> Unit)? = null,
+    isSaved: Boolean = false,
+    onSaveClick: (() -> Unit)? = null
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val photoBitmap = remember(post.photoBase64) {
@@ -457,16 +960,38 @@ fun PostCard(
     val resolvedAvatarUrl = authorProfile?.avatarUrl?.ifBlank { post.authorAvatarUrl } ?: post.authorAvatarUrl
     val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
     val isOnline = authorProfile?.onlineStatus == "online"
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = 0.9.dp,
+            brush = Brush.verticalGradient(
+                if (isDark) {
+                    listOf(
+                        SpecularWhiteHigh,
+                        EmeraldPrimary.copy(alpha = 0.24f),
+                        SkyCyan.copy(alpha = 0.14f),
+                        SpecularWhiteLow
+                    )
+                } else {
+                    listOf(
+                        EmeraldPrimary.copy(alpha = 0.24f),
+                        SkyCyan.copy(alpha = 0.18f),
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
+                    )
+                }
+            )
+        ),
+        shape = RoundedCornerShape(26.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -474,31 +999,46 @@ fun PostCard(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable { onAuthorClick() },
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onAuthorClick() }
+                        .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     UserAvatar(
                         displayName = resolvedName,
                         avatarUrl = resolvedAvatarUrl,
                         avatarBase64 = resolvedAvatarBase64,
-                        size = 42.dp,
+                        size = 44.dp,
                         isOnline = isOnline
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(11.dp))
                     Column {
                         Text(
                             text = resolvedName,
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "${post.authorHandle} • ${formatRelativeTime(post.createdAt)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                if (isOwnPost || onBlockAuthorClick != null) {
+                if (onSaveClick != null) {
+                    IconButton(onClick = onSaveClick) {
+                        Icon(
+                            imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = if (isSaved) "Remove saved post" else "Save post",
+                            tint = if (isSaved) YellowHeartGold else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (isOwnPost || onBlockAuthorClick != null || onSaveClick != null) {
                     Box {
                         IconButton(onClick = { menuExpanded = true }) {
                             Icon(
@@ -511,6 +1051,15 @@ fun PostCard(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
+                            if (onSaveClick != null) {
+                                DropdownMenuItem(
+                                    text = { Text(if (isSaved) "Remove from Saved" else "Save Post") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onSaveClick()
+                                    }
+                                )
+                            }
                             if (isOwnPost) {
                                 DropdownMenuItem(
                                     text = { Text("Delete Post") },
@@ -534,7 +1083,7 @@ fun PostCard(
             }
 
             if (post.content.isNotBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = post.content,
                     style = MaterialTheme.typography.bodyLarge,
@@ -543,88 +1092,85 @@ fun PostCard(
             }
 
             if (photoBitmap != null) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Image(
                     bitmap = photoBitmap,
                     contentDescription = "Post photo by $resolvedName",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(220.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .height(235.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                            RoundedCornerShape(18.dp)
+                        )
                         .clickable { onPhotoClick(photoBitmap) }
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onLikeClick() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                YellowHeartButton(
+                    isLiked = isLiked,
+                    count = post.likesCount,
+                    onClick = onLikeClick
+                )
+
+                Surface(
+                    onClick = onCommentClick,
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                 ) {
-                    Icon(
-                        imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Like post",
-                        tint = if (isLiked) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${post.likesCount}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isLiked) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                            contentDescription = "Comment on post",
+                            tint = SkyCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${post.commentsCount}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onCommentClick() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ChatBubbleOutline,
-                        contentDescription = "Comment on post",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${post.commentsCount}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Spacer(modifier = Modifier.weight(1f))
 
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onShareClick() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    onClick = onShareClick,
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Share,
-                        contentDescription = "Share post",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (post.sharesCount > 0) "Share (${post.sharesCount})" else "Share",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = "Share post",
+                            tint = EmeraldPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (post.sharesCount > 0) "${post.sharesCount}" else "Share",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -695,10 +1241,14 @@ fun SharePostDialog(
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(22.dp)) {
-            Column(modifier = Modifier.padding(18.dp)) {
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
                 Text("Share Post", style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedButton(
                     onClick = {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -715,6 +1265,7 @@ fun SharePostDialog(
                         onExternalShareDone()
                         onDismiss()
                     },
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = "Share outside app")
@@ -723,7 +1274,7 @@ fun SharePostDialog(
                 }
 
                 if (conversations.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text("Send to TJ CHATT", style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(6.dp))
                     LazyColumn(modifier = Modifier.height(180.dp)) {
@@ -740,15 +1291,16 @@ fun SharePostDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
                                     .clickable {
                                         onShareToChat(conv)
                                         onDismiss()
                                     }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = 8.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (conv.groupChat) {
-                                    Icon(Icons.Filled.Group, contentDescription = name, tint = EmeraldPrimary)
+                                    Icon(Icons.Filled.Group, contentDescription = name, tint = ElectricBlue)
                                 } else {
                                     UserAvatar(
                                         displayName = name,

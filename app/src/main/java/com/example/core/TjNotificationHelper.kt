@@ -1,6 +1,7 @@
 package com.example.core
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -12,6 +13,7 @@ import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
@@ -23,7 +25,8 @@ data class NotificationDeepLink(
     val targetId: String = "",
     val conversationId: String = "",
     val callId: String = "",
-    val recipientId: String = ""
+    val recipientId: String = "",
+    val action: String = ""
 )
 
 /**
@@ -33,7 +36,14 @@ data class NotificationDeepLink(
 object TjNotificationHelper {
     const val CHANNEL_ALERTS = "tj_alerts_channel"
     const val CHANNEL_CALLS = "tj_calls_channel"
+    const val CHANNEL_BACKGROUND_SYNC = "tj_background_sync_channel"
     private const val CALL_NOTIFICATION_ID = 7001
+    private const val NOTIFICATION_ACCENT_COLOR = 0xFF0A6836.toInt()
+    private const val MAX_DEDUP_KEYS = 250
+
+    private val dedupLock = Any()
+    private val shownAlertKeys = LinkedHashSet<String>()
+    private var activeCallAlertId: String? = null
 
     fun canPostNotifications(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -57,6 +67,8 @@ object TjNotificationHelper {
         ).apply {
             description = "Alerts for new chat messages, friend requests, likes, and comments."
             enableVibration(true)
+            enableLights(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
         val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
@@ -71,11 +83,51 @@ object TjNotificationHelper {
         ).apply {
             description = "High-priority alerts for incoming TJ CHATT calls."
             enableVibration(true)
+            enableLights(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             setSound(ringtoneUri, audioAttrs)
+        }
+
+        val syncChannel = NotificationChannel(
+            CHANNEL_BACKGROUND_SYNC,
+            "Real-Time Calls & Messages",
+            NotificationManager.IMPORTANCE_MIN
+        ).apply {
+            description = "Keeps incoming call and chat message alerts active when TJ CHATT is minimized."
+            setShowBadge(false)
+            enableVibration(false)
+            enableLights(false)
+            setSound(null, null)
         }
 
         manager.createNotificationChannel(alertsChannel)
         manager.createNotificationChannel(callsChannel)
+        manager.createNotificationChannel(syncChannel)
+    }
+
+    fun buildBackgroundSyncNotification(context: Context): Notification {
+        ensureChannels(context)
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            8801,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(context, CHANNEL_BACKGROUND_SYNC)
+            .setSmallIcon(R.drawable.ic_tj_notification)
+            .setColor(NOTIFICATION_ACCENT_COLOR)
+            .setContentTitle("TJ CHATT Active")
+            .setContentText("Ready for incoming calls & messages")
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setOngoing(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setContentIntent(pendingIntent)
+            .build()
     }
 
     fun parseNotificationIntent(intent: Intent?): NotificationDeepLink? {
@@ -117,23 +169,53 @@ object TjNotificationHelper {
         val recipientId = extras["recipient_id"]
             ?: extras["recipientId"]
             ?: ""
+        val action = extras["call_action"]
+            ?: extras["action"]
+            ?: ""
 
         return NotificationDeepLink(
             type = type,
             targetId = targetId,
             conversationId = conversationId,
             callId = callId,
-            recipientId = recipientId
+            recipientId = recipientId,
+            action = action
         )
     }
 
+    private fun markAlertShownIfNew(dedupKey: String?): Boolean {
+        if (dedupKey.isNullOrBlank()) return true
+        synchronized(dedupLock) {
+            if (!shownAlertKeys.add(dedupKey)) {
+                return false
+            }
+            if (shownAlertKeys.size > MAX_DEDUP_KEYS) {
+                val it = shownAlertKeys.iterator()
+                if (it.hasNext()) {
+                    it.next()
+                    it.remove()
+                }
+            }
+            return true
+        }
+    }
+
+    fun clearSessionNotificationState() {
+        synchronized(dedupLock) {
+            shownAlertKeys.clear()
+            activeCallAlertId = null
+        }
+    }
+
     fun showActivityNotification(context: Context, notif: AppNotification) {
+        if (notif.type == "call") return
         val tag = when (notif.type) {
             "message" -> "msg_${notif.targetId.ifBlank { notif.id }}"
             "friend_request" -> "fr_${notif.targetId.ifBlank { notif.id }}"
             "friend_accepted" -> "fra_${notif.targetId.ifBlank { notif.id }}"
             else -> "notif_${notif.id}"
         }
+        val dedupKey = notif.id.takeIf { it.isNotBlank() }?.let { "doc_$it" }
         showAlertNotification(
             context = context,
             type = notif.type,
@@ -142,7 +224,8 @@ object TjNotificationHelper {
             targetId = notif.targetId,
             conversationId = if (notif.type == "message") notif.targetId else "",
             recipientId = notif.recipientId,
-            tag = tag
+            tag = tag,
+            dedupKey = dedupKey
         )
     }
 
@@ -154,9 +237,11 @@ object TjNotificationHelper {
         targetId: String = "",
         conversationId: String = "",
         recipientId: String = "",
-        tag: String = "${type}_${targetId.ifBlank { title }}"
+        tag: String = "${type}_${targetId.ifBlank { title }}",
+        dedupKey: String? = null
     ) {
         if (!canPostNotifications(context)) return
+        if (!markAlertShownIfNew(dedupKey)) return
         ensureChannels(context)
 
         val intent = Intent(context, MainActivity::class.java).apply {
@@ -175,11 +260,14 @@ object TjNotificationHelper {
         )
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ALERTS)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_tj_notification)
+            .setColor(NOTIFICATION_ACCENT_COLOR)
             .setContentTitle(title.ifBlank { "TJ CHATT" })
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setCategory(
                 when (type) {
                     "message" -> NotificationCompat.CATEGORY_MESSAGE
@@ -198,14 +286,16 @@ object TjNotificationHelper {
 
     fun showIncomingCallNotification(context: Context, call: CallSession) {
         val title = if (call.callType == "video") "Incoming Video Call" else "Incoming Voice Call"
-        val body = "${call.callerName} is calling you on TJ CHATT"
+        val body = "${call.callerName.ifBlank { "TJ Friend" }} is calling you on TJ CHATT"
         showCallNotification(
             context = context,
             callId = call.id,
             title = title,
             body = body,
+            callerName = call.callerName,
             callerId = call.callerId,
-            recipientId = call.calleeId
+            recipientId = call.calleeId,
+            isVideoCall = call.callType == "video"
         )
     }
 
@@ -214,37 +304,88 @@ object TjNotificationHelper {
         callId: String,
         title: String,
         body: String,
+        callerName: String = "",
         callerId: String = "",
-        recipientId: String = ""
+        recipientId: String = "",
+        isVideoCall: Boolean = false
     ) {
         if (!canPostNotifications(context)) return
+        val normalizedCallId = callId.ifBlank { "active" }
+        synchronized(dedupLock) {
+            if (activeCallAlertId == normalizedCallId) return
+            activeCallAlertId = normalizedCallId
+        }
         ensureChannels(context)
 
-        val intent = Intent(context, MainActivity::class.java).apply {
+        val contentIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("notif_type", "call")
             putExtra("call_id", callId)
             if (callerId.isNotBlank()) putExtra("notif_target", callerId)
             if (recipientId.isNotBlank()) putExtra("recipient_id", recipientId)
         }
-        val pendingIntent = PendingIntent.getActivity(
+        val fullScreenPendingIntent = PendingIntent.getActivity(
             context,
             CALL_NOTIFICATION_ID,
-            intent,
+            contentIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val answerIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("notif_type", "call")
+            putExtra("call_id", callId)
+            putExtra("call_action", "accept")
+            if (callerId.isNotBlank()) putExtra("notif_target", callerId)
+            if (recipientId.isNotBlank()) putExtra("recipient_id", recipientId)
+        }
+        val answerPendingIntent = PendingIntent.getActivity(
+            context,
+            CALL_NOTIFICATION_ID + 1,
+            answerIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val declineIntent = Intent(context, TjCallActionReceiver::class.java).apply {
+            action = TjCallActionReceiver.ACTION_DECLINE_CALL
+            putExtra(TjCallActionReceiver.EXTRA_CALL_ID, callId)
+            putExtra(TjCallActionReceiver.EXTRA_RECIPIENT_ID, recipientId)
+        }
+        val declinePendingIntent = PendingIntent.getBroadcast(
+            context,
+            CALL_NOTIFICATION_ID + 2,
+            declineIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val displayCaller = callerName.ifBlank {
+            body.substringBefore(" is calling").ifBlank { title.ifBlank { "TJ Friend" } }
+        }
+        val callerPerson = Person.Builder()
+            .setName(displayCaller)
+            .setImportant(true)
+            .build()
+
         val tag = if (callId.isNotBlank()) "call_$callId" else "call_active"
         val builder = NotificationCompat.Builder(context, CHANNEL_CALLS)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_tj_notification)
+            .setColor(NOTIFICATION_ACCENT_COLOR)
             .setContentTitle(title.ifBlank { "Incoming Call" })
             .setContentText(body.ifBlank { "Tap to answer on TJ CHATT" })
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(true)
-            .setFullScreenIntent(pendingIntent, true)
-            .setContentIntent(pendingIntent)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .setContentIntent(fullScreenPendingIntent)
+            .setStyle(
+                NotificationCompat.CallStyle.forIncomingCall(
+                    callerPerson,
+                    declinePendingIntent,
+                    answerPendingIntent
+                ).setIsVideo(isVideoCall)
+            )
 
         try {
             NotificationManagerCompat.from(context).notify(tag, CALL_NOTIFICATION_ID, builder.build())
@@ -253,6 +394,9 @@ object TjNotificationHelper {
     }
 
     fun cancelIncomingCallNotification(context: Context, callId: String = "") {
+        synchronized(dedupLock) {
+            activeCallAlertId = null
+        }
         try {
             val nm = NotificationManagerCompat.from(context)
             if (callId.isNotBlank()) {

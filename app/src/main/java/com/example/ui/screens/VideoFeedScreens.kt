@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -110,7 +111,9 @@ import com.example.data.model.Conversation
 import com.example.data.model.PublicProfile
 import com.example.data.model.VideoComment
 import com.example.data.model.VideoPost
+import com.example.ui.components.HdQualityToggleChip
 import com.example.ui.components.UserAvatar
+import com.example.ui.components.YellowHeartButton
 import com.example.ui.components.formatRelativeTime
 import com.example.ui.theme.CallDeclineRed
 import com.example.ui.theme.EmeraldDark
@@ -154,10 +157,11 @@ fun VideoFeedCard(
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag("video_card_${video.id}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(20.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -426,78 +430,70 @@ fun VideoFeedCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onLikeClick() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("like_video_${video.id}"),
-                    verticalAlignment = Alignment.CenterVertically
+                YellowHeartButton(
+                    isLiked = isLiked,
+                    count = video.likesCount,
+                    onClick = onLikeClick,
+                    modifier = Modifier.testTag("like_video_${video.id}")
+                )
+
+                Surface(
+                    onClick = onCommentClick,
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.testTag("comment_video_${video.id}")
                 ) {
-                    Icon(
-                        imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Like video",
-                        tint = if (isLiked) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${video.likesCount}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isLiked) EmeraldPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ChatBubbleOutline,
+                            contentDescription = "Comment on video",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "${video.commentsCount}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onCommentClick() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("comment_video_${video.id}"),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ChatBubbleOutline,
-                        contentDescription = "Comment on video",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "${video.commentsCount}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Spacer(modifier = Modifier.weight(1f))
 
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onShareClick() }
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("share_video_${video.id}"),
-                    verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    onClick = onShareClick,
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.testTag("share_video_${video.id}")
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Share,
-                        contentDescription = "Share video",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (video.sharesCount > 0) "Share (${video.sharesCount})" else "Share",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = "Share video",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (video.sharesCount > 0) "${video.sharesCount}" else "Share",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }
@@ -829,12 +825,92 @@ fun FullScreenVideoPlayerDialog(
 }
 
 @Composable
+fun FullScreenMediaVideoDialog(
+    videoUrl: String,
+    title: String,
+    subtitle: String? = null,
+    isHd: Boolean = false,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            VideoExoPlayerView(
+                videoUrl = videoUrl,
+                autoPlay = true,
+                modifier = Modifier.fillMaxSize()
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
+                    )
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isHd) {
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Surface(
+                                color = EmeraldPrimary,
+                                shape = RoundedCornerShape(6.dp)
+                            ) {
+                                Text(
+                                    text = "HD",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (!subtitle.isNullOrBlank()) {
+                        Text(
+                            text = subtitle,
+                            color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close video",
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun UploadVideoDialog(
     uploadState: VideoUploadState,
     onDismiss: () -> Unit,
     onCancelUpload: () -> Unit,
     onResetUploadState: () -> Unit,
-    onUpload: (Uri, String, String, Uri?, VideoMediaMetadata?) -> Unit
+    onUpload: (Uri, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     var caption by remember { mutableStateOf("") }
@@ -844,6 +920,7 @@ fun UploadVideoDialog(
     var inspectedMeta by remember { mutableStateOf<VideoMediaMetadata?>(null) }
     var inspectError by remember { mutableStateOf<String?>(null) }
     var isInspecting by remember { mutableStateOf(false) }
+    var sendInHd by remember { mutableStateOf(false) }
 
     val isUploading = uploadState is VideoUploadState.Preparing || uploadState is VideoUploadState.Uploading
 
@@ -1101,6 +1178,18 @@ fun UploadVideoDialog(
                             }
                         }
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HdQualityToggleChip(
+                        hdEnabled = sendInHd,
+                        onToggle = { sendInHd = it },
+                        enabled = !isUploading,
+                        detailText = inspectedMeta?.let {
+                            VideoUtils.formatResolution(it.widthPx, it.heightPx).takeIf { r -> r.isNotBlank() }
+                        },
+                        testTag = "video_hd_toggle",
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1237,7 +1326,7 @@ fun UploadVideoDialog(
                         Button(
                             onClick = {
                                 val uri = selectedVideoUri ?: return@Button
-                                onUpload(uri, caption, description, customThumbnailUri, inspectedMeta)
+                                onUpload(uri, caption, description, customThumbnailUri, inspectedMeta, sendInHd)
                             },
                             enabled = canSubmit,
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),

@@ -7,11 +7,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
  * so changing the language in Settings immediately updates the app interface.
  */
 data class AppStrings(
-    val tabFeed: String = "Feed",
+    val tabFeed: String = "Home",
     val tabChats: String = "Chats",
+    val tabInbox: String = "Inbox",
     val tabFriends: String = "Friends",
     val tabAi: String = "TJ AI",
     val tabProfile: String = "Profile",
+    val tabExplore: String = "Explore",
+    val tabCreate: String = "Create",
+    val tabCalls: String = "Calls",
+    val savedPosts: String = "Saved",
     val headerSearch: String = "Search",
     val headerNotifications: String = "Notifications",
     val headerMessages: String = "Messages",
@@ -42,11 +47,16 @@ data class AppStrings(
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
     "Urdu" -> AppStrings(
-        tabFeed = "فیڈ",
+        tabFeed = "ہوم",
         tabChats = "چیٹس",
+        tabInbox = "ان باکس",
         tabFriends = "دوست",
         tabAi = "TJ اے آئی",
         tabProfile = "پروفائل",
+        tabExplore = "یونیورس",
+        tabCreate = "بنائیں",
+        tabCalls = "کالز",
+        savedPosts = "محفوظ",
         headerSearch = "تلاش",
         headerNotifications = "اطلاعات",
         headerMessages = "پیغامات",
@@ -75,11 +85,16 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         openReels = "ریلز"
     )
     "Pashto" -> AppStrings(
-        tabFeed = "فیډ",
+        tabFeed = "کور",
         tabChats = "چټونه",
+        tabInbox = "انباکس",
         tabFriends = "ملګري",
         tabAi = "TJ هوښیار",
         tabProfile = "پروفایل",
+        tabExplore = "نړۍ",
+        tabCreate = "جوړول",
+        tabCalls = "اړیکې",
+        savedPosts = "خوندي",
         headerSearch = "لټون",
         headerNotifications = "خبرتیاوې",
         headerMessages = "پیغامونه",
@@ -110,9 +125,14 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
         tabChats = "الدردشات",
+        tabInbox = "الوارد",
         tabFriends = "الأصدقاء",
         tabAi = "TJ ذكاء",
         tabProfile = "الملف",
+        tabExplore = "استكشاف",
+        tabCreate = "إنشاء",
+        tabCalls = "المكالمات",
+        savedPosts = "المحفوظة",
         headerSearch = "بحث",
         headerNotifications = "الإشعارات",
         headerMessages = "الرسائل",
@@ -143,9 +163,14 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
         tabChats = "Chats",
+        tabInbox = "Buzón",
         tabFriends = "Amigos",
         tabAi = "TJ IA",
         tabProfile = "Perfil",
+        tabExplore = "Explorar",
+        tabCreate = "Crear",
+        tabCalls = "Llamadas",
+        savedPosts = "Guardados",
         headerSearch = "Buscar",
         headerNotifications = "Alertas",
         headerMessages = "Mensajes",

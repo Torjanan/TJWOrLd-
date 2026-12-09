@@ -1,13 +1,17 @@
 package com.example.ui.screens
 
+import android.graphics.BitmapFactory
 import android.net.Uri
+import android.view.ViewGroup
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,25 +24,40 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DynamicFeed
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleFilled
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -51,6 +70,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -62,9 +82,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,19 +98,36 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.example.core.AudioNotePlayer
 import com.example.core.ImageUtils
 import com.example.core.LocalAppStrings
 import com.example.core.UiState
 import com.example.core.VideoMediaMetadata
 import com.example.core.VideoUploadState
+import com.example.core.VideoUtils
 import com.example.data.model.Conversation
 import com.example.data.model.Post
 import com.example.data.model.PostComment
@@ -99,14 +138,33 @@ import com.example.data.model.VideoPost
 import com.example.ui.components.EmeraldHeaderBar
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.FullScreenPhotoDialog
+import com.example.ui.components.HdQualityToggleChip
 import com.example.ui.components.OnlineSyncPill
 import com.example.ui.components.PostCard
 import com.example.ui.components.SharePostDialog
+import com.example.ui.components.TjSegmentedTabs
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.formatRelativeTime
+import com.example.ui.theme.AquaMint
+import com.example.ui.theme.AquaTeal
+import com.example.ui.theme.CallDeclineRed
+import com.example.ui.theme.CosmicPink
 import com.example.ui.theme.EmeraldDark
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.EmeraldNeon
 import com.example.ui.theme.EmeraldPrimary
+import com.example.ui.theme.EmeraldTeal
+import com.example.ui.theme.FriendsIndigo
+import com.example.ui.theme.GoldenAmber
+import com.example.ui.theme.RoyalPurple
+import com.example.ui.theme.SkyCyan
+import com.example.ui.theme.SpecularWhiteHigh
+import com.example.ui.theme.SpecularWhiteLow
+import com.example.ui.theme.SunsetOrange
+import com.example.ui.theme.TjUniverseSection
+import com.example.ui.theme.UniverseGlassDark
+import com.example.ui.theme.VioletNeon
+import com.example.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -129,13 +187,12 @@ fun HomeFeedScreen(
     videoUploadState: VideoUploadState,
     requestedFeedTab: Int? = null,
     onFeedTabRequestConsumed: () -> Unit = {},
-    unreadNotificationCount: Int,
     onRefreshFeed: () -> Unit,
     onOpenFriends: () -> Unit,
     onOpenReels: () -> Unit = {},
+    onOpenAi: () -> Unit = {},
     onOpenSearch: () -> Unit,
-    onOpenNotifications: () -> Unit,
-    onCreatePost: (String, Uri?) -> Unit,
+    onCreatePost: (String, Uri?, Boolean) -> Unit,
     onToggleLike: (Post, Boolean) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
@@ -143,7 +200,7 @@ fun HomeFeedScreen(
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
-    onUploadVideo: (Uri, String, String, Uri?, VideoMediaMetadata?) -> Unit,
+    onUploadVideo: (Uri, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit,
     onCancelVideoUpload: () -> Unit,
     onResetVideoUploadState: () -> Unit,
     onToggleVideoLike: (VideoPost, Boolean) -> Unit,
@@ -156,8 +213,22 @@ fun HomeFeedScreen(
     onDeleteVideo: (VideoPost) -> Unit,
     onBlockUser: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
-    onCreateStory: (String, String, Uri?) -> Unit,
-    onMarkStoryViewed: (String) -> Unit
+    storyUploadState: VideoUploadState = VideoUploadState.Idle,
+    onCreateStory: (String, String, Uri?, Boolean) -> Unit,
+    onCreateVideoStory: (Uri, String, String, VideoMediaMetadata?, Boolean) -> Unit = { _, _, _, _, _ -> },
+    onCancelStoryUpload: () -> Unit = {},
+    onResetStoryUploadState: () -> Unit = {},
+    onDeleteStory: (Story) -> Unit = {},
+    onMarkStoryViewed: (String) -> Unit,
+    savedPostIds: Set<String> = emptySet(),
+    onToggleSavePost: ((String) -> Unit)? = null,
+    onOpenNotifications: () -> Unit = {},
+    onOpenCalls: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
+    unreadNotificationsCount: Int = 0,
+    externalCreateTrigger: Int = 0,
+    externalCreateAction: String? = null,
+    onExternalCreateConsumed: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -181,8 +252,25 @@ fun HomeFeedScreen(
 
     LaunchedEffect(requestedFeedTab) {
         if (requestedFeedTab != null) {
-            selectedFeedTab = requestedFeedTab.coerceIn(0, 2)
+            selectedFeedTab = requestedFeedTab.coerceIn(0, 3)
             onFeedTabRequestConsumed()
+        }
+    }
+
+    LaunchedEffect(externalCreateTrigger) {
+        if (externalCreateTrigger > 0 && externalCreateAction != null) {
+            when (externalCreateAction) {
+                "post" -> showCreatePostDialog = true
+                "story" -> {
+                    onResetStoryUploadState()
+                    showCreateStoryDialog = true
+                }
+                "video" -> {
+                    onResetVideoUploadState()
+                    showUploadVideoDialog = true
+                }
+            }
+            onExternalCreateConsumed()
         }
     }
 
@@ -212,18 +300,61 @@ fun HomeFeedScreen(
                 title = "TJ CHATT",
                 subtitle = "$activeDisplayName • $activeHandle",
                 showLogo = true,
+                section = TjUniverseSection.HOME,
                 actions = {
                     OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
-                    Spacer(modifier = Modifier.width(2.dp))
-                    IconButton(
-                        onClick = onOpenReels,
-                        modifier = Modifier.testTag("home_reels_button")
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Surface(
+                        onClick = onOpenAi,
+                        shape = RoundedCornerShape(50),
+                        color = RoyalPurple.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, VioletNeon.copy(alpha = 0.75f)),
+                        modifier = Modifier.testTag("home_ai_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Movie,
-                            contentDescription = strings.openReels,
-                            tint = Color.White
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.AutoAwesome,
+                                contentDescription = strings.tabAi,
+                                tint = VioletNeon,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "AI",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onOpenNotifications,
+                        modifier = Modifier.testTag("home_notifications_button")
+                    ) {
+                        if (unreadNotificationsCount > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge(containerColor = SunsetOrange, contentColor = Color.White) {
+                                        Text("${unreadNotificationsCount.coerceAtMost(99)}")
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Notifications,
+                                    contentDescription = strings.headerNotifications,
+                                    tint = Color.White
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.Notifications,
+                                contentDescription = strings.headerNotifications,
+                                tint = Color.White
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onOpenSearch,
@@ -235,49 +366,16 @@ fun HomeFeedScreen(
                             tint = Color.White
                         )
                     }
-                    IconButton(
-                        onClick = onOpenNotifications,
-                        modifier = Modifier.testTag("home_notifications_button")
-                    ) {
-                        BadgedBox(
-                            badge = {
-                                if (unreadNotificationCount > 0) {
-                                    Badge {
-                                        Text("$unreadNotificationCount")
-                                    }
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Notifications,
-                                contentDescription = strings.headerNotifications,
-                                tint = Color.White
-                            )
-                        }
-                    }
                 }
             )
 
-            TabRow(selectedTabIndex = selectedFeedTab) {
-                Tab(
-                    selected = selectedFeedTab == 0,
-                    onClick = { selectedFeedTab = 0 },
-                    text = { Text(strings.myFeed) },
-                    modifier = Modifier.testTag("feed_tab_my_feed")
-                )
-                Tab(
-                    selected = selectedFeedTab == 1,
-                    onClick = { selectedFeedTab = 1 },
-                    text = { Text(strings.discoverFeed) },
-                    modifier = Modifier.testTag("feed_tab_discover")
-                )
-                Tab(
-                    selected = selectedFeedTab == 2,
-                    onClick = { selectedFeedTab = 2 },
-                    text = { Text(strings.tabVideos) },
-                    modifier = Modifier.testTag("feed_tab_videos")
-                )
-            }
+            TjSegmentedTabs(
+                tabs = listOf(strings.myFeed, strings.discoverFeed, strings.tabVideos, strings.savedPosts),
+                selectedIndex = selectedFeedTab,
+                onSelectTab = { selectedFeedTab = it },
+                activeColor = EmeraldPrimary,
+                testTags = listOf("feed_tab_my_feed", "feed_tab_discover", "feed_tab_videos", "feed_tab_saved")
+            )
 
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
@@ -304,7 +402,10 @@ fun HomeFeedScreen(
                             myProfile = myProfile,
                             profileById = profileById,
                             storiesState = visibleStoriesState,
-                            onAddStoryClick = { showCreateStoryDialog = true },
+                            onAddStoryClick = {
+                                onResetStoryUploadState()
+                                showCreateStoryDialog = true
+                            },
                             onStoryClick = { story ->
                                 activeStory = story
                                 onMarkStoryViewed(story.id)
@@ -314,14 +415,24 @@ fun HomeFeedScreen(
 
                     // Quick Post Composer Card
                     item {
+                        val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                                 .clickable { showCreatePostDialog = true }
                                 .testTag("quick_create_post_card"),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            shape = RoundedCornerShape(18.dp)
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
+                            ),
+                            border = BorderStroke(
+                                0.9.dp,
+                                Brush.verticalGradient(
+                                    if (isDark) listOf(SpecularWhiteHigh, SkyCyan.copy(alpha = 0.25f), SpecularWhiteLow)
+                                    else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                                )
+                            ),
+                            shape = RoundedCornerShape(24.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -333,64 +444,221 @@ fun HomeFeedScreen(
                                     displayName = activeDisplayName,
                                     avatarUrl = myProfile?.avatarUrl.orEmpty(),
                                     avatarBase64 = myProfile?.avatarBase64.orEmpty(),
-                                    size = 40.dp,
-                                    isOnline = true
+                                    size = 42.dp,
+                                    isOnline = true,
+                                    modifier = Modifier.clickable { onOpenProfile() }
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Surface(
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(50),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
                                         text = strings.whatsOnYourMind,
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(4.dp))
-                                IconButton(onClick = { showCreatePostDialog = true }) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Image,
-                                        contentDescription = "Add photo post",
-                                        tint = EmeraldPrimary
-                                    )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                ) {
+                                    IconButton(
+                                        onClick = { showCreatePostDialog = true },
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Image,
+                                            contentDescription = "Add photo post",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
-                                IconButton(
-                                    onClick = {
-                                        onResetVideoUploadState()
-                                        showUploadVideoDialog = true
-                                    },
-                                    modifier = Modifier.testTag("quick_upload_video_button")
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            onResetVideoUploadState()
+                                            showUploadVideoDialog = true
+                                        },
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .testTag("quick_upload_video_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Videocam,
+                                            contentDescription = "Upload video",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Quick Universe Hub Strip (Friends, Calls, TJ AI, Saved)
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                onClick = onOpenFriends,
+                                shape = RoundedCornerShape(14.dp),
+                                color = FriendsIndigo.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, FriendsIndigo.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_quick_friends")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Filled.Videocam,
-                                        contentDescription = "Upload video",
-                                        tint = EmeraldPrimary
+                                        imageVector = Icons.Filled.Group,
+                                        contentDescription = strings.tabFriends,
+                                        tint = FriendsIndigo,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = strings.tabFriends,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = onOpenCalls,
+                                shape = RoundedCornerShape(14.dp),
+                                color = AquaTeal.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, AquaTeal.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_quick_calls")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Call,
+                                        contentDescription = strings.tabCalls,
+                                        tint = AquaTeal,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = strings.tabCalls,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = onOpenAi,
+                                shape = RoundedCornerShape(14.dp),
+                                color = RoyalPurple.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_quick_ai")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.AutoAwesome,
+                                        contentDescription = strings.tabAi,
+                                        tint = VioletNeon,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "AI",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = onOpenProfile,
+                                shape = RoundedCornerShape(14.dp),
+                                color = GoldenAmber.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, GoldenAmber.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("home_quick_profile")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    UserAvatar(
+                                        displayName = activeDisplayName,
+                                        avatarUrl = myProfile?.avatarUrl.orEmpty(),
+                                        avatarBase64 = myProfile?.avatarBase64.orEmpty(),
+                                        size = 16.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = strings.tabProfile,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                         }
                     }
 
-                    // Quick TJ CHATT Reels Launcher Strip
+                    // Quick TJ CHATT Reels Launcher Strip (Purple, Pink & Gold Reels Identity)
                     item {
-                        Card(
+                        Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .clip(RoundedCornerShape(22.dp))
                                 .clickable { onOpenReels() }
                                 .testTag("home_reels_banner"),
-                            colors = CardDefaults.cardColors(
-                                containerColor = EmeraldDark
-                            ),
-                            shape = RoundedCornerShape(18.dp)
+                            shape = RoundedCornerShape(22.dp),
+                            border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.40f)),
+                            color = Color.Transparent
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(RoyalPurple, CosmicPink, GoldenAmber)
+                                        )
+                                    )
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -400,19 +668,20 @@ fun HomeFeedScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
+                                            .size(42.dp)
                                             .clip(CircleShape)
-                                            .background(EmeraldNeon.copy(alpha = 0.20f)),
+                                            .background(Color.Black.copy(alpha = 0.25f))
+                                            .border(1.5.dp, YellowHeartGold, CircleShape),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.PlayCircleFilled,
                                             contentDescription = strings.openReels,
-                                            tint = EmeraldNeon,
-                                            modifier = Modifier.size(24.dp)
+                                            tint = YellowHeartGold,
+                                            modifier = Modifier.size(26.dp)
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(12.dp))
                                     Column {
                                         Text(
                                             text = "TJ CHATT ${strings.openReels}",
@@ -421,25 +690,25 @@ fun HomeFeedScreen(
                                             color = Color.White
                                         )
                                         Text(
-                                            text = "Swipe full-screen short videos with music & likes",
+                                            text = "Full-screen vertical reels, music & 💛 likes",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color.White.copy(alpha = 0.80f),
+                                            color = Color.White.copy(alpha = 0.88f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Surface(
-                                    color = EmeraldNeon,
-                                    shape = RoundedCornerShape(16.dp)
+                                    color = YellowHeartGold,
+                                    shape = RoundedCornerShape(50)
                                 ) {
                                     Text(
                                         text = "Watch",
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = EmeraldDark,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        color = Color(0xFF1B1200),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                                     )
                                 }
                             }
@@ -453,9 +722,10 @@ fun HomeFeedScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 4.dp),
                                 colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                                 ),
-                                shape = RoundedCornerShape(18.dp)
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                                shape = RoundedCornerShape(20.dp)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -468,7 +738,7 @@ fun HomeFeedScreen(
                                         Text(
                                             text = "Share a Video",
                                             style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = "Upload from gallery with captions & custom thumbnails",
@@ -482,6 +752,7 @@ fun HomeFeedScreen(
                                             onResetVideoUploadState()
                                             showUploadVideoDialog = true
                                         },
+                                        shape = RoundedCornerShape(50),
                                         colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                                         modifier = Modifier.testTag("upload_video_cta_button")
                                     ) {
@@ -605,21 +876,26 @@ fun HomeFeedScreen(
 
                             is UiState.Success -> {
                                 val allPosts = postsState.data
-                                val posts = if (selectedFeedTab == 0) {
-                                    allPosts.filter { it.authorId in followingSet }
-                                } else {
-                                    allPosts
+                                val posts = when (selectedFeedTab) {
+                                    0 -> allPosts.filter { it.authorId in followingSet }
+                                    3 -> allPosts.filter { it.id in savedPostIds }
+                                    else -> allPosts
                                 }
                                 if (posts.isEmpty()) {
                                     item {
                                         EmptyStateCard(
-                                            icon = Icons.Filled.DynamicFeed,
-                                            title = if (selectedFeedTab == 0) "Your feed is empty" else "No posts yet",
-                                            description = if (selectedFeedTab == 0) {
-                                                "Only your posts and accepted friends' posts appear in ${strings.myFeed}. Share a post, add friends, or browse ${strings.discoverFeed}!"
-                                            } else {
-                                                "Be the first to share a thought or photo with your friends on TJ CHATT!"
-                                            }
+                                            icon = if (selectedFeedTab == 3) Icons.Filled.Bookmark else Icons.Filled.DynamicFeed,
+                                            title = when (selectedFeedTab) {
+                                                0 -> "Your feed is empty"
+                                                3 -> "No saved posts yet"
+                                                else -> "No posts yet"
+                                            },
+                                            description = when (selectedFeedTab) {
+                                                0 -> "Only your posts and accepted friends' posts appear in ${strings.myFeed}. Share a post, add friends, or browse ${strings.discoverFeed}!"
+                                                3 -> "Tap the bookmark icon on any post to keep it in your personal Saved collection."
+                                                else -> "Be the first to share a thought or photo with your friends on TJ CHATT!"
+                                            },
+                                            accentColor = if (selectedFeedTab == 3) GoldenAmber else EmeraldPrimary
                                         )
                                         if (selectedFeedTab == 0) {
                                             Row(
@@ -651,6 +927,8 @@ fun HomeFeedScreen(
                                             isLiked = post.id in likedPostIds,
                                             isOwnPost = post.authorId == currentUserId,
                                             authorProfile = profileById[post.authorId],
+                                            isSaved = post.id in savedPostIds,
+                                            onSaveClick = onToggleSavePost?.let { toggleSave -> { toggleSave(post.id) } },
                                             onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
                                             onCommentClick = {
                                                 activeCommentsPost = post
@@ -682,6 +960,7 @@ fun HomeFeedScreen(
                     showCreatePostDialog = true
                 }
             },
+            shape = RoundedCornerShape(18.dp),
             containerColor = EmeraldPrimary,
             contentColor = Color.White,
             modifier = Modifier
@@ -699,8 +978,8 @@ fun HomeFeedScreen(
     if (showCreatePostDialog) {
         CreatePostDialog(
             onDismiss = { showCreatePostDialog = false },
-            onPublish = { text, uri ->
-                onCreatePost(text, uri)
+            onPublish = { text, uri, hd ->
+                onCreatePost(text, uri, hd)
                 showCreatePostDialog = false
             }
         )
@@ -712,18 +991,27 @@ fun HomeFeedScreen(
             onDismiss = { showUploadVideoDialog = false },
             onCancelUpload = onCancelVideoUpload,
             onResetUploadState = onResetVideoUploadState,
-            onUpload = { videoUri, caption, description, customThumbUri, cachedMeta ->
-                onUploadVideo(videoUri, caption, description, customThumbUri, cachedMeta)
+            onUpload = { videoUri, caption, description, customThumbUri, cachedMeta, hd ->
+                onUploadVideo(videoUri, caption, description, customThumbUri, cachedMeta, hd)
             }
         )
     }
 
     if (showCreateStoryDialog) {
         CreateStoryDialog(
-            onDismiss = { showCreateStoryDialog = false },
-            onPublish = { caption, bgHex, uri ->
-                onCreateStory(caption, bgHex, uri)
+            uploadState = storyUploadState,
+            onDismiss = {
+                onResetStoryUploadState()
                 showCreateStoryDialog = false
+            },
+            onCancelUpload = onCancelStoryUpload,
+            onResetUploadState = onResetStoryUploadState,
+            onPublishTextOrPhoto = { caption, bgHex, uri, hd ->
+                onCreateStory(caption, bgHex, uri, hd)
+                showCreateStoryDialog = false
+            },
+            onPublishVideo = { videoUri, caption, bgHex, cachedMeta, hd ->
+                onCreateVideoStory(videoUri, caption, bgHex, cachedMeta, hd)
             }
         )
     }
@@ -731,6 +1019,11 @@ fun HomeFeedScreen(
     activeStory?.let { story ->
         StoryViewerDialog(
             story = story,
+            isOwner = story.authorId == currentUserId,
+            onDelete = {
+                onDeleteStory(story)
+                activeStory = null
+            },
             onDismiss = { activeStory = null }
         )
     }
@@ -961,6 +1254,9 @@ private fun StoriesStrip(
 ) {
     val strings = LocalAppStrings.current
     val stories = (storiesState as? UiState.Success)?.data.orEmpty()
+    val storyRingBrush = remember {
+        Brush.linearGradient(listOf(EmeraldNeon, EmeraldPrimary, EmeraldTeal))
+    }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -969,21 +1265,34 @@ private fun StoriesStrip(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(68.dp)
+                    .width(72.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable { onAddStoryClick() }
+                    .padding(vertical = 2.dp)
                     .testTag("add_story_button")
             ) {
-                Box(modifier = Modifier.size(62.dp)) {
-                    UserAvatar(
-                        displayName = myProfile?.displayName?.takeIf { it.isNotBlank() } ?: "TJ User",
-                        avatarUrl = myProfile?.avatarUrl.orEmpty(),
-                        avatarBase64 = myProfile?.avatarBase64.orEmpty(),
-                        size = 62.dp
-                    )
+                Box(modifier = Modifier.size(66.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(66.dp)
+                            .border(
+                                1.5.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+                                CircleShape
+                            )
+                            .padding(3.dp)
+                    ) {
+                        UserAvatar(
+                            displayName = myProfile?.displayName?.takeIf { it.isNotBlank() } ?: "TJ User",
+                            avatarUrl = myProfile?.avatarUrl.orEmpty(),
+                            avatarBase64 = myProfile?.avatarBase64.orEmpty(),
+                            size = 60.dp
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .size(22.dp)
+                            .size(23.dp)
                             .clip(CircleShape)
                             .background(EmeraldPrimary)
                             .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
@@ -997,10 +1306,11 @@ private fun StoriesStrip(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = strings.addStory,
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1012,26 +1322,52 @@ private fun StoriesStrip(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(68.dp)
+                    .width(72.dp)
+                    .clip(RoundedCornerShape(16.dp))
                     .clickable { onStoryClick(story) }
+                    .padding(vertical = 2.dp)
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(62.dp)
-                        .border(2.5.dp, EmeraldNeon, CircleShape)
-                        .padding(3.dp)
+                    modifier = Modifier.size(66.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    UserAvatar(
-                        displayName = author?.displayName ?: story.authorName,
-                        avatarUrl = author?.avatarUrl?.ifBlank { story.authorAvatarUrl } ?: story.authorAvatarUrl,
-                        avatarBase64 = author?.avatarBase64.orEmpty(),
-                        size = 56.dp
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(66.dp)
+                            .border(2.5.dp, storyRingBrush, CircleShape)
+                            .padding(3.5.dp)
+                    ) {
+                        UserAvatar(
+                            displayName = author?.displayName ?: story.authorName,
+                            avatarUrl = author?.avatarUrl?.ifBlank { story.authorAvatarUrl } ?: story.authorAvatarUrl,
+                            avatarBase64 = author?.avatarBase64.orEmpty(),
+                            size = 59.dp
+                        )
+                    }
+                    if (story.videoUrl.isNotBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(EmeraldPrimary)
+                                .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayArrow,
+                                contentDescription = "Video story",
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = story.authorName.substringBefore(" "),
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1043,10 +1379,11 @@ private fun StoriesStrip(
 @Composable
 private fun CreatePostDialog(
     onDismiss: () -> Unit,
-    onPublish: (String, Uri?) -> Unit
+    onPublish: (String, Uri?, Boolean) -> Unit
 ) {
     var content by remember { mutableStateOf("") }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var sendInHd by remember { mutableStateOf(false) }
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -1100,6 +1437,13 @@ private fun CreatePostDialog(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HdQualityToggleChip(
+                        hdEnabled = sendInHd,
+                        onToggle = { sendInHd = it },
+                        testTag = "post_hd_toggle",
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -1122,7 +1466,7 @@ private fun CreatePostDialog(
                         TextButton(onClick = onDismiss) { Text("Cancel") }
                         Spacer(modifier = Modifier.width(6.dp))
                         Button(
-                            onClick = { onPublish(content, selectedUri) },
+                            onClick = { onPublish(content, selectedUri, sendInHd) },
                             enabled = content.isNotBlank() || selectedUri != null,
                             colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
                             modifier = Modifier.testTag("publish_post_button")
@@ -1138,33 +1482,112 @@ private fun CreatePostDialog(
 
 @Composable
 private fun CreateStoryDialog(
+    uploadState: VideoUploadState,
     onDismiss: () -> Unit,
-    onPublish: (String, String, Uri?) -> Unit
+    onCancelUpload: () -> Unit,
+    onResetUploadState: () -> Unit,
+    onPublishTextOrPhoto: (String, String, Uri?, Boolean) -> Unit,
+    onPublishVideo: (Uri, String, String, VideoMediaMetadata?, Boolean) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val palette = listOf("#0E9F4C", "#073A1E", "#1D4ED8", "#9333EA", "#BE123C")
     var caption by remember { mutableStateOf("") }
     var selectedHex by remember { mutableStateOf(palette.first()) }
-    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedVideoUri by remember { mutableStateOf<Uri?>(null) }
+    var inspectedVideoMeta by remember { mutableStateOf<VideoMediaMetadata?>(null) }
+    var inspectError by remember { mutableStateOf<String?>(null) }
+    var isInspecting by remember { mutableStateOf(false) }
+    var sendInHd by remember { mutableStateOf(false) }
+
+    val inFlight = uploadState is VideoUploadState.Preparing || uploadState is VideoUploadState.Uploading
+
+    LaunchedEffect(uploadState) {
+        if (uploadState is VideoUploadState.Success) {
+            onDismiss()
+        }
+    }
+
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri != null) selectedUri = uri
+        if (uri != null) {
+            onResetUploadState()
+            selectedPhotoUri = uri
+            selectedVideoUri = null
+            inspectedVideoMeta = null
+            inspectError = null
+        }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(22.dp)) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Text("Add Status Story", style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(12.dp))
+    val videoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            onResetUploadState()
+            selectedPhotoUri = null
+            selectedVideoUri = uri
+            inspectedVideoMeta = null
+            inspectError = null
+            isInspecting = true
+            scope.launch {
+                val res = VideoUtils.inspectStoryVideo(context.applicationContext, uri)
+                isInspecting = false
+                res.fold(
+                    onSuccess = { meta -> inspectedVideoMeta = meta },
+                    onFailure = { err ->
+                        inspectedVideoMeta = null
+                        inspectError = err.message ?: "Unsupported or unreadable Story video."
+                    }
+                )
+            }
+        }
+    }
+
+    Dialog(
+        onDismissRequest = { if (!inFlight) onDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Add Status Story", style = MaterialTheme.typography.titleLarge)
+                    IconButton(
+                        onClick = onDismiss,
+                        enabled = !inFlight
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close story dialog")
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = caption,
-                    onValueChange = { caption = it },
+                    onValueChange = { if (it.length <= 300) caption = it },
                     placeholder = { Text("Good vibes today...") },
                     minLines = 2,
                     maxLines = 4,
-                    modifier = Modifier.fillMaxWidth()
+                    enabled = !inFlight,
+                    supportingText = { Text("${caption.trim().length}/300") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("story_caption_input")
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     palette.forEach { hex ->
                         val color = Color(android.graphics.Color.parseColor(hex))
@@ -1178,46 +1601,244 @@ private fun CreateStoryDialog(
                                     color = if (selectedHex == hex) EmeraldNeon else Color.Gray,
                                     shape = CircleShape
                                 )
-                                .clickable { selectedHex = hex }
+                                .clickable(enabled = !inFlight) { selectedHex = hex }
                         )
                     }
                 }
-                selectedUri?.let { uri ->
-                    Spacer(modifier = Modifier.height(10.dp))
-                    AsyncImage(
-                        model = uri,
-                        contentDescription = "Story preview",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                    )
+
+                selectedPhotoUri?.let { uri ->
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        AsyncImage(
+                            model = uri,
+                            contentDescription = "Story photo preview",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(150.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        )
+                        IconButton(
+                            onClick = { selectedPhotoUri = null },
+                            enabled = !inFlight,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp)
+                                .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Remove photo",
+                                tint = Color.White
+                            )
+                        }
+                    }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+
+                if (selectedVideoUri != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val thumbBitmap = remember(inspectedVideoMeta?.thumbnailBytes) {
+                                    inspectedVideoMeta?.thumbnailBytes?.let { bytes ->
+                                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                                    }
+                                }
+                                if (thumbBitmap != null) {
+                                    Image(
+                                        bitmap = thumbBitmap,
+                                        contentDescription = "Selected Story video preview",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(150.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Filled.VideoLibrary,
+                                        contentDescription = null,
+                                        tint = EmeraldPrimary,
+                                        modifier = Modifier.size(34.dp)
+                                    )
+                                }
+                                if (isInspecting) {
+                                    CircularProgressIndicator(
+                                        color = EmeraldPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text("Inspecting video...", style = MaterialTheme.typography.bodySmall)
+                                } else if (inspectedVideoMeta != null) {
+                                    val meta = inspectedVideoMeta!!
+                                    Text(
+                                        text = "${meta.displayName} • ${VideoUtils.formatVideoDuration(meta.durationMs)} • ${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = EmeraldPrimary
+                                    )
+                                }
+                            }
+                            if (!inFlight) {
+                                IconButton(
+                                    onClick = {
+                                        selectedVideoUri = null
+                                        inspectedVideoMeta = null
+                                        inspectError = null
+                                        onResetUploadState()
+                                    },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = "Remove video",
+                                        tint = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val errorToShow = inspectError ?: (uploadState as? VideoUploadState.Error)?.message
+                if (!errorToShow.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Surface(
+                        color = CallDeclineRed.copy(alpha = 0.12f),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = errorToShow,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CallDeclineRed,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
+                if (uploadState is VideoUploadState.Preparing) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = EmeraldPrimary)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text("Preparing Story video...", style = MaterialTheme.typography.labelMedium)
+                } else if (uploadState is VideoUploadState.Uploading) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LinearProgressIndicator(
+                        progress = { uploadState.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = EmeraldPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(uploadState.stageLabel, style = MaterialTheme.typography.labelMedium)
+                        Text("${(uploadState.progress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedButton(
                         onClick = {
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
-                        }
+                        },
+                        enabled = !inFlight,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("story_pick_photo_button")
                     ) {
-                        Icon(Icons.Filled.Image, contentDescription = "Pick story photo")
+                        Icon(Icons.Filled.Image, contentDescription = "Pick story photo", modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Photo")
                     }
-                    Row {
-                        TextButton(onClick = onDismiss) { Text("Cancel") }
-                        Button(
-                            onClick = { onPublish(caption, selectedHex, selectedUri) },
-                            enabled = caption.isNotBlank() || selectedUri != null,
-                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary)
+                    OutlinedButton(
+                        onClick = { videoPicker.launch("video/*") },
+                        enabled = !inFlight,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("story_pick_video_button")
+                    ) {
+                        Icon(Icons.Filled.Videocam, contentDescription = "Pick story video", modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Video")
+                    }
+                }
+                Text(
+                    text = "Video stories support up to 3 min • 100 MB",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+
+                if (selectedPhotoUri != null || selectedVideoUri != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HdQualityToggleChip(
+                        hdEnabled = sendInHd,
+                        onToggle = { sendInHd = it },
+                        enabled = !inFlight,
+                        detailText = inspectedVideoMeta?.let {
+                            VideoUtils.formatResolution(it.widthPx, it.heightPx).takeIf { r -> r.isNotBlank() }
+                        },
+                        testTag = "story_hd_toggle",
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    if (inFlight) {
+                        TextButton(
+                            onClick = onCancelUpload,
+                            modifier = Modifier.testTag("story_cancel_upload_button")
                         ) {
-                            Text("Share")
+                            Text("Cancel Upload", color = CallDeclineRed)
+                        }
+                    } else {
+                        TextButton(onClick = onDismiss) { Text("Cancel") }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        val canShare = if (selectedVideoUri != null) {
+                            inspectedVideoMeta != null && inspectError == null && !isInspecting
+                        } else {
+                            caption.trim().isNotEmpty() || selectedPhotoUri != null
+                        }
+                        Button(
+                            onClick = {
+                                val videoUri = selectedVideoUri
+                                if (videoUri != null) {
+                                    onPublishVideo(videoUri, caption.trim(), selectedHex, inspectedVideoMeta, sendInHd)
+                                } else {
+                                    onPublishTextOrPhoto(caption.trim(), selectedHex, selectedPhotoUri, sendInHd)
+                                }
+                            },
+                            enabled = canShare,
+                            colors = ButtonDefaults.buttonColors(containerColor = EmeraldPrimary),
+                            modifier = Modifier.testTag("story_share_button")
+                        ) {
+                            Text(if (selectedVideoUri != null) "Upload & Share" else "Share")
                         }
                     }
                 }
@@ -1226,11 +1847,18 @@ private fun CreateStoryDialog(
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun StoryViewerDialog(
     story: Story,
+    isOwner: Boolean,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val isVideoStory = story.videoUrl.isNotBlank()
+
     val bgColor = remember(story.backgroundHex) {
         try {
             Color(android.graphics.Color.parseColor(story.backgroundHex))
@@ -1242,6 +1870,24 @@ private fun StoryViewerDialog(
         ImageUtils.decodeBase64ToBitmap(story.photoBase64)?.asImageBitmap()
     }
 
+    var isMuted by remember { mutableStateOf(false) }
+    var userPaused by remember { mutableStateOf(false) }
+    var showTapFeedback by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    LaunchedEffect(story.id) {
+        if (isVideoStory) {
+            AudioNotePlayer.stop()
+        }
+    }
+
+    LaunchedEffect(showTapFeedback, userPaused) {
+        if (showTapFeedback) {
+            delay(850L)
+            showTapFeedback = false
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1250,23 +1896,210 @@ private fun StoryViewerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(listOf(bgColor, Color.Black))
+                    if (isVideoStory) {
+                        Brush.verticalGradient(listOf(Color.Black, Color.Black))
+                    } else {
+                        Brush.verticalGradient(listOf(bgColor, Color.Black))
+                    }
                 )
-                .padding(20.dp)
         ) {
-            if (photoBitmap != null) {
+            if (isVideoStory) {
+                var isBuffering by remember(story.videoUrl) { mutableStateOf(true) }
+                var hasRenderedFirstFrame by remember(story.videoUrl) { mutableStateOf(false) }
+                var playbackError by remember(story.videoUrl) { mutableStateOf<String?>(null) }
+                var retryNonce by remember { mutableLongStateOf(0L) }
+
+                val exoPlayer = remember(story.videoUrl, retryNonce) {
+                    ExoPlayer.Builder(context).build().apply {
+                        setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(C.USAGE_MEDIA)
+                                .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                                .build(),
+                            true
+                        )
+                        setHandleAudioBecomingNoisy(true)
+                        repeatMode = Player.REPEAT_MODE_ONE
+                        setMediaItem(MediaItem.fromUri(story.videoUrl))
+                        playWhenReady = true
+                        prepare()
+                    }
+                }
+
+                LaunchedEffect(exoPlayer, isMuted) {
+                    exoPlayer.volume = if (isMuted) 0f else 1f
+                }
+
+                LaunchedEffect(exoPlayer, userPaused, showDeleteConfirm) {
+                    val shouldPlay = !userPaused && !showDeleteConfirm
+                    exoPlayer.playWhenReady = shouldPlay
+                    if (shouldPlay && exoPlayer.playbackState == Player.STATE_READY) {
+                        exoPlayer.play()
+                    } else if (!shouldPlay) {
+                        exoPlayer.pause()
+                    }
+                }
+
+                DisposableEffect(exoPlayer) {
+                    val listener = object : Player.Listener {
+                        override fun onPlaybackStateChanged(playbackState: Int) {
+                            isBuffering = playbackState == Player.STATE_BUFFERING
+                            if (playbackState == Player.STATE_READY) {
+                                playbackError = null
+                            }
+                        }
+
+                        override fun onRenderedFirstFrame() {
+                            hasRenderedFirstFrame = true
+                            isBuffering = false
+                        }
+
+                        override fun onPlayerError(error: PlaybackException) {
+                            isBuffering = false
+                            playbackError = error.localizedMessage ?: "Unable to play story video."
+                        }
+                    }
+                    exoPlayer.addListener(listener)
+                    onDispose {
+                        exoPlayer.removeListener(listener)
+                        exoPlayer.release()
+                    }
+                }
+
+                DisposableEffect(lifecycleOwner, exoPlayer) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> exoPlayer.pause()
+                            Lifecycle.Event.ON_RESUME -> if (!userPaused && !showDeleteConfirm) {
+                                exoPlayer.play()
+                            }
+                            else -> {}
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
+
+                AndroidView(
+                    factory = { ctx ->
+                        PlayerView(ctx).apply {
+                            player = exoPlayer
+                            useController = false
+                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT
+                            )
+                        }
+                    },
+                    update = { view ->
+                        if (view.player !== exoPlayer) {
+                            view.player = exoPlayer
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(exoPlayer) {
+                            detectTapGestures(
+                                onTap = {
+                                    userPaused = !userPaused
+                                    showTapFeedback = true
+                                }
+                            )
+                        }
+                )
+
+                if (!hasRenderedFirstFrame && story.thumbnailUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = story.thumbnailUrl,
+                        contentDescription = "Story video thumbnail",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                if (isBuffering && playbackError == null) {
+                    CircularProgressIndicator(
+                        color = EmeraldNeon,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                }
+
+                if (showTapFeedback && playbackError == null) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(64.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (userPaused) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = if (userPaused) "Paused" else "Playing",
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                    }
+                }
+
+                playbackError?.let { err ->
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = "Playback error",
+                            tint = CallDeclineRed,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = err,
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        TextButton(
+                            onClick = {
+                                playbackError = null
+                                isBuffering = true
+                                hasRenderedFirstFrame = false
+                                retryNonce += 1L
+                            }
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, tint = EmeraldNeon)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Retry", color = EmeraldNeon)
+                        }
+                    }
+                }
+            } else if (photoBitmap != null) {
                 Image(
                     bitmap = photoBitmap,
                     contentDescription = "Story image",
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(20.dp)
                 )
             }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopStart)
-                    .padding(top = 12.dp),
+                    .statusBarsPadding()
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))
+                    )
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 UserAvatar(
@@ -1287,6 +2120,28 @@ private fun StoryViewerDialog(
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
+                if (isVideoStory) {
+                    IconButton(onClick = { isMuted = !isMuted }) {
+                        Icon(
+                            imageVector = if (isMuted) {
+                                Icons.AutoMirrored.Filled.VolumeOff
+                            } else {
+                                Icons.AutoMirrored.Filled.VolumeUp
+                            },
+                            contentDescription = if (isMuted) "Unmute story" else "Mute story",
+                            tint = Color.White
+                        )
+                    }
+                }
+                if (isOwner) {
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Delete,
+                            contentDescription = "Delete story",
+                            tint = Color.White
+                        )
+                    }
+                }
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
@@ -1300,7 +2155,11 @@ private fun StoryViewerDialog(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(bottom = 18.dp)
+                    .navigationBarsPadding()
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))
+                    )
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
                 if (story.caption.isNotBlank()) {
                     Surface(
@@ -1332,5 +2191,28 @@ private fun StoryViewerDialog(
                 }
             }
         }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete Story?") },
+            text = { Text("This story will be permanently removed for all viewers.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDelete()
+                    }
+                ) {
+                    Text("Delete", color = CallDeclineRed)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }

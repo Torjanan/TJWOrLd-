@@ -12,11 +12,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -62,8 +64,13 @@ class CloudinaryHttpException(
 class CloudinaryUploadClient(
     private val endpointProvider: () -> String = { BuildConfig.TURN_CREDENTIALS_ENDPOINT }
 ) {
+    private val sharedConnectionPool: ConnectionPool by lazy {
+        ConnectionPool(6, 5, TimeUnit.MINUTES)
+    }
+
     private val signingHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .connectionPool(sharedConnectionPool)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)
@@ -72,7 +79,10 @@ class CloudinaryUploadClient(
 
     private val mediaUploadHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS)
+            .connectionPool(sharedConnectionPool)
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .retryOnConnectionFailure(true)
+            .connectTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(120, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)
             .callTimeout(0, TimeUnit.SECONDS)
@@ -296,9 +306,10 @@ class CloudinaryUploadClient(
             val stream = contentResolver.openInputStream(uri)
                 ?: throw IOException("Unable to open selected video stream.")
             stream.use { input ->
-                val buffer = ByteArray(64 * 1024)
+                val buffer = ByteArray(512 * 1024)
                 var uploaded = 0L
                 var lastNotified = 0L
+                var lastNotifiedNs = 0L
                 while (true) {
                     val read = input.read(buffer)
                     if (read == -1) break
@@ -309,8 +320,11 @@ class CloudinaryUploadClient(
                         )
                     }
                     sink.write(buffer, 0, read)
-                    if (uploaded - lastNotified >= 128 * 1024 || uploaded >= totalBytes) {
+                    val nowNs = System.nanoTime()
+                    val reachedEnd = uploaded >= totalBytes
+                    if (reachedEnd || (uploaded - lastNotified >= 512 * 1024 && nowNs - lastNotifiedNs >= 140_000_000L)) {
                         lastNotified = uploaded
+                        lastNotifiedNs = nowNs
                         onBytesWritten(uploaded, totalBytes.coerceAtLeast(uploaded))
                     }
                 }
