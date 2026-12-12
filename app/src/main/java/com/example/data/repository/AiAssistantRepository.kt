@@ -75,7 +75,9 @@ class AiAssistantRepository {
     private suspend fun maybeRefreshAppCheck(forceRefreshAppCheck: Boolean) {
         if (!forceRefreshAppCheck) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if ((now - lastForceRefreshMs) > 60_000L) {
+        val cooldownPassed = lastForceRefreshMs == Long.MIN_VALUE ||
+            (now - lastForceRefreshMs) > FORCE_REFRESH_COOLDOWN_MS
+        if (cooldownPassed) {
             lastForceRefreshMs = now
             try {
                 withTimeout(8_000L) {
@@ -83,8 +85,13 @@ class AiAssistantRepository {
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Throwable) {
-                // Let Firebase.ai report exact attestation status or proceed with cached token
+            } catch (e: Throwable) {
+                // Fail fast on explicit App Check / rate-limit errors so Firebase.ai doesn't
+                // issue a duplicate failing exchange and trigger "Too many attempts".
+                val msg = e.localizedMessage.orEmpty()
+                if (isAppCheckFailureMessage(msg)) {
+                    throw e
+                }
             }
         }
     }
@@ -227,8 +234,10 @@ class AiAssistantRepository {
             "try again later"
         )
 
+        private const val FORCE_REFRESH_COOLDOWN_MS = 10_000L
+
         @Volatile
-        private var lastForceRefreshMs: Long = 0L
+        private var lastForceRefreshMs: Long = Long.MIN_VALUE
 
         fun isTransientAiFailure(e: Throwable): Boolean {
             if (e is RequestTimeoutException || e is QuotaExceededException) {
@@ -238,6 +247,16 @@ class AiAssistantRepository {
                 return isTransientMessage(e.message.orEmpty())
             }
             return false
+        }
+
+        internal fun isAppCheckFailureMessage(rawMessage: String): Boolean {
+            val lower = rawMessage.lowercase()
+            return "app check" in lower ||
+                "appcheck" in lower ||
+                "attestation" in lower ||
+                "too many attempts" in lower ||
+                "debug token" in lower ||
+                ("403" in lower && "permission_denied" !in lower)
         }
 
         internal fun isTransientMessage(rawMessage: String): Boolean {

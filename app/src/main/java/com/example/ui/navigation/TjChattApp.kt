@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -389,6 +390,7 @@ private fun AuthenticatedTjShell(
     val aiUiState by aiViewModel.uiState.collectAsStateWithLifecycle()
     val aiSelectedMode by aiViewModel.selectedMode.collectAsStateWithLifecycle()
     val aiImageGenState by aiViewModel.imageGenState.collectAsStateWithLifecycle()
+    val aiAppCheckDiagnostic by aiViewModel.appCheckDiagnostic.collectAsStateWithLifecycle()
 
     var showCreateHubSheet by remember { mutableStateOf(false) }
     var externalFeedCreateTrigger by remember { mutableIntStateOf(0) }
@@ -877,13 +879,14 @@ private fun AuthenticatedTjShell(
                 modifier = Modifier.weight(1f),
                 containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
-                contentWindowInsets = if (currentRoute == TjRoutes.REELS) WindowInsets(0, 0, 0, 0) else WindowInsets.navigationBars,
+                contentWindowInsets = WindowInsets.navigationBars,
                 bottomBar = {
                     if (!isWideScreen && showPrimaryNav) {
                         val isDarkTheme = accountPrefs.darkMode
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .navigationBarsPadding()
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1265,12 +1268,14 @@ private fun AuthenticatedTjShell(
                                 uiState = aiUiState,
                                 selectedMode = aiSelectedMode,
                                 imageGenState = aiImageGenState,
+                                appCheckDiagnostic = aiAppCheckDiagnostic,
                                 onSelectMode = { aiViewModel.selectMode(it) },
                                 onBack = { navController.popBackStack() },
                                 onSendPrompt = { aiViewModel.sendPrompt(context, it) },
                                 onGenerateImage = { aiViewModel.generateAiImage(context, it) },
                                 onRetryFailed = { aiViewModel.retryLastFailed(context) },
                                 onRetryImageFailed = { aiViewModel.retryFailedImage(context) },
+                                onVerifyAppCheck = { aiViewModel.refreshAppCheckDiagnostic(context, forceRefresh = true) },
                                 onCancel = { aiViewModel.cancelGeneration() },
                                 onCancelImage = { aiViewModel.cancelImageGeneration() },
                                 onDismissError = { aiViewModel.clearError() },

@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,10 +83,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.example.R
+import com.example.core.AppCheckDiagnostic
 import com.example.data.model.AiChatMessage
 import com.example.ui.components.EmeraldHeaderBar
 import com.example.ui.components.FullScreenPhotoDialog
 import com.example.ui.theme.CosmicPink
+import com.example.ui.theme.EmeraldNeon
 import com.example.ui.theme.RoyalPurple
 import com.example.ui.theme.SkyCyan
 import com.example.ui.theme.SpecularWhiteHigh
@@ -109,12 +113,14 @@ fun AiAssistantScreen(
     uiState: AiUiState,
     selectedMode: AiWorkspaceMode = AiWorkspaceMode.CHAT,
     imageGenState: ImageGenUiState = ImageGenUiState.Idle,
+    appCheckDiagnostic: AppCheckDiagnostic? = null,
     onSelectMode: (AiWorkspaceMode) -> Unit = {},
     onBack: () -> Unit = {},
     onSendPrompt: (String) -> Unit,
     onGenerateImage: (String) -> Unit = onSendPrompt,
     onRetryFailed: () -> Unit,
     onRetryImageFailed: () -> Unit = {},
+    onVerifyAppCheck: () -> Unit = {},
     onCancel: () -> Unit,
     onCancelImage: () -> Unit = {},
     onDismissError: () -> Unit,
@@ -293,8 +299,13 @@ fun AiAssistantScreen(
                             AiErrorBanner(
                                 context = context,
                                 message = imageGenState.message,
+                                isAppCheckError = imageGenState.isAppCheckError,
                                 debugTokenUuid = imageGenState.debugTokenUuid,
+                                firebaseProjectId = imageGenState.firebaseProjectId,
+                                firebaseAppId = imageGenState.firebaseAppId,
+                                appCheckDiagnostic = appCheckDiagnostic,
                                 hasRetry = !imageGenState.failedPrompt.isNullOrBlank(),
+                                onVerifyAppCheck = onVerifyAppCheck,
                                 onRetry = onRetryImageFailed,
                                 onDismiss = onDismissImageError
                             )
@@ -438,8 +449,13 @@ fun AiAssistantScreen(
                     AiErrorBanner(
                         context = context,
                         message = uiState.message,
+                        isAppCheckError = uiState.isAppCheckError,
                         debugTokenUuid = uiState.debugTokenUuid,
+                        firebaseProjectId = uiState.firebaseProjectId,
+                        firebaseAppId = uiState.firebaseAppId,
+                        appCheckDiagnostic = appCheckDiagnostic,
                         hasRetry = !uiState.failedPrompt.isNullOrBlank(),
+                        onVerifyAppCheck = onVerifyAppCheck,
                         onRetry = onRetryFailed,
                         onDismiss = onDismissError
                     )
@@ -664,12 +680,18 @@ fun AiAssistantScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AiErrorBanner(
     context: Context,
     message: String,
+    isAppCheckError: Boolean,
     debugTokenUuid: String?,
+    firebaseProjectId: String?,
+    firebaseAppId: String?,
+    appCheckDiagnostic: AppCheckDiagnostic?,
     hasRetry: Boolean,
+    onVerifyAppCheck: () -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -698,18 +720,51 @@ private fun AiErrorBanner(
                 }
             }
 
-            if (!debugTokenUuid.isNullOrBlank()) {
+            if (isAppCheckError && !firebaseProjectId.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Firebase Project: $firebaseProjectId",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (isAppCheckError && !firebaseAppId.isNullOrBlank()) {
+                Text(
+                    text = "Android App ID: $firebaseAppId",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (!debugTokenUuid.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "Device Debug Token: $debugTokenUuid",
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
 
-            if (hasRetry || !debugTokenUuid.isNullOrBlank()) {
+            if (isAppCheckError && appCheckDiagnostic != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = if (appCheckDiagnostic.tokenVerified) {
+                        "App Check Verified (${appCheckDiagnostic.providerName}) — tap Retry."
+                    } else {
+                        appCheckDiagnostic.statusMessage
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (appCheckDiagnostic.tokenVerified) EmeraldNeon else MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (hasRetry || isAppCheckError || !debugTokenUuid.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     if (!debugTokenUuid.isNullOrBlank()) {
                         OutlinedButton(
                             onClick = {
@@ -725,8 +780,21 @@ private fun AiErrorBanner(
                             Text("Copy Debug Token", style = MaterialTheme.typography.labelSmall)
                         }
                     }
+                    if (isAppCheckError) {
+                        OutlinedButton(
+                            onClick = onVerifyAppCheck,
+                            modifier = Modifier.testTag("ai_verify_appcheck_button")
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Verify Token", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
                     if (hasRetry) {
-                        OutlinedButton(onClick = onRetry) {
+                        OutlinedButton(
+                            onClick = onRetry,
+                            modifier = Modifier.testTag("ai_retry_button")
+                        ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Retry", style = MaterialTheme.typography.labelSmall)

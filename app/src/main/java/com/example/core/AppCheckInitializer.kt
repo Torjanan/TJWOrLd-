@@ -16,14 +16,38 @@ private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
+private const val FORCE_REFRESH_COOLDOWN_MS = 10_000L
+
+@Volatile
+private var appCheckFactoryInstalled: Boolean = false
 
 data class AppCheckDiagnostic(
     val isDebugBuild: Boolean,
     val providerName: String,
     val tokenVerified: Boolean,
     val debugTokenUuid: String?,
+    val firebaseProjectId: String,
+    val firebaseAppId: String,
     val statusMessage: String
 )
+
+/**
+ * Returns (projectId, applicationId) from the active FirebaseApp options.
+ */
+fun getFirebaseAppIdentity(context: Context): Pair<String, String> {
+    return try {
+        if (FirebaseApp.getApps(context).isEmpty()) {
+            FirebaseApp.initializeApp(context)
+        }
+        val options = FirebaseApp.getInstance().options
+        Pair(
+            options.projectId.orEmpty().ifBlank { "unknown" },
+            options.applicationId.orEmpty().ifBlank { "unknown" }
+        )
+    } catch (_: Throwable) {
+        Pair("unknown", "unknown")
+    }
+}
 
 /**
  * Configures Firebase App Check before Compose UI or Firebase requests run.
@@ -48,15 +72,20 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
                 Log.d(TAG, "App Check debug secret configured successfully.")
-            } else {
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    DebugAppCheckProviderFactory.getInstance()
+                )
+                appCheckFactoryInstalled = true
+                Log.d(TAG, "DebugAppCheckProviderFactory installed.")
+            } else if (!appCheckFactoryInstalled) {
                 Log.w(TAG, "No debug token found in Intent extra; SDK will use/generate local device debug UUID.")
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    DebugAppCheckProviderFactory.getInstance()
+                )
+                appCheckFactoryInstalled = true
+                Log.d(TAG, "DebugAppCheckProviderFactory installed.")
             }
-
-            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
-            )
-            Log.d(TAG, "DebugAppCheckProviderFactory installed.")
-        } else {
+        } else if (!appCheckFactoryInstalled) {
             val resId = context.resources.getIdentifier(
                 RECAPTCHA_SITE_KEY_RES,
                 "string",
@@ -68,6 +97,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                         RecaptchaAppCheckProviderFactory.getInstance(siteKey)
                     )
+                    appCheckFactoryInstalled = true
                     Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
                 } else {
                     Log.e(TAG, "recaptcha_site_key resource string is blank.")
@@ -103,7 +133,7 @@ fun getLocalAppCheckDebugTokenOrNull(context: Context): String? {
 }
 
 @Volatile
-private var lastForceRefreshMs: Long = 0L
+private var lastForceRefreshMs: Long = Long.MIN_VALUE
 
 /**
  * Verifies live Firebase App Check attestation without triggering rate-limit loops.
@@ -113,12 +143,15 @@ suspend fun diagnoseAppCheck(
     forceRefresh: Boolean = false
 ): AppCheckDiagnostic {
     val provider = if (BuildConfig.DEBUG) "DebugAppCheckProvider" else "reCAPTCHA Enterprise"
+    val (projectId, appId) = getFirebaseAppIdentity(context)
     return try {
         if (FirebaseApp.getApps(context).isEmpty()) {
             FirebaseApp.initializeApp(context)
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        val shouldForce = if (forceRefresh && (now - lastForceRefreshMs) > 60_000L) {
+        val cooldownPassed = lastForceRefreshMs == Long.MIN_VALUE ||
+            (now - lastForceRefreshMs) > FORCE_REFRESH_COOLDOWN_MS
+        val shouldForce = if (forceRefresh && cooldownPassed) {
             lastForceRefreshMs = now
             true
         } else {
@@ -134,6 +167,8 @@ suspend fun diagnoseAppCheck(
             providerName = provider,
             tokenVerified = verified,
             debugTokenUuid = localSecret,
+            firebaseProjectId = projectId,
+            firebaseAppId = appId,
             statusMessage = if (verified) {
                 "App Check attestation verified ($provider)."
             } else {
@@ -148,6 +183,8 @@ suspend fun diagnoseAppCheck(
                 providerName = provider,
                 tokenVerified = false,
                 debugTokenUuid = localSecret,
+                firebaseProjectId = projectId,
+                firebaseAppId = appId,
                 statusMessage = "App Check token request timed out. Check network connection and try again."
             )
         } else {
@@ -157,17 +194,19 @@ suspend fun diagnoseAppCheck(
         val localSecret = getLocalAppCheckDebugTokenOrNull(context)
         val raw = e.localizedMessage ?: e.javaClass.simpleName
         val hint = if (raw.contains("too many attempts", ignoreCase = true)) {
-            "App Check temporarily rate-limited token exchange. Wait 1 minute and ensure this device's debug token is registered in Firebase Console."
+            "App Check temporarily rate-limited token exchange. Wait 1 minute and ensure this device's debug token is registered under Project $projectId (App ID $appId)."
         } else if (BuildConfig.DEBUG) {
-            "On externally installed debug APKs, register this device's debug token in Firebase Console -> App Check -> Apps -> Manage debug tokens, then tap Retry."
+            "Register this Device Debug Token in Firebase Console ($projectId -> App Check -> Apps -> $appId -> Manage debug tokens), then tap Verify Token or Retry."
         } else {
-            "Verify SHA-256 certificate & recaptcha_site_key in Firebase Console -> App Check."
+            "Verify SHA-256 certificate & recaptcha_site_key in Firebase Console -> App Check ($projectId)."
         }
         AppCheckDiagnostic(
             isDebugBuild = BuildConfig.DEBUG,
             providerName = provider,
             tokenVerified = false,
             debugTokenUuid = localSecret,
+            firebaseProjectId = projectId,
+            firebaseAppId = appId,
             statusMessage = "$raw $hint"
         )
     }

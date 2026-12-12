@@ -1570,6 +1570,13 @@ fun SettingsScreen(
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (diag != null) {
+                        Text(
+                            text = "• Firebase Project: ${diag.firebaseProjectId}\n• Android App ID: ${diag.firebaseAppId}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     if (!diag?.debugTokenUuid.isNullOrBlank()) {
                         Text(
                             text = "Debug Token UUID: ${diag?.debugTokenUuid}",
@@ -1594,6 +1601,13 @@ fun SettingsScreen(
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                appCheckDiag = com.example.core.diagnoseAppCheck(context, forceRefresh = true)
+                            }
+                        }
+                    ) { Text("Verify") }
                     if (!lastCrashReport.isNullOrBlank()) {
                         TextButton(
                             onClick = {

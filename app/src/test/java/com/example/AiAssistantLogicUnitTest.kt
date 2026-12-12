@@ -35,4 +35,13 @@ class AiAssistantLogicUnitTest {
         assertFalse(AiAssistantRepository.isTransientMessage("HTTP 400 Invalid thinkingLevel"))
         assertFalse(AiAssistantRepository.isTransientMessage("401 Unauthenticated"))
     }
+
+    @Test
+    fun isAppCheckFailureMessage_detectsTokenAndRateLimitErrors() {
+        assertTrue(AiAssistantRepository.isAppCheckFailureMessage("HTTP 403 App attestation failed"))
+        assertTrue(AiAssistantRepository.isAppCheckFailureMessage("Too many attempts"))
+        assertTrue(AiAssistantRepository.isAppCheckFailureMessage("Invalid App Check debug token"))
+        assertFalse(AiAssistantRepository.isAppCheckFailureMessage("503 Service Unavailable"))
+        assertFalse(AiAssistantRepository.isAppCheckFailureMessage("PERMISSION_DENIED: 403 Firestore rule blocked"))
+    }
 }

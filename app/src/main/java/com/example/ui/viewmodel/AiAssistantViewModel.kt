@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.BuildConfig
 import com.example.core.AppCheckDiagnostic
 import com.example.core.diagnoseAppCheck
+import com.example.core.getFirebaseAppIdentity
 import com.example.core.getLocalAppCheckDebugTokenOrNull
 import com.example.data.model.AiChatMessage
 import com.example.data.repository.AiAssistantRepository
@@ -38,6 +39,8 @@ sealed interface AiUiState {
         val message: String,
         val isAppCheckError: Boolean = false,
         val debugTokenUuid: String? = null,
+        val firebaseProjectId: String? = null,
+        val firebaseAppId: String? = null,
         val failedPrompt: String? = null
     ) : AiUiState
 }
@@ -50,6 +53,8 @@ sealed interface ImageGenUiState {
         val message: String,
         val isAppCheckError: Boolean = false,
         val debugTokenUuid: String? = null,
+        val firebaseProjectId: String? = null,
+        val firebaseAppId: String? = null,
         val failedPrompt: String? = null
     ) : ImageGenUiState
 }
@@ -88,6 +93,7 @@ class AiAssistantViewModel(
     private var generationJob: Job? = null
     private var imageGenerationJob: Job? = null
     private var activeAssistantMsgId: String? = null
+    private var lastAttemptFailedAppCheck: Boolean = false
 
     fun selectMode(mode: AiWorkspaceMode) {
         _selectedMode.value = mode
@@ -95,7 +101,11 @@ class AiAssistantViewModel(
 
     fun refreshAppCheckDiagnostic(context: Context, forceRefresh: Boolean = true) {
         viewModelScope.launch {
-            _appCheckDiagnostic.value = diagnoseAppCheck(context, forceRefresh = forceRefresh)
+            val diag = diagnoseAppCheck(context, forceRefresh = forceRefresh)
+            _appCheckDiagnostic.value = diag
+            if (diag.tokenVerified) {
+                lastAttemptFailedAppCheck = false
+            }
         }
     }
 
@@ -136,12 +146,14 @@ class AiAssistantViewModel(
         _messages.update { it + userMsg + placeholderMsg }
         _uiState.value = AiUiState.Generating("Thinking...")
 
+        val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
+
         generationJob = viewModelScope.launch {
             try {
                 val finalReply = repository.streamReply(
                     prompt = modelPrompt,
                     priorMessages = priorHistory,
-                    forceRefreshAppCheck = forceRefreshAppCheck,
+                    forceRefreshAppCheck = shouldForceRefresh,
                     onStatus = { status ->
                         if (_uiState.value is AiUiState.Generating) {
                             _uiState.value = AiUiState.Generating(status)
@@ -166,6 +178,7 @@ class AiAssistantViewModel(
                         failedPrompt = trimmed
                     )
                 } else {
+                    lastAttemptFailedAppCheck = false
                     _messages.update { list ->
                         list.map { msg ->
                             if (msg.id == assistantMsgId) {
@@ -193,7 +206,9 @@ class AiAssistantViewModel(
             } catch (e: Throwable) {
                 Log.e(TAG, "Firebase AI generation failed", e)
                 _messages.update { list -> list.filterNot { it.id == assistantMsgId } }
-                _uiState.value = mapErrorToUiState(context, e, trimmed)
+                val mapped = mapErrorToUiState(context, e, trimmed)
+                lastAttemptFailedAppCheck = mapped.isAppCheckError
+                _uiState.value = mapped
             } finally {
                 if (activeAssistantMsgId == assistantMsgId) {
                     activeAssistantMsgId = null
@@ -210,13 +225,15 @@ class AiAssistantViewModel(
         val trimmed = promptText.trim()
         if (trimmed.isEmpty() || _imageGenState.value is ImageGenUiState.Generating) return
 
+        val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
         _imageGenState.value = ImageGenUiState.Generating(trimmed)
         imageGenerationJob = viewModelScope.launch {
             try {
                 val bitmap = repository.generateImage(
                     prompt = trimmed,
-                    forceRefreshAppCheck = forceRefreshAppCheck
+                    forceRefreshAppCheck = shouldForceRefresh
                 )
+                lastAttemptFailedAppCheck = false
                 _imageGenState.value = ImageGenUiState.Success(bitmap = bitmap, prompt = trimmed)
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Image generation timed out", e)
@@ -232,10 +249,13 @@ class AiAssistantViewModel(
             } catch (e: Throwable) {
                 Log.e(TAG, "Firebase AI image generation failed", e)
                 val mapped = mapErrorToUiState(context, e, trimmed)
+                lastAttemptFailedAppCheck = mapped.isAppCheckError
                 _imageGenState.value = ImageGenUiState.Error(
                     message = mapped.message,
                     isAppCheckError = mapped.isAppCheckError,
                     debugTokenUuid = mapped.debugTokenUuid,
+                    firebaseProjectId = mapped.firebaseProjectId,
+                    firebaseAppId = mapped.firebaseAppId,
                     failedPrompt = mapped.failedPrompt
                 )
             }
@@ -303,10 +323,11 @@ class AiAssistantViewModel(
         }.trim()
         val lower = raw.lowercase()
         val localToken = getLocalAppCheckDebugTokenOrNull(context)
+        val (projectId, appId) = getFirebaseAppIdentity(context)
 
         if (lower.contains("too many attempts")) {
             val msg = if (BuildConfig.DEBUG) {
-                "App Check rate-limited token exchange ('Too many attempts'). Wait ~1 minute, verify the token below is in Firebase Console -> App Check -> Apps -> Manage debug tokens, then tap Retry."
+                "App Check rate-limited token exchange ('Too many attempts'). Wait ~1 minute, verify the Device Debug Token below is saved under Project $projectId -> App Check -> Apps -> $appId, then tap Verify Token or Retry."
             } else {
                 "Security verification was temporarily rate-limited. Wait about 1 minute and tap Retry."
             }
@@ -314,6 +335,8 @@ class AiAssistantViewModel(
                 message = msg,
                 isAppCheckError = true,
                 debugTokenUuid = localToken,
+                firebaseProjectId = projectId,
+                firebaseAppId = appId,
                 failedPrompt = prompt
             )
         }
@@ -343,7 +366,7 @@ class AiAssistantViewModel(
         if (isExplicitAppCheck || is403AppCheck) {
             val detail = raw.take(160)
             val msg = if (BuildConfig.DEBUG) {
-                "App Check attestation did not pass ($detail). If you reinstalled or wiped app data on this phone, register the current Device Debug Token below in Firebase Console -> App Check -> Manage debug tokens, then tap Retry."
+                "App Check attestation did not pass ($detail). Register this Device Debug Token under Firebase Project $projectId (App ID $appId), then tap Verify Token or Retry."
             } else {
                 "App Check verification failed ($detail). Ensure reCAPTCHA / Play Integrity App Check is enabled for this signed build."
             }
@@ -351,6 +374,8 @@ class AiAssistantViewModel(
                 message = msg,
                 isAppCheckError = true,
                 debugTokenUuid = localToken,
+                firebaseProjectId = projectId,
+                firebaseAppId = appId,
                 failedPrompt = prompt
             )
         }

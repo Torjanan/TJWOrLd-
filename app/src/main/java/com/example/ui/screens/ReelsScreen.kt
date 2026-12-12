@@ -3,6 +3,7 @@ package com.example.ui.screens
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +30,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,11 +38,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.VerticalPager
@@ -103,6 +107,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
@@ -132,6 +137,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.example.R
 import com.example.core.AudioNotePlayer
 import com.example.core.UiState
 import com.example.core.VideoMediaMetadata
@@ -212,7 +218,7 @@ fun ReelsScreen(
     var shareTargetReel by remember { mutableStateOf<ReelItem?>(null) }
     var deleteConfirmReel by remember { mutableStateOf<ReelItem?>(null) }
     var isMuted by remember { mutableStateOf(false) }
-    var zoomToFill by remember { mutableStateOf(true) }
+    var zoomToFill by remember { mutableStateOf(false) }
     var userPaused by remember { mutableStateOf(false) }
     var lifecyclePaused by remember { mutableStateOf(false) }
     var showTapPlayPauseIndicator by remember { mutableStateOf(false) }
@@ -396,6 +402,7 @@ fun ReelsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .clipToBounds()
             .background(Color.Black)
     ) {
         when (reelsState) {
@@ -530,7 +537,10 @@ fun ReelsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
@@ -545,12 +555,14 @@ fun ReelsScreen(
                             tint = Color.White
                         )
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Reels",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (reels.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(8.dp))
@@ -562,39 +574,73 @@ fun ReelsScreen(
                                 text = "${currentPage + 1} / ${reels.size}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
                 }
 
-                Button(
-                    onClick = {
-                        onResetReelUploadState()
-                        showUploadDialog = true
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color.Transparent,
-                        contentColor = Color.White
-                    ),
-                    shape = RoundedCornerShape(22.dp),
-                    contentPadding = PaddingValues(0.dp),
-                    modifier = Modifier.testTag("reels_create_button")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Brush.horizontalGradient(listOf(RoyalPurple, CosmicPink)))
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    if (reels.isNotEmpty()) {
+                        Surface(
+                            onClick = { zoomToFill = !zoomToFill },
+                            color = Color.Black.copy(alpha = 0.42f),
+                            shape = RoundedCornerShape(20.dp),
+                            modifier = Modifier.testTag("reels_fit_toggle_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AspectRatio,
+                                    contentDescription = if (zoomToFill) "Fit video to screen" else "Fill video screen",
+                                    tint = if (zoomToFill) YellowHeartGold else EmeraldNeon,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (zoomToFill) "Fill" else "Fit",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            onResetReelUploadState()
+                            showUploadDialog = true
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(22.dp),
+                        contentPadding = PaddingValues(0.dp),
+                        modifier = Modifier.testTag("reels_create_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Create", fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Brush.horizontalGradient(listOf(RoyalPurple, CosmicPink)))
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Create", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
@@ -760,9 +806,10 @@ private fun ReelPagerPage(
         label = "reel_disc_rotation"
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .clipToBounds()
             .background(Color.Black)
             .pointerInput(reel.id) {
                 detectTapGestures(
@@ -778,6 +825,8 @@ private fun ReelPagerPage(
                 )
             }
     ) {
+        val isCompactHeight = maxHeight < 620.dp
+
         // Video Thumbnail backdrop for smooth transitions
         if (reel.thumbnailUrl.isNotBlank()) {
             AsyncImage(
@@ -788,11 +837,13 @@ private fun ReelPagerPage(
             )
         }
 
-        // Active / Preloaded Media3 PlayerView surface
+        // Active / Preloaded Media3 TextureView PlayerView surface so video clips cleanly within pager & bar bounds
         if (player != null) {
             AndroidView(
                 factory = { ctx ->
-                    PlayerView(ctx).apply {
+                    val view = LayoutInflater.from(ctx)
+                        .inflate(R.layout.view_reel_player, null, false) as PlayerView
+                    view.apply {
                         useController = false
                         resizeMode = if (zoomToFill) {
                             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
@@ -930,14 +981,15 @@ private fun ReelPagerPage(
             }
         }
 
-        // Right-side vertical interaction rail
+        // Right-side vertical interaction rail (adaptively spaced above floating bottom dock)
         Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .navigationBarsPadding()
-                .padding(end = 12.dp, bottom = 24.dp),
+                .statusBarsPadding()
+                .padding(top = 74.dp, end = 10.dp, bottom = 14.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)
         ) {
             // Creator avatar button
             Box(
@@ -1089,9 +1141,9 @@ private fun ReelPagerPage(
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .navigationBarsPadding()
-                .padding(start = 16.dp, end = 84.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .widthIn(max = 520.dp)
+                .padding(start = 16.dp, end = 82.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Creator name, verified badge, and handle
             Row(
@@ -1106,7 +1158,8 @@ private fun ReelPagerPage(
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 if (isVerified) {
                     Spacer(modifier = Modifier.width(4.dp))
@@ -1284,8 +1337,11 @@ private fun ReelCommentsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 560.dp)
+                .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
                 .navigationBarsPadding()
+                .imePadding()
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1632,6 +1688,8 @@ private fun UploadReelDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 560.dp)
+                .imePadding()
                 .padding(16.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
