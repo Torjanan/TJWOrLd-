@@ -1,0 +1,56 @@
+package com.torjanan.tjchatt
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.torjanan.tjchatt.core.CrashReporter
+import com.torjanan.tjchatt.core.NotificationDeepLink
+import com.torjanan.tjchatt.core.PreferencesManager
+import com.torjanan.tjchatt.core.TjNotificationHelper
+import com.torjanan.tjchatt.core.configureAppCheck
+import com.torjanan.tjchatt.ui.navigation.TjChattRoot
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * Main entry point for TJ CHATT.
+ * Installs CrashReporter, initializes Firebase App Check, handles notification tap deep links,
+ * and configures edge-to-edge rendering.
+ */
+class MainActivity : ComponentActivity() {
+    private val pendingDeepLink = MutableStateFlow<NotificationDeepLink?>(null)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        CrashReporter.install(applicationContext)
+
+        // Configure Firebase App Check before Compose UI or any Firebase calls
+        configureAppCheck(this, intent)
+        TjNotificationHelper.ensureChannels(applicationContext)
+        pendingDeepLink.value = TjNotificationHelper.parseNotificationIntent(intent)
+
+        enableEdgeToEdge()
+        val preferencesManager = PreferencesManager(applicationContext)
+
+        setContent {
+            val deepLink = pendingDeepLink.collectAsStateWithLifecycle().value
+            TjChattRoot(
+                preferencesManager = preferencesManager,
+                pendingDeepLink = deepLink,
+                onDeepLinkConsumed = { pendingDeepLink.value = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        configureAppCheck(this, intent)
+        TjNotificationHelper.parseNotificationIntent(intent)?.let { link ->
+            pendingDeepLink.value = link
+        }
+    }
+}

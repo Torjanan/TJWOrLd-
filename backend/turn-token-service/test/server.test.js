@@ -45,7 +45,7 @@ async function signTestJwt(privateKey, header, payload) {
   return `${encodedHeader}.${encodedPayload}.${toBase64Url(signature)}`;
 }
 
-test("GET /healthz reports cloudflare-workers runtime without exposing secrets", async () => {
+test("GET /healthz returns only ok without config disclosure or secrets", async () => {
   const res = await worker.fetch(
     new Request("https://tj-chatt-turn-service.example.workers.dev/healthz"),
     {
@@ -55,9 +55,7 @@ test("GET /healthz reports cloudflare-workers runtime without exposing secrets",
   );
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.ok, true);
-  assert.equal(body.runtime, "cloudflare-workers");
-  assert.equal(body.provider, "cloudflare-turn");
+  assert.deepEqual(body, { ok: true });
   const serialized = JSON.stringify(body);
   assert.equal(serialized.includes("cf_super_secret_api_token_value"), false);
   assert.equal(serialized.includes("cf_key_id_secret_value"), false);
@@ -296,7 +294,7 @@ test("GET /turn-credentials returns 503 when Cloudflare Worker secrets are uncon
   assert.equal(res.status, 503);
 });
 
-test("GET /healthz reports cloudinaryConfigured without exposing Cloudinary secrets", async () => {
+test("GET /healthz does not disclose Cloudinary configuration or secrets", async () => {
   const res = await worker.fetch(
     new Request("https://tj-chatt-turn-service.example.workers.dev/healthz"),
     {
@@ -309,7 +307,7 @@ test("GET /healthz reports cloudinaryConfigured without exposing Cloudinary secr
   );
   assert.equal(res.status, 200);
   const body = await res.json();
-  assert.equal(body.cloudinaryConfigured, true);
+  assert.deepEqual(body, { ok: true });
   const serialized = JSON.stringify(body);
   assert.equal(serialized.includes("super_secret_cloudinary_key"), false);
   assert.equal(serialized.includes("9988776655"), false);

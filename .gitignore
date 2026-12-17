@@ -15,5 +15,21 @@
 .cxx
 local.properties
 .env
+.env.*
+!.env.example
 debug.keystore
 *-debug.log
+
+# Signing keys and Firebase config must never be committed
+*.jks
+*.keystore
+my-upload-key.jks
+google-services.json
+**/google-services.json
+*service-account*.json
+**/*service-account*.json
+
+# Local build output
+app/build/
+backend/**/node_modules/
+.firebase/

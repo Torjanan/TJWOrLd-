@@ -6,12 +6,27 @@ function createFakeServices({
   tokensByUser = {},
   privateAccountByUser = {},
   failTokenIndexes = [],
+  conversationsById = {
+    dm_alice_bob: { participantUids: ["alice_uid", "bob_uid"] },
+  },
 } = {}) {
   const sentMessages = [];
   const deletedRefs = [];
 
   const db = {
     collection(name) {
+      if (name === "conversations") {
+        return {
+          doc(id) {
+            return {
+              async get() {
+                const data = conversationsById[id];
+                return { exists: Boolean(data), data: () => data };
+              },
+            };
+          },
+        };
+      }
       if (name === "users") {
         return {
           doc(uid) {
@@ -144,6 +159,9 @@ test("onMessageCreated pushes to recipient with conversationId, skips call_log a
   assert.deepEqual(services.sentMessages[0].tokens, ["token_bob_123456"]);
   assert.equal(services.sentMessages[0].data.type, "message");
   assert.equal(services.sentMessages[0].data.conversationId, "dm_alice_bob");
+  // Push body is generic and must not leak the message text.
+  assert.equal(services.sentMessages[0].notification.body, "Sent you a message");
+  assert.equal(JSON.stringify(services.sentMessages[0]).includes("Are you free?"), false);
   assert.equal(services.sentMessages[0].android.notification.channelId, "tj_alerts_channel");
 
   const callLogRes = await _testHandlers.handleMessageCreated(

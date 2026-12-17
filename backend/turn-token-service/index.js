@@ -26,6 +26,60 @@ const STUN_SERVERS = [
   { urls: ["stun:stun.cloudflare.com:3478"] },
 ];
 
+const MAX_JSON_BODY_BYTES = 4096;
+const MAX_AUTH_HEADER_CHARS = 8192;
+const UPSTREAM_FETCH_TIMEOUT_MS = 5000;
+// Per-isolate in-memory rate limits (best-effort; a KV/Durable Object binding
+// can replace checkRateLimit's store later for cross-isolate enforcement).
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_PER_UID_PER_MINUTE = 30;
+const RATE_LIMIT_PER_IP_PER_MINUTE = 60;
+
+class BodyTooLargeError extends Error {
+  constructor() {
+    super("Request body too large");
+    this.name = "BodyTooLargeError";
+    this.statusCode = 413;
+  }
+}
+
+async function fetchWithTimeout(fetchFn, url, options = {}, timeoutMs = UPSTREAM_FETCH_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetchFn(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Fixed-window limiter. Returns 0 when allowed, else seconds until reset.
+function checkRateLimit(store, key, limit, nowMs) {
+  if (store.size > 10000) {
+    for (const [k, v] of store) {
+      if (nowMs - v.windowStartMs >= RATE_LIMIT_WINDOW_MS) store.delete(k);
+    }
+  }
+  const entry = store.get(key);
+  if (!entry || nowMs - entry.windowStartMs >= RATE_LIMIT_WINDOW_MS) {
+    store.set(key, { windowStartMs: nowMs, count: 1 });
+    return 0;
+  }
+  if (entry.count >= limit) {
+    return Math.max(1, Math.ceil((entry.windowStartMs + RATE_LIMIT_WINDOW_MS - nowMs) / 1000));
+  }
+  entry.count += 1;
+  return 0;
+}
+
+function rateLimitedResponse(retryAfterSeconds) {
+  return jsonResponse(
+    { error: "Too many requests. Please retry later." },
+    429,
+    { "Retry-After": String(retryAfterSeconds) }
+  );
+}
+
 function jsonResponse(payload, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -85,7 +139,7 @@ function createJwksResolver(fetchFn = fetch) {
   let expiresAtMs = 0;
 
   async function refreshKeys() {
-    const res = await fetchFn(GOOGLE_FIREBASE_JWKS_URL, {
+    const res = await fetchWithTimeout(fetchFn, GOOGLE_FIREBASE_JWKS_URL, {
       method: "GET",
       headers: { Accept: "application/json" },
     });
@@ -214,7 +268,7 @@ const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
 
 function computeTtlSeconds(env = {}) {
   return Math.min(
-    86400,
+    3600,
     Math.max(300, parseInt(String(env.TURN_TTL_SECONDS || "3600"), 10) || 3600)
   );
 }
@@ -272,7 +326,7 @@ async function fetchCloudflareTurnIceServers(env = {}, fetchFn = fetch) {
     keyId
   )}/credentials/generate-ice-servers`;
 
-  const res = await fetchFn(url, {
+  const res = await fetchWithTimeout(fetchFn, url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiToken}`,
@@ -303,18 +357,29 @@ async function fetchCloudflareTurnIceServers(env = {}, fetchFn = fetch) {
 }
 
 async function readJsonBodySafe(request) {
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_BODY_BYTES) {
+    throw new BodyTooLargeError();
+  }
   try {
     const text = await request.text();
+    if (text.length > MAX_JSON_BODY_BYTES) {
+      throw new BodyTooLargeError();
+    }
     if (!text || !text.trim()) return {};
     const parsed = JSON.parse(text);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
-  } catch {
+  } catch (err) {
+    if (err instanceof BodyTooLargeError) throw err;
     return null;
   }
 }
 
 async function authenticateRequest(request, env, { verifyToken, getKeyForKid, nowSecondsFn }) {
   const authHeader = request.headers.get("authorization") || "";
+  if (authHeader.length > MAX_AUTH_HEADER_CHARS) {
+    throw new FirebaseAuthError("Authorization header too large");
+  }
   const match = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!match || !match[1].trim()) {
     throw new FirebaseAuthError("Missing Firebase Authorization Bearer token.");
@@ -363,7 +428,7 @@ async function destroyCloudinaryAsset({
   const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(
     cloudName
   )}/${resourceType}/destroy`;
-  const res = await fetchFn(endpoint, {
+  const res = await fetchWithTimeout(fetchFn, endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: body.toString(),
@@ -381,6 +446,8 @@ export function createWorkerHandler({
   nowSecondsFn = () => Math.floor(Date.now() / 1000),
 } = {}) {
   const getKeyForKid = createJwksResolver(fetchFn);
+  const uidRateLimits = new Map();
+  const ipRateLimits = new Map();
 
   return async function fetchHandler(request, env = {}) {
     const url = new URL(request.url);
@@ -388,18 +455,41 @@ export function createWorkerHandler({
     const method = request.method.toUpperCase();
 
     if ((path === "/" || path === "/healthz") && method === "GET") {
-      return jsonResponse({
-        ok: true,
-        service: "tj-chatt-turn-token-service",
-        runtime: "cloudflare-workers",
-        provider: activeProviderName(env),
-        cloudinaryConfigured: isCloudinaryConfigured(env),
-      });
+      // No configuration/provider disclosure on the unauthenticated probe.
+      return jsonResponse({ ok: true });
     }
+
+    const isProtectedRoute =
+      path === "/turn-credentials" ||
+      path === "/cloudinary/sign-upload" ||
+      path === "/cloudinary/delete";
+    if (isProtectedRoute) {
+      const clientIp =
+        request.headers.get("cf-connecting-ip") ||
+        (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() ||
+        "unknown";
+      const ipRetryAfter = checkRateLimit(
+        ipRateLimits,
+        clientIp,
+        RATE_LIMIT_PER_IP_PER_MINUTE,
+        Date.now()
+      );
+      if (ipRetryAfter > 0) return rateLimitedResponse(ipRetryAfter);
+    }
+
+    const uidRetryAfter = (uid, route) =>
+      checkRateLimit(
+        uidRateLimits,
+        `${route}:${uid}`,
+        RATE_LIMIT_PER_UID_PER_MINUTE,
+        Date.now()
+      );
 
     if (path === "/turn-credentials" && (method === "GET" || method === "POST")) {
       try {
-        await authenticateRequest(request, env, { verifyToken, getKeyForKid, nowSecondsFn });
+        const decoded = await authenticateRequest(request, env, { verifyToken, getKeyForKid, nowSecondsFn });
+        const retryAfter = uidRetryAfter(decoded.uid, "turn");
+        if (retryAfter > 0) return rateLimitedResponse(retryAfter);
 
         const payload = await fetchCloudflareTurnIceServers(env, fetchFn);
         if (!payload) {
@@ -414,6 +504,9 @@ export function createWorkerHandler({
 
         return jsonResponse(payload, 200);
       } catch (err) {
+        if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
+          return jsonResponse({ error: "Request body too large." }, 413);
+        }
         if (err instanceof FirebaseAuthError || err?.statusCode === 401) {
           return jsonResponse(
             { error: "Unauthorized: invalid or expired Firebase token" },
@@ -434,6 +527,8 @@ export function createWorkerHandler({
           getKeyForKid,
           nowSecondsFn,
         });
+        const retryAfter = uidRetryAfter(decoded.uid, "cloudinary-sign");
+        if (retryAfter > 0) return rateLimitedResponse(retryAfter);
 
         const creds = getCloudinaryCredentials(env);
         if (!creds) {
@@ -525,6 +620,9 @@ export function createWorkerHandler({
           200
         );
       } catch (err) {
+        if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
+          return jsonResponse({ error: "Request body too large." }, 413);
+        }
         if (err instanceof FirebaseAuthError || err?.statusCode === 401) {
           return jsonResponse(
             { error: "Unauthorized: invalid or expired Firebase token" },
@@ -545,6 +643,8 @@ export function createWorkerHandler({
           getKeyForKid,
           nowSecondsFn,
         });
+        const retryAfter = uidRetryAfter(decoded.uid, "cloudinary-delete");
+        if (retryAfter > 0) return rateLimitedResponse(retryAfter);
 
         const creds = getCloudinaryCredentials(env);
         if (!creds) {
@@ -603,6 +703,9 @@ export function createWorkerHandler({
 
         return jsonResponse({ ok: true, results }, 200);
       } catch (err) {
+        if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
+          return jsonResponse({ error: "Request body too large." }, 413);
+        }
         if (err instanceof FirebaseAuthError || err?.statusCode === 401) {
           return jsonResponse(
             { error: "Unauthorized: invalid or expired Firebase token" },

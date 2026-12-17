@@ -77,15 +77,22 @@ async function sendPushToUser(
     if (privSnap.exists && privSnap.data()?.notificationsEnabled === false) {
       return { sentCount: 0, skipped: "notifications_disabled" };
     }
+    const blockedUserIds = privSnap.exists ? privSnap.data()?.blockedUserIds : null;
+    if (Array.isArray(blockedUserIds) && senderId && blockedUserIds.includes(senderId)) {
+      return { sentCount: 0, skipped: "sender_blocked" };
+    }
   } catch {
     // Proceed if private doc is not yet created
   }
 
-  const tokensSnap = await db
+  const tokensRef = db
     .collection("users")
     .doc(recipientId)
-    .collection("fcm_tokens")
-    .get();
+    .collection("fcm_tokens");
+  const tokensSnap = await (typeof tokensRef.limit === "function"
+    ? tokensRef.limit(1000)
+    : tokensRef
+  ).get();
 
   const tokenDocs = [];
   tokensSnap.forEach((doc) => {
@@ -132,33 +139,41 @@ async function sendPushToUser(
     },
   };
 
-  const response = await messaging.sendEachForMulticast({
-    tokens: uniqueDocs.map((d) => d.token),
-    notification: { title, body },
-    data: dataPayload,
-    android: androidConfig,
-  });
-
-  // Clean up invalid / unregistered FCM tokens automatically
+  // FCM multicast accepts at most 500 tokens per call; chunk larger sets.
+  let sentCount = 0;
+  let failureCount = 0;
   const cleanupTasks = [];
-  if (Array.isArray(response?.responses)) {
-    response.responses.forEach((resp, idx) => {
-      if (!resp.success) {
-        const code = resp.error?.code || "";
-        if (
-          code === "messaging/registration-token-not-registered" ||
-          code === "messaging/invalid-registration-token"
-        ) {
-          cleanupTasks.push(uniqueDocs[idx].docRef.delete().catch(() => {}));
-        }
-      }
+  for (let start = 0; start < uniqueDocs.length; start += 500) {
+    const chunk = uniqueDocs.slice(start, start + 500);
+    const response = await messaging.sendEachForMulticast({
+      tokens: chunk.map((d) => d.token),
+      notification: { title, body },
+      data: dataPayload,
+      android: androidConfig,
     });
+    sentCount += response?.successCount || 0;
+    failureCount += response?.failureCount || 0;
+
+    // Clean up invalid / unregistered FCM tokens automatically
+    if (Array.isArray(response?.responses)) {
+      response.responses.forEach((resp, idx) => {
+        if (!resp.success) {
+          const code = resp.error?.code || "";
+          if (
+            code === "messaging/registration-token-not-registered" ||
+            code === "messaging/invalid-registration-token"
+          ) {
+            cleanupTasks.push(chunk[idx].docRef.delete().catch(() => {}));
+          }
+        }
+      });
+    }
   }
   await Promise.all(cleanupTasks);
 
   return {
-    sentCount: response?.successCount || 0,
-    failureCount: response?.failureCount || 0,
+    sentCount,
+    failureCount,
     cleanedTokens: cleanupTasks.length,
   };
 }
@@ -190,18 +205,35 @@ async function handleMessageCreated(services, conversationId, messageId, msgData
   }
   const senderId = msgData.senderId || "";
   const senderName = msgData.senderName || "TJ Friend";
-  const participants = Array.isArray(msgData.participantUids)
-    ? msgData.participantUids.filter((uid) => uid && uid !== senderId)
-    : [];
+  // Recipients come from the parent conversation document, never from the
+  // (client-written) message participantUids field.
+  let participants = [];
+  try {
+    const convSnap = await services.db
+      .collection("conversations")
+      .doc(conversationId)
+      .get();
+    const convParticipants = convSnap.exists
+      ? convSnap.data()?.participantUids
+      : null;
+    if (Array.isArray(convParticipants)) {
+      participants = convParticipants
+        .filter((uid) => uid && uid !== senderId)
+        .slice(0, 49);
+    }
+  } catch {
+    return { sentCount: 0, skipped: "conversation_unavailable" };
+  }
   if (participants.length === 0) {
     return { sentCount: 0, skipped: "no_recipients" };
   }
 
-  let preview = msgData.text || "";
+  // Generic body only: never put message text/preview in the push payload.
+  let preview = "Sent you a message";
   if (msgData.messageType === "image") {
-    preview = preview ? `📷 ${preview}` : "📷 Sent a photo";
+    preview = "Sent you a photo";
   } else if (msgData.messageType === "voice_note") {
-    preview = `🎤 Voice message (${msgData.durationSec || 0}s)`;
+    preview = "Sent you a voice message";
   }
 
   const results = await Promise.all(
@@ -209,7 +241,7 @@ async function handleMessageCreated(services, conversationId, messageId, msgData
       sendPushToUser(services, recipientId, {
         type: "message",
         title: senderName,
-        body: preview.slice(0, 180) || "Sent you a message",
+        body: preview,
         channelId: "tj_alerts_channel",
         tag: `msg_${conversationId}`,
         targetId: conversationId,
@@ -280,6 +312,8 @@ if (functionsFirestore) {
       document: "calls/{callId}",
       database: DATABASE_ID,
       region: REGION,
+      maxInstances: 10,
+      timeoutSeconds: 60,
     },
     async (event) => {
       const data = event.data?.data();
@@ -292,6 +326,8 @@ if (functionsFirestore) {
       document: "conversations/{conversationId}/messages/{messageId}",
       database: DATABASE_ID,
       region: REGION,
+      maxInstances: 10,
+      timeoutSeconds: 60,
     },
     async (event) => {
       const data = event.data?.data();
@@ -309,6 +345,8 @@ if (functionsFirestore) {
       document: "friendships/{friendshipId}",
       database: DATABASE_ID,
       region: REGION,
+      maxInstances: 10,
+      timeoutSeconds: 60,
     },
     async (event) => {
       const data = event.data?.data();
@@ -321,6 +359,8 @@ if (functionsFirestore) {
       document: "friendships/{friendshipId}",
       database: DATABASE_ID,
       region: REGION,
+      maxInstances: 10,
+      timeoutSeconds: 60,
     },
     async (event) => {
       const before = event.data?.before?.data();

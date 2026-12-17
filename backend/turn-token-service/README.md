@@ -16,7 +16,7 @@ This free-tier **Cloudflare Worker** serves two authenticated endpoints for TJ C
    - `CLOUDINARY_API_KEY` (Secret — your Cloudinary API Key)
    - `CLOUDINARY_API_SECRET` (Secret — your Cloudinary API Secret)
    - *(Optional)* `FIREBASE_PROJECT_ID` (Text — `gen-lang-client-0220970957`, already defaulted inside `index.js`)
-5. Tap **Save / Deploy** and open `https://<your-worker-domain>/healthz` in your browser to verify `"provider": "cloudflare-turn"` and `"cloudinaryConfigured": true`.
+5. Tap **Save / Deploy** and open `https://<your-worker-domain>/healthz` in your browser to verify it returns `{"ok":true}` (configuration details are intentionally not disclosed).
 6. Keep `TURN_CREDENTIALS_ENDPOINT` set to `https://<your-worker-domain>/turn-credentials` — TJ CHATT automatically uses the same Worker base URL for `/cloudinary/sign-upload` and `/cloudinary/delete`.
 
 ## Local Unit Tests

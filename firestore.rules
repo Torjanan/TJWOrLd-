@@ -28,8 +28,11 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    // join() only succeeds when every element is a string, so this validates
+    // all elements (not just [0]); the joined-length cap bounds each element.
     function isValidStringList(list, maxSize) {
-      return list is list && list.size() <= maxSize && (list.size() == 0 || list[0] is string);
+      return list is list && list.size() <= maxSize &&
+             list.join(',').size() <= maxSize * 129;
     }
 
     // --- Validation Helpers ---
@@ -113,7 +116,7 @@ service cloud.firestore {
     }
 
     function isValidFriendship(data) {
-      return data.participantUids is list && data.participantUids.size() == 2 &&
+      return isValidStringList(data.participantUids, 2) && data.participantUids.size() == 2 &&
              data.participantUids[0] is string && data.participantUids[1] is string &&
              data.participantUids[0] != data.participantUids[1] &&
              data.requesterId is string && data.requesterId in data.participantUids &&
@@ -131,8 +134,7 @@ service cloud.firestore {
     function isValidConversation(data) {
       return data.title is string && data.title.size() <= 80 &&
              data.groupChat is bool &&
-             data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 50 &&
-             data.participantUids[0] is string &&
+             isValidStringList(data.participantUids, 50) && data.participantUids.size() >= 1 &&
              data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
              data.lastMessageText is string && data.lastMessageText.size() <= 500 &&
              data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128 &&
@@ -151,8 +153,7 @@ service cloud.firestore {
              (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 160000)) &&
              (!('audioBase64' in data) || (data.audioBase64 is string && data.audioBase64.size() <= 160000)) &&
              (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 600)) &&
-             data.participantUids is list && data.participantUids.size() >= 1 && data.participantUids.size() <= 50 &&
-             data.participantUids[0] is string &&
+             isValidStringList(data.participantUids, 50) && data.participantUids.size() >= 1 &&
              (!('seenBy' in data) || isValidStringList(data.seenBy, 50)) &&
              isValidTimestamp(data.createdAt);
     }
@@ -163,7 +164,7 @@ service cloud.firestore {
              data.calleeId is string && data.calleeId.size() >= 1 && data.calleeId.size() <= 128 &&
              data.calleeName is string && data.calleeName.size() >= 1 && data.calleeName.size() <= 60 &&
              data.callerId != data.calleeId &&
-             data.participantUids is list && data.participantUids.size() == 2 &&
+             isValidStringList(data.participantUids, 2) && data.participantUids.size() == 2 &&
              data.callerId in data.participantUids && data.calleeId in data.participantUids &&
              data.callType in ['voice', 'video'] &&
              data.status in ['ringing', 'accepted', 'declined', 'ended', 'missed'] &&
@@ -175,7 +176,7 @@ service cloud.firestore {
 
     function isValidIceCandidate(data) {
       return data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
-             data.participantUids is list && data.participantUids.size() == 2 &&
+             isValidStringList(data.participantUids, 2) && data.participantUids.size() == 2 &&
              data.participantUids[0] is string && data.participantUids[1] is string &&
              data.senderId in data.participantUids &&
              data.sdpMid is string && data.sdpMid.size() <= 64 &&
@@ -282,6 +283,11 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
                        incoming().verifiedBadge == false &&
+                       incoming().friendsCount == 0 &&
+                       incoming().followersCount == 0 &&
+                       incoming().followingCount == 0 &&
+                       incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$') &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['userId', 'displayName', 'handle', 'bio', 'visibility', 'verifiedBadge', 'onlineStatus', 'friendsCount', 'followersCount', 'followingCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'bio', 'avatarUrl', 'avatarBase64', 'visibility', 'verifiedBadge', 'onlineStatus', 'friendsCount', 'followersCount', 'followingCount', 'createdAt', 'updatedAt']) &&
                        isValidPublicProfile(incoming());
@@ -293,7 +299,9 @@ service cloud.firestore {
                        incoming().verifiedBadge == existing().verifiedBadge &&
                        incoming().visibility == existing().visibility &&
                        isValidPublicProfile(incoming()) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'bio', 'avatarUrl', 'avatarBase64', 'onlineStatus', 'friendsCount', 'followersCount', 'followingCount', 'updatedAt']);
+                       (!incoming().diff(existing()).affectedKeys().hasAny(['handle']) ||
+                        incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$')) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'bio', 'avatarUrl', 'avatarBase64', 'onlineStatus', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
@@ -305,6 +313,9 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(docId) &&
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       (!('email' in incoming()) ||
+                        ('email' in request.auth.token && incoming().email == request.auth.token.email)) &&
                        incoming().keys().hasAll(['userId', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'createdAt', 'updatedAt']) &&
                        isValidPrivateAccount(incoming());
@@ -314,6 +325,8 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        isValidPrivateAccount(incoming()) &&
+                       (!incoming().diff(existing()).affectedKeys().hasAny(['email']) ||
+                        ('email' in request.auth.token && incoming().email == request.auth.token.email)) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(docId) && request.auth.uid == userId;
@@ -327,6 +340,7 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().postId == postId &&
                        incoming().keys().hasAll(['postId', 'createdAt']) &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasOnly(['postId', 'createdAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/posts/$(postId));
@@ -341,6 +355,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(videoId) &&
                        request.auth.uid == userId &&
                        incoming().videoId == videoId &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['videoId', 'createdAt']) &&
                        incoming().keys().hasOnly(['videoId', 'createdAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
@@ -356,6 +371,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(reelId) &&
                        request.auth.uid == userId &&
                        incoming().reelId == reelId &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['reelId', 'createdAt']) &&
                        incoming().keys().hasOnly(['reelId', 'createdAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
@@ -371,7 +387,54 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(notificationId) &&
                        incoming().senderId == request.auth.uid &&
                        incoming().recipientId == userId &&
+                       incoming().senderId != incoming().recipientId &&
                        incoming().read == false &&
+                       incoming().createdAt == request.time &&
+                       (exists(/databases/$(database)/documents/users/$(incoming().recipientId)/private/account)
+                        ? !(request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().recipientId)/private/account).data.get('blockedUserIds', []))
+                        : true) &&
+                       ((incoming().type == 'like' && incoming().title == 'New Like') ||
+                        (incoming().type == 'comment' && incoming().title == 'New Comment') ||
+                        (incoming().type == 'video_like' && incoming().title == 'Video Liked') ||
+                        (incoming().type == 'video_comment' && incoming().title == 'New Video Comment') ||
+                        (incoming().type == 'reel_like' && incoming().title == 'Reel Liked') ||
+                        (incoming().type == 'reel_comment' && incoming().title == 'New Reel Comment') ||
+                        (incoming().type == 'friend_request' && incoming().title == 'Friend Request') ||
+                        (incoming().type == 'friend_accepted' && incoming().title == 'Request Accepted') ||
+                        (incoming().type == 'message' && incoming().title == 'New Message') ||
+                        (incoming().type == 'call' && incoming().title in ['Incoming Voice Call', 'Incoming Video Call'])) &&
+                       ((((incoming().type in ['like', 'comment']) && 'targetId' in incoming() &&
+                          exists(/databases/$(database)/documents/posts/$(incoming().targetId)) &&
+                          get(/databases/$(database)/documents/posts/$(incoming().targetId)).data.authorId == incoming().recipientId) ||
+                         ((incoming().type in ['video_like', 'video_comment']) && 'targetId' in incoming() &&
+                          exists(/databases/$(database)/documents/videos/$(incoming().targetId)) &&
+                          get(/databases/$(database)/documents/videos/$(incoming().targetId)).data.authorId == incoming().recipientId) ||
+                         ((incoming().type in ['reel_like', 'reel_comment']) && 'targetId' in incoming() &&
+                          exists(/databases/$(database)/documents/reels/$(incoming().targetId)) &&
+                          get(/databases/$(database)/documents/reels/$(incoming().targetId)).data.authorId == incoming().recipientId) ||
+                         (incoming().type == 'message' && 'targetId' in incoming() &&
+                          exists(/databases/$(database)/documents/conversations/$(incoming().targetId)) &&
+                          incoming().senderId in get(/databases/$(database)/documents/conversations/$(incoming().targetId)).data.participantUids &&
+                          incoming().recipientId in get(/databases/$(database)/documents/conversations/$(incoming().targetId)).data.participantUids) ||
+                         (incoming().type == 'friend_request' && incoming().targetId == incoming().senderId &&
+                          ((exists(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)) &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.requesterId == incoming().senderId &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.recipientId == incoming().recipientId &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.status == 'pending') ||
+                           (exists(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)) &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.requesterId == incoming().senderId &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.recipientId == incoming().recipientId &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.status == 'pending'))) ||
+                         (incoming().type == 'friend_accepted' && incoming().targetId == incoming().senderId &&
+                          ((exists(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)) &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.requesterId == incoming().recipientId &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.recipientId == incoming().senderId &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.status == 'accepted') ||
+                           (exists(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)) &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.requesterId == incoming().recipientId &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.recipientId == incoming().senderId &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.status == 'accepted'))) ||
+                         (incoming().type == 'call' && incoming().targetId == incoming().senderId))) &&
                        incoming().keys().hasAll(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'read', 'createdAt']) &&
                        incoming().keys().hasOnly(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'targetId', 'read', 'createdAt']) &&
                        isValidNotification(incoming());
@@ -394,6 +457,7 @@ service cloud.firestore {
       allow create, update: if isSignedIn() && isValidId(tokenId) &&
                                request.auth.uid == userId &&
                                incoming().userId == request.auth.uid &&
+                               incoming().updatedAt == request.time &&
                                incoming().keys().hasAll(['userId', 'token', 'platform', 'updatedAt']) &&
                                incoming().keys().hasOnly(['userId', 'token', 'platform', 'appVersion', 'updatedAt']) &&
                                isValidFcmToken(incoming());
@@ -410,6 +474,7 @@ service cloud.firestore {
                        incoming().likesCount == 0 &&
                        incoming().commentsCount == 0 &&
                        incoming().sharesCount == 0 &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'content', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoBase64', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        isValidPost(incoming());
@@ -427,7 +492,14 @@ service cloud.firestore {
                           incoming().commentsCount >= existing().commentsCount &&
                           incoming().commentsCount <= existing().commentsCount + 1 &&
                           incoming().sharesCount >= existing().sharesCount &&
-                          incoming().sharesCount <= existing().sharesCount + 1)
+                          incoming().sharesCount <= existing().sharesCount + 1 &&
+                          (incoming().likesCount == existing().likesCount ||
+                           (incoming().likesCount == existing().likesCount + 1 &&
+                            !exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId)) &&
+                            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId))) ||
+                           (incoming().likesCount == existing().likesCount - 1 &&
+                            exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId)) &&
+                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId)))))
                        );
 
       allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
@@ -440,6 +512,7 @@ service cloud.firestore {
                          incoming().authorId == request.auth.uid &&
                          incoming().postId == postId &&
                          incoming().keys().hasAll(['postId', 'postVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                       incoming().createdAt == request.time &&
                          incoming().keys().hasOnly(['postId', 'postVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          isValidComment(incoming()) &&
                          exists(/databases/$(database)/documents/posts/$(postId));
@@ -457,6 +530,7 @@ service cloud.firestore {
                        incoming().likesCount == 0 &&
                        incoming().commentsCount == 0 &&
                        incoming().sharesCount == 0 &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'description', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        isValidVideoPost(incoming());
@@ -476,7 +550,14 @@ service cloud.firestore {
                           incoming().commentsCount >= existing().commentsCount - 1 &&
                           incoming().commentsCount <= existing().commentsCount + 1 &&
                           incoming().sharesCount >= existing().sharesCount &&
-                          incoming().sharesCount <= existing().sharesCount + 1)
+                          incoming().sharesCount <= existing().sharesCount + 1 &&
+                          (incoming().likesCount == existing().likesCount ||
+                           (incoming().likesCount == existing().likesCount + 1 &&
+                            !exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId)) &&
+                            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId))) ||
+                           (incoming().likesCount == existing().likesCount - 1 &&
+                            exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId)) &&
+                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId)))))
                        );
 
       allow delete: if isSignedIn() && isValidId(videoId) && existing().authorId == request.auth.uid;
@@ -488,6 +569,7 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().videoId == videoId &&
+                       incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['videoId', 'videoVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          incoming().keys().hasOnly(['videoId', 'videoVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          isValidVideoComment(incoming()) &&
@@ -506,6 +588,7 @@ service cloud.firestore {
                        incoming().likesCount == 0 &&
                        incoming().commentsCount == 0 &&
                        incoming().sharesCount == 0 &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        isValidReel(incoming());
@@ -525,7 +608,14 @@ service cloud.firestore {
                           incoming().commentsCount >= existing().commentsCount - 1 &&
                           incoming().commentsCount <= existing().commentsCount + 1 &&
                           incoming().sharesCount >= existing().sharesCount &&
-                          incoming().sharesCount <= existing().sharesCount + 1)
+                          incoming().sharesCount <= existing().sharesCount + 1 &&
+                          (incoming().likesCount == existing().likesCount ||
+                           (incoming().likesCount == existing().likesCount + 1 &&
+                            !exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId)) &&
+                            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId))) ||
+                           (incoming().likesCount == existing().likesCount - 1 &&
+                            exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId)) &&
+                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId)))))
                        );
 
       allow delete: if isSignedIn() && isValidId(reelId) && existing().authorId == request.auth.uid;
@@ -537,6 +627,7 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().reelId == reelId &&
+                       incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['reelId', 'reelVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          incoming().keys().hasOnly(['reelId', 'reelVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          isValidReelComment(incoming()) &&
@@ -553,6 +644,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(storyId) &&
                        incoming().authorId == request.auth.uid &&
                        incoming().viewersCount == 0 &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'caption', 'backgroundHex', 'visibility', 'viewersCount', 'createdAt']) &&
                        incoming().keys().hasOnly([
                          'authorId', 'authorName', 'authorAvatarUrl', 'caption', 'backgroundHex',
@@ -581,8 +673,14 @@ service cloud.firestore {
 
       allow create: if isSignedIn() && isValidId(friendshipId) &&
                        incoming().requesterId == request.auth.uid &&
+                       friendshipId == incoming().participantUids[0] + '_' + incoming().participantUids[1] &&
+                       exists(/databases/$(database)/documents/public_profiles/$(incoming().recipientId)) &&
+                       (exists(/databases/$(database)/documents/users/$(incoming().recipientId)/private/account)
+                        ? !(request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().recipientId)/private/account).data.get('blockedUserIds', []))
+                        : true) &&
                        request.auth.uid in incoming().participantUids &&
                        incoming().status == 'pending' &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['participantUids', 'requesterId', 'requesterName', 'requesterHandle', 'recipientId', 'recipientName', 'recipientHandle', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['participantUids', 'requesterId', 'requesterName', 'requesterHandle', 'recipientId', 'recipientName', 'recipientHandle', 'status', 'createdAt', 'updatedAt']) &&
                        isValidFriendship(incoming());
@@ -610,6 +708,8 @@ service cloud.firestore {
 
       allow create: if isSignedIn() && isValidId(conversationId) &&
                        incoming().createdBy == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       (incoming().groupChat == true || incoming().participantUids.size() <= 2) &&
                        request.auth.uid in incoming().participantUids &&
                        incoming().keys().hasAll(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'typingUids', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
@@ -624,6 +724,7 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'typingUids', 'updatedAt']) ||
                          (existing().groupChat == true &&
                           request.auth.uid in incoming().participantUids &&
+                          incoming().participantUids.hasAll(existing().participantUids) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'participantUids', 'updatedAt']))
                        );
 
@@ -636,11 +737,21 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
                          incoming().senderId == request.auth.uid &&
                          incoming().conversationId == conversationId &&
+                       incoming().createdAt == request.time &&
                          request.auth.uid in incoming().participantUids &&
                          incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'participantUids', 'createdAt']) &&
                          incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoBase64', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'createdAt']) &&
                          isValidMessage(incoming()) &&
-                         request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids;
+                         incoming().participantUids == get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids &&
+                         (incoming().participantUids.size() != 2 ||
+                          (incoming().participantUids[0] == request.auth.uid &&
+                           (exists(/databases/$(database)/documents/users/$(incoming().participantUids[1])/private/account)
+                        ? !(request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().participantUids[1])/private/account).data.get('blockedUserIds', []))
+                        : true)) ||
+                          (incoming().participantUids[1] == request.auth.uid &&
+                           (exists(/databases/$(database)/documents/users/$(incoming().participantUids[0])/private/account)
+                        ? !(request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().participantUids[0])/private/account).data.get('blockedUserIds', []))
+                        : true)));
 
         allow update: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
                          request.auth.uid in existing().participantUids &&
@@ -659,8 +770,13 @@ service cloud.firestore {
 
       allow create: if isSignedIn() && isValidId(callId) &&
                        incoming().callerId == request.auth.uid &&
+                       exists(/databases/$(database)/documents/public_profiles/$(incoming().calleeId)) &&
+                       (exists(/databases/$(database)/documents/users/$(incoming().calleeId)/private/account)
+                        ? !(request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().calleeId)/private/account).data.get('blockedUserIds', []))
+                        : true) &&
                        request.auth.uid in incoming().participantUids &&
                        incoming().status == 'ringing' &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['callerId', 'callerName', 'calleeId', 'calleeName', 'participantUids', 'callType', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['callerId', 'callerName', 'calleeId', 'calleeName', 'participantUids', 'callType', 'status', 'offerSdp', 'answerSdp', 'createdAt', 'updatedAt']) &&
                        isValidCall(incoming());
@@ -691,9 +807,10 @@ service cloud.firestore {
                          incoming().senderId == request.auth.uid &&
                          request.auth.uid in incoming().participantUids &&
                          incoming().keys().hasAll(['senderId', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
+                       incoming().createdAt == request.time &&
                          incoming().keys().hasOnly(['senderId', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
                          isValidIceCandidate(incoming()) &&
-                         request.auth.uid in get(/databases/$(database)/documents/calls/$(callId)).data.participantUids;
+                         incoming().participantUids == get(/databases/$(database)/documents/calls/$(callId)).data.participantUids;
 
         allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
       }

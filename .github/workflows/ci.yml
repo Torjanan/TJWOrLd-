@@ -1,0 +1,24 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Dummy google-services.json for CI
+        run: |
+          mkdir -p app
+          cat > app/google-services.json <<'JSON'
+          {"project_info":{"project_number":"000000000000","project_id":"tj-chatt-ci","storage_bucket":"tj-chatt-ci.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"com.torjanan.tjchatt"}},"oauth_client":[],"api_key":[{"current_key":"ci-dummy"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}
+          JSON
+      - run: ./gradlew testDebugUnitTest lintDebug
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: |
+          for d in backend/*/; do if [ -f "$d/package.json" ]; then (cd "$d" && npm ci --ignore-scripts || npm install --ignore-scripts; npm test --if-present); fi; done
