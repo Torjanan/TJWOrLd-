@@ -11,7 +11,7 @@ jobs:
         run: |
           mkdir -p app
           cat > app/google-services.json <<'JSON'
-          {"project_info":{"project_number":"000000000000","project_id":"tj-chatt-ci","storage_bucket":"tj-chatt-ci.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"com.torjanan.tjchatt"}},"oauth_client":[],"api_key":[{"current_key":"ci-dummy"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}
+          {"project_info":{"project_number":"000000000000","project_id":"tj-chatt-ci","storage_bucket":"tj-chatt-ci.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"com.torjanan.tjchatt"}},"oauth_client":[{"client_id":"000000000000-ci.apps.googleusercontent.com","client_type":3}],"api_key":[{"current_key":"ci-dummy"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}
           JSON
       - name: Unit tests and lint
         run: |
