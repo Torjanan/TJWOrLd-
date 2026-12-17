@@ -20,6 +20,8 @@ jobs:
           code=${PIPESTATUS[0]}
           if [ "$code" -ne 0 ]; then
             grep -E "^e: |error:|FAILED|What went wrong|Execution failed|Lint found|tests? (completed|failed)" gradle-ci.log | head -60 | while IFS= read -r line; do echo "::error::$line"; done
+            grep -h -A6 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -40 | while IFS= read -r line; do echo "::error::TESTXML $line"; done
+            grep -E "Error:|error:" app/build/reports/lint-results-debug.txt 2>/dev/null | head -40 | while IFS= read -r line; do echo "::error::LINT $line"; done
             tail -40 gradle-ci.log | while IFS= read -r line; do echo "::error::TAIL $line"; done
           fi
           exit "$code"
