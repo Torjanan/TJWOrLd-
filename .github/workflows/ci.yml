@@ -13,7 +13,16 @@ jobs:
           cat > app/google-services.json <<'JSON'
           {"project_info":{"project_number":"000000000000","project_id":"tj-chatt-ci","storage_bucket":"tj-chatt-ci.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"com.torjanan.tjchatt"}},"oauth_client":[],"api_key":[{"current_key":"ci-dummy"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}
           JSON
-      - run: ./gradlew testDebugUnitTest lintDebug
+      - name: Unit tests and lint
+        run: |
+          set +e
+          ./gradlew testDebugUnitTest lintDebug --console=plain 2>&1 | tee gradle-ci.log
+          code=${PIPESTATUS[0]}
+          if [ "$code" -ne 0 ]; then
+            grep -E "^e: |error:|FAILED|What went wrong|Execution failed|Lint found|tests? (completed|failed)" gradle-ci.log | head -60 | while IFS= read -r line; do echo "::error::$line"; done
+            tail -40 gradle-ci.log | while IFS= read -r line; do echo "::error::TAIL $line"; done
+          fi
+          exit "$code"
   backend:
     runs-on: ubuntu-latest
     steps:
