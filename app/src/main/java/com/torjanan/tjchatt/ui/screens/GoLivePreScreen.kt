@@ -1,0 +1,537 @@
+package com.torjanan.tjchatt.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import coil.compose.AsyncImage
+import com.torjanan.tjchatt.core.LiveModerationUtils
+import com.torjanan.tjchatt.data.model.LIVE_BROADCAST_CATEGORIES
+import com.torjanan.tjchatt.data.model.LiveFilterPreset
+import com.torjanan.tjchatt.data.model.PublicProfile
+import com.torjanan.tjchatt.ui.components.CameraXPreviewBox
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveGold
+import com.torjanan.tjchatt.ui.theme.LiveRose
+import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
+
+@Composable
+fun GoLivePreScreen(
+    currentUser: PublicProfile?,
+    isPausedByCall: Boolean,
+    onClose: () -> Unit,
+    onStartLive: (
+        title: String,
+        category: String,
+        coverUri: Uri?,
+        filterPreset: LiveFilterPreset,
+        cameraEnabled: Boolean,
+        micEnabled: Boolean,
+        slowModeSeconds: Int,
+        bannedWordsEnabled: Boolean,
+        bannedWords: List<String>,
+        onFinished: () -> Unit
+    ) -> Unit
+) {
+    val context = LocalContext.current
+    BackHandler { onClose() }
+
+    var hasCameraPerm by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    var hasMicPerm by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+
+    val permissionsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        hasCameraPerm = result[Manifest.permission.CAMERA] ?: hasCameraPerm
+        hasMicPerm = result[Manifest.permission.RECORD_AUDIO] ?: hasMicPerm
+    }
+
+    LaunchedEffect(Unit) {
+        if (!hasCameraPerm || !hasMicPerm) {
+            permissionsLauncher.launch(
+                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+            )
+        }
+    }
+
+    var title by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("Chat") }
+    var selectedFilter by remember { mutableStateOf(LiveFilterPreset.STUDIO_GLOW) }
+    var coverUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraEnabled by remember { mutableStateOf(true) }
+    var micEnabled by remember { mutableStateOf(true) }
+    var isFrontCamera by remember { mutableStateOf(true) }
+    var slowModeSeconds by remember { mutableIntStateOf(0) }
+    var bannedWordsEnabled by remember { mutableStateOf(true) }
+    var bannedWordsRaw by remember { mutableStateOf("spam, scam") }
+    var showModerationAdvanced by remember { mutableStateOf(false) }
+    var isStarting by remember { mutableStateOf(false) }
+
+    val coverPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) coverUri = uri
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        CameraXPreviewBox(
+            hasCameraPermission = hasCameraPerm,
+            cameraEnabled = cameraEnabled,
+            isFrontCamera = isFrontCamera,
+            filterPreset = selectedFilter,
+            isPausedByOverlay = isPausedByCall,
+            hostName = currentUser?.displayName.orEmpty(),
+            hostAvatarUrl = currentUser?.avatarUrl.orEmpty()
+        )
+
+        // Top studio controls bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                onClick = onClose,
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.52f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("close_go_live_button")
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Close, contentDescription = "Close Go LIVE", tint = Color.White)
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StudioCircleToggle(
+                    icon = Icons.Default.Cameraswitch,
+                    contentDescription = "Flip camera",
+                    active = true,
+                    onClick = { isFrontCamera = !isFrontCamera },
+                    testTag = "flip_camera_button"
+                )
+                StudioCircleToggle(
+                    icon = if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
+                    contentDescription = if (cameraEnabled) "Turn camera off" else "Turn camera on",
+                    active = cameraEnabled,
+                    onClick = { cameraEnabled = !cameraEnabled },
+                    testTag = "toggle_prelive_camera"
+                )
+                StudioCircleToggle(
+                    icon = if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff,
+                    contentDescription = if (micEnabled) "Mute microphone" else "Unmute microphone",
+                    active = micEnabled,
+                    onClick = { micEnabled = !micEnabled },
+                    testTag = "toggle_prelive_mic"
+                )
+            }
+        }
+
+        // Bottom frosted setup studio card
+        Surface(
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            color = UniverseGlassDark.copy(alpha = 0.90f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (!hasCameraPerm || !hasMicPerm) {
+                    Surface(
+                        onClick = {
+                            permissionsLauncher.launch(
+                                arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+                            )
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        color = LiveCrimson.copy(alpha = 0.24f),
+                        border = BorderStroke(1.dp, LiveCrimson)
+                    ) {
+                        Text(
+                            text = "Tap to grant Camera & Microphone access for live broadcast",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                // Cover picker + Title row
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        onClick = {
+                            coverPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .size(66.dp)
+                            .testTag("pick_live_cover_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            if (coverUri != null) {
+                                AsyncImage(
+                                    model = coverUri,
+                                    contentDescription = "LIVE cover",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
+                                )
+                            } else {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Icon(
+                                        imageVector = Icons.Default.AddPhotoAlternate,
+                                        contentDescription = "Add cover",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Text(
+                                        text = "Cover",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { if (it.length <= 100) title = it },
+                        placeholder = { Text("Add a catchy LIVE title...", color = Color.White.copy(alpha = 0.55f)) },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = LiveRose,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
+                        ),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("live_title_input")
+                    )
+                }
+
+                // Categories
+                LazyRow(
+                    contentPadding = PaddingValues(end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(LIVE_BROADCAST_CATEGORIES) { cat ->
+                        FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(cat) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color.White.copy(alpha = 0.08f),
+                                labelColor = Color.White.copy(alpha = 0.85f),
+                                selectedContainerColor = LiveCrimson,
+                                selectedLabelColor = Color.White
+                            )
+                        )
+                    }
+                }
+
+                // Beauty / Filter options
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.AutoAwesome,
+                        contentDescription = null,
+                        tint = LiveGold,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Beauty & Filters",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(LiveFilterPreset.entries) { preset ->
+                        val active = selectedFilter == preset
+                        Surface(
+                            onClick = { selectedFilter = preset },
+                            shape = RoundedCornerShape(50),
+                            color = if (active) LiveGold.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (active) LiveGold else Color.White.copy(alpha = 0.18f)
+                            ),
+                            modifier = Modifier.testTag("prelive_filter_${preset.id}")
+                        ) {
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (active) LiveGold else Color.White,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Moderation toggle header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showModerationAdvanced = !showModerationAdvanced }
+                        .padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Shield,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.82f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Moderation • Slow ${if (slowModeSeconds == 0) "Off" else "${slowModeSeconds}s"} • Filter ${if (bannedWordsEnabled) "On" else "Off"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
+                    }
+                    Text(
+                        text = if (showModerationAdvanced) "Hide" else "Configure",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = LiveRose,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                if (showModerationAdvanced) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(0, 5, 15, 30).forEach { sec ->
+                            FilterChip(
+                                selected = slowModeSeconds == sec,
+                                onClick = { slowModeSeconds = sec },
+                                label = { Text(if (sec == 0) "No slow" else "${sec}s") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    labelColor = Color.White,
+                                    selectedContainerColor = LiveRose,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Auto-block banned words",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White
+                        )
+                        Switch(
+                            checked = bannedWordsEnabled,
+                            onCheckedChange = { bannedWordsEnabled = it }
+                        )
+                    }
+                    if (bannedWordsEnabled) {
+                        OutlinedTextField(
+                            value = bannedWordsRaw,
+                            onValueChange = { bannedWordsRaw = it },
+                            label = { Text("Banned words (comma separated)", color = Color.White.copy(alpha = 0.7f)) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = Color.White,
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = LiveRose,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        if (isStarting) return@Button
+                        isStarting = true
+                        onStartLive(
+                            title,
+                            selectedCategory,
+                            coverUri,
+                            selectedFilter,
+                            cameraEnabled,
+                            micEnabled,
+                            slowModeSeconds,
+                            bannedWordsEnabled,
+                            LiveModerationUtils.parseBannedWordsInput(bannedWordsRaw)
+                        ) {
+                            isStarting = false
+                        }
+                    },
+                    enabled = !isStarting && currentUser != null,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                    contentPadding = PaddingValues(0.dp),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("start_live_button")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Brush.horizontalGradient(listOf(LiveCrimson, LiveRose))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isStarting) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Sensors, contentDescription = null, tint = Color.White)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Start LIVE Broadcast",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudioCircleToggle(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDescription: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (active) Color.Black.copy(alpha = 0.52f) else LiveCrimson.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+        modifier = Modifier
+            .size(48.dp)
+            .testTag(testTag)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(21.dp))
+        }
+    }
+}

@@ -1,0 +1,950 @@
+package com.torjanan.tjchatt.data.repository
+
+import com.torjanan.tjchatt.core.LiveModerationUtils
+import com.torjanan.tjchatt.core.OperationType
+import com.torjanan.tjchatt.core.handleFirestoreError
+import com.torjanan.tjchatt.data.model.FollowRecord
+import com.torjanan.tjchatt.data.model.Friendship
+import com.torjanan.tjchatt.data.model.LiveComment
+import com.torjanan.tjchatt.data.model.LiveFilterPreset
+import com.torjanan.tjchatt.data.model.LiveGiftOption
+import com.torjanan.tjchatt.data.model.LiveGuestRequest
+import com.torjanan.tjchatt.data.model.LiveStream
+import com.torjanan.tjchatt.data.model.LiveViewer
+import com.torjanan.tjchatt.data.model.PublicProfile
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.util.UUID
+
+/**
+ * Manages TikTok-style LIVE broadcasts, real-time room comments, gifts,
+ * co-host guest requests, moderation controls, follows, notifications, and safety reports.
+ */
+class LiveRepository(
+    private val db: FirebaseFirestore,
+    private val auth: FirebaseAuth = Firebase.auth
+) {
+    private fun requireUserId(): String =
+        auth.currentUser?.uid
+            ?: throw IllegalStateException("Please sign in with Google before using LIVE.")
+
+    private fun <T> Flow<T>.logAndRethrow(uid: String, path: String, op: OperationType = OperationType.LIST): Flow<T> =
+        catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (firestoreError == null && error is CancellationException) throw error
+            val exceptionToLog = firestoreError ?: (error as? Exception)
+            if (exceptionToLog != null && auth.currentUser?.uid == uid) {
+                handleFirestoreError(exceptionToLog, op, path)
+            }
+            throw error
+        }
+
+    private fun <T> QuerySnapshot.toObjectsSafe(clazz: Class<T>): List<T> =
+        documents.mapNotNull { doc ->
+            try {
+                doc.toObject(clazz, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } catch (_: Throwable) {
+                null
+            }
+        }
+
+    fun observePublicLiveStreams(uid: String): Flow<List<LiveStream>> = flow {
+        val path = "live_streams"
+        emitAll(
+            db.collection("live_streams")
+                .whereEqualTo("visibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(50)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(LiveStream::class.java)
+                        .sortedWith(
+                            compareBy<LiveStream> { if (it.status == "live") 0 else 1 }
+                                .thenByDescending { it.viewerCount }
+                                .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
+                        )
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    fun observeLiveStream(uid: String, streamId: String): Flow<LiveStream?> = flow {
+        val path = "live_streams/$streamId"
+        emitAll(
+            db.collection("live_streams").document(streamId)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObject(LiveStream::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }
+                .logAndRethrow(uid, path, OperationType.GET)
+        )
+    }
+
+    fun observeLiveComments(uid: String, streamId: String): Flow<List<LiveComment>> = flow {
+        val path = "live_streams/$streamId/comments"
+        emitAll(
+            db.collection("live_streams").document(streamId)
+                .collection("comments")
+                .whereEqualTo("streamVisibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(200)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(LiveComment::class.java)
+                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    fun observeGuestRequests(uid: String, streamId: String): Flow<List<LiveGuestRequest>> = flow {
+        val path = "live_streams/$streamId/guest_requests"
+        emitAll(
+            db.collection("live_streams").document(streamId)
+                .collection("guest_requests")
+                .whereEqualTo("streamVisibility", "public")
+                .limit(50)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(LiveGuestRequest::class.java)
+                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    fun observeLiveViewers(uid: String, streamId: String): Flow<List<LiveViewer>> = flow {
+        val path = "live_streams/$streamId/viewers"
+        emitAll(
+            db.collection("live_streams").document(streamId)
+                .collection("viewers")
+                .whereEqualTo("streamVisibility", "public")
+                .limit(200)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(LiveViewer::class.java)
+                        .sortedByDescending { it.joinedAt ?: Timestamp(0, 0) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    fun observeFollowingIds(uid: String): Flow<Set<String>> = flow {
+        val path = "follows"
+        emitAll(
+            db.collection("follows")
+                .whereEqualTo("followerId", uid)
+                .limit(500)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjectsSafe(FollowRecord::class.java)
+                        .map { it.followingId }
+                        .filter { it.isNotBlank() }
+                        .toSet()
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    suspend fun startLiveStream(
+        host: PublicProfile,
+        title: String,
+        category: String,
+        coverBase64: String?,
+        filterPreset: LiveFilterPreset,
+        cameraEnabled: Boolean,
+        micEnabled: Boolean,
+        slowModeSeconds: Int,
+        bannedWordsEnabled: Boolean,
+        bannedWords: List<String>
+    ): Result<String> {
+        val streamId = "live_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "live_streams/$streamId"
+        return try {
+            val uid = requireUserId()
+            val cleanTitle = title.trim().ifBlank { "${host.displayName.ifBlank { "TJ Creator" }} LIVE" }.take(100)
+            val cleanCategory = category.trim().ifBlank { "Chat" }.take(32)
+            val hostName = host.displayName.ifBlank { "TJ User" }.take(60)
+            val hostHandle = host.handle.ifBlank { "@user" }.take(32)
+
+            val payload = mutableMapOf<String, Any>(
+                "hostId" to uid,
+                "hostName" to hostName,
+                "hostHandle" to hostHandle,
+                "title" to cleanTitle,
+                "category" to cleanCategory,
+                "filterPreset" to filterPreset.id,
+                "cameraEnabled" to cameraEnabled,
+                "micEnabled" to micEnabled,
+                "visibility" to "public",
+                "status" to "live",
+                "viewerCount" to 0L,
+                "peakViewerCount" to 0L,
+                "likesCount" to 0L,
+                "giftsCount" to 0L,
+                "giftsCoins" to 0L,
+                "slowModeSeconds" to slowModeSeconds.coerceIn(0, 60),
+                "bannedWordsEnabled" to bannedWordsEnabled,
+                "bannedWords" to bannedWords.take(50),
+                "pinnedCommentId" to "",
+                "pinnedCommentText" to "",
+                "pinnedCommentAuthor" to "",
+                "mutedUserIds" to emptyList<String>(),
+                "kickedUserIds" to emptyList<String>(),
+                "activeGuestIds" to emptyList<String>(),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (host.avatarUrl.isNotBlank()) {
+                payload["hostAvatarUrl"] = host.avatarUrl.take(1000)
+            }
+            if (!coverBase64.isNullOrBlank()) {
+                require(coverBase64.length <= 160_000) { "Cover image is too large." }
+                payload["coverBase64"] = coverBase64
+            }
+
+            db.collection("live_streams").document(streamId).set(payload).await()
+
+            // Welcome system message
+            val sysId = "sys_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+            runCatching {
+                db.collection("live_streams").document(streamId)
+                    .collection("comments").document(sysId)
+                    .set(
+                        mapOf(
+                            "streamId" to streamId,
+                            "streamVisibility" to "public",
+                            "authorId" to uid,
+                            "authorName" to hostName,
+                            "authorHandle" to hostHandle,
+                            "text" to "Welcome to the LIVE room! Keep chat friendly.",
+                            "commentType" to "system",
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+            }
+
+            // Notify followers & accepted friends in the background (best-effort)
+            notifyFollowersAndFriendsOfLive(
+                hostId = uid,
+                hostName = hostName,
+                streamId = streamId,
+                streamTitle = cleanTitle
+            )
+            Result.success(streamId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun notifyFollowersAndFriendsOfLive(
+        hostId: String,
+        hostName: String,
+        streamId: String,
+        streamTitle: String
+    ) {
+        try {
+            val recipientIds = LinkedHashSet<String>()
+            val followersSnap = db.collection("follows")
+                .whereEqualTo("followingId", hostId)
+                .get()
+                .await()
+            followersSnap.toObjectsSafe(FollowRecord::class.java)
+                .mapNotNull { it.followerId.takeIf(String::isNotBlank) }
+                .forEach { if (it != hostId) recipientIds.add(it) }
+
+            val friendsSnap = db.collection("friendships")
+                .whereArrayContains("participantUids", hostId)
+                .get()
+                .await()
+            friendsSnap.toObjectsSafe(Friendship::class.java)
+                .filter { it.status == "accepted" }
+                .forEach { f ->
+                    val other = f.participantUids.firstOrNull { it != hostId }
+                    if (!other.isNullOrBlank()) recipientIds.add(other)
+                }
+
+            val targets = recipientIds.take(40)
+            if (targets.isEmpty()) return
+
+            val batch = db.batch()
+            targets.forEach { recipientId ->
+                val notifId = "live_${streamId}_${recipientId.take(16)}"
+                val ref = db.collection("users").document(recipientId)
+                    .collection("notifications").document(notifId)
+                batch.set(
+                    ref,
+                    mapOf(
+                        "recipientId" to recipientId,
+                        "senderId" to hostId,
+                        "senderName" to hostName.take(60),
+                        "type" to "live_started",
+                        "title" to "$hostName is LIVE now".take(100),
+                        "body" to streamTitle.take(240),
+                        "targetId" to streamId,
+                        "read" to false,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+        }
+    }
+
+    suspend fun endLiveStream(streamId: String): Result<Unit> {
+        val path = "live_streams/$streamId"
+        return try {
+            requireUserId()
+            withContext(NonCancellable) {
+                db.collection("live_streams").document(streamId).update(
+                    mapOf(
+                        "status" to "ended",
+                        "viewerCount" to 0L,
+                        "endedAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateHostMediaControls(
+        streamId: String,
+        cameraEnabled: Boolean? = null,
+        micEnabled: Boolean? = null,
+        filterPreset: LiveFilterPreset? = null
+    ): Result<Unit> {
+        val path = "live_streams/$streamId"
+        return try {
+            requireUserId()
+            val updates = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+            cameraEnabled?.let { updates["cameraEnabled"] = it }
+            micEnabled?.let { updates["micEnabled"] = it }
+            filterPreset?.let { updates["filterPreset"] = it.id }
+            db.collection("live_streams").document(streamId).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun joinAsViewer(streamId: String, viewer: PublicProfile): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "live_streams/$streamId/viewers/$uid"
+        return try {
+            val streamRef = db.collection("live_streams").document(streamId)
+            val viewerRef = streamRef.collection("viewers").document(uid)
+            db.runTransaction { tx ->
+                val streamSnap = tx.get(streamRef)
+                if (!streamSnap.exists() || streamSnap.getString("status") != "live") return@runTransaction null
+                val hostId = streamSnap.getString("hostId").orEmpty()
+                val kicked = (streamSnap.get("kickedUserIds") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
+                if (uid in kicked) return@runTransaction null
+
+                val viewerSnap = tx.get(viewerRef)
+                val viewerPayload = mutableMapOf<String, Any>(
+                    "streamId" to streamId,
+                    "streamVisibility" to "public",
+                    "userId" to uid,
+                    "displayName" to viewer.displayName.ifBlank { "TJ Viewer" }.take(60),
+                    "handle" to viewer.handle.ifBlank { "@viewer" }.take(32),
+                    "joinedAt" to (viewerSnap.getTimestamp("joinedAt") ?: FieldValue.serverTimestamp()),
+                    "lastActiveAt" to FieldValue.serverTimestamp()
+                )
+                if (viewer.avatarUrl.isNotBlank()) {
+                    viewerPayload["avatarUrl"] = viewer.avatarUrl.take(1000)
+                }
+                tx.set(viewerRef, viewerPayload)
+
+                if (uid != hostId && !viewerSnap.exists()) {
+                    val currentCount = streamSnap.getLong("viewerCount") ?: 0L
+                    val currentPeak = streamSnap.getLong("peakViewerCount") ?: 0L
+                    val nextCount = currentCount + 1L
+                    val nextPeak = maxOf(currentPeak, nextCount)
+                    tx.update(
+                        streamRef,
+                        mapOf(
+                            "viewerCount" to nextCount,
+                            "peakViewerCount" to nextPeak,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                null
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun leaveAsViewer(streamId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
+        val path = "live_streams/$streamId/viewers/$uid"
+        return try {
+            withContext(NonCancellable) {
+                val streamRef = db.collection("live_streams").document(streamId)
+                val viewerRef = streamRef.collection("viewers").document(uid)
+                db.runTransaction { tx ->
+                    val streamSnap = tx.get(streamRef)
+                    val viewerSnap = tx.get(viewerRef)
+                    if (viewerSnap.exists()) {
+                        tx.delete(viewerRef)
+                    }
+                    if (streamSnap.exists() &&
+                        streamSnap.getString("status") == "live" &&
+                        viewerSnap.exists()
+                    ) {
+                        val hostId = streamSnap.getString("hostId").orEmpty()
+                        val currentCount = streamSnap.getLong("viewerCount") ?: 0L
+                        if (uid != hostId && currentCount > 0L) {
+                            tx.update(
+                                streamRef,
+                                mapOf(
+                                    "viewerCount" to (currentCount - 1L).coerceAtLeast(0L),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                    }
+                    null
+                }.await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendLiveComment(
+        stream: LiveStream,
+        author: PublicProfile,
+        rawText: String
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val streamId = stream.id
+        val commentId = "lc_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "live_streams/$streamId/comments/$commentId"
+        return try {
+            val text = rawText.trim()
+            require(text.isNotEmpty()) { "Enter a comment first." }
+            require(text.length <= 300) { "Comment cannot exceed 300 characters." }
+            if (uid != stream.hostId) {
+                require(uid !in stream.kickedUserIds) { "You were removed from this LIVE room." }
+                require(uid !in stream.mutedUserIds) { "You are muted by the host." }
+                if (stream.bannedWordsEnabled && LiveModerationUtils.containsBannedWord(text, stream.bannedWords)) {
+                    throw IllegalArgumentException("Your comment contains a word blocked by host moderation.")
+                }
+            }
+            val payload = mutableMapOf<String, Any>(
+                "streamId" to streamId,
+                "streamVisibility" to "public",
+                "authorId" to uid,
+                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
+                "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                "text" to text,
+                "commentType" to "chat",
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            if (author.avatarUrl.isNotBlank()) {
+                payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            }
+            db.collection("live_streams").document(streamId)
+                .collection("comments").document(commentId)
+                .set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendLiveLikesBatch(streamId: String, count: Int): Result<Unit> {
+        val path = "live_streams/$streamId"
+        val safeCount = count.coerceIn(1, 25).toLong()
+        return try {
+            requireUserId()
+            db.collection("live_streams").document(streamId).update(
+                mapOf(
+                    "likesCount" to FieldValue.increment(safeCount),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendLiveGift(
+        stream: LiveStream,
+        sender: PublicProfile,
+        gift: LiveGiftOption
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val streamId = stream.id
+        val commentId = "lg_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "live_streams/$streamId"
+        return try {
+            val streamRef = db.collection("live_streams").document(streamId)
+            val commentRef = streamRef.collection("comments").document(commentId)
+            val batch = db.batch()
+            batch.update(
+                streamRef,
+                mapOf(
+                    "giftsCount" to FieldValue.increment(1L),
+                    "giftsCoins" to FieldValue.increment(gift.coins.toLong()),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            val commentPayload = mutableMapOf<String, Any>(
+                "streamId" to streamId,
+                "streamVisibility" to "public",
+                "authorId" to uid,
+                "authorName" to sender.displayName.ifBlank { "TJ Fan" }.take(60),
+                "authorHandle" to sender.handle.ifBlank { "@fan" }.take(32),
+                "text" to "Sent ${gift.emoji} ${gift.name} (${gift.coins} coins)",
+                "commentType" to "gift",
+                "giftName" to gift.name.take(40),
+                "giftCoins" to gift.coins,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+            if (sender.avatarUrl.isNotBlank()) {
+                commentPayload["authorAvatarUrl"] = sender.avatarUrl.take(1000)
+            }
+            batch.set(commentRef, commentPayload)
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun pinLiveComment(streamId: String, comment: LiveComment?): Result<Unit> {
+        val path = "live_streams/$streamId"
+        return try {
+            requireUserId()
+            db.collection("live_streams").document(streamId).update(
+                mapOf(
+                    "pinnedCommentId" to (comment?.id.orEmpty().take(128)),
+                    "pinnedCommentText" to (comment?.text.orEmpty().take(300)),
+                    "pinnedCommentAuthor" to (comment?.authorName.orEmpty().take(60)),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateModerationSettings(
+        streamId: String,
+        slowModeSeconds: Int,
+        bannedWordsEnabled: Boolean,
+        bannedWords: List<String>
+    ): Result<Unit> {
+        val path = "live_streams/$streamId"
+        return try {
+            requireUserId()
+            db.collection("live_streams").document(streamId).update(
+                mapOf(
+                    "slowModeSeconds" to slowModeSeconds.coerceIn(0, 60),
+                    "bannedWordsEnabled" to bannedWordsEnabled,
+                    "bannedWords" to bannedWords.take(50),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleMuteViewer(stream: LiveStream, targetUserId: String): Result<Boolean> {
+        val path = "live_streams/${stream.id}"
+        return try {
+            requireUserId()
+            val isMutedNow = targetUserId !in stream.mutedUserIds
+            val updated = if (isMutedNow) {
+                (stream.mutedUserIds + targetUserId).distinct().take(200)
+            } else {
+                stream.mutedUserIds.filterNot { it == targetUserId }
+            }
+            db.collection("live_streams").document(stream.id).update(
+                mapOf(
+                    "mutedUserIds" to updated,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(isMutedNow)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun kickViewer(stream: LiveStream, targetUserId: String): Result<Unit> {
+        val path = "live_streams/${stream.id}"
+        return try {
+            requireUserId()
+            val nextKicked = (stream.kickedUserIds + targetUserId).distinct().take(200)
+            val nextGuests = stream.activeGuestIds.filterNot { it == targetUserId }
+            val streamRef = db.collection("live_streams").document(stream.id)
+            val batch = db.batch()
+            batch.update(
+                streamRef,
+                mapOf(
+                    "kickedUserIds" to nextKicked,
+                    "activeGuestIds" to nextGuests,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.delete(streamRef.collection("viewers").document(targetUserId))
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun requestToJoinAsGuest(stream: LiveStream, requester: PublicProfile): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "live_streams/${stream.id}/guest_requests/$uid"
+        return try {
+            val docRef = db.collection("live_streams").document(stream.id)
+                .collection("guest_requests").document(uid)
+            val existing = docRef.get().await()
+            if (existing.exists()) {
+                docRef.update(
+                    mapOf(
+                        "status" to "pending",
+                        "micMuted" to false,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            } else {
+                val payload = mutableMapOf<String, Any>(
+                    "streamId" to stream.id,
+                    "streamVisibility" to "public",
+                    "hostId" to stream.hostId,
+                    "requesterId" to uid,
+                    "requesterName" to requester.displayName.ifBlank { "TJ Guest" }.take(60),
+                    "requesterHandle" to requester.handle.ifBlank { "@guest" }.take(32),
+                    "status" to "pending",
+                    "micMuted" to false,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (requester.avatarUrl.isNotBlank()) {
+                    payload["requesterAvatarUrl"] = requester.avatarUrl.take(1000)
+                }
+                docRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun respondToGuestRequest(
+        stream: LiveStream,
+        request: LiveGuestRequest,
+        accept: Boolean
+    ): Result<Unit> {
+        val path = "live_streams/${stream.id}/guest_requests/${request.requesterId}"
+        return try {
+            val hostId = requireUserId()
+            val streamRef = db.collection("live_streams").document(stream.id)
+            val reqRef = streamRef.collection("guest_requests").document(request.requesterId)
+            val nextStatus = if (accept) "accepted" else "declined"
+            val nextGuests = if (accept) {
+                (stream.activeGuestIds + request.requesterId).distinct().take(6)
+            } else {
+                stream.activeGuestIds.filterNot { it == request.requesterId }
+            }
+            val batch = db.batch()
+            batch.update(
+                reqRef,
+                mapOf(
+                    "status" to nextStatus,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.update(
+                streamRef,
+                mapOf(
+                    "activeGuestIds" to nextGuests,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            if (accept) {
+                val notifId = "cohost_${stream.id.take(16)}_${request.requesterId.take(16)}"
+                batch.set(
+                    db.collection("users").document(request.requesterId)
+                        .collection("notifications").document(notifId),
+                    mapOf(
+                        "recipientId" to request.requesterId,
+                        "senderId" to hostId,
+                        "senderName" to stream.hostName.take(60),
+                        "type" to "live_cohost",
+                        "title" to "You're co-hosting LIVE!".take(100),
+                        "body" to "${stream.hostName} accepted your guest request".take(240),
+                        "targetId" to stream.id,
+                        "read" to false,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeGuest(stream: LiveStream, guestUserId: String): Result<Unit> {
+        val path = "live_streams/${stream.id}/guest_requests/$guestUserId"
+        return try {
+            requireUserId()
+            val streamRef = db.collection("live_streams").document(stream.id)
+            val reqRef = streamRef.collection("guest_requests").document(guestUserId)
+            val batch = db.batch()
+            batch.update(
+                reqRef,
+                mapOf(
+                    "status" to "removed",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            if (stream.hostId == auth.currentUser?.uid) {
+                batch.update(
+                    streamRef,
+                    mapOf(
+                        "activeGuestIds" to stream.activeGuestIds.filterNot { it == guestUserId },
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleGuestMic(streamId: String, guestUserId: String, micMuted: Boolean): Result<Unit> {
+        val path = "live_streams/$streamId/guest_requests/$guestUserId"
+        return try {
+            requireUserId()
+            db.collection("live_streams").document(streamId)
+                .collection("guest_requests").document(guestUserId)
+                .update(
+                    mapOf(
+                        "micMuted" to micMuted,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleFollowUser(
+        currentUser: PublicProfile,
+        targetUserId: String,
+        targetUserName: String,
+        currentlyFollowing: Boolean
+    ): Result<Boolean> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (uid == targetUserId) return Result.success(false)
+        val followId = "${uid}_${targetUserId}"
+        val path = "follows/$followId"
+        return try {
+            val followRef = db.collection("follows").document(followId)
+            if (currentlyFollowing) {
+                followRef.delete().await()
+            } else {
+                followRef.set(
+                    mapOf(
+                        "followerId" to uid,
+                        "followingId" to targetUserId,
+                        "followerName" to currentUser.displayName.ifBlank { "TJ User" }.take(60),
+                        "followingName" to targetUserName.ifBlank { "TJ Creator" }.take(60),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            // Keep own followingCount roughly in sync without blocking if count differs
+            runCatching {
+                val delta = if (currentlyFollowing) -1L else 1L
+                val next = (currentUser.followingCount + delta).coerceAtLeast(0L)
+                db.collection("public_profiles").document(uid).update(
+                    mapOf(
+                        "followingCount" to next,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(!currentlyFollowing)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun submitLiveReport(
+        streamId: String,
+        reportedUserId: String,
+        reason: String,
+        details: String
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val reportId = "rep_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val path = "live_reports/$reportId"
+        return try {
+            db.collection("live_reports").document(reportId).set(
+                mapOf(
+                    "reporterId" to uid,
+                    "streamId" to streamId.take(128),
+                    "reportedUserId" to reportedUserId.take(128),
+                    "reason" to reason.trim().ifBlank { "Safety concern" }.take(80),
+                    "details" to details.trim().take(500),
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun saveLiveReplayToFeed(
+        stream: LiveStream,
+        author: PublicProfile,
+        caption: String
+    ): Result<String> {
+        val postId = "post_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val postPath = "posts/$postId"
+        return try {
+            val uid = requireUserId()
+            val summaryText = caption.trim().ifBlank {
+                "LIVE Replay: ${stream.title} • ${LiveModerationUtils.formatCompactCount(stream.peakViewerCount)} peak viewers, ${LiveModerationUtils.formatCompactCount(stream.likesCount)} likes"
+            }.take(2000)
+
+            val postPayload = mutableMapOf<String, Any>(
+                "authorId" to uid,
+                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
+                "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                "content" to summaryText,
+                "visibility" to "public",
+                "likesCount" to 0L,
+                "commentsCount" to 0L,
+                "sharesCount" to 0L,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (author.avatarUrl.isNotBlank()) {
+                postPayload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            }
+            if (stream.coverBase64.isNotBlank() && stream.coverBase64.length <= 160_000) {
+                postPayload["photoBase64"] = stream.coverBase64
+            }
+
+            val batch = db.batch()
+            batch.set(db.collection("posts").document(postId), postPayload)
+            batch.update(
+                db.collection("live_streams").document(stream.id),
+                mapOf(
+                    "replayPostId" to postId,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            batch.commit().await()
+            Result.success(postId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, postPath)
+            Result.failure(e)
+        }
+    }
+}

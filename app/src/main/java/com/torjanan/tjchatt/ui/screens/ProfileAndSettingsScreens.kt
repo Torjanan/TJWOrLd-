@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Call
@@ -112,6 +113,7 @@ import com.torjanan.tjchatt.core.LocalAppPreferences
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.Conversation
+import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.Friendship
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PostComment
@@ -129,6 +131,8 @@ import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveRose
 import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.ElectricBlue
 import com.torjanan.tjchatt.ui.theme.EmeraldDark
@@ -187,7 +191,11 @@ fun ProfileScreen(
     savedPosts: List<Post> = emptyList(),
     savedPostIds: Set<String> = emptySet(),
     onToggleSavePost: ((String) -> Unit)? = null,
-    onOpenReels: () -> Unit = {}
+    onOpenReels: () -> Unit = {},
+    onRefresh: () -> Unit = {},
+    activeLiveStream: LiveStream? = null,
+    onWatchLive: (String) -> Unit = {},
+    onGoLive: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -318,7 +326,12 @@ fun ProfileScreen(
                                         avatarBase64 = profile?.avatarBase64.orEmpty(),
                                         size = 86.dp,
                                         isOnline = true,
-                                        showVerifiedBadge = profile?.verifiedBadge == true
+                                        showVerifiedBadge = profile?.verifiedBadge == true,
+                                        ringColors = if (activeLiveStream != null) {
+                                            listOf(LiveCrimson, LiveRose, GoldenAmber)
+                                        } else {
+                                            listOf(EmeraldPrimary, SkyCyan, RoyalPurple)
+                                        }
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
@@ -373,18 +386,60 @@ fun ProfileScreen(
                                     ProfileStatColumn(label = strings.tabVideos, value = "${myVideos.size}", modifier = Modifier.weight(1f))
                                     ProfileStatColumn(label = "Stories", value = "$storiesCount", modifier = Modifier.weight(1f))
                                 }
+                                if (activeLiveStream != null) {
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Surface(
+                                        onClick = { onWatchLive(activeLiveStream.id) },
+                                        shape = RoundedCornerShape(50),
+                                        color = LiveCrimson,
+                                        modifier = Modifier.testTag("profile_live_now_pill")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Text(
+                                                text = "LIVE now • Tap to Return",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White
+                                            )
+                                        }
+                                    }
+                                }
                                 Spacer(modifier = Modifier.height(16.dp))
-                                OutlinedButton(
-                                    onClick = { showEditDialog = true },
-                                    shape = RoundedCornerShape(50),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("edit_profile_button")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Icon(Icons.Filled.Edit, contentDescription = strings.editProfile, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(strings.editProfile)
+                                    OutlinedButton(
+                                        onClick = { showEditDialog = true },
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .testTag("edit_profile_button")
+                                    ) {
+                                        Icon(Icons.Filled.Edit, contentDescription = strings.editProfile, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(strings.editProfile)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            if (activeLiveStream != null) onWatchLive(activeLiveStream.id) else onGoLive()
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("profile_go_live_button")
+                                    ) {
+                                        Icon(Icons.Filled.Sensors, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(if (activeLiveStream != null) "LIVE" else strings.goLive, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
                         }
@@ -736,7 +791,11 @@ fun UserProfileScreen(
     onShareVideoExternal: (VideoPost) -> Unit,
     onShareVideoToChat: (VideoPost, Conversation) -> Unit,
     onDeleteVideo: (VideoPost) -> Unit,
-    onAuthorClick: (String) -> Unit
+    onAuthorClick: (String) -> Unit,
+    activeLiveStream: LiveStream? = null,
+    isFollowing: Boolean = false,
+    onToggleFollow: (() -> Unit)? = null,
+    onWatchLive: (String) -> Unit = {}
 ) {
     val profile = targetProfile ?: PublicProfile(userId = targetUserId, displayName = "TJ Member")
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
@@ -830,7 +889,12 @@ fun UserProfileScreen(
                                     avatarBase64 = profile.avatarBase64,
                                     size = 86.dp,
                                     isOnline = profile.onlineStatus == "online",
-                                    showVerifiedBadge = profile.verifiedBadge
+                                    showVerifiedBadge = profile.verifiedBadge,
+                                    ringColors = if (activeLiveStream != null) {
+                                        listOf(LiveCrimson, LiveRose, GoldenAmber)
+                                    } else {
+                                        listOf(EmeraldPrimary, SkyCyan, RoyalPurple)
+                                    }
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -847,6 +911,29 @@ fun UserProfileScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     textAlign = TextAlign.Center
                                 )
+                            }
+                            if (activeLiveStream != null) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Surface(
+                                    onClick = { onWatchLive(activeLiveStream.id) },
+                                    shape = RoundedCornerShape(50),
+                                    color = LiveCrimson,
+                                    modifier = Modifier.testTag("user_profile_live_now_pill")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "LIVE now • Tap to Watch",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                             Row(
@@ -948,6 +1035,22 @@ fun UserProfileScreen(
                                         Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(if (isBlocked) "Unblock" else "Block")
+                                    }
+                                }
+                                if (onToggleFollow != null) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Button(
+                                        onClick = onToggleFollow,
+                                        shape = RoundedCornerShape(50),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isFollowing) MaterialTheme.colorScheme.secondaryContainer else LiveCrimson,
+                                            contentColor = if (isFollowing) MaterialTheme.colorScheme.onSecondaryContainer else Color.White
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("user_profile_follow_button")
+                                    ) {
+                                        Text(if (isFollowing) "Following" else "Follow", fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }

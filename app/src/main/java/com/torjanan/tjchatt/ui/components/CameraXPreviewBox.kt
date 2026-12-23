@@ -1,0 +1,281 @@
+package com.torjanan.tjchatt.ui.components
+
+import android.util.Log
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.torjanan.tjchatt.data.model.LiveFilterPreset
+import com.torjanan.tjchatt.ui.theme.CosmicPink
+import com.torjanan.tjchatt.ui.theme.ElectricBlue
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveGold
+import com.torjanan.tjchatt.ui.theme.NeonCyan
+import com.torjanan.tjchatt.ui.theme.RoyalPurple
+import com.torjanan.tjchatt.ui.theme.UniverseMidnight
+import com.torjanan.tjchatt.ui.theme.UniverseVoid
+
+/**
+ * Lifecycle-safe CameraX live preview with front/back switching, beauty/filter atmospheric overlay,
+ * automatic unbinding during calls/dispose, and resilient fallback UI when camera is off or unavailable.
+ */
+@Composable
+fun CameraXPreviewBox(
+    hasCameraPermission: Boolean,
+    cameraEnabled: Boolean,
+    isFrontCamera: Boolean,
+    filterPreset: LiveFilterPreset,
+    isPausedByOverlay: Boolean = false,
+    hostName: String = "",
+    hostAvatarUrl: String = "",
+    coverBase64: String = "",
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var cameraError by remember { mutableStateOf(false) }
+
+    val previewView = remember(context) {
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
+
+    val shouldBindCamera = hasCameraPermission && cameraEnabled && !isPausedByOverlay && !cameraError
+
+    DisposableEffect(lifecycleOwner, shouldBindCamera, isFrontCamera) {
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        val mainExecutor = ContextCompat.getMainExecutor(context)
+        var providerRef: ProcessCameraProvider? = null
+
+        val listener = Runnable {
+            try {
+                val provider = cameraProviderFuture.get()
+                providerRef = provider
+                provider.unbindAll()
+                if (shouldBindCamera) {
+                    val lensSelector = if (isFrontCamera && provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA)) {
+                        CameraSelector.DEFAULT_FRONT_CAMERA
+                    } else if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                        CameraSelector.DEFAULT_BACK_CAMERA
+                    } else {
+                        CameraSelector.DEFAULT_FRONT_CAMERA
+                    }
+                    val preview = Preview.Builder().build().also {
+                        it.surfaceProvider = previewView.surfaceProvider
+                    }
+                    provider.bindToLifecycle(lifecycleOwner, lensSelector, preview)
+                }
+            } catch (t: Throwable) {
+                Log.w("CameraXPreviewBox", "Camera preview unavailable, showing stage fallback", t)
+                cameraError = true
+            }
+        }
+
+        cameraProviderFuture.addListener(listener, mainExecutor)
+
+        onDispose {
+            try {
+                providerRef?.unbindAll()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    LaunchedEffect(cameraEnabled, hasCameraPermission, isFrontCamera) {
+        if (cameraEnabled && hasCameraPermission) {
+            cameraError = false
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (shouldBindCamera) {
+            AndroidView(
+                factory = { previewView },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            LiveStageFallbackBackdrop(
+                hostName = hostName,
+                hostAvatarUrl = hostAvatarUrl,
+                coverBase64 = coverBase64,
+                cameraOffReason = when {
+                    isPausedByOverlay -> "Camera paused for active call"
+                    !hasCameraPermission -> "Camera permission required for live video"
+                    !cameraEnabled -> "Camera paused • Audio LIVE"
+                    else -> "Camera preview unavailable on this device"
+                }
+            )
+        }
+
+        // Beauty / Atmospheric Filter Overlay
+        LiveFilterOverlay(preset = filterPreset)
+    }
+}
+
+@Composable
+fun LiveFilterOverlay(preset: LiveFilterPreset) {
+    val overlayBrush = when (preset) {
+        LiveFilterPreset.NATURAL -> Brush.verticalGradient(
+            listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.35f))
+        )
+        LiveFilterPreset.STUDIO_GLOW -> Brush.radialGradient(
+            colors = listOf(Color(0x28FFF3E0), Color(0x16F472B6), Color(0x38090B1A))
+        )
+        LiveFilterPreset.NEON_CYBER -> Brush.linearGradient(
+            colors = listOf(NeonCyan.copy(alpha = 0.16f), RoyalPurple.copy(alpha = 0.22f), CosmicPink.copy(alpha = 0.14f))
+        )
+        LiveFilterPreset.WARM_GOLD -> Brush.verticalGradient(
+            colors = listOf(LiveGold.copy(alpha = 0.18f), Color(0x12F97316), Color(0x331E1205))
+        )
+        LiveFilterPreset.CINEMA_NOIR -> Brush.verticalGradient(
+            colors = listOf(Color(0x3304060E), Color(0x181E293B), Color(0x4D04060E))
+        )
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(overlayBrush)
+    )
+}
+
+@Composable
+fun LiveStageFallbackBackdrop(
+    hostName: String,
+    hostAvatarUrl: String,
+    coverBase64: String,
+    cameraOffReason: String,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "live_stage_bg")
+    val pulse by transition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse"
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(UniverseVoid, UniverseMidnight, Color(0xFF1D071D))))
+    ) {
+        if (coverBase64.isNotBlank()) {
+            Base64Image(
+                base64 = coverBase64,
+                contentDescription = "LIVE cover backdrop",
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.48f))
+            )
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(LiveCrimson.copy(alpha = 0.26f), Color.Transparent),
+                        center = Offset(w * 0.2f, h * 0.28f),
+                        radius = w * 0.65f * pulse
+                    ),
+                    radius = w * 0.65f * pulse,
+                    center = Offset(w * 0.2f, h * 0.28f)
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        listOf(ElectricBlue.copy(alpha = 0.20f), RoyalPurple.copy(alpha = 0.14f), Color.Transparent),
+                        center = Offset(w * 0.82f, h * 0.66f),
+                        radius = w * 0.68f
+                    ),
+                    radius = w * 0.68f,
+                    center = Offset(w * 0.82f, h * 0.66f)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (hostName.isNotBlank()) {
+                UserAvatar(
+                    displayName = hostName,
+                    avatarUrl = hostAvatarUrl,
+                    size = 96.dp
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Text(
+                    text = hostName,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+            } else {
+                Icon(
+                    imageVector = Icons.Default.VideocamOff,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.size(44.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+            Text(
+                text = cameraOffReason,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.78f),
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}

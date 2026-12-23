@@ -31,6 +31,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Explore
@@ -86,6 +90,9 @@ import com.torjanan.tjchatt.data.model.ReelItem
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.AquaTeal
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveRose
+import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.ElectricBlue
 import com.torjanan.tjchatt.ui.theme.EmeraldBright
@@ -135,12 +142,18 @@ fun ExploreUniverseScreen(
     onOpenFriends: () -> Unit,
     onOpenGroups: () -> Unit,
     onOpenAi: () -> Unit,
+    onOpenLiveAi: () -> Unit = onOpenAi,
+    onOpenDocsAi: () -> Unit = onOpenAi,
     onOpenCalls: () -> Unit,
     onOpenReels: () -> Unit,
     onOpenVideos: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenProfile: (String) -> Unit,
-    onOpenConversation: (Conversation) -> Unit
+    onOpenConversation: (Conversation) -> Unit,
+    onVoiceCall: (PublicProfile) -> Unit = { onOpenCalls() },
+    onVideoCall: (PublicProfile) -> Unit = { onOpenCalls() },
+    liveCount: Int = 0,
+    onOpenLive: () -> Unit = {}
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var isLifecycleActive by remember { mutableStateOf(true) }
@@ -177,9 +190,18 @@ fun ExploreUniverseScreen(
 
     val portals = remember(
         onOpenSearch, onOpenFriends, onOpenGroups, onOpenAi,
-        onOpenCalls, onOpenReels, onOpenVideos, onOpenNotifications
+        onOpenCalls, onOpenReels, onOpenVideos, onOpenNotifications, onOpenLive, liveCount
     ) {
         listOf(
+            UniversePortal(
+                id = "live",
+                title = "LIVE Stage",
+                subtitle = if (liveCount > 0) "$liveCount Live Now • Watch" else "Go LIVE & Watch Streams",
+                icon = Icons.Filled.Sensors,
+                colors = listOf(LiveCrimson, LiveRose),
+                testTag = "portal_live",
+                onClick = onOpenLive
+            ),
             UniversePortal(
                 id = "ai",
                 title = "TJ AI Studio",
@@ -474,6 +496,188 @@ fun ExploreUniverseScreen(
                     }
                 }
             }
+
+            // Live Features Hub: Gemini Live Voice AI, Docs Analyzer, and Online Live Radar
+            item {
+                val isDark = MaterialTheme.colorScheme.isDark
+                val onlineFriends = remember(discoverPeople) {
+                    discoverPeople.filter { it.onlineStatus == "online" }
+                }
+                SectionHeaderRow(
+                    title = "Live Features Hub",
+                    subtitle = "Real-time Live Voice AI, Document Analyzer & online friends"
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        onClick = onOpenLiveAi,
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.1.dp,
+                            Brush.linearGradient(listOf(EmeraldNeon, SkyCyan))
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("universe_live_ai_card")
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(Brush.linearGradient(listOf(EmeraldPrimary, AquaTeal))),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Filled.GraphicEq, contentDescription = "Live Voice AI", tint = Color.White)
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = EmeraldPrimary.copy(alpha = 0.2f)
+                                ) {
+                                    Text(
+                                        text = "LIVE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = EmeraldNeon,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "TJ Live AI",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Real-time voice & captions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onOpenDocsAi,
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(
+                            1.1.dp,
+                            Brush.linearGradient(listOf(RoyalPurple, SkyCyan))
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("universe_docs_ai_card")
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(Brush.linearGradient(listOf(RoyalPurple, ElectricBlue))),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.Description, contentDescription = "Analyze Docs", tint = Color.White)
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Analyze Docs",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "PDF, Word, Excel & PPT",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                if (onlineFriends.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(onlineFriends, key = { "live_${it.userId}" }) { friend ->
+                            Surface(
+                                onClick = { onOpenProfile(friend.userId) },
+                                shape = RoundedCornerShape(20.dp),
+                                color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, EmeraldNeon.copy(alpha = 0.55f)),
+                                modifier = Modifier.width(210.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    UserAvatar(
+                                        displayName = friend.displayName,
+                                        avatarUrl = friend.avatarUrl,
+                                        avatarBase64 = friend.avatarBase64,
+                                        size = 42.dp,
+                                        isOnline = true
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = friend.displayName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "Live Online",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = EmeraldNeon,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onVoiceCall(friend) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Call,
+                                            contentDescription = "Voice call ${friend.displayName}",
+                                            tint = EmeraldBright,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onVideoCall(friend) },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Videocam,
+                                            contentDescription = "Video call ${friend.displayName}",
+                                            tint = SkyCyan,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Section Title: Interactive Holographic Portals
 
             // Section Title: Interactive Holographic Portals
             item {

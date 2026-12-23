@@ -1,0 +1,705 @@
+package com.torjanan.tjchatt.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.torjanan.tjchatt.core.LiveModerationUtils
+import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.core.UiState
+import com.torjanan.tjchatt.data.model.LIVE_CATEGORIES
+import com.torjanan.tjchatt.data.model.LiveFilterPreset
+import com.torjanan.tjchatt.data.model.LiveStream
+import com.torjanan.tjchatt.ui.components.Base64Image
+import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
+import com.torjanan.tjchatt.ui.components.EmptyStateCard
+import com.torjanan.tjchatt.ui.components.ShimmerFeedSkeletonList
+import com.torjanan.tjchatt.ui.components.UniverseGlassCard
+import com.torjanan.tjchatt.ui.components.UserAvatar
+import com.torjanan.tjchatt.ui.theme.CosmicPink
+import com.torjanan.tjchatt.ui.theme.ElectricBlue
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveGold
+import com.torjanan.tjchatt.ui.theme.LiveRose
+import com.torjanan.tjchatt.ui.theme.RoyalPurple
+import com.torjanan.tjchatt.ui.theme.TjUniverseSection
+import com.torjanan.tjchatt.ui.theme.UniverseMidnight
+
+@Composable
+fun LiveFeedScreen(
+    liveStreamsState: UiState<List<LiveStream>>,
+    followingIds: Set<String>,
+    onGoLive: () -> Unit,
+    onWatchLive: (String) -> Unit,
+    onViewSummary: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    var selectedCategory by remember { mutableStateOf("All") }
+    var searchVisible by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        EmeraldHeaderBar(
+            title = strings.tabLive,
+            subtitle = "Real-time creators & stages",
+            section = TjUniverseSection.LIVE,
+            actions = {
+                IconButton(
+                    onClick = {
+                        searchVisible = !searchVisible
+                        if (!searchVisible) searchQuery = ""
+                    },
+                    modifier = Modifier.testTag("live_search_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (searchVisible) Icons.Default.Close else Icons.Default.Search,
+                        contentDescription = "Search LIVE streams",
+                        tint = Color.White
+                    )
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                Surface(
+                    onClick = onGoLive,
+                    shape = RoundedCornerShape(50),
+                    color = Color.Transparent,
+                    modifier = Modifier.testTag("go_live_button")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .background(Brush.horizontalGradient(listOf(LiveCrimson, LiveRose)))
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Sensors,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.goLive,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        )
+
+        AnimatedVisibility(visible = searchVisible) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search hosts or stream titles...") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = LiveCrimson,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .testTag("live_search_input")
+            )
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(LIVE_CATEGORIES) { category ->
+                val selected = selectedCategory == category
+                FilterChip(
+                    selected = selected,
+                    onClick = { selectedCategory = category },
+                    label = {
+                        Text(
+                            text = category,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = LiveCrimson,
+                        selectedLabelColor = Color.White
+                    ),
+                    modifier = Modifier.testTag("live_category_${category.lowercase()}")
+                )
+            }
+        }
+
+        when (liveStreamsState) {
+            is UiState.Loading -> {
+                ShimmerFeedSkeletonList(itemCount = 3)
+            }
+            is UiState.Error -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    UniverseGlassCard(cornerRadius = 24.dp) {
+                        Column(
+                            modifier = Modifier.padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.LiveTv,
+                                contentDescription = null,
+                                tint = LiveCrimson,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Unable to load LIVE rooms",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = liveStreamsState.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+            is UiState.Success -> {
+                val query = searchQuery.trim().lowercase()
+                val allStreams = liveStreamsState.data.filter { stream ->
+                    val matchesCategory = when (selectedCategory) {
+                        "All" -> true
+                        "Following" -> stream.hostId in followingIds
+                        else -> stream.category.equals(selectedCategory, ignoreCase = true)
+                    }
+                    val matchesQuery = query.isEmpty() ||
+                        stream.title.lowercase().contains(query) ||
+                        stream.hostName.lowercase().contains(query) ||
+                        stream.hostHandle.lowercase().contains(query)
+                    matchesCategory && matchesQuery
+                }
+                val activeStreams = allStreams.filter { it.status == "live" }
+                val endedReplays = allStreams.filter { it.status == "ended" }.take(8)
+
+                if (activeStreams.isEmpty() && endedReplays.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            EmptyStateCard(
+                                icon = Icons.Default.LiveTv,
+                                title = if (selectedCategory == "Following") "No followed creators LIVE" else "No LIVE broadcasts right now",
+                                description = "Start your own TikTok-style broadcast with beauty filters, co-host slots, and live chat!"
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = onGoLive,
+                                colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .height(50.dp)
+                                    .testTag("empty_go_live_button")
+                            ) {
+                                Icon(Icons.Default.Sensors, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Go LIVE Now", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        if (activeStreams.isNotEmpty()) {
+                            val featured = activeStreams.first()
+                            item(key = "featured_${featured.id}") {
+                                FeaturedLiveCard(
+                                    stream = featured,
+                                    onClick = { onWatchLive(featured.id) }
+                                )
+                            }
+
+                            val gridStreams = activeStreams.drop(1).chunked(2)
+                            items(gridStreams, key = { row -> row.joinToString("_") { it.id } }) { row ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    row.forEach { stream ->
+                                        LiveGridCard(
+                                            stream = stream,
+                                            onClick = { onWatchLive(stream.id) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (row.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+
+                        if (endedReplays.isNotEmpty()) {
+                            item(key = "replays_header") {
+                                Row(
+                                    modifier = Modifier.padding(top = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.History,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Recent Broadcast Summaries",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                            items(endedReplays, key = { "ended_${it.id}" }) { replay ->
+                                LiveReplaySummaryRow(
+                                    stream = replay,
+                                    onClick = { onViewSummary(replay.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PulsingLiveBadge(
+    label: String = "LIVE",
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "live_dot")
+    val alpha by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(750),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "dot_alpha"
+    )
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = LiveCrimson,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = alpha))
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = Color.White,
+                letterSpacing = 0.6.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeaturedLiveCard(
+    stream: LiveStream,
+    onClick: () -> Unit
+) {
+    val filterLabel = LiveFilterPreset.fromId(stream.filterPreset).label
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(26.dp),
+        border = BorderStroke(1.2.dp, Brush.horizontalGradient(listOf(LiveCrimson, CosmicPink, LiveGold))),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(232.dp)
+            .testTag("featured_live_card_${stream.id}")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (stream.coverBase64.isNotBlank()) {
+                Base64Image(
+                    base64 = stream.coverBase64,
+                    contentDescription = stream.title,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(Color(0xFF33061F), RoyalPurple, ElectricBlue.copy(alpha = 0.8f))
+                            )
+                        )
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color.Black.copy(alpha = 0.84f))
+                        )
+                    )
+            )
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PulsingLiveBadge()
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.Black.copy(alpha = 0.56f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Visibility,
+                                contentDescription = "Viewers",
+                                tint = Color.White,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = LiveModerationUtils.formatCompactCount(stream.viewerCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = "${stream.category} • $filterLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                UserAvatar(
+                    displayName = stream.hostName,
+                    avatarUrl = stream.hostAvatarUrl,
+                    size = 46.dp
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stream.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${stream.hostName} • ${stream.hostHandle}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = LiveCrimson
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Watch",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Text(
+                            text = "Watch",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveGridCard(
+    stream: LiveStream,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.16f)),
+        modifier = modifier
+            .aspectRatio(0.78f)
+            .testTag("live_grid_card_${stream.id}")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (stream.coverBase64.isNotBlank()) {
+                Base64Image(
+                    base64 = stream.coverBase64,
+                    contentDescription = stream.title,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Brush.verticalGradient(listOf(UniverseMidnight, Color(0xFF3E0A2F))))
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.25f), Color.Transparent, Color.Black.copy(alpha = 0.86f))
+                        )
+                    )
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PulsingLiveBadge()
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.Black.copy(alpha = 0.56f)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Visibility,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text(
+                            text = LiveModerationUtils.formatCompactCount(stream.viewerCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    UserAvatar(
+                        displayName = stream.hostName,
+                        avatarUrl = stream.hostAvatarUrl,
+                        size = 28.dp
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Text(
+                        text = stream.hostName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stream.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveReplaySummaryRow(
+    stream: LiveStream,
+    onClick: () -> Unit
+) {
+    UniverseGlassCard(
+        cornerRadius = 20.dp,
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .testTag("live_replay_row_${stream.id}")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            UserAvatar(
+                displayName = stream.hostName,
+                avatarUrl = stream.hostAvatarUrl,
+                size = 44.dp
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stream.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${stream.hostName} • Peak ${LiveModerationUtils.formatCompactCount(stream.peakViewerCount)} • ${LiveModerationUtils.formatCompactCount(stream.likesCount)} likes",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (stream.replayPostId.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "Replay Saved",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            } else {
+                Icon(
+                    imageVector = Icons.Default.AutoAwesome,
+                    contentDescription = "View summary",
+                    tint = LiveGold,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}

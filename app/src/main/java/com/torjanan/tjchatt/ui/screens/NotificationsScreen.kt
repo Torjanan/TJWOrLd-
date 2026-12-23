@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DoneAll
@@ -58,6 +59,7 @@ import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.AquaTeal
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.CoralWarm
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.FriendsIndigo
@@ -78,7 +80,8 @@ fun NotificationsScreen(
     notificationsState: UiState<List<AppNotification>>,
     onBack: () -> Unit,
     onMarkAllRead: (List<AppNotification>) -> Unit,
-    onNotificationClick: (AppNotification) -> Unit
+    onNotificationClick: (AppNotification) -> Unit,
+    onRefresh: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -89,7 +92,7 @@ fun NotificationsScreen(
     val filteredList = remember(allList, filterTab) {
         when (filterTab) {
             1 -> allList.filter { !it.read }
-            2 -> allList.filter { it.type in setOf("call", "message", "friend_request", "friend_accepted") }
+            2 -> allList.filter { it.type in setOf("call", "message", "friend_request", "friend_accepted", "live_started", "live_cohost") }
             else -> allList
         }
     }
@@ -139,6 +142,7 @@ fun NotificationsScreen(
                 onRefresh = {
                     scope.launch {
                         isRefreshing = true
+                        onRefresh()
                         delay(450L)
                         isRefreshing = false
                     }
@@ -180,6 +184,7 @@ fun NotificationsScreen(
                                         "like", "video_like", "reel_like" -> Icons.Filled.Favorite to YellowHeartGold
                                         "comment", "video_comment", "reel_comment" -> Icons.Filled.ChatBubble to SkyCyan
                                         "call" -> Icons.Filled.Call to AquaTeal
+                                        "live_started", "live_cohost" -> Icons.Filled.Sensors to LiveCrimson
                                         else -> Icons.Filled.Forum to SunsetOrange
                                     }
                                     Card(

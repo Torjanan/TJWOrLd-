@@ -16,8 +16,8 @@ android {
     applicationId = "com.torjanan.tjchatt"
     minSdk = 24
     targetSdk = 36
-    versionCode = 17
-    versionName = "1.G"
+    versionCode = 24
+    versionName = "1.N"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -107,6 +107,10 @@ tasks.matching { it.name.contains("Release") && it.name.startsWith("process") }.
 }
 
 dependencies {
+  implementation(libs.androidx.camera.camera2)
+  implementation(libs.androidx.camera.core)
+  implementation(libs.androidx.camera.lifecycle)
+  implementation(libs.androidx.camera.view)
   implementation(platform(libs.androidx.compose.bom))
   implementation(platform(libs.firebase.bom))
   implementation(libs.androidx.activity.compose)

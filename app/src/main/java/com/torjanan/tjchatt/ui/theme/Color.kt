@@ -92,6 +92,10 @@ val VioletOnLight = Color(0xFF6D28D9)
 val CallDeclineRedOnLight = Color(0xFFB91C1C)
 
 // Semantic Colors
+val LiveCrimson = Color(0xFFFF1744)
+val LiveRose = Color(0xFFFF4D6D)
+val LiveGold = Color(0xFFFFD166)
+val LiveCrimsonOnLight = Color(0xFFB71C1C) // white text on LIVE pills
 val CallAcceptGreen = Color(0xFF16A34A)
 val CallDeclineRed = Color(0xFFEF4444)
 val WarningAmber = Color(0xFFF59E0B)
@@ -111,7 +115,8 @@ enum class TjUniverseSection {
     NOTIFICATIONS,
     PROFILE,
     FRIENDS,
-    SETTINGS
+    SETTINGS,
+    LIVE
 }
 
 data class TjSectionAccent(
@@ -176,6 +181,12 @@ fun TjUniverseSection.accent(): TjSectionAccent = when (this) {
         accent = FriendsIndigo,
         accentSecondary = AquaTeal,
         pillGradient = listOf(FriendsIndigoOnLight, EmeraldTealOnLight)
+    )
+    TjUniverseSection.LIVE -> TjSectionAccent(
+        headerGradient = listOf(Color(0xEB220512), Color(0xDF3B071C), Color(0xD94D0B2B)),
+        accent = LiveCrimson,
+        accentSecondary = LiveGold,
+        pillGradient = listOf(LiveCrimsonOnLight, CoralWarmOnLight, CosmicPinkOnLight)
     )
     TjUniverseSection.SETTINGS -> TjSectionAccent(
         headerGradient = listOf(Color(0xEB080E1E), Color(0xDF111B33), Color(0xD9182542)),

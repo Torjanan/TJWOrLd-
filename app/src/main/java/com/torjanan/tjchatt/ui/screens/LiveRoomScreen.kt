@@ -1,0 +1,902 @@
+package com.torjanan.tjchatt.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Cameraswitch
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.VideocamOff
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.torjanan.tjchatt.core.LiveModerationUtils
+import com.torjanan.tjchatt.core.UiState
+import com.torjanan.tjchatt.data.model.LiveComment
+import com.torjanan.tjchatt.data.model.LiveFilterPreset
+import com.torjanan.tjchatt.data.model.LiveGiftOption
+import com.torjanan.tjchatt.data.model.LiveGuestRequest
+import com.torjanan.tjchatt.data.model.LiveStream
+import com.torjanan.tjchatt.data.model.LiveViewer
+import com.torjanan.tjchatt.data.model.PublicProfile
+import com.torjanan.tjchatt.ui.components.CameraXPreviewBox
+import com.torjanan.tjchatt.ui.components.EndLiveConfirmationDialog
+import com.torjanan.tjchatt.ui.components.FloatingHeartParticle
+import com.torjanan.tjchatt.ui.components.FloatingHeartsOverlay
+import com.torjanan.tjchatt.ui.components.LiveGiftCelebrationBanner
+import com.torjanan.tjchatt.ui.components.LiveGiftPickerSheet
+import com.torjanan.tjchatt.ui.components.LiveGuestsAndViewersSheet
+import com.torjanan.tjchatt.ui.components.LiveModerationSheet
+import com.torjanan.tjchatt.ui.components.LiveReportAndBlockDialog
+import com.torjanan.tjchatt.ui.components.LiveStageFallbackBackdrop
+import com.torjanan.tjchatt.ui.components.UserAvatar
+import com.torjanan.tjchatt.ui.theme.CosmicPink
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveGold
+import com.torjanan.tjchatt.ui.theme.LiveRose
+import com.torjanan.tjchatt.ui.theme.NeonCyan
+import com.torjanan.tjchatt.ui.theme.RoyalPurple
+import com.torjanan.tjchatt.ui.viewmodel.FloatingGiftBanner
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+
+@Composable
+fun LiveRoomScreen(
+    streamId: String,
+    streamState: UiState<LiveStream?>,
+    commentsState: UiState<List<LiveComment>>,
+    guestRequestsState: UiState<List<LiveGuestRequest>>,
+    viewersState: UiState<List<LiveViewer>>,
+    currentUser: PublicProfile?,
+    followingIds: Set<String>,
+    blockedUserIds: List<String>,
+    floatingGift: FloatingGiftBanner?,
+    lastCommentEpochMs: Long,
+    isPausedByCall: Boolean,
+    onEnterRoom: (String, PublicProfile?) -> Unit,
+    onLeaveRoom: (String) -> Unit,
+    onEndLive: (String) -> Unit,
+    onNavigateSummary: (String) -> Unit,
+    onUpdateHostMedia: (streamId: String, cameraEnabled: Boolean?, micEnabled: Boolean?, filterPreset: LiveFilterPreset?) -> Unit,
+    onSendComment: (LiveStream, PublicProfile, String, () -> Unit) -> Unit,
+    onSendHeart: (String) -> Unit,
+    onSendGift: (LiveStream, PublicProfile, LiveGiftOption) -> Unit,
+    onPinComment: (String, LiveComment?) -> Unit,
+    onUpdateModeration: (String, Int, Boolean, List<String>) -> Unit,
+    onToggleMuteViewer: (LiveStream, String, String) -> Unit,
+    onKickViewer: (LiveStream, String, String) -> Unit,
+    onRequestJoin: (LiveStream, PublicProfile) -> Unit,
+    onRespondGuest: (LiveStream, LiveGuestRequest, Boolean) -> Unit,
+    onRemoveGuest: (LiveStream, String) -> Unit,
+    onToggleGuestMic: (String, String, Boolean) -> Unit,
+    onToggleFollow: (PublicProfile, String, String) -> Unit,
+    onSubmitReport: (String, String, String, String) -> Unit,
+    onToggleBlockHost: (String) -> Unit,
+    onExitToFeed: () -> Unit
+) {
+    val context = LocalContext.current
+    val stream = (streamState as? UiState.Success)?.data
+    val comments = (commentsState as? UiState.Success)?.data.orEmpty()
+    val guestRequests = (guestRequestsState as? UiState.Success)?.data.orEmpty()
+    val viewers = (viewersState as? UiState.Success)?.data.orEmpty()
+
+    val isHost = stream != null && currentUser?.userId == stream.hostId
+    val isFollowing = stream != null && stream.hostId in followingIds
+    val isBlocked = stream != null && stream.hostId in blockedUserIds
+    val isKicked = stream != null && currentUser != null && currentUser.userId in stream.kickedUserIds
+    val isMuted = stream != null && currentUser != null && currentUser.userId in stream.mutedUserIds
+
+    var isFrontCamera by remember { mutableStateOf(true) }
+    var showGiftSheet by remember { mutableStateOf(false) }
+    var showGuestsSheet by remember { mutableStateOf(false) }
+    var guestsSheetInitialTab by remember { mutableIntStateOf(0) }
+    var showModerationSheet by remember { mutableStateOf(false) }
+    var showFilterStrip by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
+    var showEndDialog by remember { mutableStateOf(false) }
+    var selectedCommentForHostAction by remember { mutableStateOf<LiveComment?>(null) }
+    var commentDraft by remember { mutableStateOf("") }
+    var nowEpochMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+    val hearts = remember { mutableStateListOf<FloatingHeartParticle>() }
+    val commentListState = rememberLazyListState()
+
+    val hasCameraPermission = remember(context) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    LaunchedEffect(streamId, currentUser?.userId) {
+        onEnterRoom(streamId, currentUser)
+    }
+
+    DisposableEffect(streamId) {
+        onDispose {
+            onLeaveRoom(streamId)
+        }
+    }
+
+    // Live elapsed timer + slow-mode countdown tick
+    LaunchedEffect(stream?.id, stream?.status) {
+        while (stream?.status == "live") {
+            nowEpochMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+
+    // Auto-scroll live chat
+    LaunchedEffect(comments.size) {
+        if (comments.isNotEmpty()) {
+            commentListState.animateScrollToItem(comments.lastIndex)
+        }
+    }
+
+    // Redirect when stream ends or viewer is kicked
+    LaunchedEffect(stream?.status, isHost, isKicked) {
+        if (stream != null && stream.status == "ended") {
+            if (isHost) onNavigateSummary(stream.id) else onExitToFeed()
+        } else if (isKicked && !isHost) {
+            onExitToFeed()
+        }
+    }
+
+    val handleBackOrClose: () -> Unit = {
+        if (isHost && stream?.status == "live") {
+            showEndDialog = true
+        } else {
+            onExitToFeed()
+        }
+    }
+    BackHandler { handleBackOrClose() }
+
+    val spawnHeart: () -> Unit = {
+        val tints = listOf(LiveCrimson, LiveRose, CosmicPink, LiveGold, NeonCyan)
+        hearts.add(
+            FloatingHeartParticle(
+                id = System.nanoTime(),
+                horizontalBiasDp = Random.nextInt(-36, 12).toFloat(),
+                tint = tints.random()
+            )
+        )
+        if (hearts.size > 18) hearts.removeAt(0)
+    }
+
+    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        when (streamState) {
+            is UiState.Loading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = LiveCrimson)
+                }
+            }
+            is UiState.Error -> {
+                Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        text = streamState.message,
+                        color = Color.White,
+                        style = MaterialTheme.typography.bodyLarge
+                    )
+                }
+            }
+            is UiState.Success -> {
+                if (stream == null) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("Broadcast not found.", color = Color.White)
+                    }
+                } else {
+                    val activeFilter = LiveFilterPreset.fromId(stream.filterPreset)
+                    val acceptedGuests = guestRequests.filter { it.status == "accepted" }
+                    val pendingCount = guestRequests.count { it.status == "pending" }
+
+                    // 1. Video / Broadcast Backdrop
+                    if (isHost) {
+                        CameraXPreviewBox(
+                            hasCameraPermission = hasCameraPermission,
+                            cameraEnabled = stream.cameraEnabled,
+                            isFrontCamera = isFrontCamera,
+                            filterPreset = activeFilter,
+                            isPausedByOverlay = isPausedByCall,
+                            hostName = stream.hostName,
+                            hostAvatarUrl = stream.hostAvatarUrl,
+                            coverBase64 = stream.coverBase64
+                        )
+                    } else {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LiveStageFallbackBackdrop(
+                                hostName = stream.hostName,
+                                hostAvatarUrl = stream.hostAvatarUrl,
+                                coverBase64 = stream.coverBase64,
+                                cameraOffReason = if (stream.cameraEnabled) {
+                                    "${stream.hostName} is broadcasting LIVE • ${activeFilter.label}"
+                                } else {
+                                    "Host camera paused • Audio LIVE"
+                                }
+                            )
+                            com.torjanan.tjchatt.ui.components.LiveFilterOverlay(preset = activeFilter)
+                        }
+                    }
+
+                    // Bottom readability scrim
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Black.copy(alpha = 0.45f),
+                                        Color.Transparent,
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = 0.78f)
+                                    )
+                                )
+                            )
+                    )
+
+                    // 2. Top Overlay Bar + Pinned Comment + Guest Slots
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Host Pill + Follow
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.Black.copy(alpha = 0.52f),
+                                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
+                                modifier = Modifier.weight(1f, fill = false)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 6.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    UserAvatar(
+                                        displayName = stream.hostName,
+                                        avatarUrl = stream.hostAvatarUrl,
+                                        size = 36.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                                        Text(
+                                            text = stream.hostName,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${LiveModerationUtils.formatCompactCount(stream.likesCount)} likes",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.78f)
+                                        )
+                                    }
+                                    if (!isHost && currentUser != null) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Surface(
+                                            onClick = { onToggleFollow(currentUser, stream.hostId, stream.hostName) },
+                                            shape = RoundedCornerShape(50),
+                                            color = if (isFollowing) Color.White.copy(alpha = 0.18f) else LiveCrimson,
+                                            modifier = Modifier.testTag("live_follow_button")
+                                        ) {
+                                            Text(
+                                                text = if (isFollowing) "Following" else "Follow",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            // Viewer count + LIVE timer + Close
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val elapsedMs = (nowEpochMs - (stream.createdAt?.toDate()?.time ?: nowEpochMs))
+                                    .coerceAtLeast(0L)
+                                PulsingLiveBadge(label = "LIVE ${LiveModerationUtils.formatLiveDuration(elapsedMs)}")
+
+                                Surface(
+                                    onClick = {
+                                        guestsSheetInitialTab = 1
+                                        showGuestsSheet = true
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = Color.Black.copy(alpha = 0.54f),
+                                    modifier = Modifier.testTag("live_viewers_pill")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Visibility,
+                                            contentDescription = "Viewers",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = LiveModerationUtils.formatCompactCount(stream.viewerCount),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    onClick = handleBackOrClose,
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.56f),
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .testTag("live_close_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Close,
+                                            contentDescription = if (isHost) "End LIVE" else "Leave LIVE",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(19.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Pinned Comment Banner
+                        if (stream.pinnedCommentText.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.Black.copy(alpha = 0.62f),
+                                border = BorderStroke(1.dp, LiveGold.copy(alpha = 0.65f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PushPin,
+                                        contentDescription = "Pinned",
+                                        tint = LiveGold,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${stream.pinnedCommentAuthor}: ${stream.pinnedCommentText}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (isHost) {
+                                        IconButton(
+                                            onClick = { onPinComment(stream.id, null) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(Icons.Default.Close, contentDescription = "Unpin", tint = LiveGold, modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Co-Host Guest Slots
+                        if (acceptedGuests.isNotEmpty()) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(acceptedGuests, key = { it.requesterId }) { guest ->
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = Color.Black.copy(alpha = 0.65f),
+                                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = 28.dp)
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = guest.requesterName,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Icon(
+                                                imageVector = if (guest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                                                contentDescription = null,
+                                                tint = if (guest.micMuted) LiveCrimson else NeonCyan,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            if (isHost) {
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = "Remove co-host",
+                                                    tint = Color.White.copy(alpha = 0.8f),
+                                                    modifier = Modifier
+                                                        .size(15.dp)
+                                                        .clickable { onRemoveGuest(stream, guest.requesterId) }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        LiveGiftCelebrationBanner(banner = floatingGift)
+                    }
+
+                    // 3. Floating Hearts Particle Layer
+                    FloatingHeartsOverlay(
+                        hearts = hearts,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 28.dp, bottom = 120.dp)
+                    )
+
+                    // 4. Bottom Chat Feed + Controls Dock
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .imePadding()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Filter selector strip for host when toggled
+                        if (isHost && showFilterStrip) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(LiveFilterPreset.entries) { preset ->
+                                    val selected = activeFilter == preset
+                                    Surface(
+                                        onClick = { onUpdateHostMedia(stream.id, null, null, preset) },
+                                        shape = RoundedCornerShape(50),
+                                        color = if (selected) LiveGold else Color.Black.copy(alpha = 0.6f)
+                                    ) {
+                                        Text(
+                                            text = preset.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) Color.Black else Color.White,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Semi-transparent Live Comments Stream
+                        LazyColumn(
+                            state = commentListState,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth(0.84f)
+                                .height(200.dp)
+                        ) {
+                            items(comments, key = { it.id }) { item ->
+                                val bgColor = when (item.commentType) {
+                                    "gift" -> Brush.horizontalGradient(listOf(RoyalPurple.copy(alpha = 0.78f), LiveCrimson.copy(alpha = 0.72f)))
+                                    "system" -> Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.56f), Color.Black.copy(alpha = 0.42f)))
+                                    else -> Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.48f), Color.Black.copy(alpha = 0.34f)))
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .background(bgColor, RoundedCornerShape(14.dp))
+                                        .clickable(enabled = isHost && item.authorId != stream.hostId) {
+                                            selectedCommentForHostAction = item
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (item.commentType == "system") item.text else "${item.authorName}: ${item.text}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (item.commentType == "gift") LiveGold else Color.White
+                                    )
+                                }
+                            }
+                        }
+
+                        // Host quick media bar
+                        if (isHost) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LiveActionPill(
+                                    icon = if (stream.cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
+                                    label = if (stream.cameraEnabled) "Cam" else "Cam Off",
+                                    active = stream.cameraEnabled,
+                                    onClick = { onUpdateHostMedia(stream.id, !stream.cameraEnabled, null, null) },
+                                    testTag = "host_toggle_cam"
+                                )
+                                LiveActionPill(
+                                    icon = if (stream.micEnabled) Icons.Default.Mic else Icons.Default.MicOff,
+                                    label = if (stream.micEnabled) "Mic" else "Muted",
+                                    active = stream.micEnabled,
+                                    onClick = { onUpdateHostMedia(stream.id, null, !stream.micEnabled, null) },
+                                    testTag = "host_toggle_mic"
+                                )
+                                LiveActionPill(
+                                    icon = Icons.Default.Cameraswitch,
+                                    label = "Flip",
+                                    active = true,
+                                    onClick = { isFrontCamera = !isFrontCamera },
+                                    testTag = "host_flip_cam"
+                                )
+                                LiveActionPill(
+                                    icon = Icons.Default.AutoAwesome,
+                                    label = "FX",
+                                    active = showFilterStrip,
+                                    onClick = { showFilterStrip = !showFilterStrip },
+                                    testTag = "host_toggle_fx"
+                                )
+                                LiveActionPill(
+                                    icon = Icons.Default.Shield,
+                                    label = "Mod",
+                                    active = stream.slowModeSeconds > 0,
+                                    onClick = { showModerationSheet = true },
+                                    testTag = "host_moderation_button"
+                                )
+                            }
+                        }
+
+                        // Comment composer + engagement icons
+                        val cooldown = if (!isHost) {
+                            LiveModerationUtils.remainingSlowModeSeconds(lastCommentEpochMs, nowEpochMs, stream.slowModeSeconds)
+                        } else 0
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = commentDraft,
+                                onValueChange = { if (it.length <= 300) commentDraft = it },
+                                enabled = !isMuted && !isKicked && stream.status == "live",
+                                placeholder = {
+                                    Text(
+                                        text = when {
+                                            isMuted -> "Muted by host"
+                                            cooldown > 0 -> "Slow mode (${cooldown}s)..."
+                                            else -> "Say something..."
+                                        },
+                                        color = Color.White.copy(alpha = 0.65f),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                },
+                                singleLine = true,
+                                trailingIcon = {
+                                    if (commentDraft.isNotBlank() && currentUser != null) {
+                                        IconButton(
+                                            onClick = {
+                                                onSendComment(stream, currentUser, commentDraft) {
+                                                    commentDraft = ""
+                                                }
+                                            },
+                                            modifier = Modifier.testTag("live_send_comment_button")
+                                        ) {
+                                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send comment", tint = LiveGold)
+                                        }
+                                    }
+                                },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedContainerColor = Color.Black.copy(alpha = 0.45f),
+                                    unfocusedContainerColor = Color.Black.copy(alpha = 0.45f),
+                                    focusedBorderColor = LiveRose,
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.24f)
+                                ),
+                                shape = RoundedCornerShape(50),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("live_comment_input")
+                            )
+
+                            // Co-Host button
+                            Surface(
+                                onClick = {
+                                    guestsSheetInitialTab = 0
+                                    showGuestsSheet = true
+                                },
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.56f),
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .testTag("live_cohost_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    BadgedBox(
+                                        badge = {
+                                            if (isHost && pendingCount > 0) {
+                                                Badge(containerColor = LiveCrimson) { Text("$pendingCount") }
+                                            }
+                                        }
+                                    ) {
+                                        Icon(Icons.Default.GroupAdd, contentDescription = "Co-Host", tint = Color.White, modifier = Modifier.size(21.dp))
+                                    }
+                                }
+                            }
+
+                            // Gift button
+                            Surface(
+                                onClick = { showGiftSheet = true },
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.56f),
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .testTag("live_gift_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = LiveGold, modifier = Modifier.size(21.dp))
+                                }
+                            }
+
+                            // Share button
+                            Surface(
+                                onClick = {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "Watch ${stream.hostName} LIVE on TJ CHATT: \"${stream.title}\" (Room ID: ${stream.id})"
+                                        )
+                                    }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Share LIVE Room"))
+                                },
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.56f),
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .testTag("live_share_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Share, contentDescription = "Share LIVE", tint = Color.White, modifier = Modifier.size(20.dp))
+                                }
+                            }
+
+                            if (!isHost) {
+                                Surface(
+                                    onClick = { showReportDialog = true },
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.56f),
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .testTag("live_report_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Default.Flag, contentDescription = "Report or Block", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    }
+                                }
+                            }
+
+                            // Heart Like button
+                            Surface(
+                                onClick = {
+                                    spawnHeart()
+                                    onSendHeart(stream.id)
+                                },
+                                shape = CircleShape,
+                                color = LiveCrimson,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("live_heart_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Favorite, contentDescription = "Like LIVE", tint = Color.White, modifier = Modifier.size(23.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    // Host Comment Quick Actions Sheet (Pin / Mute / Kick)
+                    selectedCommentForHostAction?.let { comment ->
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { selectedCommentForHostAction = null },
+                            title = { Text("${comment.authorName} (${comment.authorHandle})") },
+                            text = { Text("\"${comment.text}\"") },
+                            confirmButton = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            onPinComment(stream.id, comment)
+                                            selectedCommentForHostAction = null
+                                        }
+                                    ) { Text("Pin") }
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            onToggleMuteViewer(stream, comment.authorId, comment.authorName)
+                                            selectedCommentForHostAction = null
+                                        }
+                                    ) { Text("Mute") }
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            onKickViewer(stream, comment.authorId, comment.authorName)
+                                            selectedCommentForHostAction = null
+                                        }
+                                    ) { Text("Kick", color = LiveCrimson) }
+                                }
+                            },
+                            dismissButton = {
+                                androidx.compose.material3.TextButton(onClick = { selectedCommentForHostAction = null }) {
+                                    Text("Cancel")
+                                }
+                            }
+                        )
+                    }
+
+                    if (showGiftSheet && currentUser != null) {
+                        LiveGiftPickerSheet(
+                            onDismiss = { showGiftSheet = false },
+                            onSendGift = { gift -> onSendGift(stream, currentUser, gift) }
+                        )
+                    }
+
+                    if (showGuestsSheet && currentUser != null) {
+                        LiveGuestsAndViewersSheet(
+                            stream = stream,
+                            currentUserId = currentUser.userId,
+                            isHost = isHost,
+                            guestRequests = guestRequests,
+                            viewers = viewers,
+                            initialTab = guestsSheetInitialTab,
+                            onDismiss = { showGuestsSheet = false },
+                            onRequestJoin = { onRequestJoin(stream, currentUser) },
+                            onLeaveCoHost = { onRemoveGuest(stream, currentUser.userId) },
+                            onToggleMyGuestMic = { req -> onToggleGuestMic(stream.id, req.requesterId, req.micMuted) },
+                            onRespondGuest = { req, accept -> onRespondGuest(stream, req, accept) },
+                            onRemoveGuest = { uid -> onRemoveGuest(stream, uid) },
+                            onToggleMuteViewer = { uid, name -> onToggleMuteViewer(stream, uid, name) },
+                            onKickViewer = { uid, name -> onKickViewer(stream, uid, name) }
+                        )
+                    }
+
+                    if (showModerationSheet && isHost) {
+                        LiveModerationSheet(
+                            stream = stream,
+                            onDismiss = { showModerationSheet = false },
+                            onSaveModeration = { slow, enabled, words ->
+                                onUpdateModeration(stream.id, slow, enabled, words)
+                            }
+                        )
+                    }
+
+                    if (showReportDialog && !isHost) {
+                        LiveReportAndBlockDialog(
+                            hostName = stream.hostName,
+                            isBlocked = isBlocked,
+                            onDismiss = { showReportDialog = false },
+                            onSubmitReport = { reason, details ->
+                                onSubmitReport(stream.id, stream.hostId, reason, details)
+                            },
+                            onToggleBlockHost = {
+                                onToggleBlockHost(stream.hostId)
+                                onExitToFeed()
+                            }
+                        )
+                    }
+
+                    if (showEndDialog && isHost) {
+                        EndLiveConfirmationDialog(
+                            viewerCount = stream.viewerCount,
+                            onDismiss = { showEndDialog = false },
+                            onConfirmEnd = {
+                                showEndDialog = false
+                                onEndLive(stream.id)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveActionPill(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(50),
+        color = if (active) Color.Black.copy(alpha = 0.54f) else LiveCrimson.copy(alpha = 0.85f),
+        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.24f)),
+        modifier = Modifier.testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}

@@ -2,7 +2,9 @@ package com.torjanan.tjchatt.ui.screens
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,8 +47,11 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Notifications
@@ -54,6 +60,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
@@ -80,6 +87,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -89,9 +97,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -106,6 +114,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -121,7 +130,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.core.graphics.toColorInt
 import coil.compose.AsyncImage
+import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.AudioNotePlayer
 import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.core.LocalAppStrings
@@ -130,11 +141,13 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.Conversation
+import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PostComment
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.Story
 import com.torjanan.tjchatt.data.model.VideoComment
+import com.torjanan.tjchatt.ui.components.ShimmerFeedSkeletonList
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
@@ -150,6 +163,7 @@ import com.torjanan.tjchatt.ui.theme.AquaMint
 import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.CosmicPink
+import com.torjanan.tjchatt.ui.theme.ElectricBlue
 import com.torjanan.tjchatt.ui.theme.EmeraldDark
 import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
@@ -157,6 +171,8 @@ import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.EmeraldTeal
 import com.torjanan.tjchatt.ui.theme.FriendsIndigo
 import com.torjanan.tjchatt.ui.theme.GoldenAmber
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveRose
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
@@ -166,6 +182,7 @@ import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
+import com.torjanan.tjchatt.ui.theme.isDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -189,10 +206,11 @@ fun HomeFeedScreen(
     requestedFeedTab: Int? = null,
     onFeedTabRequestConsumed: () -> Unit = {},
     onRefreshFeed: () -> Unit,
-    onRetryFeed: () -> Unit = {},
     onOpenFriends: () -> Unit,
     onOpenReels: () -> Unit = {},
     onOpenAi: () -> Unit = {},
+    onOpenLiveAi: () -> Unit = onOpenAi,
+    onOpenDocsAi: () -> Unit = onOpenAi,
     onOpenSearch: () -> Unit,
     onCreatePost: (String, Uri?, Boolean) -> Unit,
     onToggleLike: (Post, Boolean) -> Unit,
@@ -230,7 +248,12 @@ fun HomeFeedScreen(
     unreadNotificationsCount: Int = 0,
     externalCreateTrigger: Int = 0,
     externalCreateAction: String? = null,
-    onExternalCreateConsumed: () -> Unit = {}
+    onExternalCreateConsumed: () -> Unit = {},
+    onRetryFeed: () -> Unit = {},
+    activeLiveStreams: List<LiveStream> = emptyList(),
+    onWatchLive: (String) -> Unit = {},
+    onGoLive: () -> Unit = {},
+    onOpenExplore: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -248,6 +271,7 @@ fun HomeFeedScreen(
     var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
+    val activeLiveByHost = remember(activeLiveStreams) { activeLiveStreams.associateBy { it.hostId } }
     val activeDisplayName = myProfile?.displayName?.takeIf { it.isNotBlank() } ?: "TJ User"
     val activeHandle = myProfile?.handle?.takeIf { it.isNotBlank() } ?: "@tj_${currentUserId.take(4)}"
     val followingSet = remember(currentUserId, acceptedFriendIds) { acceptedFriendIds + currentUserId }
@@ -274,6 +298,17 @@ fun HomeFeedScreen(
             }
             onExternalCreateConsumed()
         }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                activeInlineVideoId = null
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(selectedFeedTab) {
@@ -404,6 +439,8 @@ fun HomeFeedScreen(
                             myProfile = myProfile,
                             profileById = profileById,
                             storiesState = visibleStoriesState,
+                            activeLiveStreams = activeLiveStreams,
+                            onWatchLive = onWatchLive,
                             onAddStoryClick = {
                                 onResetStoryUploadState()
                                 showCreateStoryDialog = true
@@ -417,7 +454,7 @@ fun HomeFeedScreen(
 
                     // Quick Post Composer Card
                     item {
-                        val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+                        val isDark = MaterialTheme.colorScheme.isDark
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -472,7 +509,9 @@ fun HomeFeedScreen(
                                 ) {
                                     IconButton(
                                         onClick = { showCreatePostDialog = true },
-                                        modifier = Modifier.size(40.dp)
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .size(42.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Image,
@@ -493,7 +532,8 @@ fun HomeFeedScreen(
                                             showUploadVideoDialog = true
                                         },
                                         modifier = Modifier
-                                            .size(40.dp)
+                                            .minimumInteractiveComponentSize()
+                                            .size(42.dp)
                                             .testTag("quick_upload_video_button")
                                     ) {
                                         Icon(
@@ -508,132 +548,241 @@ fun HomeFeedScreen(
                         }
                     }
 
-                    // Quick Universe Hub Strip (Friends, Calls, TJ AI, Saved)
+                    // Quick Universe Hub Strip (Go LIVE, Explore, Live AI, Docs AI, Friends, Calls, AI Studio, Profile)
                     item {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Surface(
-                                onClick = onOpenFriends,
-                                shape = RoundedCornerShape(14.dp),
-                                color = FriendsIndigo.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, FriendsIndigo.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("home_quick_friends")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
+                            item {
+                                Surface(
+                                    onClick = onGoLive,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = LiveCrimson.copy(alpha = 0.18f),
+                                    border = BorderStroke(1.dp, LiveCrimson.copy(alpha = 0.65f)),
+                                    modifier = Modifier.testTag("home_quick_go_live")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Group,
-                                        contentDescription = strings.tabFriends,
-                                        tint = FriendsIndigo,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = strings.tabFriends,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Sensors,
+                                            contentDescription = "Go LIVE",
+                                            tint = LiveCrimson,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = if (activeLiveStreams.isNotEmpty()) {
+                                                "${strings.goLive} (${activeLiveStreams.size})"
+                                            } else {
+                                                strings.goLive
+                                            },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = LiveCrimson,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
-                            Surface(
-                                onClick = onOpenCalls,
-                                shape = RoundedCornerShape(14.dp),
-                                color = AquaTeal.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, AquaTeal.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("home_quick_calls")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
+                            item {
+                                Surface(
+                                    onClick = onOpenExplore,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = SkyCyan.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.45f)),
+                                    modifier = Modifier.testTag("home_quick_explore")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Call,
-                                        contentDescription = strings.tabCalls,
-                                        tint = AquaTeal,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = strings.tabCalls,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Explore,
+                                            contentDescription = strings.tabExplore,
+                                            tint = SkyCyan,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = strings.tabExplore,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
-                            Surface(
-                                onClick = onOpenAi,
-                                shape = RoundedCornerShape(14.dp),
-                                color = RoyalPurple.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("home_quick_ai")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
+                            item {
+                                Surface(
+                                    onClick = onOpenLiveAi,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = EmeraldPrimary.copy(alpha = 0.16f),
+                                    border = BorderStroke(1.dp, EmeraldNeon.copy(alpha = 0.55f)),
+                                    modifier = Modifier.testTag("home_quick_live_ai")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.AutoAwesome,
-                                        contentDescription = strings.tabAi,
-                                        tint = VioletNeon,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = "AI",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.GraphicEq,
+                                            contentDescription = "Live Voice AI",
+                                            tint = EmeraldNeon,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "Live AI",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = EmeraldNeon,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
-                            Surface(
-                                onClick = onOpenProfile,
-                                shape = RoundedCornerShape(14.dp),
-                                color = GoldenAmber.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, GoldenAmber.copy(alpha = 0.35f)),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("home_quick_profile")
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.Center
+                            item {
+                                Surface(
+                                    onClick = onOpenDocsAi,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = ElectricBlue.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.45f)),
+                                    modifier = Modifier.testTag("home_quick_docs_ai")
                                 ) {
-                                    UserAvatar(
-                                        displayName = activeDisplayName,
-                                        avatarUrl = myProfile?.avatarUrl.orEmpty(),
-                                        avatarBase64 = myProfile?.avatarBase64.orEmpty(),
-                                        size = 16.dp
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = strings.tabProfile,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Description,
+                                            contentDescription = "Analyze Docs",
+                                            tint = SkyCyan,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = "Docs AI",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                Surface(
+                                    onClick = onOpenFriends,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = FriendsIndigo.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, FriendsIndigo.copy(alpha = 0.35f)),
+                                    modifier = Modifier.testTag("home_quick_friends")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Group,
+                                            contentDescription = strings.tabFriends,
+                                            tint = FriendsIndigo,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = strings.tabFriends,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                Surface(
+                                    onClick = onOpenCalls,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = AquaTeal.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, AquaTeal.copy(alpha = 0.35f)),
+                                    modifier = Modifier.testTag("home_quick_calls")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Call,
+                                            contentDescription = strings.tabCalls,
+                                            tint = AquaTeal,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = strings.tabCalls,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                Surface(
+                                    onClick = onOpenAi,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = RoyalPurple.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f)),
+                                    modifier = Modifier.testTag("home_quick_ai")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AutoAwesome,
+                                            contentDescription = strings.tabAi,
+                                            tint = VioletNeon,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "AI Studio",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                Surface(
+                                    onClick = onOpenProfile,
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = GoldenAmber.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, GoldenAmber.copy(alpha = 0.35f)),
+                                    modifier = Modifier.testTag("home_quick_profile")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        UserAvatar(
+                                            displayName = activeDisplayName,
+                                            avatarUrl = myProfile?.avatarUrl.orEmpty(),
+                                            avatarBase64 = myProfile?.avatarBase64.orEmpty(),
+                                            size = 16.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Text(
+                                            text = strings.tabProfile,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -769,14 +918,7 @@ fun HomeFeedScreen(
                         when (videosState) {
                             is UiState.Loading -> {
                                 item {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(color = EmeraldPrimary)
-                                    }
+                                    ShimmerFeedSkeletonList(itemCount = 2)
                                 }
                             }
 
@@ -857,14 +999,7 @@ fun HomeFeedScreen(
                         when (postsState) {
                             is UiState.Loading -> {
                                 item {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(32.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CircularProgressIndicator(color = EmeraldPrimary)
-                                    }
+                                    ShimmerFeedSkeletonList(itemCount = 3)
                                 }
                             }
 
@@ -928,6 +1063,7 @@ fun HomeFeedScreen(
                                     }
                                 } else {
                                     itemsIndexed(posts, key = { _, post -> "${post.id.ifBlank { "post" }}" }) { _, post ->
+                                        val liveHostStream = activeLiveByHost[post.authorId]
                                         PostCard(
                                             post = post,
                                             isLiked = post.id in likedPostIds,
@@ -935,6 +1071,8 @@ fun HomeFeedScreen(
                                             authorProfile = profileById[post.authorId],
                                             isSaved = post.id in savedPostIds,
                                             onSaveClick = onToggleSavePost?.let { toggleSave -> { toggleSave(post.id) } },
+                                            isAuthorLive = liveHostStream != null,
+                                            onLiveBadgeClick = liveHostStream?.let { live -> { onWatchLive(live.id) } },
                                             onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
                                             onCommentClick = {
                                                 activeCommentsPost = post
@@ -1255,6 +1393,8 @@ private fun StoriesStrip(
     myProfile: PublicProfile?,
     profileById: Map<String, PublicProfile>,
     storiesState: UiState<List<Story>>,
+    activeLiveStreams: List<LiveStream> = emptyList(),
+    onWatchLive: (String) -> Unit = {},
     onAddStoryClick: () -> Unit,
     onStoryClick: (Story) -> Unit
 ) {
@@ -1262,6 +1402,9 @@ private fun StoriesStrip(
     val stories = (storiesState as? UiState.Success)?.data.orEmpty()
     val storyRingBrush = remember {
         Brush.linearGradient(listOf(EmeraldNeon, EmeraldPrimary, EmeraldTeal))
+    }
+    val liveRingBrush = remember {
+        Brush.linearGradient(listOf(LiveCrimson, LiveRose, YellowHeartGold))
     }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -1317,6 +1460,61 @@ private fun StoriesStrip(
                     text = strings.addStory,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        itemsIndexed(activeLiveStreams, key = { _, stream -> "live_story_${stream.id.ifBlank { "l" }}" }) { _, stream ->
+            val hostProfile = profileById[stream.hostId]
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .width(72.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onWatchLive(stream.id) }
+                    .padding(vertical = 2.dp)
+                    .testTag("story_live_${stream.hostId}")
+            ) {
+                Box(
+                    modifier = Modifier.size(66.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(66.dp)
+                            .border(2.5.dp, liveRingBrush, CircleShape)
+                            .padding(3.5.dp)
+                    ) {
+                        UserAvatar(
+                            displayName = hostProfile?.displayName ?: stream.hostName,
+                            avatarUrl = hostProfile?.avatarUrl?.ifBlank { stream.hostAvatarUrl } ?: stream.hostAvatarUrl,
+                            avatarBase64 = hostProfile?.avatarBase64.orEmpty(),
+                            size = 59.dp
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = LiveCrimson,
+                        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.background),
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
+                        Text(
+                            text = "LIVE",
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = stream.hostName.substringBefore(" "),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = LiveCrimson,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1399,9 +1597,14 @@ private fun CreatePostDialog(
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            modifier = Modifier.imePadding()
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(18.dp)
+            ) {
                 Text(
                     text = "Create Post",
                     style = MaterialTheme.typography.titleLarge
@@ -1511,7 +1714,6 @@ private fun CreateStoryDialog(
 
     LaunchedEffect(uploadState) {
         if (uploadState is VideoUploadState.Success) {
-            caption = ""
             onDismiss()
         }
     }
@@ -1529,7 +1731,7 @@ private fun CreateStoryDialog(
     }
 
     val videoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             onResetUploadState()
@@ -1560,6 +1762,7 @@ private fun CreateStoryDialog(
             shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .imePadding()
                 .padding(16.dp)
         ) {
             Column(
@@ -1597,7 +1800,7 @@ private fun CreateStoryDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     palette.forEach { hex ->
-                        val color = Color(android.graphics.Color.parseColor(hex))
+                        val color = Color(hex.toColorInt())
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
@@ -1780,7 +1983,11 @@ private fun CreateStoryDialog(
                         Text("Photo")
                     }
                     OutlinedButton(
-                        onClick = { videoPicker.launch("video/*") },
+                        onClick = {
+                            videoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                            )
+                        },
                         enabled = !inFlight,
                         modifier = Modifier
                             .weight(1f)
@@ -1839,7 +2046,6 @@ private fun CreateStoryDialog(
                                     onPublishVideo(videoUri, caption.trim(), selectedHex, inspectedVideoMeta, sendInHd)
                                 } else {
                                     onPublishTextOrPhoto(caption.trim(), selectedHex, selectedPhotoUri, sendInHd)
-                                    caption = ""
                                 }
                             },
                             enabled = canShare,
@@ -1869,7 +2075,7 @@ private fun StoryViewerDialog(
 
     val bgColor = remember(story.backgroundHex) {
         try {
-            Color(android.graphics.Color.parseColor(story.backgroundHex))
+            Color(story.backgroundHex.toColorInt())
         } catch (_: Exception) {
             EmeraldDark
         }
@@ -1964,7 +2170,7 @@ private fun StoryViewerDialog(
 
                         override fun onPlayerError(error: PlaybackException) {
                             isBuffering = false
-                            playbackError = "Unable to play this story video. Check your connection and tap Retry."
+                            playbackError = error.localizedMessage ?: "Unable to play story video."
                         }
                     }
                     exoPlayer.addListener(listener)
@@ -1992,10 +2198,13 @@ private fun StoryViewerDialog(
 
                 AndroidView(
                     factory = { ctx ->
-                        PlayerView(ctx).apply {
+                        val view = LayoutInflater.from(ctx)
+                            .inflate(R.layout.view_reel_player, FrameLayout(ctx), false) as PlayerView
+                        view.apply {
                             player = exoPlayer
                             useController = false
                             resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -2006,6 +2215,9 @@ private fun StoryViewerDialog(
                         if (view.player !== exoPlayer) {
                             view.player = exoPlayer
                         }
+                    },
+                    onRelease = { view ->
+                        view.player = null
                     },
                     modifier = Modifier
                         .fillMaxSize()

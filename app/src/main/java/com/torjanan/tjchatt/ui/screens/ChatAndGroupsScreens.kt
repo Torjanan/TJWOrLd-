@@ -211,7 +211,8 @@ fun InboxScreen(
     onStartDirectChat: (String) -> Unit,
     onCreateGroup: (String, List<String>) -> Unit,
     onMarkAllNotificationsRead: (List<AppNotification>) -> Unit,
-    onNotificationClick: (AppNotification) -> Unit
+    onNotificationClick: (AppNotification) -> Unit,
+    onRefresh: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -335,6 +336,7 @@ fun InboxScreen(
                     onRefresh = {
                         scope.launch {
                             isRefreshing = true
+                            onRefresh()
                             delay(450L)
                             isRefreshing = false
                         }

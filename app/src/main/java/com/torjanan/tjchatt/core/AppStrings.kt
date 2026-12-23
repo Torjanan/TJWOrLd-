@@ -42,7 +42,11 @@ data class AppStrings(
     val myFeed: String = "My Feed",
     val discoverFeed: String = "Discover",
     val tabVideos: String = "Videos",
-    val openReels: String = "Reels"
+    val openReels: String = "Reels",
+    val tabLive: String = "LIVE",
+    val goLive: String = "Go LIVE",
+    val liveNow: String = "LIVE",
+    val watchLive: String = "Watch LIVE"
 )
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -82,7 +86,11 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         myFeed = "میرا فیڈ",
         discoverFeed = "دریافت کریں",
         tabVideos = "ویڈیوز",
-        openReels = "ریلز"
+        openReels = "ریلز",
+        tabLive = "لائیو",
+        goLive = "لائیو جائیں",
+        liveNow = "لائیو",
+        watchLive = "لائیو دیکھیں"
     )
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -120,7 +128,11 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         myFeed = "زما فیډ",
         discoverFeed = "نور ولټوئ",
         tabVideos = "ویډیوګانې",
-        openReels = "ریلز"
+        openReels = "ریلز",
+        tabLive = "ژوندی",
+        goLive = "ژوندی خپراوی",
+        liveNow = "ژوندی",
+        watchLive = "ژوندی وګورئ"
     )
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -158,7 +170,11 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         myFeed = "صفحتي",
         discoverFeed = "استكشاف",
         tabVideos = "فيديوهات",
-        openReels = "ريلز"
+        openReels = "ريلز",
+        tabLive = "مباشر",
+        goLive = "بث مباشر",
+        liveNow = "مباشر",
+        watchLive = "شاهد البث"
     )
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -196,7 +212,11 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         myFeed = "Mi Feed",
         discoverFeed = "Descubrir",
         tabVideos = "Videos",
-        openReels = "Reels"
+        openReels = "Reels",
+        tabLive = "EN VIVO",
+        goLive = "Transmitir",
+        liveNow = "EN VIVO",
+        watchLive = "Ver en vivo"
     )
     else -> AppStrings()
 }

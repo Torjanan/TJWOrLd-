@@ -12,6 +12,9 @@ import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,18 +44,22 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PostAdd
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.AlertDialog
@@ -135,6 +142,7 @@ import com.torjanan.tjchatt.data.auth.attemptAutoSignIn
 import com.torjanan.tjchatt.data.auth.signOut
 import com.torjanan.tjchatt.data.model.AppNotification
 import com.torjanan.tjchatt.data.repository.ChatAndCallRepository
+import com.torjanan.tjchatt.data.repository.LiveRepository
 import com.torjanan.tjchatt.data.repository.ReelsRepository
 import com.torjanan.tjchatt.data.repository.SocialRepository
 import com.torjanan.tjchatt.data.repository.VideoFeedRepository
@@ -147,8 +155,12 @@ import com.torjanan.tjchatt.ui.screens.CallsHubScreen
 import com.torjanan.tjchatt.ui.screens.ChatDetailScreen
 import com.torjanan.tjchatt.ui.screens.ExploreUniverseScreen
 import com.torjanan.tjchatt.ui.screens.FriendsScreen
+import com.torjanan.tjchatt.ui.screens.GoLivePreScreen
 import com.torjanan.tjchatt.ui.screens.HomeFeedScreen
 import com.torjanan.tjchatt.ui.screens.InboxScreen
+import com.torjanan.tjchatt.ui.screens.LiveFeedScreen
+import com.torjanan.tjchatt.ui.screens.LiveRoomScreen
+import com.torjanan.tjchatt.ui.screens.LiveSummaryScreen
 import com.torjanan.tjchatt.ui.screens.NotificationsScreen
 import com.torjanan.tjchatt.ui.screens.ProfileScreen
 import com.torjanan.tjchatt.ui.screens.ReelsScreen
@@ -163,6 +175,7 @@ import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.FriendsIndigo
 import com.torjanan.tjchatt.ui.theme.GoldenAmber
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.NeonCyan
 import com.torjanan.tjchatt.ui.theme.ProfileIndigo
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
@@ -172,8 +185,10 @@ import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.SunsetOrange
 import com.torjanan.tjchatt.ui.theme.TJChattTheme
 import com.torjanan.tjchatt.ui.theme.VioletNeon
+import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.AiAssistantViewModel
 import com.torjanan.tjchatt.ui.viewmodel.AiWorkspaceMode
+import com.torjanan.tjchatt.ui.viewmodel.LiveViewModel
 import com.torjanan.tjchatt.ui.viewmodel.MainViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -199,10 +214,16 @@ object TjRoutes {
     const val NOTIFICATIONS = "notifications"
     const val SETTINGS = "settings"
     const val REELS = "reels"
+    const val LIVE_FEED = "live_feed"
+    const val GO_LIVE = "go_live"
+    const val LIVE_ROOM = "live_room/{streamId}"
+    const val LIVE_SUMMARY = "live_summary/{streamId}"
     const val CHAT_DETAIL = "chat/{conversationId}"
     const val USER_PROFILE = "user/{userId}"
     fun chatDetail(conversationId: String) = "chat/${Uri.encode(conversationId)}"
     fun userProfile(userId: String) = "user/${Uri.encode(userId)}"
+    fun liveRoom(streamId: String) = "live_room/${Uri.encode(streamId)}"
+    fun liveSummary(streamId: String) = "live_summary/${Uri.encode(streamId)}"
 }
 
 private data class BottomNavTab(
@@ -217,6 +238,7 @@ private data class BottomNavTab(
 private val primaryTabs = listOf(
     BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.Home, Icons.Outlined.Home, EmeraldPrimary, "nav_feed"),
     BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, ElectricBlue, "nav_inbox"),
+    BottomNavTab(TjRoutes.LIVE_FEED, { it.tabLive }, Icons.Filled.Sensors, Icons.Outlined.Sensors, LiveCrimson, "nav_live"),
     BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.Movie, Icons.Outlined.Movie, CosmicPink, "nav_reels"),
     BottomNavTab(TjRoutes.EXPLORE, { it.tabExplore }, Icons.Filled.Explore, Icons.Outlined.Explore, SkyCyan, "nav_explore")
 )
@@ -362,6 +384,31 @@ private fun AuthenticatedTjShell(
         }
     )
 
+    val liveViewModel: LiveViewModel = viewModel(
+        key = "live_$currentUserId",
+        factory = viewModelFactory {
+            initializer {
+                val databaseId = appContext.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                LiveViewModel(
+                    liveRepository = LiveRepository(db),
+                    currentUserId = currentUserId
+                )
+            }
+        }
+    )
+
+    val liveStreamsState by liveViewModel.liveStreamsState.collectAsStateWithLifecycle()
+    val followingIdsUiState by liveViewModel.followingIdsState.collectAsStateWithLifecycle()
+    val followingIdsState = (followingIdsUiState as? UiState.Success)?.data.orEmpty()
+    val activeLiveStreamState by liveViewModel.activeStreamState.collectAsStateWithLifecycle()
+    val liveCommentsState by liveViewModel.activeCommentsState.collectAsStateWithLifecycle()
+    val liveGuestRequestsState by liveViewModel.activeGuestRequestsState.collectAsStateWithLifecycle()
+    val liveViewersState by liveViewModel.activeViewersState.collectAsStateWithLifecycle()
+    val liveFloatingGift by liveViewModel.floatingGift.collectAsStateWithLifecycle()
+    val liveLastCommentEpochMs by liveViewModel.lastCommentEpochMs.collectAsStateWithLifecycle()
+    val liveStatusMessage by liveViewModel.statusMessage.collectAsStateWithLifecycle()
+
     val myProfileState by mainViewModel.myProfileState.collectAsStateWithLifecycle()
     val publicProfilesState by mainViewModel.publicProfilesState.collectAsStateWithLifecycle()
     val postsState by mainViewModel.postsState.collectAsStateWithLifecycle()
@@ -393,6 +440,13 @@ private fun AuthenticatedTjShell(
     val aiSelectedMode by aiViewModel.selectedMode.collectAsStateWithLifecycle()
     val aiImageGenState by aiViewModel.imageGenState.collectAsStateWithLifecycle()
     val aiAppCheckDiagnostic by aiViewModel.appCheckDiagnostic.collectAsStateWithLifecycle()
+    val aiAttachedDoc by aiViewModel.attachedDocument.collectAsStateWithLifecycle()
+    val aiDocMessages by aiViewModel.docMessages.collectAsStateWithLifecycle()
+    val aiDocUiState by aiViewModel.docUiState.collectAsStateWithLifecycle()
+    val aiDocExtractionState by aiViewModel.docExtractionState.collectAsStateWithLifecycle()
+    val aiLiveState by aiViewModel.liveState.collectAsStateWithLifecycle()
+    val aiSelectedLiveVoice by aiViewModel.selectedLiveVoice.collectAsStateWithLifecycle()
+    val aiLiveTranscripts by aiViewModel.liveTranscripts.collectAsStateWithLifecycle()
 
     var showCreateHubSheet by remember { mutableStateOf(false) }
     var externalFeedCreateTrigger by remember { mutableIntStateOf(0) }
@@ -425,6 +479,14 @@ private fun AuthenticatedTjShell(
         if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             mainViewModel.clearStatusMessage()
+        }
+    }
+
+    LaunchedEffect(liveStatusMessage) {
+        val msg = liveStatusMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            liveViewModel.clearStatusMessage()
         }
     }
 
@@ -482,6 +544,22 @@ private fun AuthenticatedTjShell(
             is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
             else -> s
         }
+    }
+    val rawLiveStreams = (liveStreamsState as? UiState.Success)?.data.orEmpty()
+    val visibleLiveStreams = remember(rawLiveStreams, blockedSet) {
+        rawLiveStreams.filter { it.hostId !in blockedSet }
+    }
+    val visibleLiveStreamsState = remember(liveStreamsState, visibleLiveStreams) {
+        when (val s = liveStreamsState) {
+            is UiState.Success -> UiState.Success(visibleLiveStreams)
+            else -> s
+        }
+    }
+    val activeLiveStreams = remember(visibleLiveStreams) {
+        visibleLiveStreams.filter { it.status == "live" }
+    }
+    val liveStreamsByHost = remember(activeLiveStreams) {
+        activeLiveStreams.associateBy { it.hostId }
     }
     val visibleProfilesState = remember(publicProfilesState, visibleProfiles) {
         when (val s = publicProfilesState) {
@@ -639,6 +717,12 @@ private fun AuthenticatedTjShell(
             navController.navigate(TjRoutes.userProfile(cleanUid)) { launchSingleTop = true }
         }
     }
+    val openLiveRoom: (String) -> Unit = { streamId ->
+        val cleanId = streamId.trim()
+        if (cleanId.isNotBlank()) {
+            navController.navigate(TjRoutes.liveRoom(cleanId)) { launchSingleTop = true }
+        }
+    }
     val openChatById: (String) -> Unit = { convId ->
         val cleanId = convId.trim()
         if (cleanId.isNotBlank()) {
@@ -715,6 +799,13 @@ private fun AuthenticatedTjShell(
                     launchSingleTop = true
                 }
             }
+            "live_started", "live_cohost" -> {
+                if (link.targetId.isNotBlank()) {
+                    openLiveRoom(link.targetId)
+                } else {
+                    navController.navigate(TjRoutes.LIVE_FEED) { launchSingleTop = true }
+                }
+            }
         }
         onDeepLinkConsumed()
     }
@@ -750,6 +841,13 @@ private fun AuthenticatedTjShell(
                 requestedReelId = notif.targetId.takeIf { it.isNotBlank() }
                 navController.navigate(TjRoutes.REELS) {
                     launchSingleTop = true
+                }
+            }
+            "live_started", "live_cohost" -> {
+                if (notif.targetId.isNotBlank()) {
+                    openLiveRoom(notif.targetId)
+                } else {
+                    navController.navigate(TjRoutes.LIVE_FEED) { launchSingleTop = true }
                 }
             }
             else -> {}
@@ -806,7 +904,8 @@ private fun AuthenticatedTjShell(
                                     label = label,
                                     selected = selected,
                                     pendingRequestsCount = pendingRequestsCount,
-                                    unreadNotificationsCount = unreadNotifications
+                                    unreadNotificationsCount = unreadNotifications,
+                                    activeLiveCount = activeLiveStreams.size
                                 )
                             },
                             label = {
@@ -962,6 +1061,7 @@ private fun AuthenticatedTjShell(
                                             selected = selected,
                                             pendingRequestsCount = pendingRequestsCount,
                                             unreadNotificationsCount = unreadNotifications,
+                                            activeLiveCount = activeLiveStreams.size,
                                             onClick = {
                                                 navController.navigate(tab.route) {
                                                     popUpTo(TjRoutes.FEED) { saveState = true }
@@ -1011,7 +1111,7 @@ private fun AuthenticatedTjShell(
                                         }
                                     }
 
-                                    // Right 2 tabs: Reels | Explore
+                                    // Right tabs: LIVE | Reels | Explore
                                     primaryTabs.drop(2).forEach { tab ->
                                         val selected = currentRoute == tab.route
                                         val label = tab.labelFor(strings)
@@ -1021,6 +1121,7 @@ private fun AuthenticatedTjShell(
                                             selected = selected,
                                             pendingRequestsCount = pendingRequestsCount,
                                             unreadNotificationsCount = unreadNotifications,
+                                            activeLiveCount = activeLiveStreams.size,
                                             onClick = {
                                                 navController.navigate(tab.route) {
                                                     popUpTo(TjRoutes.FEED) { saveState = true }
@@ -1047,7 +1148,11 @@ private fun AuthenticatedTjShell(
                     NavHost(
                         navController = navController,
                         startDestination = TjRoutes.FEED,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        enterTransition = { fadeIn(tween(210)) },
+                        exitTransition = { fadeOut(tween(170)) },
+                        popEnterTransition = { fadeIn(tween(210)) },
+                        popExitTransition = { fadeOut(tween(170)) }
                     ) {
                         composable(TjRoutes.FEED) {
                             HomeFeedScreen(
@@ -1081,6 +1186,22 @@ private fun AuthenticatedTjShell(
                                 },
                                 onOpenAi = {
                                     navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+                                },
+                                onOpenLiveAi = {
+                                    aiViewModel.selectMode(AiWorkspaceMode.LIVE)
+                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+                                },
+                                onOpenDocsAi = {
+                                    aiViewModel.selectMode(AiWorkspaceMode.DOCS)
+                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+                                },
+                                activeLiveStreams = activeLiveStreams,
+                                onWatchLive = openLiveRoom,
+                                onGoLive = {
+                                    navController.navigate(TjRoutes.GO_LIVE) { launchSingleTop = true }
+                                },
+                                onOpenExplore = {
+                                    navController.navigate(TjRoutes.EXPLORE) { launchSingleTop = true }
                                 },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
                                 onCreatePost = { text, uri, hd -> mainViewModel.createPost(context, text, uri, hd) },
@@ -1199,7 +1320,25 @@ private fun AuthenticatedTjShell(
                                     navController.navigate(TjRoutes.NOTIFICATIONS) { launchSingleTop = true }
                                 },
                                 onOpenProfile = navigateToAuthorProfile,
-                                onOpenConversation = { conv -> openChatById(conv.id) }
+                                onOpenConversation = { conv -> openChatById(conv.id) },
+                                onOpenLiveAi = {
+                                    aiViewModel.selectMode(AiWorkspaceMode.LIVE)
+                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+                                },
+                                onOpenDocsAi = {
+                                    aiViewModel.selectMode(AiWorkspaceMode.DOCS)
+                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+                                },
+                                onVoiceCall = { friend -> mainViewModel.startCall(friend, "voice") },
+                                onVideoCall = { friend -> mainViewModel.startCall(friend, "video") },
+                                liveCount = activeLiveStreams.size,
+                                onOpenLive = {
+                                    navController.navigate(TjRoutes.LIVE_FEED) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
                             )
                         }
 
@@ -1238,7 +1377,8 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.createGroupChat(title, memberIds, openChatById)
                                 },
                                 onMarkAllNotificationsRead = { mainViewModel.markAllNotificationsRead(it) },
-                                onNotificationClick = handleNotificationClick
+                                onNotificationClick = handleNotificationClick,
+                                onRefresh = { mainViewModel.refreshDirectory() }
                             )
                         }
 
@@ -1263,7 +1403,8 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.createGroupChat(title, memberIds, openChatById)
                                 },
                                 onMarkAllNotificationsRead = { mainViewModel.markAllNotificationsRead(it) },
-                                onNotificationClick = handleNotificationClick
+                                onNotificationClick = handleNotificationClick,
+                                onRefresh = { mainViewModel.refreshDirectory() }
                             )
                         }
 
@@ -1301,8 +1442,18 @@ private fun AuthenticatedTjShell(
                                 selectedMode = aiSelectedMode,
                                 imageGenState = aiImageGenState,
                                 appCheckDiagnostic = aiAppCheckDiagnostic,
+                                attachedDoc = aiAttachedDoc,
+                                docMessages = aiDocMessages,
+                                docUiState = aiDocUiState,
+                                docExtractionState = aiDocExtractionState,
+                                liveState = aiLiveState,
+                                selectedLiveVoice = aiSelectedLiveVoice,
+                                liveTranscripts = aiLiveTranscripts,
                                 onSelectMode = { aiViewModel.selectMode(it) },
-                                onBack = { navController.popBackStack() },
+                                onBack = {
+                                    aiViewModel.stopLiveSession()
+                                    navController.popBackStack()
+                                },
                                 onSendPrompt = { aiViewModel.sendPrompt(context, it) },
                                 onGenerateImage = { aiViewModel.generateAiImage(context, it) },
                                 onRetryFailed = { aiViewModel.retryLastFailed(context) },
@@ -1310,8 +1461,22 @@ private fun AuthenticatedTjShell(
                                 onVerifyAppCheck = { aiViewModel.refreshAppCheckDiagnostic(context, forceRefresh = true) },
                                 onCancel = { aiViewModel.cancelGeneration() },
                                 onCancelImage = { aiViewModel.cancelImageGeneration() },
+                                onAttachDocumentUri = { aiViewModel.attachDocumentFromUri(context, it) },
+                                onClearDocument = { aiViewModel.clearAttachedDocument() },
+                                onAskAboutDoc = { aiViewModel.askAboutDocument(context, it) },
+                                onExtractDocData = { aiViewModel.extractStructuredDataFromDocument(context) },
+                                onSelectLiveVoice = { aiViewModel.selectLiveVoice(it) },
+                                onStartLive = { aiViewModel.startLiveSession(context) },
+                                onStopLive = { aiViewModel.stopLiveSession() },
+                                onSendLiveText = { aiViewModel.sendLiveTextMessage(context, it) },
+                                onClearLiveTranscripts = { aiViewModel.clearLiveTranscripts() },
+                                onRetryDocFailed = { aiViewModel.retryFailedDoc(context) },
+                                onCancelDoc = { aiViewModel.cancelDocAnalysis() },
                                 onDismissError = { aiViewModel.clearError() },
-                                onDismissImageError = { aiViewModel.clearImageError() }
+                                onDismissImageError = { aiViewModel.clearImageError() },
+                                onDismissDocError = { aiViewModel.clearDocError() },
+                                onDismissDocExtractionError = { aiViewModel.clearDocExtractionError() },
+                                onDismissLiveError = { aiViewModel.clearLiveError() }
                             )
                         }
 
@@ -1385,6 +1550,12 @@ private fun AuthenticatedTjShell(
                                         launchSingleTop = true
                                         restoreState = true
                                     }
+                                },
+                                onRefresh = { mainViewModel.refreshDirectory() },
+                                activeLiveStream = liveStreamsByHost[currentUserId],
+                                onWatchLive = openLiveRoom,
+                                onGoLive = {
+                                    navController.navigate(TjRoutes.GO_LIVE) { launchSingleTop = true }
                                 }
                             )
                         }
@@ -1442,7 +1613,8 @@ private fun AuthenticatedTjShell(
                                 notificationsState = notificationsState,
                                 onBack = { navController.popBackStack() },
                                 onMarkAllRead = { mainViewModel.markAllNotificationsRead(it) },
-                                onNotificationClick = handleNotificationClick
+                                onNotificationClick = handleNotificationClick,
+                                onRefresh = { mainViewModel.refreshDirectory() }
                             )
                         }
 
@@ -1624,9 +1796,167 @@ private fun AuthenticatedTjShell(
                                 onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
                                 onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
                                 onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
-                                onAuthorClick = navigateToAuthorProfile
+                                onAuthorClick = navigateToAuthorProfile,
+                                activeLiveStream = liveStreamsByHost[targetUid],
+                                isFollowing = targetUid in followingIdsState,
+                                onToggleFollow = {
+                                    targetProfile?.let { prof ->
+                                        liveViewModel.toggleFollow(effectiveMyProfile, prof.userId, prof.displayName)
+                                    }
+                                },
+                                onWatchLive = openLiveRoom
                             )
                         }
+
+                        composable(TjRoutes.LIVE_FEED) {
+                            LiveFeedScreen(
+                                liveStreamsState = visibleLiveStreamsState,
+                                followingIds = followingIdsState,
+                                onGoLive = {
+                                    navController.navigate(TjRoutes.GO_LIVE) { launchSingleTop = true }
+                                },
+                                onWatchLive = openLiveRoom,
+                                onViewSummary = { sid ->
+                                    navController.navigate(TjRoutes.liveSummary(sid)) { launchSingleTop = true }
+                                }
+                            )
+                        }
+
+                        composable(TjRoutes.GO_LIVE) {
+                            GoLivePreScreen(
+                                currentUser = effectiveMyProfile,
+                                isPausedByCall = activeCall != null,
+                                onClose = { navController.popBackStack() },
+                                onStartLive = { title, category, coverUri, filter, camOn, micOn, slowMode, bannedEnabled, bannedWords, onFinished ->
+                                    liveViewModel.startLiveStream(
+                                        context = context,
+                                        host = effectiveMyProfile,
+                                        title = title,
+                                        category = category,
+                                        coverUri = coverUri,
+                                        filterPreset = filter,
+                                        cameraEnabled = camOn,
+                                        micEnabled = micOn,
+                                        slowModeSeconds = slowMode,
+                                        bannedWordsEnabled = bannedEnabled,
+                                        bannedWords = bannedWords
+                                    ) { streamId ->
+                                        onFinished()
+                                        navController.navigate(TjRoutes.liveRoom(streamId)) {
+                                            popUpTo(TjRoutes.GO_LIVE) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                }
+                            )
+                        }
+
+                        composable(
+                            route = TjRoutes.LIVE_ROOM,
+                            arguments = listOf(navArgument("streamId") { type = NavType.StringType })
+                        ) { entry ->
+                            val streamId = entry.arguments?.getString("streamId").orEmpty()
+                            LiveRoomScreen(
+                                streamId = streamId,
+                                streamState = activeLiveStreamState,
+                                commentsState = liveCommentsState,
+                                guestRequestsState = liveGuestRequestsState,
+                                viewersState = liveViewersState,
+                                currentUser = effectiveMyProfile,
+                                followingIds = followingIdsState,
+                                blockedUserIds = blockedSet.toList(),
+                                floatingGift = liveFloatingGift,
+                                lastCommentEpochMs = liveLastCommentEpochMs,
+                                isPausedByCall = activeCall != null,
+                                onEnterRoom = { sid, user -> liveViewModel.openStream(sid, user) },
+                                onLeaveRoom = { sid -> liveViewModel.closeStream(sid) },
+                                onEndLive = { sid ->
+                                    liveViewModel.endLiveStream(sid) {
+                                        navController.navigate(TjRoutes.liveSummary(sid)) {
+                                            popUpTo(TjRoutes.liveRoom(sid)) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
+                                onNavigateSummary = { sid ->
+                                    navController.navigate(TjRoutes.liveSummary(sid)) {
+                                        popUpTo(TjRoutes.liveRoom(sid)) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onUpdateHostMedia = { sid, cam, mic, filter ->
+                                    liveViewModel.updateHostMedia(sid, cam, mic, filter)
+                                },
+                                onSendComment = { stream, sender, text, onSent ->
+                                    liveViewModel.sendComment(stream, sender, text, onSent)
+                                },
+                                onSendHeart = { sid -> liveViewModel.sendHeartLike(sid) },
+                                onSendGift = { stream, sender, gift -> liveViewModel.sendGift(stream, sender, gift) },
+                                onPinComment = { sid, cmt -> liveViewModel.pinComment(sid, cmt) },
+                                onUpdateModeration = { sid, slow, enabled, words ->
+                                    liveViewModel.updateModeration(sid, slow, enabled, words)
+                                },
+                                onToggleMuteViewer = { stream, uid, name ->
+                                    liveViewModel.toggleMuteViewer(stream, uid, name)
+                                },
+                                onKickViewer = { stream, uid, name ->
+                                    liveViewModel.kickViewer(stream, uid, name)
+                                },
+                                onRequestJoin = { stream, requester ->
+                                    liveViewModel.requestToJoin(stream, requester)
+                                },
+                                onRespondGuest = { stream, req, accept ->
+                                    liveViewModel.respondToGuestRequest(stream, req, accept)
+                                },
+                                onRemoveGuest = { stream, uid ->
+                                    liveViewModel.removeGuest(stream, uid)
+                                },
+                                onToggleGuestMic = { sid, uid, currentlyMuted ->
+                                    liveViewModel.toggleGuestMic(sid, uid, currentlyMuted)
+                                },
+                                onToggleFollow = { me, targetId, targetName ->
+                                    liveViewModel.toggleFollow(me, targetId, targetName)
+                                },
+                                onSubmitReport = { sid, hostId, reason, details ->
+                                    liveViewModel.reportLiveStream(sid, hostId, reason, details)
+                                },
+                                onToggleBlockHost = { hostId ->
+                                    mainViewModel.toggleBlockUser(hostId, blockedSet.toList())
+                                },
+                                onExitToFeed = {
+                                    if (!navController.popBackStack()) {
+                                        navController.navigate(TjRoutes.LIVE_FEED) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                }
+                            )
+                        }
+
+                        composable(
+                            route = TjRoutes.LIVE_SUMMARY,
+                            arguments = listOf(navArgument("streamId") { type = NavType.StringType })
+                        ) { entry ->
+                            val streamId = entry.arguments?.getString("streamId").orEmpty()
+                            LiveSummaryScreen(
+                                streamId = streamId,
+                                streamState = activeLiveStreamState,
+                                currentUser = effectiveMyProfile,
+                                onLoadStream = { sid -> liveViewModel.openStream(sid, null) },
+                                onShareReplayToFeed = { stream, host, caption, onDone ->
+                                    liveViewModel.shareReplayToFeed(stream, host, caption) { postId ->
+                                        onDone(postId)
+                                    }
+                                },
+                                onDone = {
+                                    navController.navigate(TjRoutes.LIVE_FEED) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            )
+                        }
+
 
                         composable(TjRoutes.SETTINGS) {
                             SettingsScreen(
@@ -1735,6 +2065,20 @@ private fun AuthenticatedTjShell(
                     showCreateHubSheet = false
                     aiViewModel.selectMode(AiWorkspaceMode.IMAGE_GEN)
                     navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+                },
+                onGoLive = {
+                    showCreateHubSheet = false
+                    navController.navigate(TjRoutes.GO_LIVE) { launchSingleTop = true }
+                },
+                onOpenLiveAi = {
+                    showCreateHubSheet = false
+                    aiViewModel.selectMode(AiWorkspaceMode.LIVE)
+                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+                },
+                onOpenDocsAi = {
+                    showCreateHubSheet = false
+                    aiViewModel.selectMode(AiWorkspaceMode.DOCS)
+                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
                 }
             )
         }
@@ -1776,7 +2120,10 @@ private fun CreateUniverseBottomSheet(
     onCreateStory: () -> Unit,
     onUploadVideo: () -> Unit,
     onCreateReel: () -> Unit,
-    onOpenAiStudio: () -> Unit
+    onOpenAiStudio: () -> Unit,
+    onGoLive: () -> Unit,
+    onOpenLiveAi: () -> Unit,
+    onOpenDocsAi: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
@@ -1798,12 +2145,36 @@ private fun CreateUniverseBottomSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Share HD stories, posts, reels, videos, or generate AI art",
+                text = "Go LIVE, share HD stories, posts, reels, videos, live voice AI, or analyze docs",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(4.dp))
 
+            CreateHubActionTile(
+                title = "Go LIVE Broadcast",
+                subtitle = "Start a TikTok-style live stream with filters, gifts & co-hosts",
+                icon = Icons.Filled.Sensors,
+                accentColor = LiveCrimson,
+                testTag = "create_hub_go_live",
+                onClick = onGoLive
+            )
+            CreateHubActionTile(
+                title = "TJ Live AI Voice",
+                subtitle = "Start a real-time Gemini Live voice session with live captions",
+                icon = Icons.Filled.GraphicEq,
+                accentColor = EmeraldPrimary,
+                testTag = "create_hub_live_ai",
+                onClick = onOpenLiveAi
+            )
+            CreateHubActionTile(
+                title = "Analyze Docs & Files",
+                subtitle = "Upload PDF, Word, Excel, or PowerPoint for summaries & Q&A",
+                icon = Icons.Filled.Description,
+                accentColor = SkyCyan,
+                testTag = "create_hub_docs_ai",
+                onClick = onOpenDocsAi
+            )
             CreateHubActionTile(
                 title = "Create Post",
                 subtitle = "Write an update or share an HD photo to your feed",
@@ -1914,6 +2285,7 @@ private fun FloatingDockNavItem(
     selected: Boolean,
     pendingRequestsCount: Int,
     unreadNotificationsCount: Int,
+    activeLiveCount: Int = 0,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1946,6 +2318,7 @@ private fun FloatingDockNavItem(
             selected = selected,
             pendingRequestsCount = pendingRequestsCount,
             unreadNotificationsCount = unreadNotificationsCount,
+            activeLiveCount = activeLiveCount,
             tint = activeTint
         )
         Spacer(modifier = Modifier.height(2.dp))
@@ -1967,16 +2340,27 @@ private fun TabIconWithBadge(
     selected: Boolean,
     pendingRequestsCount: Int,
     unreadNotificationsCount: Int,
+    activeLiveCount: Int = 0,
     tint: Color = Color.Unspecified
 ) {
     val icon = if (selected) tab.selectedIcon else tab.unselectedIcon
     val badgeCount = when (tab.route) {
         TjRoutes.FRIENDS -> pendingRequestsCount
         TjRoutes.INBOX -> unreadNotificationsCount
+        TjRoutes.LIVE_FEED -> activeLiveCount
         else -> 0
     }
     if (badgeCount > 0) {
-        BadgedBox(badge = { Badge { Text("$badgeCount") } }) {
+        BadgedBox(
+            badge = {
+                Badge(
+                    containerColor = if (tab.route == TjRoutes.LIVE_FEED) LiveCrimson else MaterialTheme.colorScheme.error,
+                    contentColor = Color.White
+                ) {
+                    Text("${badgeCount.coerceAtMost(99)}")
+                }
+            }
+        ) {
             Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
         }
     } else {

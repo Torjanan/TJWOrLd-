@@ -1,0 +1,662 @@
+package com.torjanan.tjchatt.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.PersonRemove
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.torjanan.tjchatt.core.LiveModerationUtils
+import com.torjanan.tjchatt.data.model.DEFAULT_LIVE_GIFTS
+import com.torjanan.tjchatt.data.model.LiveGiftOption
+import com.torjanan.tjchatt.data.model.LiveGuestRequest
+import com.torjanan.tjchatt.data.model.LiveStream
+import com.torjanan.tjchatt.data.model.LiveViewer
+import com.torjanan.tjchatt.ui.theme.CallAcceptGreen
+import com.torjanan.tjchatt.ui.theme.CosmicPink
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveGold
+import com.torjanan.tjchatt.ui.theme.LiveRose
+import com.torjanan.tjchatt.ui.theme.RoyalPurple
+import com.torjanan.tjchatt.ui.viewmodel.FloatingGiftBanner
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+data class FloatingHeartParticle(
+    val id: Long,
+    val horizontalBiasDp: Float,
+    val tint: Color
+)
+
+@Composable
+fun FloatingHeartsOverlay(
+    hearts: List<FloatingHeartParticle>,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier) {
+        hearts.forEach { particle ->
+            val progress = remember(particle.id) { Animatable(0f) }
+            LaunchedEffect(particle.id) {
+                progress.animateTo(1f, animationSpec = tween(1700, easing = LinearEasing))
+            }
+            val p = progress.value
+            if (p < 1f) {
+                val yOffset = (-360f * p).roundToInt()
+                val xSway = (particle.horizontalBiasDp + sin(p * 8f) * 18f).roundToInt()
+                Icon(
+                    imageVector = Icons.Default.Favorite,
+                    contentDescription = null,
+                    tint = particle.tint,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .offset { IntOffset(xSway, yOffset) }
+                        .size((24 + (p * 10)).dp)
+                        .alpha(1f - p)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LiveGiftCelebrationBanner(
+    banner: FloatingGiftBanner?,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = banner != null,
+        enter = slideInHorizontally { -it } + fadeIn(),
+        exit = slideOutHorizontally { -it } + fadeOut(),
+        modifier = modifier
+    ) {
+        if (banner != null) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.Transparent,
+                border = BorderStroke(1.2.dp, LiveGold),
+                modifier = Modifier.padding(horizontal = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .background(Brush.horizontalGradient(listOf(RoyalPurple.copy(alpha = 0.92f), LiveCrimson.copy(alpha = 0.92f))))
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(text = banner.gift.emoji, fontSize = 24.sp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = banner.senderName,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = LiveGold
+                        )
+                        Text(
+                            text = "Sent ${banner.gift.name} (+${banner.gift.coins} coins)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LiveGiftPickerSheet(
+    onDismiss: () -> Unit,
+    onSendGift: (LiveGiftOption) -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = "Send a Virtual Gift",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Support the creator with animated social gifts",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.height(250.dp)
+            ) {
+                items(DEFAULT_LIVE_GIFTS, key = { it.id }) { gift ->
+                    Surface(
+                        onClick = {
+                            onSendGift(gift)
+                            onDismiss()
+                        },
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        border = BorderStroke(1.dp, LiveGold.copy(alpha = 0.35f)),
+                        modifier = Modifier.testTag("gift_option_${gift.id}")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(text = gift.emoji, fontSize = 30.sp)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = gift.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${gift.coins} coins",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = LiveGold,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LiveGuestsAndViewersSheet(
+    stream: LiveStream,
+    currentUserId: String,
+    isHost: Boolean,
+    guestRequests: List<LiveGuestRequest>,
+    viewers: List<LiveViewer>,
+    initialTab: Int = 0,
+    onDismiss: () -> Unit,
+    onRequestJoin: () -> Unit,
+    onLeaveCoHost: () -> Unit,
+    onToggleMyGuestMic: (LiveGuestRequest) -> Unit,
+    onRespondGuest: (LiveGuestRequest, Boolean) -> Unit,
+    onRemoveGuest: (String) -> Unit,
+    onToggleMuteViewer: (String, String) -> Unit,
+    onKickViewer: (String, String) -> Unit
+) {
+    var selectedTab by remember { mutableIntStateOf(initialTab) }
+    val pendingRequests = guestRequests.filter { it.status == "pending" }
+    val acceptedGuests = guestRequests.filter { it.status == "accepted" }
+    val myRequest = guestRequests.firstOrNull { it.requesterId == currentUserId }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 24.dp)
+        ) {
+            TabRow(selectedTabIndex = selectedTab) {
+                Tab(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    text = { Text("Co-Hosts (${acceptedGuests.size + pendingRequests.size})") }
+                )
+                Tab(
+                    selected = selectedTab == 1,
+                    onClick = { selectedTab = 1 },
+                    text = { Text("Viewers (${viewers.size})") }
+                )
+            }
+
+            if (selectedTab == 0) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (!isHost) {
+                        when (myRequest?.status) {
+                            "accepted" -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { onToggleMyGuestMic(myRequest) },
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) {
+                                        Icon(
+                                            if (myRequest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                                            contentDescription = null
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(if (myRequest.micMuted) "Unmute Mic" else "Mute Mic")
+                                    }
+                                    Button(
+                                        onClick = onLeaveCoHost,
+                                        colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) {
+                                        Text("Leave Stage")
+                                    }
+                                }
+                            }
+                            "pending" -> {
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Request sent — waiting for ${stream.hostName} to accept you as a co-host.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.padding(14.dp)
+                                    )
+                                }
+                            }
+                            else -> {
+                                Button(
+                                    onClick = onRequestJoin,
+                                    colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
+                                    shape = RoundedCornerShape(50),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .testTag("request_cohost_button")
+                                ) {
+                                    Text("Request to Join as Co-Host", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    if (isHost && pendingRequests.isNotEmpty()) {
+                        Text(
+                            text = "Join Requests",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        pendingRequests.forEach { req ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                UserAvatar(displayName = req.requesterName, avatarUrl = req.requesterAvatarUrl, size = 40.dp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(req.requesterName, fontWeight = FontWeight.SemiBold)
+                                    Text(req.requesterHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(
+                                    onClick = { onRespondGuest(req, true) },
+                                    modifier = Modifier.testTag("accept_guest_${req.requesterId}")
+                                ) {
+                                    Icon(Icons.Default.Check, contentDescription = "Accept guest", tint = CallAcceptGreen)
+                                }
+                                IconButton(
+                                    onClick = { onRespondGuest(req, false) },
+                                    modifier = Modifier.testTag("decline_guest_${req.requesterId}")
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Decline guest", tint = LiveCrimson)
+                                }
+                            }
+                        }
+                    }
+
+                    if (acceptedGuests.isNotEmpty()) {
+                        Text(
+                            text = "On Stage Guests (${acceptedGuests.size}/6)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        acceptedGuests.forEach { guest ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = 40.dp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(guest.requesterName, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = if (guest.micMuted) "Mic muted" else "Mic live",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (isHost) {
+                                    IconButton(onClick = { onToggleMyGuestMic(guest) }) {
+                                        Icon(
+                                            if (guest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
+                                            contentDescription = "Toggle guest mic"
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { onRemoveGuest(guest.requesterId) },
+                                        modifier = Modifier.testTag("remove_guest_${guest.requesterId}")
+                                    ) {
+                                        Icon(Icons.Default.PersonRemove, contentDescription = "Remove guest", tint = LiveCrimson)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (pendingRequests.isEmpty()) {
+                        Text(
+                            text = "No co-host guests on stage yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.height(260.dp)
+                ) {
+                    if (viewers.isEmpty()) {
+                        item {
+                            Text(
+                                text = "Waiting for viewers to join...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    items(viewers, key = { it.userId }) { viewer ->
+                        val isMuted = viewer.userId in stream.mutedUserIds
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            UserAvatar(displayName = viewer.displayName, avatarUrl = viewer.avatarUrl, size = 40.dp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(viewer.displayName, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = if (isMuted) "${viewer.handle} • Muted" else viewer.handle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (isHost && viewer.userId != stream.hostId) {
+                                IconButton(
+                                    onClick = { onToggleMuteViewer(viewer.userId, viewer.displayName) },
+                                    modifier = Modifier.testTag("mute_viewer_${viewer.userId}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.VolumeOff,
+                                        contentDescription = if (isMuted) "Unmute viewer" else "Mute viewer",
+                                        tint = if (isMuted) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onKickViewer(viewer.userId, viewer.displayName) },
+                                    modifier = Modifier.testTag("kick_viewer_${viewer.userId}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.PersonRemove,
+                                        contentDescription = "Remove viewer",
+                                        tint = LiveCrimson
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LiveModerationSheet(
+    stream: LiveStream,
+    onDismiss: () -> Unit,
+    onSaveModeration: (slowModeSeconds: Int, bannedWordsEnabled: Boolean, bannedWords: List<String>) -> Unit
+) {
+    var slowMode by remember(stream.id) { mutableIntStateOf(stream.slowModeSeconds) }
+    var filterEnabled by remember(stream.id) { mutableStateOf(stream.bannedWordsEnabled) }
+    var bannedRaw by remember(stream.id) { mutableStateOf(stream.bannedWords.joinToString(", ")) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Shield, contentDescription = null, tint = LiveCrimson)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Room Moderation",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Text("Slow Mode (comment cooldown)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(0, 5, 15, 30).forEach { sec ->
+                    FilterChip(
+                        selected = slowMode == sec,
+                        onClick = { slowMode = sec },
+                        label = { Text(if (sec == 0) "Off" else "${sec}s") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = LiveCrimson,
+                            selectedLabelColor = Color.White
+                        )
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Banned Words Filter", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Switch(checked = filterEnabled, onCheckedChange = { filterEnabled = it })
+            }
+            OutlinedTextField(
+                value = bannedRaw,
+                onValueChange = { bannedRaw = it },
+                label = { Text("Banned words (comma separated)") },
+                enabled = filterEnabled,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("moderation_banned_words_input")
+            )
+            Button(
+                onClick = {
+                    onSaveModeration(slowMode, filterEnabled, LiveModerationUtils.parseBannedWordsInput(bannedRaw))
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("save_moderation_button")
+            ) {
+                Text("Apply Moderation", fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+fun LiveReportAndBlockDialog(
+    hostName: String,
+    isBlocked: Boolean,
+    onDismiss: () -> Unit,
+    onSubmitReport: (reason: String, details: String) -> Unit,
+    onToggleBlockHost: () -> Unit
+) {
+    val reasons = listOf("Spam or scam", "Harassment", "Inappropriate content", "Impersonation")
+    var selectedReason by remember { mutableStateOf(reasons.first()) }
+    var details by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Report or Block $hostName", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                reasons.forEach { reason ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedReason = reason }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.RadioButton(
+                            selected = selectedReason == reason,
+                            onClick = { selectedReason = reason }
+                        )
+                        Text(reason, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                OutlinedTextField(
+                    value = details,
+                    onValueChange = { if (it.length <= 500) details = it },
+                    label = { Text("Additional details (optional)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = {
+                        onToggleBlockHost()
+                        onDismiss()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.Block, contentDescription = null, tint = LiveCrimson)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isBlocked) "Unblock $hostName" else "Block $hostName", color = LiveCrimson)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSubmitReport(selectedReason, details)
+                    onDismiss()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson)
+            ) {
+                Text("Submit Report")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+fun EndLiveConfirmationDialog(
+    viewerCount: Long,
+    onDismiss: () -> Unit,
+    onConfirmEnd: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("End LIVE Broadcast?", fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                if (viewerCount > 0L) {
+                    "You currently have ${LiveModerationUtils.formatCompactCount(viewerCount)} viewers watching. Ending now will wrap up your stream and show your broadcast summary."
+                } else {
+                    "Wrap up your broadcast now and view your LIVE summary?"
+                }
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirmEnd,
+                colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
+                modifier = Modifier.testTag("confirm_end_live_button")
+            ) {
+                Text("End LIVE")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Keep Streaming") }
+        }
+    )
+}

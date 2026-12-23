@@ -189,7 +189,7 @@ service cloud.firestore {
       return data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
              data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
-             data.type in ['friend_request', 'friend_accepted', 'like', 'comment', 'video_like', 'video_comment', 'reel_like', 'reel_comment', 'message', 'call'] &&
+             data.type in ['friend_request', 'friend_accepted', 'like', 'comment', 'video_like', 'video_comment', 'reel_like', 'reel_comment', 'message', 'call', 'live_started', 'live_cohost'] &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 240 &&
              (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
@@ -271,6 +271,101 @@ service cloud.firestore {
     }
 
     // --- Collection Rules ---
+
+    function isValidFollow(data) {
+      return data.followerId is string && data.followerId.size() >= 1 && data.followerId.size() <= 128 &&
+             data.followingId is string && data.followingId.size() >= 1 && data.followingId.size() <= 128 &&
+             data.followerId != data.followingId &&
+             data.followerName is string && data.followerName.size() >= 1 && data.followerName.size() <= 60 &&
+             data.followingName is string && data.followingName.size() >= 1 && data.followingName.size() <= 60 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidLiveStream(data) {
+      return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
+             data.hostHandle is string && data.hostHandle.size() >= 1 && data.hostHandle.size() <= 32 &&
+             (!('hostAvatarUrl' in data) || (data.hostAvatarUrl is string && data.hostAvatarUrl.size() <= 1000)) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 32 &&
+             (!('coverBase64' in data) || (data.coverBase64 is string && data.coverBase64.size() <= 160000)) &&
+             data.filterPreset in ['natural', 'studio_glow', 'neon_cyber', 'warm_gold', 'cinema_noir'] &&
+             data.cameraEnabled is bool &&
+             data.micEnabled is bool &&
+             data.visibility == 'public' &&
+             data.status in ['live', 'ended'] &&
+             data.viewerCount is int && data.viewerCount >= 0 &&
+             data.peakViewerCount is int && data.peakViewerCount >= 0 &&
+             data.peakViewerCount >= data.viewerCount &&
+             data.likesCount is int && data.likesCount >= 0 &&
+             data.giftsCount is int && data.giftsCount >= 0 &&
+             data.giftsCoins is int && data.giftsCoins >= 0 &&
+             data.slowModeSeconds is int && data.slowModeSeconds >= 0 && data.slowModeSeconds <= 60 &&
+             data.bannedWordsEnabled is bool &&
+             isValidStringList(data.bannedWords, 50) &&
+             data.pinnedCommentId is string && data.pinnedCommentId.size() <= 128 &&
+             data.pinnedCommentText is string && data.pinnedCommentText.size() <= 300 &&
+             data.pinnedCommentAuthor is string && data.pinnedCommentAuthor.size() <= 60 &&
+             isValidStringList(data.mutedUserIds, 200) &&
+             isValidStringList(data.kickedUserIds, 200) &&
+             isValidStringList(data.activeGuestIds, 6) &&
+             (!('replayPostId' in data) || (data.replayPostId is string && data.replayPostId.size() <= 128)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt) &&
+             (!('endedAt' in data) || isValidTimestamp(data.endedAt));
+    }
+
+    function isValidLiveComment(data) {
+      return data.streamId is string && data.streamId.size() >= 1 && data.streamId.size() <= 128 &&
+             data.streamVisibility == 'public' &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
+             data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
+             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 1000)) &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 300 &&
+             data.commentType in ['chat', 'gift', 'system'] &&
+             (!('giftName' in data) || (data.giftName is string && data.giftName.size() <= 40)) &&
+             (!('giftCoins' in data) || (data.giftCoins is int && data.giftCoins >= 0 && data.giftCoins <= 10000)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidLiveGuestRequest(data) {
+      return data.streamId is string && data.streamId.size() >= 1 && data.streamId.size() <= 128 &&
+             data.streamVisibility == 'public' &&
+             data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
+             data.requesterId is string && data.requesterId.size() >= 1 && data.requesterId.size() <= 128 &&
+             data.hostId != data.requesterId &&
+             data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 60 &&
+             data.requesterHandle is string && data.requesterHandle.size() >= 1 && data.requesterHandle.size() <= 32 &&
+             (!('requesterAvatarUrl' in data) || (data.requesterAvatarUrl is string && data.requesterAvatarUrl.size() <= 1000)) &&
+             data.status in ['pending', 'accepted', 'declined', 'removed'] &&
+             data.micMuted is bool &&
+             (!('offerSdp' in data) || (data.offerSdp is string && data.offerSdp.size() <= 64000)) &&
+             (!('answerSdp' in data) || (data.answerSdp is string && data.answerSdp.size() <= 64000)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidLiveViewer(data) {
+      return data.streamId is string && data.streamId.size() >= 1 && data.streamId.size() <= 128 &&
+             data.streamVisibility == 'public' &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 32 &&
+             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 1000)) &&
+             isValidTimestamp(data.joinedAt) &&
+             isValidTimestamp(data.lastActiveAt);
+    }
+
+    function isValidLiveReport(data) {
+      return data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+             data.streamId is string && data.streamId.size() >= 1 && data.streamId.size() <= 128 &&
+             data.reportedUserId is string && data.reportedUserId.size() >= 1 && data.reportedUserId.size() <= 128 &&
+             data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 80 &&
+             data.details is string && data.details.size() <= 500 &&
+             isValidTimestamp(data.createdAt);
+    }
+
 
     match /public_profiles/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (
@@ -402,7 +497,9 @@ service cloud.firestore {
                         (incoming().type == 'friend_request' && incoming().title == 'Friend Request') ||
                         (incoming().type == 'friend_accepted' && incoming().title == 'Request Accepted') ||
                         (incoming().type == 'message' && incoming().title == 'New Message') ||
-                        (incoming().type == 'call' && incoming().title in ['Incoming Voice Call', 'Incoming Video Call'])) &&
+                        (incoming().type == 'call' && incoming().title in ['Incoming Voice Call', 'Incoming Video Call']) ||
+                        (incoming().type == 'live_started' && incoming().title.matches('^.{1,80} is LIVE now$')) ||
+                        (incoming().type == 'live_cohost' && incoming().title == "You're co-hosting LIVE!")) &&
                        ((((incoming().type in ['like', 'comment']) && 'targetId' in incoming() &&
                           exists(/databases/$(database)/documents/posts/$(incoming().targetId)) &&
                           get(/databases/$(database)/documents/posts/$(incoming().targetId)).data.authorId == incoming().recipientId) ||
@@ -434,7 +531,11 @@ service cloud.firestore {
                             get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.requesterId == incoming().recipientId &&
                             get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.recipientId == incoming().senderId &&
                             get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.status == 'accepted'))) ||
-                         (incoming().type == 'call' && incoming().targetId == incoming().senderId))) &&
+                         (incoming().type == 'call' && incoming().targetId == incoming().senderId) ||
+                         (incoming().type in ['live_started', 'live_cohost'] && 'targetId' in incoming() &&
+                          exists(/databases/$(database)/documents/live_streams/$(incoming().targetId)) &&
+                          get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.hostId == incoming().senderId &&
+                          get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.status == 'live'))) &&
                        incoming().keys().hasAll(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'read', 'createdAt']) &&
                        incoming().keys().hasOnly(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'targetId', 'read', 'createdAt']) &&
                        isValidNotification(incoming());
@@ -814,6 +915,221 @@ service cloud.firestore {
 
         allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
       }
+    }
+
+    match /follows/{followId} {
+      allow get: if isSignedIn() && isValidId(followId) && (
+        (resource == null && request.auth.uid in followId.split('_')) ||
+        (resource != null && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid))
+      );
+      allow list: if isSignedIn() && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(followId) &&
+                       incoming().followerId == request.auth.uid &&
+                       followId == incoming().followerId + '_' + incoming().followingId &&
+                       incoming().keys().hasAll(['followerId', 'followingId', 'followerName', 'followingName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['followerId', 'followingId', 'followerName', 'followingName', 'createdAt']) &&
+                       incoming().createdAt == request.time &&
+                       !(exists(/databases/$(database)/documents/users/$(incoming().followingId)/private/account)
+                         ? request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().followingId)/private/account).data.get('blockedUserIds', [])
+                         : false) &&
+                       isValidFollow(incoming());
+
+      allow delete: if isSignedIn() && isValidId(followId) && existing().followerId == request.auth.uid;
+    }
+
+    match /live_streams/{streamId} {
+      allow get: if isSignedIn() && isValidId(streamId) && (resource == null || existing().hostId == request.auth.uid || existing().visibility == 'public');
+      allow list: if isSignedIn() && (existing().hostId == request.auth.uid || existing().visibility == 'public');
+
+      allow create: if isSignedIn() && isValidId(streamId) &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().status == 'live' &&
+                       incoming().likesCount == 0 &&
+                       incoming().giftsCount == 0 &&
+                       incoming().giftsCoins == 0 &&
+                       incoming().viewerCount >= 0 &&
+                       incoming().viewerCount <= 1 &&
+                       incoming().peakViewerCount == incoming().viewerCount &&
+                       !('endedAt' in incoming()) &&
+                       !('replayPostId' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'hostId', 'hostName', 'hostHandle', 'title', 'category', 'filterPreset',
+                         'cameraEnabled', 'micEnabled', 'visibility', 'status',
+                         'viewerCount', 'peakViewerCount', 'likesCount', 'giftsCount', 'giftsCoins',
+                         'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
+                         'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
+                         'mutedUserIds', 'kickedUserIds', 'activeGuestIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'hostId', 'hostName', 'hostHandle', 'hostAvatarUrl', 'title', 'category',
+                         'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled', 'visibility', 'status',
+                         'viewerCount', 'peakViewerCount', 'likesCount', 'giftsCount', 'giftsCoins',
+                         'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
+                         'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
+                         'mutedUserIds', 'kickedUserIds', 'activeGuestIds', 'replayPostId',
+                         'createdAt', 'updatedAt', 'endedAt'
+                       ]) &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       isValidLiveStream(incoming());
+
+      allow update: if isSignedIn() && isValidId(streamId) &&
+                       isValidLiveStream(incoming()) &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().visibility == existing().visibility && (
+                         (existing().status == 'live' &&
+                          existing().hostId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'title', 'category', 'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled',
+                            'status', 'endedAt', 'viewerCount', 'peakViewerCount',
+                            'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
+                            'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
+                            'mutedUserIds', 'kickedUserIds', 'activeGuestIds', 'replayPostId', 'updatedAt'
+                          ])) ||
+                         (existing().status == 'live' &&
+                          existing().visibility == 'public' &&
+                          !(request.auth.uid in existing().kickedUserIds) &&
+                          incoming().status == 'live' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'peakViewerCount', 'likesCount', 'giftsCount', 'giftsCoins', 'updatedAt']) &&
+                          incoming().viewerCount >= existing().viewerCount - 1 &&
+                          incoming().viewerCount <= existing().viewerCount + 1 &&
+                          incoming().peakViewerCount >= existing().peakViewerCount &&
+                          incoming().likesCount >= existing().likesCount &&
+                          incoming().likesCount <= existing().likesCount + 25 &&
+                          incoming().giftsCount >= existing().giftsCount &&
+                          incoming().giftsCount <= existing().giftsCount + 10 &&
+                          incoming().giftsCoins >= existing().giftsCoins &&
+                          incoming().giftsCoins <= existing().giftsCoins + 10000) ||
+                         (existing().status == 'live' &&
+                          existing().visibility == 'public' &&
+                          request.auth.uid in existing().kickedUserIds &&
+                          incoming().status == 'live' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'updatedAt']) &&
+                          incoming().viewerCount == existing().viewerCount - 1) ||
+                         (existing().status == 'ended' &&
+                          existing().hostId == request.auth.uid &&
+                          incoming().status == 'ended' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['replayPostId', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(streamId) && existing().hostId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(streamId) && isValidId(commentId) && (existing().authorId == request.auth.uid || existing().streamVisibility == 'public');
+        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().streamVisibility == 'public');
+
+        allow create: if isSignedIn() && isValidId(streamId) && isValidId(commentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         incoming().streamId == streamId &&
+                         incoming().keys().hasAll(['streamId', 'streamVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'commentType', 'createdAt']) &&
+                         incoming().keys().hasOnly(['streamId', 'streamVisibility', 'authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'text', 'commentType', 'giftName', 'giftCoins', 'createdAt']) &&
+                         isValidLiveComment(incoming()) &&
+                         exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
+                         !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds) &&
+                         !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.mutedUserIds) &&
+                         incoming().createdAt == request.time &&
+                         !(exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId)/private/account)
+                           ? request.auth.uid in get(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId)/private/account).data.get('blockedUserIds', [])
+                           : false);
+
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(commentId) && (
+          existing().authorId == request.auth.uid ||
+          get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid
+        );
+      }
+
+      match /guest_requests/{guestId} {
+        allow get: if isSignedIn() && isValidId(streamId) && isValidId(guestId) && (
+          resource == null || existing().streamVisibility == 'public' || existing().hostId == request.auth.uid || existing().requesterId == request.auth.uid
+        );
+        allow list: if isSignedIn() && (existing().streamVisibility == 'public' || existing().hostId == request.auth.uid || existing().requesterId == request.auth.uid);
+
+        allow create: if isSignedIn() && isValidId(streamId) && isValidId(guestId) &&
+                         guestId == request.auth.uid &&
+                         incoming().requesterId == request.auth.uid &&
+                         incoming().streamId == streamId &&
+                         incoming().status == 'pending' &&
+                         incoming().keys().hasAll(['streamId', 'streamVisibility', 'hostId', 'requesterId', 'requesterName', 'requesterHandle', 'status', 'micMuted', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['streamId', 'streamVisibility', 'hostId', 'requesterId', 'requesterName', 'requesterHandle', 'requesterAvatarUrl', 'status', 'micMuted', 'offerSdp', 'answerSdp', 'createdAt', 'updatedAt']) &&
+                         isValidLiveGuestRequest(incoming()) &&
+                         exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
+                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == incoming().hostId &&
+                         !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds) &&
+                         incoming().createdAt == request.time &&
+                         incoming().updatedAt == request.time;
+
+        allow update: if isSignedIn() && isValidId(streamId) && isValidId(guestId) &&
+                         isValidLiveGuestRequest(incoming()) &&
+                         incoming().streamId == existing().streamId &&
+                         incoming().hostId == existing().hostId &&
+                         incoming().requesterId == existing().requesterId &&
+                         incoming().createdAt == existing().createdAt && (
+                           (request.auth.uid == existing().hostId &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'micMuted', 'offerSdp', 'updatedAt'])) ||
+                           (request.auth.uid == existing().requesterId &&
+                            !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds) &&
+                            incoming().status in ['pending', 'accepted', 'removed'] &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'micMuted', 'answerSdp', 'updatedAt']))
+                         );
+
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(guestId) && (
+          existing().hostId == request.auth.uid || existing().requesterId == request.auth.uid
+        );
+      }
+
+      match /viewers/{viewerId} {
+        allow get: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) && (
+          resource == null || existing().userId == request.auth.uid || existing().streamVisibility == 'public'
+        );
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid || existing().streamVisibility == 'public');
+
+        allow create, update: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
+                                 viewerId == request.auth.uid &&
+                                 incoming().userId == request.auth.uid &&
+                                 incoming().streamId == streamId &&
+                                 incoming().keys().hasAll(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'joinedAt', 'lastActiveAt']) &&
+                                 incoming().keys().hasOnly(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
+                                 isValidLiveViewer(incoming());
+
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) && (
+          existing().userId == request.auth.uid ||
+          get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid
+        );
+      }
+
+      match /candidates/{candidateId} {
+        allow get: if isSignedIn() && isValidId(streamId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
+        allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
+
+        allow create: if isSignedIn() && isValidId(streamId) && isValidId(candidateId) &&
+                         incoming().senderId == request.auth.uid &&
+                         request.auth.uid in incoming().participantUids &&
+                         incoming().keys().hasAll(['senderId', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
+                         incoming().keys().hasOnly(['senderId', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
+                         incoming().createdAt == request.time &&
+                         isValidIceCandidate(incoming()) && (
+                           request.auth.uid == get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId ||
+                           request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.activeGuestIds
+                         );
+
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
+      }
+    }
+
+    match /live_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && existing().reporterId == request.auth.uid;
+      allow list: if isSignedIn() && existing().reporterId == request.auth.uid;
+
+      allow create: if isSignedIn() && isValidId(reportId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().keys().hasAll(['reporterId', 'streamId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'streamId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
+                       incoming().createdAt == request.time &&
+                       isValidLiveReport(incoming());
     }
   }
 }

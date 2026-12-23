@@ -102,6 +102,8 @@ import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
+import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveRose
 import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.ElectricBlue
 import com.torjanan.tjchatt.ui.theme.EmeraldBright
@@ -960,7 +962,9 @@ fun PostCard(
     onPhotoClick: (ImageBitmap) -> Unit = {},
     onBlockAuthorClick: (() -> Unit)? = null,
     isSaved: Boolean = false,
-    onSaveClick: (() -> Unit)? = null
+    onSaveClick: (() -> Unit)? = null,
+    isAuthorLive: Boolean = false,
+    onLiveBadgeClick: (() -> Unit)? = null
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -1021,17 +1025,44 @@ fun PostCard(
                         avatarUrl = resolvedAvatarUrl,
                         avatarBase64 = resolvedAvatarBase64,
                         size = 44.dp,
-                        isOnline = isOnline
+                        isOnline = isOnline,
+                        ringColors = if (isAuthorLive) {
+                            listOf(LiveCrimson, LiveRose, GoldenAmber)
+                        } else {
+                            listOf(EmeraldPrimary, SkyCyan, RoyalPurple)
+                        }
                     )
                     Spacer(modifier = Modifier.width(11.dp))
                     Column {
-                        Text(
-                            text = resolvedName,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = resolvedName,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (isAuthorLive) {
+                                Surface(
+                                    onClick = { onLiveBadgeClick?.invoke() },
+                                    shape = RoundedCornerShape(50),
+                                    color = LiveCrimson,
+                                    modifier = Modifier.testTag("post_author_live_badge_${post.authorId}")
+                                ) {
+                                    Text(
+                                        text = "LIVE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             text = "${post.authorHandle} • ${formatRelativeTime(post.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,

@@ -1,0 +1,423 @@
+package com.torjanan.tjchatt.ui.viewmodel
+
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.torjanan.tjchatt.core.ImageUtils
+import com.torjanan.tjchatt.core.LiveModerationUtils
+import com.torjanan.tjchatt.core.UiState
+import com.torjanan.tjchatt.data.model.LiveComment
+import com.torjanan.tjchatt.data.model.LiveFilterPreset
+import com.torjanan.tjchatt.data.model.LiveGiftOption
+import com.torjanan.tjchatt.data.model.LiveGuestRequest
+import com.torjanan.tjchatt.data.model.LiveStream
+import com.torjanan.tjchatt.data.model.LiveViewer
+import com.torjanan.tjchatt.data.model.PublicProfile
+import com.torjanan.tjchatt.data.repository.LiveRepository
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+data class FloatingGiftBanner(
+    val id: String = UUID.randomUUID().toString(),
+    val senderName: String,
+    val gift: LiveGiftOption
+)
+
+/**
+ * ViewModel scoped per signed-in UID managing the TikTok-style LIVE feed,
+ * active Live Room state, co-host slots, moderation, likes/gifts batching, and follows.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class LiveViewModel(
+    private val liveRepository: LiveRepository,
+    val currentUserId: String
+) : ViewModel() {
+
+    private val _activeStreamId = MutableStateFlow<String?>(null)
+    private val _statusMessage = MutableStateFlow<String?>(null)
+    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _floatingGift = MutableStateFlow<FloatingGiftBanner?>(null)
+    val floatingGift: StateFlow<FloatingGiftBanner?> = _floatingGift.asStateFlow()
+
+    private val _lastCommentEpochMs = MutableStateFlow(0L)
+    val lastCommentEpochMs: StateFlow<Long> = _lastCommentEpochMs.asStateFlow()
+
+    private var pendingLikeBatchCount = 0
+    private var likeFlushJob: Job? = null
+    private var giftBannerJob: Job? = null
+
+    private fun <T> Flow<T>.toUiStateFlow(fallbackError: String): StateFlow<UiState<T>> =
+        map<T, UiState<T>> { UiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                emit(UiState.Error(rootError.localizedMessage ?: fallbackError))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = UiState.Loading
+            )
+
+    private fun <T> StateFlow<String?>.switchStreamFlow(
+        emptyValue: T,
+        fallbackError: String,
+        upstream: (String) -> Flow<T>
+    ): StateFlow<UiState<T>> =
+        flatMapLatest { streamId ->
+            if (streamId.isNullOrBlank()) {
+                flowOf(UiState.Success(emptyValue))
+            } else {
+                upstream(streamId)
+                    .map<T, UiState<T>> { UiState.Success(it) }
+                    .onStart { emit(UiState.Loading) }
+                    .catch { error ->
+                        val firestoreError = generateSequence(error) { it.cause }
+                            .filterIsInstance<FirebaseFirestoreException>()
+                            .firstOrNull()
+                        if (firestoreError == null && error is CancellationException) throw error
+                        val rootError = firestoreError ?: error
+                        emit(UiState.Error(rootError.localizedMessage ?: fallbackError))
+                    }
+            }
+        }.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = UiState.Loading
+        )
+
+    val liveStreamsState: StateFlow<UiState<List<LiveStream>>> =
+        liveRepository.observePublicLiveStreams(currentUserId)
+            .toUiStateFlow("Failed to load LIVE streams")
+
+    val followingIdsState: StateFlow<UiState<Set<String>>> =
+        liveRepository.observeFollowingIds(currentUserId)
+            .toUiStateFlow("Failed to load following list")
+
+    val activeStreamState: StateFlow<UiState<LiveStream?>> =
+        _activeStreamId.switchStreamFlow(
+            emptyValue = null,
+            fallbackError = "Failed to load LIVE room"
+        ) { streamId -> liveRepository.observeLiveStream(currentUserId, streamId) }
+
+    val activeCommentsState: StateFlow<UiState<List<LiveComment>>> =
+        _activeStreamId.switchStreamFlow(
+            emptyValue = emptyList(),
+            fallbackError = "Failed to load LIVE comments"
+        ) { streamId -> liveRepository.observeLiveComments(currentUserId, streamId) }
+
+    val activeGuestRequestsState: StateFlow<UiState<List<LiveGuestRequest>>> =
+        _activeStreamId.switchStreamFlow(
+            emptyValue = emptyList(),
+            fallbackError = "Failed to load co-host requests"
+        ) { streamId -> liveRepository.observeGuestRequests(currentUserId, streamId) }
+
+    val activeViewersState: StateFlow<UiState<List<LiveViewer>>> =
+        _activeStreamId.switchStreamFlow(
+            emptyValue = emptyList(),
+            fallbackError = "Failed to load room viewers"
+        ) { streamId -> liveRepository.observeLiveViewers(currentUserId, streamId) }
+
+    fun clearStatusMessage() {
+        _statusMessage.value = null
+    }
+
+    fun openStream(streamId: String, currentUser: PublicProfile?) {
+        _activeStreamId.value = streamId
+        if (currentUser != null) {
+            viewModelScope.launch {
+                liveRepository.joinAsViewer(streamId, currentUser)
+            }
+        }
+    }
+
+    fun closeStream(streamId: String) {
+        flushPendingLikes(streamId)
+        if (_activeStreamId.value == streamId) {
+            _activeStreamId.value = null
+        }
+        viewModelScope.launch {
+            liveRepository.leaveAsViewer(streamId)
+        }
+    }
+
+    fun startLiveStream(
+        context: Context,
+        host: PublicProfile,
+        title: String,
+        category: String,
+        coverUri: Uri?,
+        filterPreset: LiveFilterPreset,
+        cameraEnabled: Boolean,
+        micEnabled: Boolean,
+        slowModeSeconds: Int,
+        bannedWordsEnabled: Boolean,
+        bannedWords: List<String>,
+        onStarted: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val coverBase64 = coverUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = false) }
+            val result = liveRepository.startLiveStream(
+                host = host,
+                title = title,
+                category = category,
+                coverBase64 = coverBase64,
+                filterPreset = filterPreset,
+                cameraEnabled = cameraEnabled,
+                micEnabled = micEnabled,
+                slowModeSeconds = slowModeSeconds,
+                bannedWordsEnabled = bannedWordsEnabled,
+                bannedWords = bannedWords
+            )
+            result.fold(
+                onSuccess = { streamId ->
+                    _activeStreamId.value = streamId
+                    onStarted(streamId)
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.localizedMessage ?: "Unable to start LIVE broadcast."
+                }
+            )
+        }
+    }
+
+    fun endLiveStream(streamId: String, onEnded: () -> Unit) {
+        flushPendingLikes(streamId)
+        viewModelScope.launch {
+            val result = liveRepository.endLiveStream(streamId)
+            result.fold(
+                onSuccess = { onEnded() },
+                onFailure = { err ->
+                    _statusMessage.value = err.localizedMessage ?: "Unable to end LIVE broadcast."
+                }
+            )
+        }
+    }
+
+    fun updateHostMedia(
+        streamId: String,
+        cameraEnabled: Boolean? = null,
+        micEnabled: Boolean? = null,
+        filterPreset: LiveFilterPreset? = null
+    ) {
+        viewModelScope.launch {
+            liveRepository.updateHostMediaControls(streamId, cameraEnabled, micEnabled, filterPreset)
+        }
+    }
+
+    fun sendComment(stream: LiveStream, author: PublicProfile, text: String, onSent: () -> Unit = {}) {
+        val now = System.currentTimeMillis()
+        if (author.userId != stream.hostId) {
+            val waitSec = LiveModerationUtils.remainingSlowModeSeconds(
+                lastCommentEpochMs = _lastCommentEpochMs.value,
+                nowEpochMs = now,
+                slowModeSeconds = stream.slowModeSeconds
+            )
+            if (waitSec > 0) {
+                _statusMessage.value = "Slow mode active. Please wait ${waitSec}s."
+                return
+            }
+        }
+        viewModelScope.launch {
+            val result = liveRepository.sendLiveComment(stream, author, text)
+            result.fold(
+                onSuccess = {
+                    _lastCommentEpochMs.value = System.currentTimeMillis()
+                    onSent()
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.localizedMessage ?: "Couldn't send comment."
+                }
+            )
+        }
+    }
+
+    fun sendHeartLike(streamId: String) {
+        pendingLikeBatchCount = (pendingLikeBatchCount + 1).coerceAtMost(25)
+        if (likeFlushJob?.isActive == true) return
+        likeFlushJob = viewModelScope.launch {
+            delay(450L)
+            flushPendingLikes(streamId)
+        }
+    }
+
+    private fun flushPendingLikes(streamId: String) {
+        val count = pendingLikeBatchCount
+        if (count <= 0) return
+        pendingLikeBatchCount = 0
+        viewModelScope.launch {
+            liveRepository.sendLiveLikesBatch(streamId, count)
+        }
+    }
+
+    fun sendGift(stream: LiveStream, sender: PublicProfile, gift: LiveGiftOption) {
+        viewModelScope.launch {
+            val result = liveRepository.sendLiveGift(stream, sender, gift)
+            result.fold(
+                onSuccess = {
+                    showGiftBanner(sender.displayName.ifBlank { "You" }, gift)
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.localizedMessage ?: "Couldn't send gift."
+                }
+            )
+        }
+    }
+
+    fun showGiftBanner(senderName: String, gift: LiveGiftOption) {
+        giftBannerJob?.cancel()
+        _floatingGift.value = FloatingGiftBanner(senderName = senderName, gift = gift)
+        giftBannerJob = viewModelScope.launch {
+            delay(2800L)
+            _floatingGift.value = null
+        }
+    }
+
+    fun pinComment(streamId: String, comment: LiveComment?) {
+        viewModelScope.launch {
+            val result = liveRepository.pinLiveComment(streamId, comment)
+            if (result.isFailure) {
+                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Couldn't update pinned comment."
+            }
+        }
+    }
+
+    fun updateModeration(
+        streamId: String,
+        slowModeSeconds: Int,
+        bannedWordsEnabled: Boolean,
+        bannedWords: List<String>
+    ) {
+        viewModelScope.launch {
+            val result = liveRepository.updateModerationSettings(
+                streamId, slowModeSeconds, bannedWordsEnabled, bannedWords
+            )
+            _statusMessage.value = result.fold(
+                onSuccess = { "Moderation settings updated." },
+                onFailure = { it.localizedMessage ?: "Failed to update moderation." }
+            )
+        }
+    }
+
+    fun toggleMuteViewer(stream: LiveStream, targetUserId: String, targetName: String) {
+        viewModelScope.launch {
+            val result = liveRepository.toggleMuteViewer(stream, targetUserId)
+            _statusMessage.value = result.fold(
+                onSuccess = { muted -> if (muted) "$targetName muted." else "$targetName unmuted." },
+                onFailure = { it.localizedMessage ?: "Action failed." }
+            )
+        }
+    }
+
+    fun kickViewer(stream: LiveStream, targetUserId: String, targetName: String) {
+        viewModelScope.launch {
+            val result = liveRepository.kickViewer(stream, targetUserId)
+            _statusMessage.value = result.fold(
+                onSuccess = { "$targetName removed from room." },
+                onFailure = { it.localizedMessage ?: "Couldn't remove viewer." }
+            )
+        }
+    }
+
+    fun requestToJoin(stream: LiveStream, requester: PublicProfile) {
+        viewModelScope.launch {
+            val result = liveRepository.requestToJoinAsGuest(stream, requester)
+            _statusMessage.value = result.fold(
+                onSuccess = { "Join request sent to ${stream.hostName}." },
+                onFailure = { it.localizedMessage ?: "Couldn't send co-host request." }
+            )
+        }
+    }
+
+    fun respondToGuestRequest(stream: LiveStream, request: LiveGuestRequest, accept: Boolean) {
+        viewModelScope.launch {
+            val result = liveRepository.respondToGuestRequest(stream, request, accept)
+            _statusMessage.value = result.fold(
+                onSuccess = {
+                    if (accept) "${request.requesterName} joined as co-host."
+                    else "Declined ${request.requesterName}'s request."
+                },
+                onFailure = { it.localizedMessage ?: "Couldn't update guest request." }
+            )
+        }
+    }
+
+    fun removeGuest(stream: LiveStream, guestUserId: String) {
+        viewModelScope.launch {
+            liveRepository.removeGuest(stream, guestUserId)
+        }
+    }
+
+    fun toggleGuestMic(streamId: String, guestUserId: String, currentMuted: Boolean) {
+        viewModelScope.launch {
+            liveRepository.toggleGuestMic(streamId, guestUserId, !currentMuted)
+        }
+    }
+
+    fun toggleFollow(currentUser: PublicProfile, targetUserId: String, targetUserName: String) {
+        val currentlyFollowing = (followingIdsState.value as? UiState.Success)?.data?.contains(targetUserId) == true
+        viewModelScope.launch {
+            val result = liveRepository.toggleFollowUser(currentUser, targetUserId, targetUserName, currentlyFollowing)
+            if (result.isFailure) {
+                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Unable to update follow."
+            }
+        }
+    }
+
+    fun reportLiveStream(streamId: String, reportedUserId: String, reason: String, details: String) {
+        viewModelScope.launch {
+            val result = liveRepository.submitLiveReport(streamId, reportedUserId, reason, details)
+            _statusMessage.value = result.fold(
+                onSuccess = { "Report submitted. Thank you for keeping TJ CHATT safe." },
+                onFailure = { it.localizedMessage ?: "Unable to submit report." }
+            )
+        }
+    }
+
+    fun shareReplayToFeed(
+        stream: LiveStream,
+        author: PublicProfile,
+        caption: String,
+        onSaved: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = liveRepository.saveLiveReplayToFeed(stream, author, caption)
+            result.fold(
+                onSuccess = { postId ->
+                    _statusMessage.value = "Replay shared to Home Feed!"
+                    onSaved(postId)
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.localizedMessage ?: "Failed to save replay."
+                }
+            )
+        }
+    }
+
+    override fun onCleared() {
+        likeFlushJob?.cancel()
+        giftBannerJob?.cancel()
+        super.onCleared()
+    }
+}

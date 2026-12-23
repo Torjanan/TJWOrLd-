@@ -43,7 +43,9 @@ import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -68,8 +70,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.AppCheckDiagnostic
+import com.torjanan.tjchatt.core.UploadedDocFile
 import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
@@ -98,15 +101,18 @@ import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
+import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.AiUiState
 import com.torjanan.tjchatt.ui.viewmodel.AiWorkspaceMode
+import com.torjanan.tjchatt.ui.viewmodel.DocExtractionUiState
 import com.torjanan.tjchatt.ui.viewmodel.ImageGenUiState
+import com.torjanan.tjchatt.ui.viewmodel.LiveAiUiState
 import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Purple & Violet TJ AI Studio workspace featuring Chat, Image Generation (Firebase AI Logic),
- * Writing Studio, Translation, Coding Assistant, and Creative Brainstorming.
+ * Purple & Violet TJ AI Studio workspace featuring Chat, Live Voice (Gemini Live),
+ * Docs & Files Analyzer (PDF/DOCX/XLSX/PPTX), Image Generation, Writing, Translate, Coding, and Creative modes.
  */
 @Composable
 fun AiAssistantScreen(
@@ -114,27 +120,56 @@ fun AiAssistantScreen(
     uiState: AiUiState,
     selectedMode: AiWorkspaceMode = AiWorkspaceMode.CHAT,
     imageGenState: ImageGenUiState = ImageGenUiState.Idle,
+    attachedDoc: UploadedDocFile? = null,
+    docMessages: List<AiChatMessage> = emptyList(),
+    docUiState: AiUiState = AiUiState.Idle,
+    docExtractionState: DocExtractionUiState = DocExtractionUiState.Idle,
+    liveState: LiveAiUiState = LiveAiUiState.Disconnected,
+    selectedLiveVoice: String = "Puck",
+    liveTranscripts: List<AiChatMessage> = emptyList(),
     appCheckDiagnostic: AppCheckDiagnostic? = null,
     onSelectMode: (AiWorkspaceMode) -> Unit = {},
     onBack: () -> Unit = {},
     onSendPrompt: (String) -> Unit,
     onGenerateImage: (String) -> Unit = onSendPrompt,
+    onAttachDocumentUri: (Uri) -> Unit = {},
+    onClearDocument: () -> Unit = {},
+    onAskAboutDoc: (String) -> Unit = onSendPrompt,
+    onExtractDocData: () -> Unit = {},
+    onSelectLiveVoice: (String) -> Unit = {},
+    onStartLive: () -> Unit = {},
+    onStopLive: () -> Unit = {},
+    onSendLiveText: (String) -> Unit = onSendPrompt,
+    onClearLiveTranscripts: () -> Unit = {},
     onRetryFailed: () -> Unit,
     onRetryImageFailed: () -> Unit = {},
+    onRetryDocFailed: () -> Unit = {},
     onVerifyAppCheck: () -> Unit = {},
     onCancel: () -> Unit,
     onCancelImage: () -> Unit = {},
+    onCancelDoc: () -> Unit = {},
     onDismissError: () -> Unit,
-    onDismissImageError: () -> Unit = {}
+    onDismissImageError: () -> Unit = {},
+    onDismissDocError: () -> Unit = {},
+    onDismissDocExtractionError: () -> Unit = {},
+    onDismissLiveError: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val isDark = MaterialTheme.colorScheme.isDark
     var input by rememberSaveable { mutableStateOf("") }
     var fullScreenBitmap by remember { mutableStateOf<Pair<Bitmap, String>?>(null) }
     val listState = rememberLazyListState()
 
-    val quickPrompts = remember(selectedMode) {
+    val quickPrompts = remember(selectedMode, attachedDoc) {
         when (selectedMode) {
+            AiWorkspaceMode.LIVE -> emptyList()
+            AiWorkspaceMode.DOCS -> if (attachedDoc != null) {
+                listOf(
+                    "Key Takeaways" to "List the top 5 key points from this document clearly.",
+                    "Dates & Numbers" to "Extract all important numbers, amounts, percentages, and dates found in this file.",
+                    "Action Items" to "What concrete next steps or action items are recommended in this document?"
+                )
+            } else emptyList()
             AiWorkspaceMode.IMAGE_GEN -> listOf(
                 "Cyber City" to "Futuristic 3D digital city floating in deep space with glowing cyan bridges and purple nebula",
                 "Cosmic Emblem" to "Sleek holographic emerald and gold crystal orb floating over neon water",
@@ -183,7 +218,7 @@ fun AiAssistantScreen(
     ) {
         EmeraldHeaderBar(
             title = "TJ AI Studio",
-            subtitle = "Chat • Image Gen • Writing • Translate • Code",
+            subtitle = "Chat • Live Voice • Docs • Image Gen",
             showBack = true,
             showLogo = true,
             section = TjUniverseSection.AI,
@@ -206,6 +241,8 @@ fun AiAssistantScreen(
                     val isSelected = mode == selectedMode
                     val modeIcon = when (mode) {
                         AiWorkspaceMode.CHAT -> Icons.Filled.AutoAwesome
+                        AiWorkspaceMode.LIVE -> Icons.Filled.GraphicEq
+                        AiWorkspaceMode.DOCS -> Icons.Filled.Description
                         AiWorkspaceMode.IMAGE_GEN -> Icons.Filled.Image
                         AiWorkspaceMode.WRITING -> Icons.Filled.EditNote
                         AiWorkspaceMode.TRANSLATE -> Icons.Filled.Translate
@@ -245,48 +282,87 @@ fun AiAssistantScreen(
             }
 
             // Quick Prompt Pills for Current Mode
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(quickPrompts) { (label, promptText) ->
-                    Surface(
-                        onClick = {
-                            if (selectedMode == AiWorkspaceMode.IMAGE_GEN) {
-                                input = promptText
-                                onGenerateImage(promptText)
-                            } else {
-                                onSendPrompt(promptText)
-                            }
-                        },
-                        enabled = uiState !is AiUiState.Generating && imageGenState !is ImageGenUiState.Generating,
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
+            if (quickPrompts.isNotEmpty()) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(quickPrompts) { (label, promptText) ->
+                        Surface(
+                            onClick = {
+                                when (selectedMode) {
+                                    AiWorkspaceMode.IMAGE_GEN -> {
+                                        input = promptText
+                                        onGenerateImage(promptText)
+                                    }
+                                    AiWorkspaceMode.DOCS -> onAskAboutDoc(promptText)
+                                    else -> onSendPrompt(promptText)
+                                }
+                            },
+                            enabled = uiState !is AiUiState.Generating &&
+                                imageGenState !is ImageGenUiState.Generating &&
+                                docUiState !is AiUiState.Generating,
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f))
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = label,
-                                tint = YellowHeartGold,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(5.dp))
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = label,
+                                    tint = YellowHeartGold,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            if (selectedMode == AiWorkspaceMode.IMAGE_GEN) {
+            if (selectedMode == AiWorkspaceMode.LIVE) {
+                AiLiveWorkspace(
+                    context = context,
+                    liveState = liveState,
+                    selectedVoice = selectedLiveVoice,
+                    transcripts = liveTranscripts,
+                    appCheckDiagnostic = appCheckDiagnostic,
+                    onSelectVoice = onSelectLiveVoice,
+                    onStartLive = onStartLive,
+                    onStopLive = onStopLive,
+                    onClearTranscripts = onClearLiveTranscripts,
+                    onVerifyAppCheck = onVerifyAppCheck,
+                    onDismissError = onDismissLiveError,
+                    modifier = Modifier.weight(1f)
+                )
+            } else if (selectedMode == AiWorkspaceMode.DOCS) {
+                AiDocumentWorkspace(
+                    context = context,
+                    attachedDoc = attachedDoc,
+                    docMessages = docMessages,
+                    docUiState = docUiState,
+                    docExtractionState = docExtractionState,
+                    appCheckDiagnostic = appCheckDiagnostic,
+                    onAttachDocumentUri = onAttachDocumentUri,
+                    onClearDocument = onClearDocument,
+                    onAskAboutDoc = onAskAboutDoc,
+                    onExtractStructuredData = onExtractDocData,
+                    onVerifyAppCheck = onVerifyAppCheck,
+                    onRetryDoc = onRetryDocFailed,
+                    onDismissDocError = onDismissDocError,
+                    onDismissExtractionError = onDismissDocExtractionError,
+                    modifier = Modifier.weight(1f)
+                )
+            } else if (selectedMode == AiWorkspaceMode.IMAGE_GEN) {
                 // Dedicated AI Image Studio Canvas
                 Column(
                     modifier = Modifier
@@ -468,7 +544,7 @@ fun AiAssistantScreen(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    itemsIndexed(messages, key = { _, msg -> "${msg.id.ifBlank { "ai" }}" }) { _, msg ->
+                    itemsIndexed(messages, key = { index, msg -> "${msg.id.ifBlank { "ai" }}_$index" }) { _, msg ->
                         val bubbleShape = if (msg.fromUser) {
                             RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)
                         } else {
@@ -622,10 +698,16 @@ fun AiAssistantScreen(
                         .testTag("ai_prompt_input")
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                val isGenerating = if (selectedMode == AiWorkspaceMode.IMAGE_GEN) {
-                    imageGenState is ImageGenUiState.Generating
-                } else {
-                    uiState is AiUiState.Generating
+                val isGenerating = when (selectedMode) {
+                    AiWorkspaceMode.IMAGE_GEN -> imageGenState is ImageGenUiState.Generating
+                    AiWorkspaceMode.DOCS -> docUiState is AiUiState.Generating
+                    AiWorkspaceMode.LIVE -> false
+                    else -> uiState is AiUiState.Generating
+                }
+                val canSend = when (selectedMode) {
+                    AiWorkspaceMode.DOCS -> input.isNotBlank() && attachedDoc != null
+                    AiWorkspaceMode.LIVE -> input.isNotBlank() && liveState is LiveAiUiState.Active
+                    else -> input.isNotBlank()
                 }
                 Box(
                     modifier = Modifier
@@ -634,7 +716,7 @@ fun AiAssistantScreen(
                         .background(
                             when {
                                 isGenerating -> MaterialTheme.colorScheme.error
-                                input.isNotBlank() -> RoyalPurple
+                                canSend -> RoyalPurple
                                 else -> MaterialTheme.colorScheme.surfaceVariant
                             }
                         ),
@@ -643,18 +725,23 @@ fun AiAssistantScreen(
                     IconButton(
                         onClick = {
                             if (isGenerating) {
-                                if (selectedMode == AiWorkspaceMode.IMAGE_GEN) onCancelImage() else onCancel()
-                            } else if (input.isNotBlank()) {
+                                when (selectedMode) {
+                                    AiWorkspaceMode.IMAGE_GEN -> onCancelImage()
+                                    AiWorkspaceMode.DOCS -> onCancelDoc()
+                                    else -> onCancel()
+                                }
+                            } else if (canSend) {
                                 val prompt = input
                                 input = ""
-                                if (selectedMode == AiWorkspaceMode.IMAGE_GEN) {
-                                    onGenerateImage(prompt)
-                                } else {
-                                    onSendPrompt(prompt)
+                                when (selectedMode) {
+                                    AiWorkspaceMode.IMAGE_GEN -> onGenerateImage(prompt)
+                                    AiWorkspaceMode.DOCS -> onAskAboutDoc(prompt)
+                                    AiWorkspaceMode.LIVE -> onSendLiveText(prompt)
+                                    else -> onSendPrompt(prompt)
                                 }
                             }
                         },
-                        enabled = isGenerating || input.isNotBlank(),
+                        enabled = isGenerating || canSend,
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("ai_send_button")
@@ -662,7 +749,7 @@ fun AiAssistantScreen(
                         Icon(
                             imageVector = if (isGenerating) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
                             contentDescription = if (isGenerating) "Stop response" else "Ask TJ AI",
-                            tint = if (isGenerating || input.isNotBlank()) Color.White
+                            tint = if (isGenerating || canSend) Color.White
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -683,7 +770,7 @@ fun AiAssistantScreen(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AiErrorBanner(
+internal fun AiErrorBanner(
     context: Context,
     message: String,
     isAppCheckError: Boolean,
