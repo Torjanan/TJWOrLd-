@@ -17,11 +17,13 @@ class AiAssistantLogicUnitTest {
     }
 
     @Test
-    fun aiWorkspaceModes_coverAllSixStudioTools() {
-        assertEquals(6, AiWorkspaceMode.entries.size)
+    fun aiWorkspaceModes_coverAllEightStudioTools() {
+        assertEquals(8, AiWorkspaceMode.entries.size)
         assertTrue(AiWorkspaceMode.IMAGE_GEN in AiWorkspaceMode.entries)
         assertTrue(AiWorkspaceMode.TRANSLATE in AiWorkspaceMode.entries)
         assertTrue(AiWorkspaceMode.CODING in AiWorkspaceMode.entries)
+        assertTrue(AiWorkspaceMode.LIVE in AiWorkspaceMode.entries)
+        assertTrue(AiWorkspaceMode.DOCS in AiWorkspaceMode.entries)
     }
 
     @Test
