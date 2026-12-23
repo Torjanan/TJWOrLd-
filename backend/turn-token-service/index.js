@@ -1,5 +1,5 @@
 /**
- * TJ CHATT Authenticated TURN & Cloudinary Signing Service — Cloudflare Worker
+ * TJ CHATT Authenticated TURN, Cloudinary Signing & AI Chat Service — Cloudflare Worker
  *
  * Free-tier serverless edge worker (no Node.js / Cloud Run / Express / firebase-admin dependencies).
  *
@@ -27,6 +27,22 @@ const STUN_SERVERS = [
 ];
 
 const MAX_JSON_BODY_BYTES = 4096;
+const MAX_AI_JSON_BODY_BYTES = 32768;
+const XKIRO_CHAT_COMPLETIONS_URL = "https://api.xkiro.com/v1/chat/completions";
+// Free-tier model verified on xKiro's public model list 2026-12-22. Override
+// with the XKIRO_MODEL text variable in Cloudflare if Abdul chooses another.
+const DEFAULT_XKIRO_MODEL = "qwen/qwen3.7-flash:free";
+const FALLBACK_XKIRO_MODEL = "qwen/qwen3.5-flash:free";
+const AI_SYSTEM_PROMPT =
+  "You are TJ AI Assistant inside TJ CHATT DIGITAL UNIVERSE, a futuristic social, " +
+  "communication, and creative workspace platform. Help users write posts and messages, " +
+  "translate languages, write clean code, summarize threads, and brainstorm creative ideas " +
+  "concisely, warmly, and clearly. Reply in the user's language.";
+const AI_MAX_MESSAGES = 12;
+const AI_MAX_MESSAGE_CHARS = 4000;
+const AI_MAX_TOTAL_CHARS = 12000;
+const AI_MAX_OUTPUT_TOKENS = 800;
+const AI_UPSTREAM_TIMEOUT_MS = 30000;
 const MAX_AUTH_HEADER_CHARS = 8192;
 const UPSTREAM_FETCH_TIMEOUT_MS = 5000;
 // Per-isolate in-memory rate limits (best-effort; a KV/Durable Object binding
@@ -356,14 +372,14 @@ async function fetchCloudflareTurnIceServers(env = {}, fetchFn = fetch) {
   };
 }
 
-async function readJsonBodySafe(request) {
+async function readJsonBodySafe(request, maxBytes = MAX_JSON_BODY_BYTES) {
   const declaredLength = Number(request.headers.get("content-length") || 0);
-  if (Number.isFinite(declaredLength) && declaredLength > MAX_JSON_BODY_BYTES) {
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
     throw new BodyTooLargeError();
   }
   try {
     const text = await request.text();
-    if (text.length > MAX_JSON_BODY_BYTES) {
+    if (text.length > maxBytes) {
       throw new BodyTooLargeError();
     }
     if (!text || !text.trim()) return {};
@@ -440,6 +456,93 @@ async function destroyCloudinaryAsset({
   return data?.result || "unknown";
 }
 
+
+function parsePositiveIntEnv(value, fallback, max) {
+  const parsed = parseInt(String(value ?? ""), 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) return fallback;
+  return Math.min(parsed, max);
+}
+
+// Best-effort per-isolate daily counters (same caveat as the minute limiter:
+// a KV/Durable Object binding can replace this store for exact enforcement).
+// The hard backstop is the spending/quota cap on Abdul's xKiro key itself.
+function checkDailyLimit(store, key, limit, dayKey) {
+  const entry = store.get(key);
+  if (!entry || entry.dayKey !== dayKey) {
+    store.set(key, { dayKey, count: 1 });
+    return { allowed: true, remaining: Math.max(0, limit - 1) };
+  }
+  if (entry.count >= limit) return { allowed: false, remaining: 0 };
+  entry.count += 1;
+  return { allowed: true, remaining: Math.max(0, limit - entry.count) };
+}
+
+function validateAiMessages(body) {
+  if (!body || !Array.isArray(body.messages)) return null;
+  const raw = body.messages.slice(-AI_MAX_MESSAGES);
+  if (raw.length === 0) return null;
+  const messages = [];
+  let total = 0;
+  for (const item of raw) {
+    if (!item || typeof item !== "object") return null;
+    // Client-supplied system prompts are never honoured; the server prompt wins.
+    const role = item.role === "assistant" ? "assistant" : item.role === "user" ? "user" : null;
+    const content = typeof item.content === "string" ? item.content.trim() : "";
+    if (!role || !content || content.length > AI_MAX_MESSAGE_CHARS) return null;
+    total += content.length;
+    if (total > AI_MAX_TOTAL_CHARS) return null;
+    messages.push({ role, content });
+  }
+  if (messages[messages.length - 1].role !== "user") return null;
+  return messages;
+}
+
+async function callXkiroChat(env, fetchFn, messages) {
+  const apiKey = String(env.XKIRO_API_KEY || "").trim();
+  if (!apiKey) return null;
+  const primaryModel = String(env.XKIRO_MODEL || DEFAULT_XKIRO_MODEL).trim() || DEFAULT_XKIRO_MODEL;
+  const models = primaryModel === FALLBACK_XKIRO_MODEL
+    ? [primaryModel]
+    : [primaryModel, FALLBACK_XKIRO_MODEL];
+  let lastStatus = 0;
+  for (const model of models) {
+    const res = await fetchWithTimeout(
+      fetchFn,
+      XKIRO_CHAT_COMPLETIONS_URL,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "system", content: AI_SYSTEM_PROMPT }, ...messages],
+          max_tokens: AI_MAX_OUTPUT_TOKENS,
+          temperature: 0.7,
+          stream: false,
+        }),
+      },
+      AI_UPSTREAM_TIMEOUT_MS
+    );
+    if (res.ok) {
+      const data = await res.json().catch(() => null);
+      const reply = data?.choices?.[0]?.message?.content;
+      if (typeof reply === "string" && reply.trim()) {
+        return { reply: reply.trim(), model };
+      }
+      lastStatus = 502;
+      continue;
+    }
+    lastStatus = res.status;
+    // Auth/config errors will not heal by switching model; quota/overload might.
+    if (res.status !== 429 && res.status < 500) break;
+  }
+  const err = new Error(`xKiro request failed (HTTP ${lastStatus || "unknown"})`);
+  err.statusCode = lastStatus === 429 ? 429 : 502;
+  throw err;
+}
+
 export function createWorkerHandler({
   fetchFn = fetch,
   verifyToken = null,
@@ -448,6 +551,7 @@ export function createWorkerHandler({
   const getKeyForKid = createJwksResolver(fetchFn);
   const uidRateLimits = new Map();
   const ipRateLimits = new Map();
+  const aiDailyLimits = new Map();
 
   return async function fetchHandler(request, env = {}) {
     const url = new URL(request.url);
@@ -462,7 +566,8 @@ export function createWorkerHandler({
     const isProtectedRoute =
       path === "/turn-credentials" ||
       path === "/cloudinary/sign-upload" ||
-      path === "/cloudinary/delete";
+      path === "/cloudinary/delete" ||
+      path === "/ai/chat";
     if (isProtectedRoute) {
       const clientIp =
         request.headers.get("cf-connecting-ip") ||
@@ -719,6 +824,85 @@ export function createWorkerHandler({
       }
     }
 
+
+    if (path === "/ai/chat" && method === "POST") {
+      try {
+        const decoded = await authenticateRequest(request, env, {
+          verifyToken,
+          getKeyForKid,
+          nowSecondsFn,
+        });
+        const retryAfter = checkRateLimit(
+          uidRateLimits,
+          `ai:${decoded.uid}`,
+          10,
+          Date.now()
+        );
+        if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+
+        if (!String(env.XKIRO_API_KEY || "").trim()) {
+          return jsonResponse(
+            {
+              error:
+                "AI Worker secret is not configured. Set XKIRO_API_KEY in Cloudflare Worker Secrets.",
+              code: "AI_NOT_CONFIGURED",
+            },
+            503
+          );
+        }
+
+        const body = await readJsonBodySafe(request, MAX_AI_JSON_BODY_BYTES);
+        const messages = validateAiMessages(body);
+        if (!messages) {
+          return jsonResponse({ error: "Invalid messages.", code: "AI_BAD_REQUEST" }, 400);
+        }
+
+        const dayKey = new Date(nowSecondsFn() * 1000).toISOString().slice(0, 10);
+        const perUserLimit = parsePositiveIntEnv(env.AI_DAILY_LIMIT_PER_USER, 20, 1000);
+        const globalLimit = parsePositiveIntEnv(env.AI_DAILY_LIMIT_GLOBAL, 500, 100000);
+        const userCheck = checkDailyLimit(aiDailyLimits, `user:${decoded.uid}`, perUserLimit, dayKey);
+        if (!userCheck.allowed) {
+          return jsonResponse(
+            { error: "Daily AI limit reached. Please try again tomorrow.", code: "AI_DAILY_LIMIT" },
+            429
+          );
+        }
+        const globalCheck = checkDailyLimit(aiDailyLimits, "global", globalLimit, dayKey);
+        if (!globalCheck.allowed) {
+          return jsonResponse(
+            { error: "TJ AI is busy today. Please try again tomorrow.", code: "AI_DAILY_LIMIT" },
+            429
+          );
+        }
+
+        const result = await callXkiroChat(env, fetchFn, messages);
+        return jsonResponse(
+          { reply: result.reply, model: result.model, remainingToday: userCheck.remaining },
+          200
+        );
+      } catch (err) {
+        if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
+          return jsonResponse({ error: "Request body too large." }, 413);
+        }
+        if (err instanceof FirebaseAuthError || err?.statusCode === 401) {
+          return jsonResponse(
+            { error: "Unauthorized: invalid or expired Firebase token" },
+            401
+          );
+        }
+        if (err?.statusCode === 429) {
+          return jsonResponse(
+            { error: "TJ AI quota is busy right now. Please retry later.", code: "AI_QUOTA" },
+            429
+          );
+        }
+        return jsonResponse(
+          { error: "TJ AI could not reply right now. Please retry.", code: "AI_UPSTREAM" },
+          502
+        );
+      }
+    }
+
     return jsonResponse({ error: "Not found" }, 404);
   };
 }
@@ -742,4 +926,6 @@ export {
   isCloudinaryConfigured,
   signCloudinaryParams,
   verifyFirebaseIdToken,
+  validateAiMessages,
+  DEFAULT_XKIRO_MODEL,
 };

@@ -28,7 +28,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /**
- * Streams multi-turn responses and generates images from Gemini via Firebase AI Logic
+ * Primary chat route: xKiro via the TJ CHATT Cloudflare Worker (`/ai/chat`,
+ * key held only as a Worker secret, per-user daily limit server-side).
+ * Falls back to Gemini via Firebase AI Logic when the Worker route is
+ * unconfigured, quota-limited, or unavailable. Image generation stays on
+ * Firebase. Streams multi-turn responses and generates images from Gemini via Firebase AI Logic
  * (protected by App Check & Auth). Uses `gemini-4-hydrogen` (ThinkingLevel.LOW) as primary
  * with automatic split-timeout failover to `gemini-3.5-flash-lite` (ThinkingLevel.MINIMAL)
  * on overload, 429, 503, 504, or timeout, plus `gemini-nano-banana-2.1` for image generation.
@@ -105,6 +109,22 @@ class AiAssistantRepository {
     ): String = withContext(Dispatchers.IO) {
         if (Firebase.auth.currentUser == null) {
             throw IllegalStateException("Please sign in with Google before using TJ AI.")
+        }
+
+        // xKiro-via-Worker first; any failure falls through to Firebase Gemini.
+        try {
+            val idToken = Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
+            if (!idToken.isNullOrBlank()) {
+                onStatus("Thinking...")
+                val reply = XkiroAiClient().chat(idToken, prompt, priorMessages)
+                onChunk(reply)
+                return@withContext reply
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "xKiro Worker route unavailable; falling back to Firebase Gemini", e)
+            onChunk("")
         }
 
         maybeRefreshAppCheck(forceRefreshAppCheck)

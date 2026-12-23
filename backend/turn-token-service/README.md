@@ -24,3 +24,27 @@ This free-tier **Cloudflare Worker** serves two authenticated endpoints for TJ C
 ```bash
 node --test backend/turn-token-service/test/server.test.js
 ```
+
+## TJ AI chat via xKiro (`POST /ai/chat`)
+
+Added 2026-12-22. The Android app sends the user's Firebase ID token plus the
+last messages; the Worker verifies login, applies a per-user daily limit
+(default 20/day, `AI_DAILY_LIMIT_PER_USER` text variable) and a global daily
+cap (default 500, `AI_DAILY_LIMIT_GLOBAL`), fixes the system prompt and model
+server-side, and calls xKiro's OpenAI-compatible API. The app falls back to
+Firebase Gemini if this route is unconfigured or unavailable.
+
+To enable (Abdul, phone browser, ~2 minutes):
+1. Cloudflare dashboard → Workers & Pages → `tj-chatt-turn-service` → **Edit code**,
+   replace with the updated `index.js`, **Deploy**.
+2. Worker → **Settings → Variables and Secrets** → Add → type **Secret**,
+   name `XKIRO_API_KEY`, value = the xKiro API key (paste only there — never
+   in chat, GitHub, or the app). Save/Deploy.
+3. Optional text variables: `XKIRO_MODEL` (default `qwen/qwen3.7-flash:free`,
+   a free-tier model; fallback `qwen/qwen3.5-flash:free`),
+   `AI_DAILY_LIMIT_PER_USER`, `AI_DAILY_LIMIT_GLOBAL`.
+4. Also set a spending/quota cap on the xKiro key itself in xKiro's dashboard —
+   that is the hard backstop if the Worker limits are ever bypassed.
+
+Note: daily counters are per-Worker-isolate best-effort (same as the existing
+minute rate limits); the xKiro key cap is the exact enforcement.

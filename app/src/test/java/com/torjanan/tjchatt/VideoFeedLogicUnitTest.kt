@@ -7,6 +7,7 @@ import com.torjanan.tjchatt.data.model.LikedVideo
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.data.repository.CloudinaryUploadClient
+import com.torjanan.tjchatt.data.repository.XkiroAiClient
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -156,6 +157,11 @@ class VideoFeedLogicUnitTest {
         )
         assertEquals("", CloudinaryUploadClient.deriveCloudinarySignUploadUrl(""))
         assertEquals("", CloudinaryUploadClient.deriveCloudinaryDeleteUrl("ftp://invalid"))
+        assertEquals(
+            "https://tj-chatt-turn-service.vikitj4.workers.dev/ai/chat",
+            XkiroAiClient.deriveAiChatUrl(BuildConfig.TURN_CREDENTIALS_ENDPOINT)
+        )
+        assertEquals("", XkiroAiClient.deriveAiChatUrl(""))
     }
 
     @Test
