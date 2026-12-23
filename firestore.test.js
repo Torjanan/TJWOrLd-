@@ -1184,5 +1184,314 @@ test("Stories: text, photo, and video upload metadata validation, viewersCount u
   );
 });
 
+test("Follows: directed follow creation, id binding, query filtering, and owner-only unfollow", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext("charlie_789").firestore();
+  const created = pastDate(5000);
+
+  await assertFails(unauthDb.collection("follows").where("followerId", "==", BOB_UID).get());
+
+  // Bob cannot create follow with mismatched ID or self-follow or spoofed followerId
+  await assertFails(
+    bobDb.collection("follows").doc("wrong_id").set({
+      followerId: BOB_UID,
+      followingId: ALICE_UID,
+      followerName: "Bob",
+      followingName: "Alice Khan",
+      createdAt: created,
+    })
+  );
+  await assertFails(
+    bobDb.collection("follows").doc(`${BOB_UID}_${BOB_UID}`).set({
+      followerId: BOB_UID,
+      followingId: BOB_UID,
+      followerName: "Bob",
+      followingName: "Bob",
+      createdAt: created,
+    })
+  );
+  await assertFails(
+    charlieDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).set({
+      followerId: BOB_UID,
+      followingId: ALICE_UID,
+      followerName: "Bob",
+      followingName: "Alice Khan",
+      createdAt: created,
+    })
+  );
+
+  // Valid follow succeeds
+  await assertSucceeds(
+    bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).set({
+      followerId: BOB_UID,
+      followingId: ALICE_UID,
+      followerName: "Bob",
+      followingName: "Alice Khan",
+      createdAt: created,
+    })
+  );
+
+  // Queries scoped to follower or following succeed; unrelated user fails
+  await assertSucceeds(bobDb.collection("follows").where("followerId", "==", BOB_UID).get());
+  await assertSucceeds(aliceDb.collection("follows").where("followingId", "==", ALICE_UID).get());
+  await assertFails(charlieDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).get());
+  await assertFails(aliceDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).delete());
+  await assertSucceeds(bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).delete());
+});
+
+test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moderation, notifications, reports, and terminal lock", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext("charlie_789").firestore();
+  const created = pastDate(10000);
+
+  const validStream = {
+    hostId: ALICE_UID,
+    hostName: "Alice Khan",
+    hostHandle: "@alice",
+    hostAvatarUrl: "https://example.com/alice.jpg",
+    title: "Late Night Music & Q&A",
+    category: "Music",
+    filterPreset: "studio_glow",
+    cameraEnabled: true,
+    micEnabled: true,
+    visibility: "public",
+    status: "live",
+    viewerCount: 0,
+    peakViewerCount: 0,
+    likesCount: 0,
+    giftsCount: 0,
+    giftsCoins: 0,
+    slowModeSeconds: 0,
+    bannedWordsEnabled: true,
+    bannedWords: ["spamword"],
+    pinnedCommentId: "",
+    pinnedCommentText: "",
+    pinnedCommentAuthor: "",
+    mutedUserIds: [],
+    kickedUserIds: [],
+    activeGuestIds: [],
+    createdAt: created,
+    updatedAt: created,
+  };
+
+  await assertFails(unauthDb.collection("live_streams").where("visibility", "==", "public").get());
+  await assertFails(bobDb.collection("live_streams").doc("live_spoof").set(validStream));
+  await assertFails(
+    aliceDb.collection("live_streams").doc("live_ended_init").set({ ...validStream, status: "ended" })
+  );
+  await assertFails(
+    aliceDb.collection("live_streams").doc("live_bad_filter").set({ ...validStream, filterPreset: "invalid_fx" })
+  );
+
+  // Alice starts LIVE stream and sends live_started notification to Bob
+  await assertSucceeds(aliceDb.collection("live_streams").doc("live_1").set(validStream));
+  await assertSucceeds(
+    aliceDb.collection("users").doc(BOB_UID).collection("notifications").doc("n_live_1").set({
+      recipientId: BOB_UID,
+      senderId: ALICE_UID,
+      senderName: "Alice Khan",
+      type: "live_started",
+      title: "Alice Khan is LIVE now",
+      body: "Late Night Music & Q&A",
+      targetId: "live_1",
+      read: false,
+      createdAt: pastDate(9500),
+    })
+  );
+
+  // Query public streams succeeds; unfiltered list fails
+  await assertFails(bobDb.collection("live_streams").get());
+  await assertSucceeds(bobDb.collection("live_streams").where("visibility", "==", "public").get());
+
+  // Bob joins as viewer, sends likes & gift, cannot hijack title/moderation
+  await assertSucceeds(
+    bobDb.collection("live_streams").doc("live_1").collection("viewers").doc(BOB_UID).set({
+      streamId: "live_1",
+      streamVisibility: "public",
+      userId: BOB_UID,
+      displayName: "Bob",
+      handle: "@bob",
+      joinedAt: pastDate(9000),
+      lastActiveAt: pastDate(9000),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("live_streams").doc("live_1").update({
+      viewerCount: 1,
+      peakViewerCount: 1,
+      updatedAt: pastDate(8800),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("live_streams").doc("live_1").update({
+      likesCount: 5,
+      giftsCount: 1,
+      giftsCoins: 50,
+      updatedAt: pastDate(8600),
+    })
+  );
+  await assertFails(
+    bobDb.collection("live_streams").doc("live_1").update({
+      likesCount: 99,
+      updatedAt: pastDate(8500),
+    })
+  );
+  await assertFails(
+    bobDb.collection("live_streams").doc("live_1").update({
+      title: "Hijacked Live",
+      updatedAt: pastDate(8400),
+    })
+  );
+
+  // Bob comments & sends gift comment; Alice pins Bob's comment
+  await assertSucceeds(
+    bobDb.collection("live_streams").doc("live_1").collection("comments").doc("c_1").set({
+      streamId: "live_1",
+      streamVisibility: "public",
+      authorId: BOB_UID,
+      authorName: "Bob",
+      authorHandle: "@bob",
+      text: "Great stream!",
+      commentType: "chat",
+      createdAt: pastDate(8200),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("live_streams").doc("live_1").collection("comments").doc("c_gift").set({
+      streamId: "live_1",
+      streamVisibility: "public",
+      authorId: BOB_UID,
+      authorName: "Bob",
+      authorHandle: "@bob",
+      text: "Sent Crown",
+      commentType: "gift",
+      giftName: "Crown",
+      giftCoins: 50,
+      createdAt: pastDate(8100),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("live_streams").doc("live_1").update({
+      pinnedCommentId: "c_1",
+      pinnedCommentText: "Great stream!",
+      pinnedCommentAuthor: "Bob",
+      slowModeSeconds: 15,
+      updatedAt: pastDate(8000),
+    })
+  );
+
+  // Co-host request flow: Bob requests -> Alice accepts -> Alice adds Bob to activeGuestIds & sends live_cohost notification
+  await assertSucceeds(
+    bobDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID).set({
+      streamId: "live_1",
+      streamVisibility: "public",
+      hostId: ALICE_UID,
+      requesterId: BOB_UID,
+      requesterName: "Bob",
+      requesterHandle: "@bob",
+      status: "pending",
+      micMuted: false,
+      createdAt: pastDate(7800),
+      updatedAt: pastDate(7800),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID).update({
+      status: "accepted",
+      updatedAt: pastDate(7600),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("live_streams").doc("live_1").update({
+      activeGuestIds: [BOB_UID],
+      updatedAt: pastDate(7500),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("users").doc(BOB_UID).collection("notifications").doc("n_cohost_1").set({
+      recipientId: BOB_UID,
+      senderId: ALICE_UID,
+      senderName: "Alice Khan",
+      type: "live_cohost",
+      title: "Co-host invite accepted",
+      body: "You are live as a guest with Alice Khan",
+      targetId: "live_1",
+      read: false,
+      createdAt: pastDate(7400),
+    })
+  );
+
+  // Moderation: Alice mutes and kicks Charlie; Charlie cannot comment or send gifts/likes
+  await assertSucceeds(
+    aliceDb.collection("live_streams").doc("live_1").update({
+      mutedUserIds: ["charlie_789"],
+      kickedUserIds: ["charlie_789"],
+      updatedAt: pastDate(7000),
+    })
+  );
+  await assertFails(
+    charlieDb.collection("live_streams").doc("live_1").collection("comments").doc("c_charlie").set({
+      streamId: "live_1",
+      streamVisibility: "public",
+      authorId: "charlie_789",
+      authorName: "Charlie",
+      authorHandle: "@charlie",
+      text: "Blocked chat",
+      commentType: "chat",
+      createdAt: pastDate(6900),
+    })
+  );
+  await assertFails(
+    charlieDb.collection("live_streams").doc("live_1").update({
+      likesCount: 6,
+      updatedAt: pastDate(6800),
+    })
+  );
+
+  // Safety report: Charlie submits report, Bob cannot read Charlie's report
+  await assertSucceeds(
+    charlieDb.collection("live_reports").doc("rep_1").set({
+      reporterId: "charlie_789",
+      streamId: "live_1",
+      reportedUserId: ALICE_UID,
+      reason: "Harassment",
+      details: "Test report details",
+      createdAt: pastDate(6500),
+    })
+  );
+  await assertFails(bobDb.collection("live_reports").doc("rep_1").get());
+
+  // Alice ends stream -> terminal state allows attaching replayPostId only, blocks reopening or viewer likes
+  await assertSucceeds(
+    aliceDb.collection("live_streams").doc("live_1").update({
+      status: "ended",
+      endedAt: pastDate(6000),
+      updatedAt: pastDate(6000),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("live_streams").doc("live_1").update({
+      status: "live",
+      updatedAt: pastDate(5800),
+    })
+  );
+  await assertFails(
+    bobDb.collection("live_streams").doc("live_1").update({
+      likesCount: 6,
+      updatedAt: pastDate(5700),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("live_streams").doc("live_1").update({
+      replayPostId: "post_replay_1",
+      updatedAt: pastDate(5500),
+    })
+  );
+});
+
 
 

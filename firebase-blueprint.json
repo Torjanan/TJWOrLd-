@@ -203,7 +203,7 @@
         "recipientId": { "type": "string" },
         "senderId": { "type": "string" },
         "senderName": { "type": "string" },
-        "type": { "type": "string", "enum": ["friend_request", "friend_accepted", "like", "comment", "video_like", "video_comment", "reel_like", "reel_comment", "message", "call"] },
+        "type": { "type": "string", "enum": ["friend_request", "friend_accepted", "like", "comment", "video_like", "video_comment", "reel_like", "reel_comment", "message", "call", "live_started", "live_cohost"] },
         "title": { "type": "string" },
         "body": { "type": "string" },
         "targetId": { "type": "string" },
@@ -329,6 +329,127 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["reelId", "createdAt"]
+    },
+    "FollowRecord": {
+      "title": "FollowRecord",
+      "description": "Directed creator follow relationship between two TJ CHATT users.",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string" },
+        "followingId": { "type": "string" },
+        "followerName": { "type": "string" },
+        "followingName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerId", "followingId", "followerName", "followingName", "createdAt"]
+    },
+    "LiveStream": {
+      "title": "LiveStream",
+      "description": "Public TikTok-style LIVE broadcast room with moderation, guest slots, and engagement counters.",
+      "type": "object",
+      "properties": {
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostHandle": { "type": "string" },
+        "hostAvatarUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "coverBase64": { "type": "string" },
+        "filterPreset": { "type": "string", "enum": ["natural", "studio_glow", "neon_cyber", "warm_gold", "cinema_noir"] },
+        "cameraEnabled": { "type": "boolean" },
+        "micEnabled": { "type": "boolean" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "status": { "type": "string", "enum": ["live", "ended"] },
+        "viewerCount": { "type": "integer" },
+        "peakViewerCount": { "type": "integer" },
+        "likesCount": { "type": "integer" },
+        "giftsCount": { "type": "integer" },
+        "giftsCoins": { "type": "integer" },
+        "slowModeSeconds": { "type": "integer" },
+        "bannedWordsEnabled": { "type": "boolean" },
+        "bannedWords": { "type": "array" },
+        "pinnedCommentId": { "type": "string" },
+        "pinnedCommentText": { "type": "string" },
+        "pinnedCommentAuthor": { "type": "string" },
+        "mutedUserIds": { "type": "array" },
+        "kickedUserIds": { "type": "array" },
+        "activeGuestIds": { "type": "array" },
+        "replayPostId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hostId", "hostName", "hostHandle", "title", "category", "filterPreset", "cameraEnabled", "micEnabled", "visibility", "status", "viewerCount", "peakViewerCount", "likesCount", "giftsCount", "giftsCoins", "slowModeSeconds", "bannedWordsEnabled", "bannedWords", "pinnedCommentId", "pinnedCommentText", "pinnedCommentAuthor", "mutedUserIds", "kickedUserIds", "activeGuestIds", "createdAt", "updatedAt"]
+    },
+    "LiveComment": {
+      "title": "LiveComment",
+      "description": "Real-time chat comment, gift alert, or system notice inside a LIVE room.",
+      "type": "object",
+      "properties": {
+        "streamId": { "type": "string" },
+        "streamVisibility": { "type": "string", "enum": ["public"] },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorHandle": { "type": "string" },
+        "authorAvatarUrl": { "type": "string" },
+        "text": { "type": "string" },
+        "commentType": { "type": "string", "enum": ["chat", "gift", "system"] },
+        "giftName": { "type": "string" },
+        "giftCoins": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["streamId", "streamVisibility", "authorId", "authorName", "authorHandle", "text", "commentType", "createdAt"]
+    },
+    "LiveGuestRequest": {
+      "title": "LiveGuestRequest",
+      "description": "Co-host join request and WebRTC SDP signaling between stream host and guest.",
+      "type": "object",
+      "properties": {
+        "streamId": { "type": "string" },
+        "streamVisibility": { "type": "string", "enum": ["public"] },
+        "hostId": { "type": "string" },
+        "requesterId": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "requesterHandle": { "type": "string" },
+        "requesterAvatarUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "removed"] },
+        "micMuted": { "type": "boolean" },
+        "offerSdp": { "type": "string" },
+        "answerSdp": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["streamId", "streamVisibility", "hostId", "requesterId", "requesterName", "requesterHandle", "status", "micMuted", "createdAt", "updatedAt"]
+    },
+    "LiveViewer": {
+      "title": "LiveViewer",
+      "description": "Active viewer presence entry inside a LIVE room.",
+      "type": "object",
+      "properties": {
+        "streamId": { "type": "string" },
+        "streamVisibility": { "type": "string", "enum": ["public"] },
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "handle": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["streamId", "streamVisibility", "userId", "displayName", "handle", "joinedAt", "lastActiveAt"]
+    },
+    "LiveReport": {
+      "title": "LiveReport",
+      "description": "Safety report submitted for a LIVE stream or user.",
+      "type": "object",
+      "properties": {
+        "reporterId": { "type": "string" },
+        "streamId": { "type": "string" },
+        "reportedUserId": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterId", "streamId", "reportedUserId", "reason", "details", "createdAt"]
     }
   },
   "firestore": {
@@ -407,6 +528,34 @@
     "/calls/{callId}/candidates/{candidateId}": {
       "schema": { "$ref": "#/entities/IceCandidate" },
       "description": "WebRTC ICE candidates exchanged during a call."
+    },
+    "/follows/{followId}": {
+      "schema": { "$ref": "#/entities/FollowRecord" },
+      "description": "Creator follow graph records keyed by followerId_followingId."
+    },
+    "/live_streams/{streamId}": {
+      "schema": { "$ref": "#/entities/LiveStream" },
+      "description": "Public LIVE broadcast sessions."
+    },
+    "/live_streams/{streamId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/LiveComment" },
+      "description": "Live chat comments and gift messages inside a LIVE room."
+    },
+    "/live_streams/{streamId}/guest_requests/{guestId}": {
+      "schema": { "$ref": "#/entities/LiveGuestRequest" },
+      "description": "Co-host join requests and signaling inside a LIVE room."
+    },
+    "/live_streams/{streamId}/viewers/{viewerId}": {
+      "schema": { "$ref": "#/entities/LiveViewer" },
+      "description": "Active viewers inside a LIVE room."
+    },
+    "/live_streams/{streamId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/IceCandidate" },
+      "description": "WebRTC ICE candidates for co-host P2P media."
+    },
+    "/live_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/LiveReport" },
+      "description": "Safety reports for LIVE rooms."
     }
   }
 }
