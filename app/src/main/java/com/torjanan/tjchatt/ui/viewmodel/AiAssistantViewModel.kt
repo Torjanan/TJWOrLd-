@@ -1,9 +1,12 @@
 package com.torjanan.tjchatt.ui.viewmodel
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.torjanan.tjchatt.BuildConfig
@@ -401,6 +404,12 @@ class AiAssistantViewModel(
 
     fun startLiveSession(context: Context, forceRefreshAppCheck: Boolean = false) {
         if (_liveState.value is LiveAiUiState.Connecting || _liveState.value is LiveAiUiState.Active) return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            _liveState.value = LiveAiUiState.Error(
+                message = "Microphone permission is required for Live Voice. Please allow microphone access and try again."
+            )
+            return
+        }
 
         AudioNotePlayer.stop()
         val voice = _selectedLiveVoice.value
