@@ -13,15 +13,15 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 private val LightColorScheme = lightColorScheme(
-    primary = EmeraldPrimaryOnLight, // white text: 5.42:1 (was 3.43:1)
+    primary = VioletOnLight,
     onPrimary = Color.White,
-    primaryContainer = EmeraldSoft,
-    onPrimaryContainer = EmeraldDark,
-    secondary = ElectricBlue,
+    primaryContainer = VioletSoft,
+    onPrimaryContainer = VioletDeep,
+    secondary = FriendsIndigoOnLight,
     onSecondary = Color.White,
     secondaryContainer = LightSurfaceVariant,
     onSecondaryContainer = LightOnSurface,
-    tertiary = RoyalPurple,
+    tertiary = CosmicPinkOnLight,
     onTertiary = Color.White,
     background = LightBackground,
     onBackground = LightOnSurface,
@@ -36,15 +36,15 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = EmeraldBright,
+    primary = VioletNeon,
     onPrimary = UniverseVoid,
     primaryContainer = EmeraldSoftDark,
-    onPrimaryContainer = EmeraldNeon,
+    onPrimaryContainer = VioletNeon,
     secondary = SkyCyan,
     onSecondary = UniverseVoid,
     secondaryContainer = DarkSurfaceVariant,
     onSecondaryContainer = DarkOnSurface,
-    tertiary = VioletNeon,
+    tertiary = MagentaGlow,
     onTertiary = UniverseVoid, // 6.03:1 (white was 3.35:1)
     background = DarkBackground,
     onBackground = DarkOnSurface,
@@ -59,10 +59,10 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val TjShapes = Shapes(
-    small = RoundedCornerShape(16.dp),
-    medium = RoundedCornerShape(22.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 @Composable

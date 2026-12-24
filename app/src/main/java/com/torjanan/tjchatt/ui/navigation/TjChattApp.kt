@@ -203,8 +203,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 object TjRoutes {
     const val FEED = "feed"
     const val INBOX = "inbox"
-    const val CHATS = "chats"
-    const val EXPLORE = "explore"
+        const val EXPLORE = "explore"
     const val CALLS = "calls"
     const val FRIENDS = "friends"
     const val AI = "ai"
@@ -235,11 +234,11 @@ private data class BottomNavTab(
 )
 
 private val primaryTabs = listOf(
-    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.Home, Icons.Outlined.Home, EmeraldPrimary, "nav_feed"),
-    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, ElectricBlue, "nav_inbox"),
+    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.Home, Icons.Outlined.Home, RoyalPurple, "nav_feed"),
+    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, RoyalPurple, "nav_inbox"),
     BottomNavTab(TjRoutes.LIVE_FEED, { it.tabLive }, Icons.Filled.Sensors, Icons.Outlined.Sensors, LiveCrimson, "nav_live"),
-    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.Movie, Icons.Outlined.Movie, CosmicPink, "nav_reels"),
-    BottomNavTab(TjRoutes.EXPLORE, { it.tabExplore }, Icons.Filled.Explore, Icons.Outlined.Explore, SkyCyan, "nav_explore")
+    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.Movie, Icons.Outlined.Movie, RoyalPurple, "nav_reels"),
+    BottomNavTab(TjRoutes.EXPLORE, { it.tabExplore }, Icons.Filled.Explore, Icons.Outlined.Explore, RoyalPurple, "nav_explore")
 )
 
 /**
@@ -580,9 +579,6 @@ private fun AuthenticatedTjShell(
             .toSet()
     }
 
-    LaunchedEffect(acceptedFriendsCount, myProfile?.userId) {
-        mainViewModel.syncFriendsCount(acceptedFriendsCount)
-    }
 
     LaunchedEffect(
         privateAccount?.userId,
@@ -944,7 +940,7 @@ private fun AuthenticatedTjShell(
                         },
                         label = { Text(strings.tabFriends, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
-                            unselectedIconColor = FriendsIndigo,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.testTag("rail_friends")
@@ -955,7 +951,7 @@ private fun AuthenticatedTjShell(
                         icon = { Icon(Icons.Filled.Call, contentDescription = strings.tabCalls) },
                         label = { Text(strings.tabCalls, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
-                            unselectedIconColor = AquaTeal,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.testTag("rail_calls")
@@ -1196,7 +1192,7 @@ private fun AuthenticatedTjShell(
                                 },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
                                 onCreatePost = { text, uri, hd -> mainViewModel.createPost(context, text, uri, hd) },
-                                onToggleLike = { post, liked -> mainViewModel.toggleLike(post, liked) },
+                                onToggleLike = { post, current, target -> mainViewModel.reactToPost(post, current, target) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
                                 onAddComment = { post, text -> mainViewModel.addComment(post, text) },
@@ -1216,7 +1212,7 @@ private fun AuthenticatedTjShell(
                                 },
                                 onCancelVideoUpload = { mainViewModel.cancelVideoUpload() },
                                 onResetVideoUploadState = { mainViewModel.resetVideoUploadState() },
-                                onToggleVideoLike = { video, liked -> mainViewModel.toggleVideoLike(video, liked) },
+                                onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
                                 onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
@@ -1493,14 +1489,14 @@ private fun AuthenticatedTjShell(
                                         drawableResId = R.drawable.tj_creator_photo
                                     )
                                 },
-                                onToggleLike = { post, liked -> mainViewModel.toggleLike(post, liked) },
+                                onToggleLike = { post, current, target -> mainViewModel.reactToPost(post, current, target) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
                                 onAddComment = { post, text -> mainViewModel.addComment(post, text) },
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
-                                onToggleVideoLike = { video, liked -> mainViewModel.toggleVideoLike(video, liked) },
+                                onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
                                 onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
@@ -1553,14 +1549,14 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.openDirectChat(target.userId, openChatById)
                                 },
                                 onOpenGroup = openChatById,
-                                onToggleLike = { post, liked -> mainViewModel.toggleLike(post, liked) },
+                                onToggleLike = { post, current, target -> mainViewModel.reactToPost(post, current, target) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
                                 onAddComment = { post, text -> mainViewModel.addComment(post, text) },
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
-                                onToggleVideoLike = { video, liked -> mainViewModel.toggleVideoLike(video, liked) },
+                                onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
                                 onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
@@ -1621,7 +1617,7 @@ private fun AuthenticatedTjShell(
                                 },
                                 onCancelReelUpload = { mainViewModel.cancelReelUpload() },
                                 onResetReelUploadState = { mainViewModel.resetReelUploadState() },
-                                onToggleReelLike = { reel, liked -> mainViewModel.toggleReelLike(reel, liked) },
+                                onToggleReelLike = { reel, current, target -> mainViewModel.reactToReel(reel, current, target) },
                                 onOpenReelComments = { reel -> mainViewModel.selectReelForComments(reel.id) },
                                 onCloseReelComments = { mainViewModel.selectReelForComments(null) },
                                 onAddReelComment = { reel, text -> mainViewModel.addReelComment(reel, text) },
@@ -1750,14 +1746,14 @@ private fun AuthenticatedTjShell(
                                 onAcceptRequest = { req -> mainViewModel.acceptFriendRequest(req) },
                                 onRemoveFriendship = { id -> mainViewModel.removeFriendship(id) },
                                 onToggleBlock = { mainViewModel.toggleBlockUser(targetUid, blockedSet.toList()) },
-                                onToggleLike = { post, liked -> mainViewModel.toggleLike(post, liked) },
+                                onToggleLike = { post, current, target -> mainViewModel.reactToPost(post, current, target) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
                                 onAddComment = { post, text -> mainViewModel.addComment(post, text) },
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
-                                onToggleVideoLike = { video, liked -> mainViewModel.toggleVideoLike(video, liked) },
+                                onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
                                 onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },

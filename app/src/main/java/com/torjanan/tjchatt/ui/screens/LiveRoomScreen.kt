@@ -245,7 +245,7 @@ fun LiveRoomScreen(
             is UiState.Success -> {
                 if (stream == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("Broadcast not found.", color = Color.White)
+                        Text("LIVE room not found.", color = Color.White)
                     }
                 } else {
                     val activeFilter = LiveFilterPreset.fromId(stream.filterPreset)
@@ -271,9 +271,9 @@ fun LiveRoomScreen(
                                 hostAvatarUrl = stream.hostAvatarUrl,
                                 coverBase64 = stream.coverBase64,
                                 cameraOffReason = if (stream.cameraEnabled) {
-                                    "${stream.hostName} is broadcasting LIVE • ${activeFilter.label}"
+                                    "LIVE chat room • host video streaming coming soon"
                                 } else {
-                                    "Host camera paused • Audio LIVE"
+                                    "LIVE chat room • host video streaming coming soon"
                                 }
                             )
                             com.torjanan.tjchatt.ui.components.LiveFilterOverlay(preset = activeFilter)

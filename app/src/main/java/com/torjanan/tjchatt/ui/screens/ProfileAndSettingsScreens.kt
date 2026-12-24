@@ -113,6 +113,7 @@ import com.torjanan.tjchatt.core.LocalAppPreferences
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.Conversation
+import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.Friendship
 import com.torjanan.tjchatt.data.model.Post
@@ -161,24 +162,24 @@ fun ProfileScreen(
     allProfiles: List<PublicProfile>,
     conversations: List<Conversation>,
     myPosts: List<Post>,
-    likedPostIds: Set<String>,
+    likedPostIds: Map<String, HeartReaction>,
     commentsState: UiState<List<PostComment>>,
     myVideos: List<VideoPost>,
-    likedVideoIds: Set<String>,
+    likedVideoIds: Map<String, HeartReaction>,
     videoCommentsState: UiState<List<VideoComment>>,
     friendsCount: Int,
     storiesCount: Int,
     onOpenSettings: () -> Unit,
     onUpdateProfile: (String, String, String, Uri?) -> Unit,
     onUseCreatorPhoto: (String, String, String) -> Unit,
-    onToggleLike: (Post, Boolean) -> Unit,
+    onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
     onAddComment: (Post, String) -> Unit,
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
-    onToggleVideoLike: (VideoPost, Boolean) -> Unit,
+    onToggleVideoLike: (VideoPost, HeartReaction?, HeartReaction?) -> Unit,
     onOpenVideoComments: (VideoPost) -> Unit,
     onCloseVideoComments: () -> Unit,
     onAddVideoComment: (VideoPost, String) -> Unit,
@@ -475,11 +476,12 @@ fun ProfileScreen(
                                 PostCard(
                                     post = post,
                                     isLiked = post.id in likedPostIds,
+                                    currentReaction = likedPostIds[post.id],
                                     isOwnPost = post.authorId == currentUserId,
                                     authorProfile = profileById[post.authorId] ?: profile,
                                     isSaved = post.id in savedPostIds,
                                     onSaveClick = onToggleSavePost?.let { cb -> { cb(post.id) } },
-                                    onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                                    onReact = { target -> onToggleLike(post, likedPostIds[post.id], target) },
                                     onCommentClick = {
                                         activeCommentsPost = post
                                         onOpenComments(post)
@@ -593,6 +595,7 @@ fun ProfileScreen(
                                 VideoFeedCard(
                                     video = video,
                                     isLiked = video.id in likedVideoIds,
+                                    currentReaction = likedVideoIds[video.id],
                                     isOwnVideo = video.authorId == currentUserId,
                                     isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
                                     authorProfile = profileById[video.authorId] ?: profile,
@@ -601,7 +604,7 @@ fun ProfileScreen(
                                         activeInlineVideoId = null
                                         fullScreenVideo = video
                                     },
-                                    onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
+                                    onReact = { target -> onToggleVideoLike(video, likedVideoIds[video.id], target) },
                                     onCommentClick = {
                                         activeCommentsVideo = video
                                         onOpenVideoComments(video)
@@ -633,11 +636,12 @@ fun ProfileScreen(
                                 PostCard(
                                     post = post,
                                     isLiked = post.id in likedPostIds,
+                                    currentReaction = likedPostIds[post.id],
                                     isOwnPost = post.authorId == currentUserId,
                                     authorProfile = profileById[post.authorId],
                                     isSaved = post.id in savedPostIds,
                                     onSaveClick = onToggleSavePost?.let { cb -> { cb(post.id) } },
-                                    onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                                    onReact = { target -> onToggleLike(post, likedPostIds[post.id], target) },
                                     onCommentClick = {
                                         activeCommentsPost = post
                                         onOpenComments(post)
@@ -733,8 +737,9 @@ fun ProfileScreen(
             video = latest,
             authorProfile = profileById[latest.authorId] ?: profile,
             isLiked = latest.id in likedVideoIds,
+            currentReaction = likedVideoIds[latest.id],
             onDismiss = { fullScreenVideo = null },
-            onLikeClick = { onToggleVideoLike(latest, latest.id in likedVideoIds) },
+            onReact = { target -> onToggleVideoLike(latest, likedVideoIds[latest.id], target) },
             onCommentClick = {
                 activeCommentsVideo = latest
                 onOpenVideoComments(latest)
@@ -763,9 +768,9 @@ fun UserProfileScreen(
     userVideos: List<VideoPost>,
     conversations: List<Conversation>,
     friendship: Friendship?,
-    likedPostIds: Set<String>,
+    likedPostIds: Map<String, HeartReaction>,
     commentsState: UiState<List<PostComment>>,
-    likedVideoIds: Set<String>,
+    likedVideoIds: Map<String, HeartReaction>,
     videoCommentsState: UiState<List<VideoComment>>,
     isBlocked: Boolean,
     onBack: () -> Unit,
@@ -776,14 +781,14 @@ fun UserProfileScreen(
     onAcceptRequest: (Friendship) -> Unit,
     onRemoveFriendship: (String) -> Unit,
     onToggleBlock: () -> Unit,
-    onToggleLike: (Post, Boolean) -> Unit,
+    onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
     onAddComment: (Post, String) -> Unit,
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
-    onToggleVideoLike: (VideoPost, Boolean) -> Unit,
+    onToggleVideoLike: (VideoPost, HeartReaction?, HeartReaction?) -> Unit,
     onOpenVideoComments: (VideoPost) -> Unit,
     onCloseVideoComments: () -> Unit,
     onAddVideoComment: (VideoPost, String) -> Unit,
@@ -1125,9 +1130,10 @@ fun UserProfileScreen(
                         PostCard(
                             post = post,
                             isLiked = post.id in likedPostIds,
+                            currentReaction = likedPostIds[post.id],
                             isOwnPost = post.authorId == currentUserId,
                             authorProfile = profile,
-                            onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                            onReact = { target -> onToggleLike(post, likedPostIds[post.id], target) },
                             onCommentClick = {
                                 activeCommentsPost = post
                                 onOpenComments(post)
@@ -1152,6 +1158,7 @@ fun UserProfileScreen(
                         VideoFeedCard(
                             video = video,
                             isLiked = video.id in likedVideoIds,
+                            currentReaction = likedVideoIds[video.id],
                             isOwnVideo = video.authorId == currentUserId,
                             isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
                             authorProfile = profile,
@@ -1160,7 +1167,7 @@ fun UserProfileScreen(
                                 activeInlineVideoId = null
                                 fullScreenVideo = video
                             },
-                            onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
+                            onReact = { target -> onToggleVideoLike(video, likedVideoIds[video.id], target) },
                             onCommentClick = {
                                 activeCommentsVideo = video
                                 onOpenVideoComments(video)
@@ -1241,8 +1248,9 @@ fun UserProfileScreen(
             video = latest,
             authorProfile = profile,
             isLiked = latest.id in likedVideoIds,
+            currentReaction = likedVideoIds[latest.id],
             onDismiss = { fullScreenVideo = null },
-            onLikeClick = { onToggleVideoLike(latest, latest.id in likedVideoIds) },
+            onReact = { target -> onToggleVideoLike(latest, likedVideoIds[latest.id], target) },
             onCommentClick = {
                 activeCommentsVideo = latest
                 onOpenVideoComments(latest)

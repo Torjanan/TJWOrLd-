@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.Conversation
+import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.Friendship
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PostComment
@@ -121,9 +122,9 @@ fun SearchScreen(
     videos: List<VideoPost>,
     conversations: List<Conversation>,
     friendships: List<Friendship>,
-    likedPostIds: Set<String>,
+    likedPostIds: Map<String, HeartReaction>,
     commentsState: UiState<List<PostComment>>,
-    likedVideoIds: Set<String>,
+    likedVideoIds: Map<String, HeartReaction>,
     videoCommentsState: UiState<List<VideoComment>>,
     isRefreshingDirectory: Boolean,
     onRefreshDirectory: () -> Unit,
@@ -133,14 +134,14 @@ fun SearchScreen(
     onRemoveFriendship: (String) -> Unit,
     onMessageUser: (PublicProfile) -> Unit,
     onOpenGroup: (String) -> Unit,
-    onToggleLike: (Post, Boolean) -> Unit,
+    onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
     onAddComment: (Post, String) -> Unit,
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
-    onToggleVideoLike: (VideoPost, Boolean) -> Unit,
+    onToggleVideoLike: (VideoPost, HeartReaction?, HeartReaction?) -> Unit,
     onOpenVideoComments: (VideoPost) -> Unit,
     onCloseVideoComments: () -> Unit,
     onAddVideoComment: (VideoPost, String) -> Unit,
@@ -394,9 +395,10 @@ fun SearchScreen(
                                     PostCard(
                                         post = post,
                                         isLiked = post.id in likedPostIds,
+                                        currentReaction = likedPostIds[post.id],
                                         isOwnPost = post.authorId == currentUserId,
                                         authorProfile = profileById[post.authorId],
-                                        onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                                        onReact = { target -> onToggleLike(post, likedPostIds[post.id], target) },
                                         onCommentClick = {
                                             activeCommentsPost = post
                                             onOpenComments(post)
@@ -428,6 +430,7 @@ fun SearchScreen(
                                     VideoFeedCard(
                                         video = video,
                                         isLiked = video.id in likedVideoIds,
+                                        currentReaction = likedVideoIds[video.id],
                                         isOwnVideo = video.authorId == currentUserId,
                                         isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
                                         authorProfile = profileById[video.authorId],
@@ -436,7 +439,7 @@ fun SearchScreen(
                                             activeInlineVideoId = null
                                             fullScreenVideo = video
                                         },
-                                        onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
+                                        onReact = { target -> onToggleVideoLike(video, likedVideoIds[video.id], target) },
                                         onCommentClick = {
                                             activeCommentsVideo = video
                                             onOpenVideoComments(video)
@@ -570,8 +573,9 @@ fun SearchScreen(
             video = latest,
             authorProfile = profileById[latest.authorId],
             isLiked = latest.id in likedVideoIds,
+            currentReaction = likedVideoIds[latest.id],
             onDismiss = { fullScreenVideo = null },
-            onLikeClick = { onToggleVideoLike(latest, latest.id in likedVideoIds) },
+            onReact = { target -> onToggleVideoLike(latest, likedVideoIds[latest.id], target) },
             onCommentClick = {
                 activeCommentsVideo = latest
                 onOpenVideoComments(latest)

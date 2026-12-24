@@ -8,6 +8,8 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
+import com.torjanan.tjchatt.data.model.HeartReaction
+import com.torjanan.tjchatt.data.model.ReactionPlanner
 import com.torjanan.tjchatt.data.model.LikedVideo
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.VideoComment
@@ -119,16 +121,19 @@ class VideoFeedRepository(
         )
     }
 
-    fun observeLikedVideoIds(uid: String): Flow<Set<String>> = flow {
+    fun observeLikedVideoIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
         val path = "users/$uid/liked_videos"
         emitAll(
             db.collection("users").document(uid).collection("liked_videos")
+                .limit(500)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(LikedVideo::class.java)
-                        .map { it.videoId.ifBlank { it.id } }
-                        .filter { it.isNotBlank() }
-                        .toSet()
+                        .mapNotNull { liked ->
+                            val id = liked.videoId.ifBlank { liked.id }
+                            if (id.isBlank()) null else id to HeartReaction.fromKey(liked.reaction)
+                        }
+                        .toMap()
                 }
                 .logAndRethrow(uid, path)
         )
@@ -139,6 +144,7 @@ class VideoFeedRepository(
         emitAll(
             db.collection("videos").document(videoId).collection("comments")
                 .whereEqualTo("videoVisibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING).limit(200)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(VideoComment::class.java)
@@ -324,6 +330,7 @@ class VideoFeedRepository(
                 "durationMs" to resolvedDurationMs,
                 "visibility" to "public",
                 "likesCount" to 0L,
+                "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,
                 "sharesCount" to 0L,
                 "createdAt" to FieldValue.serverTimestamp(),
@@ -367,55 +374,61 @@ class VideoFeedRepository(
         }
     }
 
-    suspend fun toggleVideoLike(
-        video: VideoPost,
-        currentlyLiked: Boolean,
+    suspend fun reactToVideo(
+        item: VideoPost,
+        current: HeartReaction?,
+        target: HeartReaction?,
         actorName: String
     ): Result<Unit> {
-        val videoId = video.id
+        val itemId = item.id
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val path = "videos/$videoId"
+        val path = "videos/$itemId"
         return try {
-            val videoRef = db.collection("videos").document(videoId)
-            val likeRef = db.collection("users").document(uid).collection("liked_videos").document(videoId)
+            val plan = ReactionPlanner.plan(current, target, item.likesCount, item.reactionCounts)
+            if (plan.action == ReactionPlanner.Action.NONE) return Result.success(Unit)
+            val itemRef = db.collection("videos").document(itemId)
+            val likeRef = db.collection("users").document(uid).collection("liked_videos").document(itemId)
             val batch = db.batch()
-            if (currentlyLiked) {
-                batch.delete(likeRef)
-                if (video.likesCount > 0L) {
-                    batch.update(
-                        videoRef,
-                        mapOf(
-                            "likesCount" to FieldValue.increment(-1),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-            } else {
-                batch.set(
+            when (plan.action) {
+                ReactionPlanner.Action.ADD -> batch.set(
                     likeRef,
                     mapOf(
-                        "videoId" to videoId,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                batch.update(
-                    videoRef,
-                    mapOf(
-                        "likesCount" to FieldValue.increment(1),
+                        "videoId" to itemId,
+                        "reaction" to target!!.key,
+                        "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+                ReactionPlanner.Action.SWITCH -> batch.update(
+                    likeRef,
+                    mapOf(
+                        "reaction" to target!!.key,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                ReactionPlanner.Action.REMOVE -> batch.delete(likeRef)
+                ReactionPlanner.Action.NONE -> Unit
             }
+            val updates = mutableMapOf<String, Any>(
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (plan.likesDelta != 0L) {
+                updates["likesCount"] = FieldValue.increment(plan.likesDelta)
+            }
+            plan.countDeltas.forEach { (reaction, delta) ->
+                updates["reactionCounts.${reaction.key}"] = FieldValue.increment(delta)
+            }
+            batch.update(itemRef, updates)
             batch.commit().await()
 
-            if (!currentlyLiked && video.authorId != uid && video.authorId.isNotBlank()) {
+            if (plan.action == ReactionPlanner.Action.ADD && item.authorId != uid && item.authorId.isNotBlank()) {
                 socialRepository.sendNotification(
-                    recipientId = video.authorId,
+                    recipientId = item.authorId,
                     senderName = actorName,
                     type = "video_like",
                     title = "Video Liked",
-                    body = "$actorName liked your video \"${video.caption.take(40)}\"",
-                    targetId = videoId
+                    body = "$actorName reacted ${target!!.emoji} to your video \"${item.caption.take(40)}\"",
+                    targetId = itemId
                 )
             }
             Result.success(Unit)

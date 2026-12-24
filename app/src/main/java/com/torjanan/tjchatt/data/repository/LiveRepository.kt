@@ -848,17 +848,7 @@ class LiveRepository(
                     )
                 ).await()
             }
-            // Keep own followingCount roughly in sync without blocking if count differs
-            runCatching {
-                val delta = if (currentlyFollowing) -1L else 1L
-                val next = (currentUser.followingCount + delta).coerceAtLeast(0L)
-                db.collection("public_profiles").document(uid).update(
-                    mapOf(
-                        "followingCount" to next,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
+            // followingCount is derived client-side; rules block counter writes.
             Result.success(!currentlyFollowing)
         } catch (e: CancellationException) {
             throw e
@@ -917,6 +907,7 @@ class LiveRepository(
                 "content" to summaryText,
                 "visibility" to "public",
                 "likesCount" to 0L,
+                "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,
                 "sharesCount" to 0L,
                 "createdAt" to FieldValue.serverTimestamp(),

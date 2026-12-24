@@ -15,6 +15,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -65,6 +67,7 @@ import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -141,6 +144,7 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.Conversation
+import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PostComment
@@ -195,11 +199,11 @@ fun HomeFeedScreen(
     acceptedFriendIds: Set<String>,
     conversations: List<Conversation>,
     postsState: UiState<List<Post>>,
-    likedPostIds: Set<String>,
+    likedPostIds: Map<String, HeartReaction>,
     storiesState: UiState<List<Story>>,
     commentsState: UiState<List<PostComment>>,
     videosState: UiState<List<VideoPost>>,
-    likedVideoIds: Set<String>,
+    likedVideoIds: Map<String, HeartReaction>,
     videoCommentsState: UiState<List<VideoComment>>,
     videoUploadState: VideoUploadState,
     requestedFeedTab: Int? = null,
@@ -210,7 +214,7 @@ fun HomeFeedScreen(
     onOpenAi: () -> Unit = {},
     onOpenSearch: () -> Unit,
     onCreatePost: (String, Uri?, Boolean) -> Unit,
-    onToggleLike: (Post, Boolean) -> Unit,
+    onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
     onAddComment: (Post, String) -> Unit,
@@ -220,7 +224,7 @@ fun HomeFeedScreen(
     onUploadVideo: (Uri, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit,
     onCancelVideoUpload: () -> Unit,
     onResetVideoUploadState: () -> Unit,
-    onToggleVideoLike: (VideoPost, Boolean) -> Unit,
+    onToggleVideoLike: (VideoPost, HeartReaction?, HeartReaction?) -> Unit,
     onOpenVideoComments: (VideoPost) -> Unit,
     onCloseVideoComments: () -> Unit,
     onAddVideoComment: (VideoPost, String) -> Unit,
@@ -940,6 +944,7 @@ fun HomeFeedScreen(
                                         VideoFeedCard(
                                             video = video,
                                             isLiked = video.id in likedVideoIds,
+                                            currentReaction = likedVideoIds[video.id],
                                             isOwnVideo = video.authorId == currentUserId,
                                             isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
                                             authorProfile = profileById[video.authorId],
@@ -948,7 +953,7 @@ fun HomeFeedScreen(
                                                 activeInlineVideoId = null
                                                 fullScreenVideo = video
                                             },
-                                            onLikeClick = { onToggleVideoLike(video, video.id in likedVideoIds) },
+                                            onReact = { target -> onToggleVideoLike(video, likedVideoIds[video.id], target) },
                                             onCommentClick = {
                                                 activeCommentsVideo = video
                                                 onOpenVideoComments(video)
@@ -1048,13 +1053,14 @@ fun HomeFeedScreen(
                                         PostCard(
                                             post = post,
                                             isLiked = post.id in likedPostIds,
+                                            currentReaction = likedPostIds[post.id],
                                             isOwnPost = post.authorId == currentUserId,
                                             authorProfile = profileById[post.authorId],
                                             isSaved = post.id in savedPostIds,
                                             onSaveClick = onToggleSavePost?.let { toggleSave -> { toggleSave(post.id) } },
                                             isAuthorLive = liveHostStream != null,
                                             onLiveBadgeClick = liveHostStream?.let { live -> { onWatchLive(live.id) } },
-                                            onLikeClick = { onToggleLike(post, post.id in likedPostIds) },
+                                            onReact = { target -> onToggleLike(post, likedPostIds[post.id], target) },
                                             onCommentClick = {
                                                 activeCommentsPost = post
                                                 onOpenComments(post)
@@ -1214,8 +1220,9 @@ fun HomeFeedScreen(
             video = latestVideo,
             authorProfile = profileById[latestVideo.authorId],
             isLiked = latestVideo.id in likedVideoIds,
+            currentReaction = likedVideoIds[latestVideo.id],
             onDismiss = { fullScreenVideo = null },
-            onLikeClick = { onToggleVideoLike(latestVideo, latestVideo.id in likedVideoIds) },
+            onReact = { target -> onToggleVideoLike(latestVideo, likedVideoIds[latestVideo.id], target) },
             onCommentClick = {
                 activeCommentsVideo = latestVideo
                 onOpenVideoComments(latestVideo)
@@ -1245,10 +1252,22 @@ fun PostCommentsBottomSheet(
     onAuthorClick: (String) -> Unit
 ) {
     var commentText by rememberSaveable { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val commentsListState = rememberLazyListState()
+    val commentCount = (commentsState as? UiState.Success)?.data?.size ?: 0
+    LaunchedEffect(commentCount) {
+        if (commentCount > 0) commentsListState.animateScrollToItem(commentCount - 1)
+    }
+    // Full-height sheet + imePadding: input sits directly above the keyboard
+    // and the list shrinks instead of hiding underneath it.
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
@@ -1262,13 +1281,13 @@ fun PostCommentsBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp)
+                    .weight(1f)
             ) {
                 when (commentsState) {
                     is UiState.Loading -> {
                         CircularProgressIndicator(
                             modifier = Modifier.align(Alignment.Center),
-                            color = EmeraldPrimary
+                            color = RoyalPurple
                         )
                     }
                     is UiState.Error -> {
@@ -1288,8 +1307,9 @@ fun PostCommentsBottomSheet(
                             )
                         } else {
                             LazyColumn(
+                                state = commentsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(vertical = 8.dp)
+                                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
                             ) {
                                 itemsIndexed(list, key = { _, cmt -> "${cmt.id.ifBlank { "cmt" }}" }) { _, cmt ->
                                     val cmtAuthor = profileById[cmt.authorId]
@@ -1344,6 +1364,7 @@ fun PostCommentsBottomSheet(
                     onValueChange = { commentText = it },
                     placeholder = { Text("Write a comment...") },
                     singleLine = true,
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("comment_input")

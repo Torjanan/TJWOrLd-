@@ -240,7 +240,7 @@ fun GoLivePreScreen(
                         border = BorderStroke(1.dp, LiveCrimson)
                     ) {
                         Text(
-                            text = "Tap to grant Camera & Microphone access for live broadcast",
+                            text = "Camera preview is only on your phone for now — viewers join the LIVE chat room",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -499,7 +499,7 @@ fun GoLivePreScreen(
                                 Icon(Icons.Default.Sensors, contentDescription = null, tint = Color.White)
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Start LIVE Broadcast",
+                                    text = "Start LIVE Room",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White

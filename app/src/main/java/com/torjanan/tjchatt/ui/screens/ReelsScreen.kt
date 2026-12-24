@@ -29,6 +29,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -78,6 +80,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -145,11 +148,13 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.Conversation
+import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.ReelComment
 import com.torjanan.tjchatt.data.model.ReelItem
 import com.torjanan.tjchatt.data.repository.ReelsRepository
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
+import com.torjanan.tjchatt.ui.components.HeartReactionButton
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
@@ -176,7 +181,7 @@ fun ReelsScreen(
     profiles: List<PublicProfile>,
     conversations: List<Conversation>,
     reelsState: UiState<List<ReelItem>>,
-    likedReelIds: Set<String>,
+    likedReelIds: Map<String, HeartReaction>,
     reelCommentsState: UiState<List<ReelComment>>,
     reelUploadState: VideoUploadState,
     initialReelId: String? = null,
@@ -186,7 +191,7 @@ fun ReelsScreen(
     onUploadReel: (Uri, String, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit,
     onCancelReelUpload: () -> Unit,
     onResetReelUploadState: () -> Unit,
-    onToggleReelLike: (ReelItem, Boolean) -> Unit,
+    onToggleReelLike: (ReelItem, HeartReaction?, HeartReaction?) -> Unit,
     onOpenReelComments: (ReelItem) -> Unit,
     onCloseReelComments: () -> Unit,
     onAddReelComment: (ReelItem, String) -> Unit,
@@ -496,13 +501,14 @@ fun ReelsScreen(
                             },
                             onDoubleTapLike = {
                                 if (!isLiked) {
-                                    onToggleReelLike(reel, false)
+                                    onToggleReelLike(reel, null, HeartReaction.RED)
                                 }
                             },
                             onRetryPlayback = {
                                 retryNonce += 1L
                             },
-                            onLikeClick = { onToggleReelLike(reel, isLiked) },
+                            currentReaction = likedReelIds[reel.id],
+                            onReact = { target -> onToggleReelLike(reel, likedReelIds[reel.id], target) },
                             onCommentClick = {
                                 activeCommentsReel = reel
                                 onOpenReelComments(reel)
@@ -752,6 +758,8 @@ private fun ReelPagerPage(
     player: ExoPlayer?,
     zoomToFill: Boolean,
     isLiked: Boolean,
+    currentReaction: HeartReaction? = null,
+    onReact: (HeartReaction?) -> Unit = {},
     isOwnReel: Boolean,
     isMuted: Boolean,
     isActivelyPlaying: Boolean,
@@ -762,7 +770,6 @@ private fun ReelPagerPage(
     onTapTogglePlay: () -> Unit,
     onDoubleTapLike: () -> Unit,
     onRetryPlayback: () -> Unit,
-    onLikeClick: () -> Unit,
     onCommentClick: () -> Unit,
     onShareClick: () -> Unit,
     onToggleMute: () -> Unit,
@@ -956,7 +963,7 @@ private fun ReelPagerPage(
             Icon(
                 imageVector = Icons.Filled.Favorite,
                 contentDescription = "Liked Reel",
-                tint = YellowHeartGold,
+                tint = Color(0xFFFF2D55),
                 modifier = Modifier.size(96.dp)
             )
         }
@@ -1017,15 +1024,15 @@ private fun ReelPagerPage(
                 }
             }
 
-            // Like action + count (💛 Yellow Heart identity)
-            ReelRailActionButton(
-                icon = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                iconTint = if (isLiked) YellowHeartGold else Color.White,
-                countText = formatCompactCount(reel.likesCount),
-                contentDescription = if (isLiked) "Unlike Reel" else "Like Reel",
-                testTag = "reel_like_button_${reel.id}",
-                iconModifier = Modifier.scale(likeScale),
-                onClick = onLikeClick
+            // Heart reactions: tap = red, long-press = five hearts
+            HeartReactionButton(
+                current = currentReaction,
+                count = reel.likesCount,
+                reactionCounts = reel.reactionCounts,
+                onReact = onReact,
+                darkBackdrop = true,
+                compactRail = true,
+                modifier = Modifier.testTag("reel_like_button_${reel.id}")
             )
 
             // Comment action + count
@@ -1356,16 +1363,25 @@ private fun ReelCommentsBottomSheet(
     onAuthorClick: (String) -> Unit
 ) {
     var commentText by rememberSaveable { mutableStateOf("") }
+    val commentsListState = rememberLazyListState()
+    val commentCount = (commentsState as? UiState.Success)?.data?.size ?: 0
+    LaunchedEffect(commentCount) {
+        if (commentCount > 0) commentsListState.animateScrollToItem(commentCount - 1)
+    }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
+                .fillMaxHeight(0.92f)
                 .align(Alignment.CenterHorizontally)
                 .padding(horizontal = 16.dp)
-                .navigationBarsPadding()
                 .imePadding()
+                .navigationBarsPadding()
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1396,7 +1412,7 @@ private fun ReelCommentsBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(300.dp)
+                    .weight(1f)
             ) {
                 when (commentsState) {
                     is UiState.Loading -> {
@@ -1425,8 +1441,9 @@ private fun ReelCommentsBottomSheet(
                             )
                         } else {
                             LazyColumn(
+                                state = commentsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(vertical = 10.dp),
+                                contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 itemsIndexed(

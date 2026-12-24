@@ -193,7 +193,7 @@ fun ExploreUniverseScreen(
             UniversePortal(
                 id = "live",
                 title = "LIVE Stage",
-                subtitle = if (liveCount > 0) "$liveCount Live Now • Watch" else "Go LIVE & Watch Streams",
+                subtitle = if (liveCount > 0) "$liveCount Live Now • Watch" else "LIVE chat rooms",
                 icon = Icons.Filled.Sensors,
                 colors = listOf(LiveCrimson, LiveRose),
                 testTag = "portal_live",

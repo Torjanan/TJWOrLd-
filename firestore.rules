@@ -28,6 +28,55 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    // Heart reactions (🖤 ❤️ 💛 ❤️‍🩹 💔): per-user choice lives in the owner's
+    // liked_* doc; reactionCounts on the content is only a breakdown mirror.
+    function isValidHeartReaction(value) {
+      return value in ['black', 'red', 'yellow', 'bandaged', 'broken'];
+    }
+
+    function reactionCount(counts, key) {
+      return counts.get(key, 0);
+    }
+
+    function isValidReactionCounts(data) {
+      return !('reactionCounts' in data) || (
+        data.reactionCounts is map &&
+        data.reactionCounts.keys().hasOnly(['black', 'red', 'yellow', 'bandaged', 'broken']) &&
+        reactionCount(data.reactionCounts, 'black') is int && reactionCount(data.reactionCounts, 'black') >= 0 &&
+        reactionCount(data.reactionCounts, 'red') is int && reactionCount(data.reactionCounts, 'red') >= 0 &&
+        reactionCount(data.reactionCounts, 'yellow') is int && reactionCount(data.reactionCounts, 'yellow') >= 0 &&
+        reactionCount(data.reactionCounts, 'bandaged') is int && reactionCount(data.reactionCounts, 'bandaged') >= 0 &&
+        reactionCount(data.reactionCounts, 'broken') is int && reactionCount(data.reactionCounts, 'broken') >= 0
+      );
+    }
+
+    function reactionTotal(data) {
+      return ('reactionCounts' in data)
+        ? reactionCount(data.reactionCounts, 'black') + reactionCount(data.reactionCounts, 'red') +
+          reactionCount(data.reactionCounts, 'yellow') + reactionCount(data.reactionCounts, 'bandaged') +
+          reactionCount(data.reactionCounts, 'broken')
+        : 0;
+    }
+
+    // A reaction-count change is only believable with the matching liked_*
+    // transition in the same batch: add (+1 total), remove (0 or -1 total for
+    // legacy likes that were never counted per-heart), switch (same total, or
+    // +1 when a legacy like gets counted for the first time), otherwise none.
+    function reactionTransitionOk(before, after, likedBefore, likedAfter) {
+      let totalBefore = reactionTotal(before);
+      let totalAfter = reactionTotal(after);
+      return
+        (!likedBefore && !likedAfter && totalAfter == totalBefore) ||
+        (!likedBefore && likedAfter && after.likesCount == before.likesCount + 1 &&
+         totalAfter == totalBefore + 1) ||
+        (likedBefore && !likedAfter && after.likesCount >= before.likesCount - 1 &&
+         after.likesCount <= before.likesCount &&
+         totalAfter >= totalBefore - 1 && totalAfter <= totalBefore) ||
+        (likedBefore && likedAfter && after.likesCount == before.likesCount &&
+         (totalAfter == totalBefore ||
+          (totalAfter == totalBefore + 1 && totalBefore < before.likesCount)));
+    }
+
     // join() only succeeds when every element is a string, so this validates
     // all elements (not just [0]); the joined-length cap bounds each element.
     function isValidStringList(list, maxSize) {
@@ -74,7 +123,7 @@ service cloud.firestore {
              (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 160000)) &&
              (data.content.size() > 0 || ('photoBase64' in data && data.photoBase64.size() > 0)) &&
              data.visibility == 'public' &&
-             data.likesCount is int && data.likesCount >= 0 &&
+             data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.sharesCount is int && data.sharesCount >= 0 &&
              isValidTimestamp(data.createdAt) &&
@@ -212,7 +261,7 @@ service cloud.firestore {
              data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
              data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000 &&
              data.visibility == 'public' &&
-             data.likesCount is int && data.likesCount >= 0 &&
+             data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.sharesCount is int && data.sharesCount >= 0 &&
              isValidTimestamp(data.createdAt) &&
@@ -245,7 +294,7 @@ service cloud.firestore {
              data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
              data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 180000 &&
              data.visibility == 'public' &&
-             data.likesCount is int && data.likesCount >= 0 &&
+             data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.sharesCount is int && data.sharesCount >= 0 &&
              isValidTimestamp(data.createdAt) &&
@@ -435,10 +484,17 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().postId == postId &&
                        incoming().keys().hasAll(['postId', 'createdAt']) &&
+                       (!('reaction' in incoming()) || isValidHeartReaction(incoming().reaction)) &&
                        incoming().createdAt == request.time &&
-                       incoming().keys().hasOnly(['postId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['postId', 'reaction', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/posts/$(postId));
+
+      allow update: if isSignedIn() && request.auth.uid == userId &&
+                       incoming().postId == existing().postId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidHeartReaction(incoming().reaction) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(postId) && request.auth.uid == userId;
     }
@@ -452,9 +508,16 @@ service cloud.firestore {
                        incoming().videoId == videoId &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['videoId', 'createdAt']) &&
-                       incoming().keys().hasOnly(['videoId', 'createdAt']) &&
+                       (!('reaction' in incoming()) || isValidHeartReaction(incoming().reaction)) &&
+                       incoming().keys().hasOnly(['videoId', 'reaction', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/videos/$(videoId));
+
+      allow update: if isSignedIn() && request.auth.uid == userId &&
+                       incoming().videoId == existing().videoId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidHeartReaction(incoming().reaction) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(videoId) && request.auth.uid == userId;
     }
@@ -468,9 +531,16 @@ service cloud.firestore {
                        incoming().reelId == reelId &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['reelId', 'createdAt']) &&
-                       incoming().keys().hasOnly(['reelId', 'createdAt']) &&
+                       (!('reaction' in incoming()) || isValidHeartReaction(incoming().reaction)) &&
+                       incoming().keys().hasOnly(['reelId', 'reaction', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/reels/$(reelId));
+
+      allow update: if isSignedIn() && request.auth.uid == userId &&
+                       incoming().reelId == existing().reelId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidHeartReaction(incoming().reaction) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(reelId) && request.auth.uid == userId;
     }
@@ -571,12 +641,12 @@ service cloud.firestore {
 
       allow create: if isSignedIn() && isValidId(postId) &&
                        incoming().authorId == request.auth.uid &&
-                       incoming().likesCount == 0 &&
+                       incoming().likesCount == 0 && reactionTotal(incoming()) == 0 &&
                        incoming().commentsCount == 0 &&
                        incoming().sharesCount == 0 &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'content', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoBase64', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoBase64', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        isValidPost(incoming());
 
       allow update: if isSignedIn() && isValidId(postId) &&
@@ -586,7 +656,7 @@ service cloud.firestore {
                          (existing().authorId == request.auth.uid &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['content', 'photoBase64', 'visibility', 'updatedAt'])) ||
                          (existing().visibility == 'public' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'updatedAt']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'updatedAt']) &&
                           incoming().likesCount >= existing().likesCount - 1 &&
                           incoming().likesCount <= existing().likesCount + 1 &&
                           incoming().commentsCount >= existing().commentsCount &&
@@ -599,7 +669,10 @@ service cloud.firestore {
                             existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId))) ||
                            (incoming().likesCount == existing().likesCount - 1 &&
                             exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId)) &&
-                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId)))))
+                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId)))) &&
+                          reactionTransitionOk(existing(), incoming(),
+                            exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId)),
+                            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId))))
                        );
 
       allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
@@ -627,12 +700,12 @@ service cloud.firestore {
 
       allow create: if isSignedIn() && isValidId(videoId) &&
                        incoming().authorId == request.auth.uid &&
-                       incoming().likesCount == 0 &&
+                       incoming().likesCount == 0 && reactionTotal(incoming()) == 0 &&
                        incoming().commentsCount == 0 &&
                        incoming().sharesCount == 0 &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'description', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        isValidVideoPost(incoming());
 
       allow update: if isSignedIn() && isValidId(videoId) &&
@@ -644,7 +717,7 @@ service cloud.firestore {
                          (existing().authorId == request.auth.uid &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'description', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'updatedAt'])) ||
                          (existing().visibility == 'public' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'updatedAt']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'updatedAt']) &&
                           incoming().likesCount >= existing().likesCount - 1 &&
                           incoming().likesCount <= existing().likesCount + 1 &&
                           incoming().commentsCount >= existing().commentsCount - 1 &&
@@ -657,7 +730,10 @@ service cloud.firestore {
                             existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId))) ||
                            (incoming().likesCount == existing().likesCount - 1 &&
                             exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId)) &&
-                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId)))))
+                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId)))) &&
+                          reactionTransitionOk(existing(), incoming(),
+                            exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId)),
+                            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId))))
                        );
 
       allow delete: if isSignedIn() && isValidId(videoId) && existing().authorId == request.auth.uid;
@@ -685,12 +761,12 @@ service cloud.firestore {
 
       allow create: if isSignedIn() && isValidId(reelId) &&
                        incoming().authorId == request.auth.uid &&
-                       incoming().likesCount == 0 &&
+                       incoming().likesCount == 0 && reactionTotal(incoming()) == 0 &&
                        incoming().commentsCount == 0 &&
                        incoming().sharesCount == 0 &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        isValidReel(incoming());
 
       allow update: if isSignedIn() && isValidId(reelId) &&
@@ -702,7 +778,7 @@ service cloud.firestore {
                          (existing().authorId == request.auth.uid &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'musicTitle', 'musicArtist', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'updatedAt'])) ||
                          (existing().visibility == 'public' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'commentsCount', 'sharesCount', 'updatedAt']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'updatedAt']) &&
                           incoming().likesCount >= existing().likesCount - 1 &&
                           incoming().likesCount <= existing().likesCount + 1 &&
                           incoming().commentsCount >= existing().commentsCount - 1 &&
@@ -715,7 +791,10 @@ service cloud.firestore {
                             existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId))) ||
                            (incoming().likesCount == existing().likesCount - 1 &&
                             exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId)) &&
-                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId)))))
+                            !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId)))) &&
+                          reactionTransitionOk(existing(), incoming(),
+                            exists(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId)),
+                            existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId))))
                        );
 
       allow delete: if isSignedIn() && isValidId(reelId) && existing().authorId == request.auth.uid;
@@ -943,7 +1022,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(streamId) &&
                        incoming().hostId == request.auth.uid &&
                        incoming().status == 'live' &&
-                       incoming().likesCount == 0 &&
+                       incoming().likesCount == 0 && reactionTotal(incoming()) == 0 &&
                        incoming().giftsCount == 0 &&
                        incoming().giftsCoins == 0 &&
                        incoming().viewerCount >= 0 &&

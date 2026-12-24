@@ -10,6 +10,8 @@ import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
 import com.torjanan.tjchatt.data.model.AppNotification
 import com.torjanan.tjchatt.data.model.Friendship
+import com.torjanan.tjchatt.data.model.HeartReaction
+import com.torjanan.tjchatt.data.model.ReactionPlanner
 import com.torjanan.tjchatt.data.model.LikedPost
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PostComment
@@ -401,25 +403,6 @@ class SocialRepository(
         }
     }
 
-    suspend fun syncFriendsCount(count: Int): Result<Unit> {
-        val uid = auth.currentUser?.uid ?: return Result.success(Unit)
-        val path = "public_profiles/$uid"
-        return try {
-            db.collection("public_profiles").document(uid)
-                .update(
-                    mapOf(
-                        "friendsCount" to count.coerceAtLeast(0).toLong(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
 
     fun observeFeedPosts(uid: String): Flow<List<Post>> = flow {
         val path = "posts"
@@ -436,16 +419,19 @@ class SocialRepository(
         )
     }
 
-    fun observeLikedPostIds(uid: String): Flow<Set<String>> = flow {
+    fun observeLikedPostIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
         val path = "users/$uid/liked_posts"
         emitAll(
             db.collection("users").document(uid).collection("liked_posts")
+                .limit(500)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(LikedPost::class.java)
-                        .map { it.postId.ifBlank { it.id } }
-                        .filter { it.isNotBlank() }
-                        .toSet()
+                        .mapNotNull { liked ->
+                            val id = liked.postId.ifBlank { liked.id }
+                            if (id.isBlank()) null else id to HeartReaction.fromKey(liked.reaction)
+                        }
+                        .toMap()
                 }
                 .logAndRethrow(uid, path)
         )
@@ -473,6 +459,7 @@ class SocialRepository(
                 "content" to trimmed,
                 "visibility" to "public",
                 "likesCount" to 0L,
+                "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,
                 "sharesCount" to 0L,
                 "createdAt" to FieldValue.serverTimestamp(),
@@ -495,55 +482,61 @@ class SocialRepository(
         }
     }
 
-    suspend fun togglePostLike(
-        post: Post,
-        currentlyLiked: Boolean,
+    suspend fun reactToPost(
+        item: Post,
+        current: HeartReaction?,
+        target: HeartReaction?,
         actorName: String
     ): Result<Unit> {
-        val postId = post.id
+        val itemId = item.id
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val path = "posts/$postId"
+        val path = "posts/$itemId"
         return try {
-            val postRef = db.collection("posts").document(postId)
-            val likeRef = db.collection("users").document(uid).collection("liked_posts").document(postId)
+            val plan = ReactionPlanner.plan(current, target, item.likesCount, item.reactionCounts)
+            if (plan.action == ReactionPlanner.Action.NONE) return Result.success(Unit)
+            val itemRef = db.collection("posts").document(itemId)
+            val likeRef = db.collection("users").document(uid).collection("liked_posts").document(itemId)
             val batch = db.batch()
-            if (currentlyLiked) {
-                batch.delete(likeRef)
-                if (post.likesCount > 0L) {
-                    batch.update(
-                        postRef,
-                        mapOf(
-                            "likesCount" to FieldValue.increment(-1),
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                    )
-                }
-            } else {
-                batch.set(
+            when (plan.action) {
+                ReactionPlanner.Action.ADD -> batch.set(
                     likeRef,
                     mapOf(
-                        "postId" to postId,
-                        "createdAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                batch.update(
-                    postRef,
-                    mapOf(
-                        "likesCount" to FieldValue.increment(1),
+                        "postId" to itemId,
+                        "reaction" to target!!.key,
+                        "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+                ReactionPlanner.Action.SWITCH -> batch.update(
+                    likeRef,
+                    mapOf(
+                        "reaction" to target!!.key,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                ReactionPlanner.Action.REMOVE -> batch.delete(likeRef)
+                ReactionPlanner.Action.NONE -> Unit
             }
+            val updates = mutableMapOf<String, Any>(
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (plan.likesDelta != 0L) {
+                updates["likesCount"] = FieldValue.increment(plan.likesDelta)
+            }
+            plan.countDeltas.forEach { (reaction, delta) ->
+                updates["reactionCounts.${reaction.key}"] = FieldValue.increment(delta)
+            }
+            batch.update(itemRef, updates)
             batch.commit().await()
 
-            if (!currentlyLiked && post.authorId != uid && post.authorId.isNotBlank()) {
+            if (plan.action == ReactionPlanner.Action.ADD && item.authorId != uid && item.authorId.isNotBlank()) {
                 sendNotification(
-                    recipientId = post.authorId,
+                    recipientId = item.authorId,
                     senderName = actorName,
                     type = "like",
                     title = "New Like",
-                    body = "$actorName liked your post",
-                    targetId = postId
+                    body = "$actorName reacted ${target!!.emoji} to your post",
+                    targetId = itemId
                 )
             }
             Result.success(Unit)
@@ -593,6 +586,7 @@ class SocialRepository(
         emitAll(
             db.collection("posts").document(postId).collection("comments")
                 .whereEqualTo("postVisibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING).limit(200)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(PostComment::class.java)
@@ -947,6 +941,7 @@ class SocialRepository(
         emitAll(
             db.collection("friendships")
                 .whereArrayContains("participantUids", uid)
+                .limit(500)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(Friendship::class.java)

@@ -6,6 +6,69 @@ import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
+/**
+ * Heart reactions Abdul asked for on the Like option. Stored by [key] in the
+ * per-user liked_* document; legacy likes without a key read as [RED].
+ */
+enum class HeartReaction(val key: String, val emoji: String, val label: String) {
+    BLACK("black", "🖤", "Black heart"),
+    RED("red", "❤️", "Red heart"),
+    YELLOW("yellow", "💛", "Yellow heart"),
+    BANDAGED("bandaged", "❤️‍🩹", "Bandaged heart"),
+    BROKEN("broken", "💔", "Broken heart");
+
+    companion object {
+        fun fromKey(key: String?): HeartReaction =
+            entries.firstOrNull { it.key == key } ?: RED
+
+        /** Non-zero breakdown, most-used first, for like-count labels. */
+        fun breakdown(counts: Map<String, Long>): List<Pair<HeartReaction, Long>> =
+            entries.mapNotNull { reaction ->
+                val count = counts[reaction.key] ?: 0L
+                if (count > 0L) reaction to count else null
+            }.sortedByDescending { it.second }
+    }
+}
+
+/**
+ * Pure reaction-transition planner shared by posts/videos/reels so the three
+ * repositories cannot drift. Tapping the same heart (or target == null)
+ * removes it; choosing another heart switches without changing the total.
+ * Legacy likes may have no per-heart count yet, so a missing count is never
+ * decremented below zero.
+ */
+object ReactionPlanner {
+    enum class Action { NONE, ADD, REMOVE, SWITCH }
+
+    data class Plan(
+        val action: Action,
+        val likesDelta: Long,
+        val countDeltas: Map<HeartReaction, Long>
+    )
+
+    fun plan(
+        current: HeartReaction?,
+        target: HeartReaction?,
+        likesCount: Long,
+        reactionCounts: Map<String, Long>
+    ): Plan = when {
+        current == null && target == null -> Plan(Action.NONE, 0L, emptyMap())
+        current == null && target != null ->
+            Plan(Action.ADD, 1L, mapOf(target to 1L))
+        current != null && (target == null || target == current) -> Plan(
+            Action.REMOVE,
+            if (likesCount > 0L) -1L else 0L,
+            if ((reactionCounts[current.key] ?: 0L) > 0L) mapOf(current to -1L) else emptyMap()
+        )
+        else -> {
+            val deltas = mutableMapOf<HeartReaction, Long>()
+            if ((reactionCounts[current!!.key] ?: 0L) > 0L) deltas[current] = -1L
+            deltas[target!!] = 1L
+            Plan(Action.SWITCH, 0L, deltas)
+        }
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class PublicProfile(
@@ -52,6 +115,7 @@ data class Post(
     val photoBase64: String = "",
     val visibility: String = "public",
     val likesCount: Long = 0L,
+    val reactionCounts: Map<String, Long> = emptyMap(),
     val commentsCount: Long = 0L,
     val sharesCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -63,6 +127,7 @@ data class Post(
 data class LikedPost(
     @DocumentId val id: String = "",
     val postId: String = "",
+    val reaction: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -225,6 +290,7 @@ data class VideoPost(
     val durationMs: Long = 0L,
     val visibility: String = "public",
     val likesCount: Long = 0L,
+    val reactionCounts: Map<String, Long> = emptyMap(),
     val commentsCount: Long = 0L,
     val sharesCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -236,6 +302,7 @@ data class VideoPost(
 data class LikedVideo(
     @DocumentId val id: String = "",
     val videoId: String = "",
+    val reaction: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -272,6 +339,7 @@ data class ReelItem(
     val durationMs: Long = 0L,
     val visibility: String = "public",
     val likesCount: Long = 0L,
+    val reactionCounts: Map<String, Long> = emptyMap(),
     val commentsCount: Long = 0L,
     val sharesCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -283,6 +351,7 @@ data class ReelItem(
 data class LikedReel(
     @DocumentId val id: String = "",
     val reelId: String = "",
+    val reaction: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 

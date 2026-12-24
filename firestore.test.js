@@ -1495,3 +1495,65 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
 
 
 
+
+test("Heart reactions: atomic add/switch/remove, owner-only, no forged counts", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const created = pastDate(10000);
+  const now = () => new Date();
+
+  await assertSucceeds(
+    aliceDb.collection("posts").doc("post_hearts").set({
+      authorId: ALICE_UID,
+      authorName: "Alice Khan",
+      authorHandle: "@alice",
+      content: "Hearts test",
+      visibility: "public",
+      likesCount: 0,
+      reactionCounts: {},
+      commentsCount: 0,
+      sharesCount: 0,
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  const likedRef = bobDb.collection("users").doc(BOB_UID).collection("liked_posts").doc("post_hearts");
+  const postRef = bobDb.collection("posts").doc("post_hearts");
+
+  // Add 🖤 atomically (liked doc + likesCount + reactionCounts in one batch)
+  const addBatch = bobDb.batch();
+  addBatch.set(likedRef, { postId: "post_hearts", reaction: "black", createdAt: now(), updatedAt: now() });
+  addBatch.update(postRef, { likesCount: 1, "reactionCounts.black": 1, updatedAt: now() });
+  await assertSucceeds(addBatch.commit());
+
+  // Switch 🖤 -> 💔 without changing the total
+  const switchBatch = bobDb.batch();
+  switchBatch.update(likedRef, { reaction: "broken", updatedAt: now() });
+  switchBatch.update(postRef, {
+    "reactionCounts.black": 0,
+    "reactionCounts.broken": 1,
+    updatedAt: now(),
+  });
+  await assertSucceeds(switchBatch.commit());
+
+  // Forged count without a liked-doc transition fails
+  await assertFails(postRef.update({ "reactionCounts.red": 99, updatedAt: now() }));
+  // Invalid heart value fails
+  await assertFails(likedRef.update({ reaction: "purple", updatedAt: now() }));
+  // Alice cannot change Bob's reaction
+  await assertFails(
+    aliceDb.collection("users").doc(BOB_UID).collection("liked_posts").doc("post_hearts")
+      .update({ reaction: "red", updatedAt: now() })
+  );
+
+  // Remove atomically
+  const removeBatch = bobDb.batch();
+  removeBatch.delete(likedRef);
+  removeBatch.update(postRef, {
+    likesCount: 0,
+    "reactionCounts.broken": 0,
+    updatedAt: now(),
+  });
+  await assertSucceeds(removeBatch.commit());
+});

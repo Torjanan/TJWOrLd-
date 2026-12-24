@@ -12,6 +12,7 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.AppNotification
+import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.CallSession
 import com.torjanan.tjchatt.data.model.ChatMessage
 import com.torjanan.tjchatt.data.model.Conversation
@@ -219,7 +220,7 @@ class MainViewModel(
         socialRepository.observeFeedPosts(currentUserId)
             .toUiStateFlow(TAG, "Failed to load newsfeed")
 
-    val likedPostIdsState: StateFlow<UiState<Set<String>>> =
+    val likedPostIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
         socialRepository.observeLikedPostIds(currentUserId)
             .toUiStateFlow(TAG, "Failed to load liked posts")
 
@@ -288,7 +289,7 @@ class MainViewModel(
         videoFeedRepository.observeVideos(currentUserId)
             .toUiStateFlow(TAG, "Failed to load video feed")
 
-    val likedVideoIdsState: StateFlow<UiState<Set<String>>> =
+    val likedVideoIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
         videoFeedRepository.observeLikedVideoIds(currentUserId)
             .toUiStateFlow(TAG, "Failed to load liked videos")
 
@@ -305,7 +306,7 @@ class MainViewModel(
         reelsRepository.observeReels(currentUserId)
             .toUiStateFlow(TAG, "Failed to load Reels")
 
-    val likedReelIdsState: StateFlow<UiState<Set<String>>> =
+    val likedReelIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
         reelsRepository.observeLikedReelIds(currentUserId)
             .toUiStateFlow(TAG, "Failed to load liked Reels")
 
@@ -423,11 +424,12 @@ class MainViewModel(
         }
     }
 
-    fun toggleVideoLike(video: VideoPost, isLiked: Boolean) {
+    fun reactToVideo(video: VideoPost, current: HeartReaction?, target: HeartReaction?) {
         viewModelScope.launch {
-            val result = videoFeedRepository.toggleVideoLike(
-                video = video,
-                currentlyLiked = isLiked,
+            val result = videoFeedRepository.reactToVideo(
+                item = video,
+                current = current,
+                target = target,
                 actorName = currentProfileOrDefault().displayName
             )
             result.onFailure {
@@ -599,11 +601,12 @@ class MainViewModel(
         }
     }
 
-    fun toggleReelLike(reel: ReelItem, isLiked: Boolean) {
+    fun reactToReel(reel: ReelItem, current: HeartReaction?, target: HeartReaction?) {
         viewModelScope.launch {
-            val result = reelsRepository.toggleReelLike(
-                reel = reel,
-                currentlyLiked = isLiked,
+            val result = reelsRepository.reactToReel(
+                item = reel,
+                current = current,
+                target = target,
                 actorName = currentProfileOrDefault().displayName
             )
             result.onFailure {
@@ -705,11 +708,12 @@ class MainViewModel(
         }
     }
 
-    fun toggleLike(post: Post, isLiked: Boolean) {
+    fun reactToPost(post: Post, current: HeartReaction?, target: HeartReaction?) {
         viewModelScope.launch {
-            val result = socialRepository.togglePostLike(
-                post = post,
-                currentlyLiked = isLiked,
+            val result = socialRepository.reactToPost(
+                item = post,
+                current = current,
+                target = target,
                 actorName = currentProfileOrDefault().displayName
             )
             result.onFailure {
@@ -1324,14 +1328,6 @@ class MainViewModel(
         }
     }
 
-    fun syncFriendsCount(acceptedCount: Int) {
-        val currentCount = (myProfileState.value as? UiState.Success)?.data?.friendsCount ?: return
-        if (currentCount.toInt() != acceptedCount) {
-            viewModelScope.launch {
-                socialRepository.syncFriendsCount(acceptedCount)
-            }
-        }
-    }
 
     suspend fun setOfflineBeforeSignOut() {
         socialRepository.updateOnlineStatus(false)

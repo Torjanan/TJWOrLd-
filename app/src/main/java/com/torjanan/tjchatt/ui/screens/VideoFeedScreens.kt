@@ -13,6 +13,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,6 +54,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -109,12 +113,13 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.Conversation
+import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.UserAvatar
-import com.torjanan.tjchatt.ui.components.YellowHeartButton
+import com.torjanan.tjchatt.ui.components.HeartReactionButton
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.EmeraldDark
@@ -130,12 +135,13 @@ import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 fun VideoFeedCard(
     video: VideoPost,
     isLiked: Boolean,
+    currentReaction: HeartReaction? = null,
+    onReact: (HeartReaction?) -> Unit = {},
     isOwnVideo: Boolean,
     isActivePlayer: Boolean,
     authorProfile: PublicProfile? = null,
     onPlayInline: () -> Unit,
     onOpenFullScreen: () -> Unit,
-    onLikeClick: () -> Unit,
     onCommentClick: () -> Unit,
     onShareClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -439,10 +445,11 @@ fun VideoFeedCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                YellowHeartButton(
-                    isLiked = isLiked,
+                HeartReactionButton(
+                    current = currentReaction,
                     count = video.likesCount,
-                    onClick = onLikeClick,
+                    reactionCounts = video.reactionCounts,
+                    onReact = onReact,
                     modifier = Modifier.testTag("like_video_${video.id}")
                 )
 
@@ -677,8 +684,9 @@ fun FullScreenVideoPlayerDialog(
     video: VideoPost,
     authorProfile: PublicProfile?,
     isLiked: Boolean,
+    currentReaction: HeartReaction? = null,
+    onReact: (HeartReaction?) -> Unit = {},
     onDismiss: () -> Unit,
-    onLikeClick: () -> Unit,
     onCommentClick: () -> Unit,
     onShareClick: () -> Unit,
     onAuthorClick: () -> Unit
@@ -789,22 +797,13 @@ fun FullScreenVideoPlayerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onLikeClick() }
-                            .padding(vertical = 4.dp, horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Like video",
-                            tint = if (isLiked) EmeraldNeon else Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("${video.likesCount}", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                    }
+                    HeartReactionButton(
+                        current = currentReaction,
+                        count = video.likesCount,
+                        reactionCounts = video.reactionCounts,
+                        onReact = onReact,
+                        darkBackdrop = true
+                    )
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
@@ -1379,10 +1378,20 @@ fun VideoCommentsBottomSheet(
     onAuthorClick: (String) -> Unit
 ) {
     var commentText by rememberSaveable { mutableStateOf("") }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val commentsListState = rememberLazyListState()
+    val commentCount = (commentsState as? UiState.Success)?.data?.size ?: 0
+    LaunchedEffect(commentCount) {
+        if (commentCount > 0) commentsListState.animateScrollToItem(commentCount - 1)
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.92f)
+                .imePadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
@@ -1398,7 +1407,7 @@ fun VideoCommentsBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp)
+                    .weight(1f)
             ) {
                 when (commentsState) {
                     is UiState.Loading -> {
@@ -1424,8 +1433,9 @@ fun VideoCommentsBottomSheet(
                             )
                         } else {
                             LazyColumn(
+                                state = commentsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(vertical = 8.dp)
+                                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)
                             ) {
                                 itemsIndexed(list, key = { _, cmt -> "${cmt.id.ifBlank { "vcmt" }}" }) { _, cmt ->
                                     val cmtAuthor = profileById[cmt.authorId]
@@ -1493,6 +1503,7 @@ fun VideoCommentsBottomSheet(
                     onValueChange = { commentText = it },
                     placeholder = { Text("Write a comment...") },
                     singleLine = true,
+                    shape = RoundedCornerShape(24.dp),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("video_comment_input")

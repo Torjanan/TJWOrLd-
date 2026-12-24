@@ -258,8 +258,8 @@ fun LiveFeedScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             EmptyStateCard(
                                 icon = Icons.Default.LiveTv,
-                                title = if (selectedCategory == "Following") "No followed creators LIVE" else "No LIVE broadcasts right now",
-                                description = "Start your own TikTok-style broadcast with beauty filters, co-host slots, and live chat!"
+                                title = if (selectedCategory == "Following") "No followed creators LIVE" else "No LIVE rooms right now",
+                                description = "Start a LIVE chat room with co-host slots, hearts and live chat. Host video streaming is coming soon."
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             Button(
@@ -324,7 +324,7 @@ fun LiveFeedScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Recent Broadcast Summaries",
+                                        text = "Recent LIVE Summaries",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )

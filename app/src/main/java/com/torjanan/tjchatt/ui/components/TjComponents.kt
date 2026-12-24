@@ -14,7 +14,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -99,6 +101,7 @@ import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.model.Conversation
+import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
@@ -315,8 +318,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            RoyalPurple.copy(alpha = 0.16f),
-                            ElectricBlue.copy(alpha = 0.08f),
+                            RoyalPurple.copy(alpha = 0.20f),
+                            ElectricBlue.copy(alpha = 0.05f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.14f, h * 0.12f),
@@ -328,8 +331,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            SkyCyan.copy(alpha = 0.11f),
-                            EmeraldTeal.copy(alpha = 0.06f),
+                            VioletNeon.copy(alpha = 0.07f),
+                            RoyalPurple.copy(alpha = 0.04f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.88f, h * 0.56f),
@@ -341,7 +344,7 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            CosmicPink.copy(alpha = 0.09f),
+                            CosmicPink.copy(alpha = 0.05f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.25f, h * 0.88f),
@@ -387,8 +390,8 @@ fun SpatialBackdrop(
 @Composable
 fun UniverseGlassCard(
     modifier: Modifier = Modifier,
-    borderColors: List<Color> = listOf(SpecularWhiteHigh, SkyCyan.copy(alpha = 0.35f), SpecularWhiteLow),
-    cornerRadius: Dp = 26.dp,
+    borderColors: List<Color> = listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.30f), SpecularWhiteLow),
+    cornerRadius: Dp = 24.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f || isSystemInDarkTheme() && MaterialTheme.colorScheme.surface.red < 0.2f
@@ -457,7 +460,7 @@ fun EmeraldHeaderBar(
             if (showLogo) {
                 TjBrandOrb(
                     size = if (showBack) 34.dp else 40.dp,
-                    accentColors = listOf(themeAccent.accentSecondary, themeAccent.accent, EmeraldNeon)
+                    accentColors = listOf(themeAccent.accentSecondary, themeAccent.accent, VioletNeon)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
             }
@@ -584,59 +587,160 @@ fun TjSegmentedTabs(
 }
 
 /**
- * Yellow Heart 💛 reaction pill used across Feed Posts, Videos, and Reels.
+ * Heart reaction button: tap = quick red ❤️ (tap again removes), long-press
+ * opens Abdul's five hearts 🖤 ❤️ 💛 ❤️‍🩹 💔. Shows total count plus the
+ * per-heart breakdown where counts exist. Used on posts, videos and reels.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun YellowHeartButton(
-    isLiked: Boolean,
+fun HeartReactionButton(
+    current: HeartReaction?,
     count: Long,
-    onClick: () -> Unit,
+    reactionCounts: Map<String, Long> = emptyMap(),
+    onReact: (HeartReaction?) -> Unit,
     modifier: Modifier = Modifier,
-    darkBackdrop: Boolean = false
+    darkBackdrop: Boolean = false,
+    compactRail: Boolean = false
 ) {
+    var pickerOpen by remember { mutableStateOf(false) }
+    val breakdown = HeartReaction.breakdown(reactionCounts)
     val scale by animateFloatAsState(
-        targetValue = if (isLiked) 1.08f else 1f,
-        label = "yellow_heart_scale"
+        targetValue = if (current != null) 1.1f else 1f,
+        label = "heart_reaction_scale"
     )
-    val bgColor = when {
-        isLiked && darkBackdrop -> YellowHeartGold.copy(alpha = 0.24f)
-        isLiked -> YellowHeartGold.copy(alpha = 0.18f)
-        darkBackdrop -> Color.White.copy(alpha = 0.14f)
-        else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-    }
-    val borderColor = if (isLiked) YellowHeartGold.copy(alpha = 0.72f) else Color.Transparent
-    val textColor = when {
-        isLiked && darkBackdrop -> YellowHeartGold
-        isLiked -> GoldenAmber
-        darkBackdrop -> Color.White
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = if (isLiked) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                contentDescription = if (isLiked) "Yellow heart liked" else "Like with yellow heart",
-                tint = if (isLiked) YellowHeartGold else textColor,
+    Box(modifier = modifier) {
+        if (compactRail) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.38f))
+                        .combinedClickable(
+                            onClick = { onReact(if (current == null) HeartReaction.RED else null) },
+                            onLongClick = { pickerOpen = true }
+                        )
+                        .testTag("heart_reaction_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (current != null) {
+                        Text(current.emoji, fontSize = 24.sp, modifier = Modifier.scale(scale))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.FavoriteBorder,
+                            contentDescription = "Like — long press for heart options",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = "$count",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                if (breakdown.isNotEmpty()) {
+                    Text(
+                        text = breakdown.take(3).joinToString(" ") { "${it.first.emoji}${it.second}" },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.9f),
+                        maxLines = 1
+                    )
+                }
+            }
+        } else {
+            val bgColor = when {
+                current != null && darkBackdrop -> RoyalPurple.copy(alpha = 0.35f)
+                current != null -> RoyalPurple.copy(alpha = 0.14f)
+                darkBackdrop -> Color.White.copy(alpha = 0.14f)
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+            }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = bgColor,
+                border = BorderStroke(
+                    1.dp,
+                    if (current != null) RoyalPurple.copy(alpha = 0.55f) else Color.Transparent
+                ),
                 modifier = Modifier
-                    .size(18.dp)
-                    .scale(scale)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
+                    .clip(RoundedCornerShape(50))
+                    .combinedClickable(
+                        onClick = { onReact(if (current == null) HeartReaction.RED else null) },
+                        onLongClick = { pickerOpen = true }
+                    )
+                    .testTag("heart_reaction_button")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (current != null) {
+                        Text(current.emoji, fontSize = 17.sp, modifier = Modifier.scale(scale))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.FavoriteBorder,
+                            contentDescription = "Like — long press for heart options",
+                            tint = if (darkBackdrop) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = buildString {
+                            append(count)
+                            if (breakdown.isNotEmpty()) {
+                                append("  ")
+                                append(breakdown.take(3).joinToString(" ") { "${it.first.emoji}${it.second}" })
+                            }
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (current != null) FontWeight.Bold else FontWeight.SemiBold,
+                        color = when {
+                            darkBackdrop -> Color.White
+                            current != null -> MaterialTheme.colorScheme.onSurface
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+
+        DropdownMenu(expanded = pickerOpen, onDismissRequest = { pickerOpen = false }) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                HeartReaction.entries.forEach { reaction ->
+                    Surface(
+                        shape = CircleShape,
+                        color = if (reaction == current) {
+                            RoyalPurple.copy(alpha = 0.22f)
+                        } else {
+                            Color.Transparent
+                        },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                pickerOpen = false
+                                onReact(if (reaction == current) null else reaction)
+                            }
+                            .testTag("heart_option_${reaction.key}")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(reaction.emoji, fontSize = 24.sp)
+                        }
+                    }
+                }
+            }
             Text(
-                text = if (isLiked) "$count 💛" else "$count",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (isLiked) FontWeight.Bold else FontWeight.SemiBold,
-                color = textColor
+                text = "Apna heart chuno",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
             )
         }
     }
@@ -653,7 +757,7 @@ fun UserAvatar(
     size: Dp = 44.dp,
     isOnline: Boolean = false,
     showVerifiedBadge: Boolean = false,
-    ringColors: List<Color> = listOf(EmeraldPrimary, SkyCyan, RoyalPurple),
+    ringColors: List<Color> = listOf(RoyalPurple, VioletNeon, CosmicPink),
     modifier: Modifier = Modifier
 ) {
     val decodedBitmap = remember(avatarBase64) {
@@ -952,9 +1056,10 @@ fun EmptyStateCard(
 fun PostCard(
     post: Post,
     isLiked: Boolean,
+    currentReaction: HeartReaction? = null,
+    onReact: (HeartReaction?) -> Unit = {},
     isOwnPost: Boolean,
     authorProfile: PublicProfile? = null,
-    onLikeClick: () -> Unit,
     onCommentClick: () -> Unit,
     onShareClick: () -> Unit,
     onDeleteClick: () -> Unit,
@@ -981,7 +1086,7 @@ fun PostCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 7.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
         ),
@@ -991,23 +1096,23 @@ fun PostCard(
                 if (isDark) {
                     listOf(
                         SpecularWhiteHigh,
-                        EmeraldPrimary.copy(alpha = 0.24f),
-                        SkyCyan.copy(alpha = 0.14f),
+                        RoyalPurple.copy(alpha = 0.28f),
+                        VioletNeon.copy(alpha = 0.12f),
                         SpecularWhiteLow
                     )
                 } else {
                     listOf(
-                        EmeraldPrimary.copy(alpha = 0.24f),
-                        SkyCyan.copy(alpha = 0.18f),
+                        RoyalPurple.copy(alpha = 0.22f),
+                        VioletNeon.copy(alpha = 0.16f),
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
                     )
                 }
             )
         ),
-        shape = RoundedCornerShape(26.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        shape = RoundedCornerShape(24.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 0.dp else 2.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1029,7 +1134,7 @@ fun PostCard(
                         ringColors = if (isAuthorLive) {
                             listOf(LiveCrimson, LiveRose, GoldenAmber)
                         } else {
-                            listOf(EmeraldPrimary, SkyCyan, RoyalPurple)
+                            listOf(RoyalPurple, VioletNeon, CosmicPink)
                         }
                     )
                     Spacer(modifier = Modifier.width(11.dp))
@@ -1160,10 +1265,11 @@ fun PostCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                YellowHeartButton(
-                    isLiked = isLiked,
+                HeartReactionButton(
+                    current = currentReaction,
                     count = post.likesCount,
-                    onClick = onLikeClick
+                    reactionCounts = post.reactionCounts,
+                    onReact = onReact
                 )
 
                 Surface(

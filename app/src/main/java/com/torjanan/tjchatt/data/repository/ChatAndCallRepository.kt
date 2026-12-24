@@ -77,6 +77,7 @@ class ChatAndCallRepository(
         emitAll(
             db.collection("conversations")
                 .whereArrayContains("participantUids", uid)
+                .limit(100)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(Conversation::class.java)
@@ -228,6 +229,7 @@ class ChatAndCallRepository(
         emitAll(
             db.collection("conversations").document(conversationId).collection("messages")
                 .whereArrayContains("participantUids", uid)
+                .orderBy("createdAt", Query.Direction.DESCENDING).limit(200)
                 .snapshots(com.google.firebase.firestore.MetadataChanges.INCLUDE)
                 .map { snapshot ->
                     snapshot.documents.mapNotNull { doc ->
@@ -531,6 +533,7 @@ class ChatAndCallRepository(
         emitAll(
             db.collection("calls")
                 .whereArrayContains("participantUids", uid)
+                .limit(20)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(CallSession::class.java)
@@ -717,6 +720,7 @@ class ChatAndCallRepository(
             db.collection("calls").document(callId)
                 .collection("candidates")
                 .whereArrayContains("participantUids", uid)
+                .limit(100)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(IceCandidateDoc::class.java)
