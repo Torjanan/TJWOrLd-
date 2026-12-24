@@ -100,6 +100,7 @@ import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.AiUiState
 import com.torjanan.tjchatt.ui.viewmodel.LiveAiUiState
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 /**
@@ -198,7 +199,7 @@ fun AiAssistantScreen(
             section = TjUniverseSection.AI,
             onBack = onBack,
             actions = {
-                IconButton(
+                TjGlassIconButton(
                     onClick = { showLiveSheet = true },
                     modifier = Modifier.testTag("ai_live_voice_button")
                 ) {
@@ -387,7 +388,7 @@ fun AiAssistantScreen(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box {
-                        IconButton(
+                        TjGlassIconButton(
                             onClick = { showAttachMenu = true },
                             enabled = !isGenerating,
                             modifier = Modifier.testTag("ai_attach_button")
@@ -447,7 +448,7 @@ fun AiAssistantScreen(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
 
-                    IconButton(
+                    TjGlassIconButton(
                         onClick = {
                             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                 putExtra(
@@ -490,7 +491,7 @@ fun AiAssistantScreen(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        IconButton(
+                        TjGlassIconButton(
                             onClick = {
                                 if (isGenerating) {
                                     onCancel()
@@ -782,7 +783,7 @@ internal fun AiErrorBanner(
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onDismiss) {
+                TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Dismiss error",

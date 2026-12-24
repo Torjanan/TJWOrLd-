@@ -76,6 +76,11 @@ data class PublicProfile(
     val userId: String = "",
     val displayName: String = "",
     val handle: String = "",
+    // Lowercase search keys (handleLower keeps the leading '@'); written on
+    // profile create/edit and backfilled on own-profile load. Empty on
+    // legacy profiles until their owner next opens the app.
+    val handleLower: String = "",
+    val nameLower: String = "",
     val bio: String = "",
     val avatarUrl: String = "",
     val avatarBase64: String = "",
@@ -112,6 +117,9 @@ data class Post(
     val authorHandle: String = "",
     val authorAvatarUrl: String = "",
     val content: String = "",
+    // CDN photo URL preferred over photoBase64 when present (base64 kept for
+    // backward compatibility with older posts).
+    val photoUrl: String = "",
     val photoBase64: String = "",
     val visibility: String = "public",
     val likesCount: Long = 0L,
@@ -153,6 +161,7 @@ data class Story(
     val authorAvatarUrl: String = "",
     val caption: String = "",
     val backgroundHex: String = "#0E9F4C",
+    val photoUrl: String = "",
     val photoBase64: String = "",
     val videoUrl: String = "",
     val thumbnailUrl: String = "",
@@ -207,6 +216,7 @@ data class ChatMessage(
     val senderName: String = "",
     val text: String = "",
     val messageType: String = "text",
+    val photoUrl: String = "",
     val photoBase64: String = "",
     val audioBase64: String = "",
     val durationSec: Long = 0L,
@@ -369,3 +379,90 @@ data class ReelComment(
 )
 
 
+
+/**
+ * Handle + profile-search key logic, shared by the repository and unit
+ * tests. The canonical handleLower keeps the leading '@' (e.g. "@abdul_1")
+ * so Firestore rules can check handleLower == handle.lower() directly and
+ * the handles/{handleLower} claim doc id is the same string.
+ */
+object ProfileSearchKeys {
+    private val handlePattern = Regex("^@[a-zA-Z0-9_.\\-]{1,31}$")
+    private val handleLowerPattern = Regex("^@[a-z0-9_.\\-]{1,31}$")
+
+    /** Normalizes user input to "@name" form, or null when invalid. */
+    fun normalizeHandle(raw: String): String? {
+        val trimmed = raw.trim()
+        val withAt = if (trimmed.startsWith("@")) trimmed else "@$trimmed"
+        return withAt.takeIf { handlePattern.matches(it) }
+    }
+
+    fun handleLower(handle: String): String = handle.trim().lowercase()
+
+    fun isValidHandleLower(value: String): Boolean = handleLowerPattern.matches(value)
+
+    fun nameLower(displayName: String): String = displayName.trim().lowercase()
+
+    /** Prefix range start for a handle search typed with or without '@'. */
+    fun handleQueryPrefix(rawQuery: String): String? {
+        val q = rawQuery.trim().lowercase().removePrefix("@")
+        if (q.isEmpty() || q.length > 31) return null
+        if (!q.all { it.isLetterOrDigit() || it in "_.-" }) return null
+        return "@$q"
+    }
+
+    /** Prefix range start for a display-name search. */
+    fun nameQueryPrefix(rawQuery: String): String? {
+        val q = rawQuery.trim().lowercase().removePrefix("@")
+        return q.takeIf { it.isNotEmpty() && it.length <= 60 }
+    }
+
+    /** Firestore prefix-range upper bound: prefix + '\uf8ff'. */
+    fun prefixUpperBound(prefix: String): String = prefix + "\uf8ff"
+
+    /**
+     * Merges server search result lists (handle matches first, then name
+     * matches), de-duplicated by userId, capped at [limit].
+     */
+    fun mergeProfiles(lists: List<List<PublicProfile>>, limit: Int = 50): List<PublicProfile> {
+        val seen = HashSet<String>()
+        val merged = ArrayList<PublicProfile>()
+        for (list in lists) {
+            for (profile in list) {
+                val uid = profile.userId.ifBlank { profile.id }
+                if (uid.isBlank() || !seen.add(uid)) continue
+                merged.add(if (profile.userId.isBlank()) profile.copy(userId = uid) else profile)
+                if (merged.size >= limit) return merged
+            }
+        }
+        return merged
+    }
+}
+
+/** Stories live for 24 hours from creation. */
+object StoryExpiry {
+    const val STORY_TTL_MS: Long = 24L * 60L * 60L * 1000L
+
+    /** Null createdAt (pending server timestamp estimate) is not expired. */
+    fun isExpired(createdAtMs: Long?, nowMs: Long): Boolean =
+        createdAtMs != null && createdAtMs < nowMs - STORY_TTL_MS
+
+    fun isExpired(story: Story, nowMs: Long): Boolean =
+        isExpired(story.createdAt?.toDate()?.time, nowMs)
+}
+
+/** CDN media URLs stored in photoUrl/avatarUrl must be https and capped. */
+object MediaUrls {
+    const val MAX_URL_LENGTH = 2048
+
+    fun isValidHttpsUrl(value: String?): Boolean {
+        val url = value?.trim().orEmpty()
+        return url.length in 9..MAX_URL_LENGTH &&
+            url.startsWith("https://") &&
+            !url.any { it.isWhitespace() }
+    }
+
+    /** Returns the trimmed URL when valid, else null. */
+    fun validHttpsUrlOrNull(value: String?): String? =
+        value?.trim()?.takeIf { isValidHttpsUrl(it) }
+}

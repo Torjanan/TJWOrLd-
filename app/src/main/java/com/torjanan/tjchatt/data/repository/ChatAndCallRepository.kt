@@ -9,6 +9,7 @@ import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
 import com.torjanan.tjchatt.data.model.CallSession
+import com.torjanan.tjchatt.data.model.MediaUrls
 import com.torjanan.tjchatt.data.model.ChatMessage
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.IceCandidateDoc
@@ -253,7 +254,8 @@ class ChatAndCallRepository(
         messageType: String = "text",
         photoBase64: String? = null,
         audioBase64: String? = null,
-        durationSec: Long? = null
+        durationSec: Long? = null,
+        photoUrl: String? = null
     ): Result<Unit> {
         val msgId = "msg_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val convId = conversation.id
@@ -261,7 +263,14 @@ class ChatAndCallRepository(
         return try {
             val uid = requireUserId()
             val trimmedText = text.trim()
-            require(trimmedText.isNotEmpty() || !photoBase64.isNullOrBlank() || !audioBase64.isNullOrBlank()) {
+            val validPhotoUrl = MediaUrls.validHttpsUrlOrNull(photoUrl)
+            if (photoUrl != null && validPhotoUrl == null) {
+                throw IllegalArgumentException("Photo URL must be a valid https link.")
+            }
+            require(
+                trimmedText.isNotEmpty() || validPhotoUrl != null ||
+                    !photoBase64.isNullOrBlank() || !audioBase64.isNullOrBlank()
+            ) {
                 "Message cannot be empty."
             }
             require(trimmedText.length <= 2000) { "Message is too long." }
@@ -278,7 +287,10 @@ class ChatAndCallRepository(
                 "seenBy" to listOf(uid),
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            if (!photoBase64.isNullOrBlank()) {
+            // Prefer the CDN URL; base64 only when no URL was supplied.
+            if (validPhotoUrl != null) {
+                msgPayload["photoUrl"] = validPhotoUrl
+            } else if (!photoBase64.isNullOrBlank()) {
                 require(photoBase64.length <= 160_000) { "Photo is too large." }
                 msgPayload["photoBase64"] = photoBase64
             }
@@ -562,6 +574,7 @@ class ChatAndCallRepository(
                 val existingSnap = kotlinx.coroutines.withTimeoutOrNull(2000L) {
                     db.collection("calls")
                         .whereArrayContains("participantUids", uid)
+                        .limit(20)
                         .get().await()
                 }
                 existingSnap?.documents?.forEach { doc ->

@@ -131,6 +131,7 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
+import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.OnlineSyncPill
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
@@ -160,6 +161,10 @@ import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjPhotoImage
+import com.torjanan.tjchatt.ui.components.tjUploadPhoto
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -262,14 +267,14 @@ fun InboxScreen(
                     } else {
                         OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
                     }
-                    IconButton(onClick = onOpenSearch) {
+                    TjGlassIconButton(onClick = onOpenSearch) {
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = strings.headerSearch,
                             tint = Color.White
                         )
                     }
-                    IconButton(
+                    TjGlassIconButton(
                         onClick = { showCreateGroupDialog = true },
                         modifier = Modifier.testTag("create_group_button")
                     ) {
@@ -929,7 +934,8 @@ fun ChatDetailScreen(
     allConversations: List<Conversation> = emptyList(),
     onForwardMessage: (ChatMessage, Conversation) -> Unit = { _, _ -> },
     onBack: () -> Unit,
-    onSendMessage: (String, Uri?, Boolean) -> Unit,
+    // (text, pickedUri, hd, cloudinaryPhotoUrl) — photo already uploaded by this screen.
+    onSendMessage: (String, Uri?, Boolean, String?) -> Unit,
     onSendVideoMessage: (Uri, String, Boolean, VideoMediaMetadata?) -> Unit = { _, _, _, _ -> },
     onCancelVideoUpload: () -> Unit = {},
     onResetVideoUploadState: () -> Unit = {},
@@ -965,6 +971,16 @@ fun ChatDetailScreen(
     var messageSearchQuery by rememberSaveable { mutableStateOf("") }
     var showGroupInfoDialog by remember { mutableStateOf(false) }
     var micNotice by remember { mutableStateOf<String?>(null) }
+    var isUploadingPhoto by remember { mutableStateOf(false) }
+
+    // Fire-and-forget push to every other participant (silent if unconfigured).
+    fun notifyMessagePush(preview: String) {
+        conversation?.participantUids
+            ?.filter { it.isNotBlank() && it != currentUserId }
+            ?.forEach { recipient ->
+                TjPush.notify(recipient, PushNotifyClient.EVENT_MESSAGE, preview)
+            }
+    }
 
     val audioRecorder = remember(context) { AudioNoteRecorder(context) }
     val listState = rememberLazyListState()
@@ -1064,6 +1080,7 @@ fun ChatDetailScreen(
                 isRecordingAudio = false
                 if (note != null) {
                     onSendVoiceNote(note.base64, note.durationSec)
+                    notifyMessagePush("🎤 Voice note")
                 }
             }
         }
@@ -1219,7 +1236,7 @@ fun ChatDetailScreen(
                         )
                     }
                 }
-                IconButton(
+                TjGlassIconButton(
                     onClick = {
                         showSearchBar = !showSearchBar
                         if (!showSearchBar) messageSearchQuery = ""
@@ -1233,7 +1250,7 @@ fun ChatDetailScreen(
                     )
                 }
                 if (conversation?.groupChat == true) {
-                    IconButton(onClick = { showGroupInfoDialog = true }) {
+                    TjGlassIconButton(onClick = { showGroupInfoDialog = true }) {
                         Icon(
                             imageVector = Icons.Filled.GroupAdd,
                             contentDescription = "Manage group",
@@ -1241,8 +1258,11 @@ fun ChatDetailScreen(
                         )
                     }
                 } else if (partner != null && !isSavedMessages) {
-                    IconButton(
-                        onClick = { onVideoCall(partner) },
+                    TjGlassIconButton(
+                        onClick = {
+                            TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Video call")
+                            onVideoCall(partner)
+                        },
                         modifier = Modifier.testTag("chat_video_call_button")
                     ) {
                         Icon(
@@ -1251,8 +1271,11 @@ fun ChatDetailScreen(
                             tint = Color.White
                         )
                     }
-                    IconButton(
-                        onClick = { onVoiceCall(partner) },
+                    TjGlassIconButton(
+                        onClick = {
+                            TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Voice call")
+                            onVoiceCall(partner)
+                        },
                         modifier = Modifier.testTag("chat_voice_call_button")
                     ) {
                         Icon(
@@ -1483,7 +1506,7 @@ fun ChatDetailScreen(
                         }
                     }
                     if (!isUploadingVideo) {
-                        IconButton(
+                        TjGlassIconButton(
                             onClick = {
                                 pendingImageUri = null
                                 pendingVideoUri = null
@@ -1634,7 +1657,7 @@ fun ChatDetailScreen(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
+                    TjGlassIconButton(
                         onClick = {
                             audioRecorder.cancelRecording()
                             isRecordingAudio = false
@@ -1660,6 +1683,7 @@ fun ChatDetailScreen(
                             isRecordingAudio = false
                             if (recorded != null && conversation != null) {
                                 onSendVoiceNote(recorded.base64, recorded.durationSec)
+                                notifyMessagePush("🎤 Voice note")
                             } else {
                                 micNotice = "Voice note was too short or failed to save."
                             }
@@ -1684,7 +1708,7 @@ fun ChatDetailScreen(
                         .padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
+                    TjGlassIconButton(
                         enabled = canCompose,
                         onClick = {
                             photoPicker.launch(
@@ -1699,7 +1723,7 @@ fun ChatDetailScreen(
                             tint = if (canCompose) ElectricBlue else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(
+                    TjGlassIconButton(
                         enabled = canCompose,
                         onClick = {
                             videoPicker.launch(
@@ -1769,7 +1793,7 @@ fun ChatDetailScreen(
                         val sendReady = if (pendingVideoUri != null) {
                             canCompose && !isInspectingVideo && videoInspectError == null && pendingVideoMeta != null
                         } else {
-                            canCompose
+                            canCompose && !isUploadingPhoto
                         }
                         IconButton(
                             enabled = sendReady,
@@ -1784,14 +1808,43 @@ fun ChatDetailScreen(
                                 } else {
                                     messageInput
                                 }
+                                val photoUri = pendingImageUri
                                 if (videoUri != null && sendReady) {
                                     onSendVideoMessage(videoUri, finalMessageText, sendInHd, pendingVideoMeta)
+                                    notifyMessagePush(
+                                        finalMessageText.ifBlank { "🎬 Video" }
+                                    )
                                     replyingToMessage = null
-                                } else if (canCompose) {
-                                    onSendMessage(finalMessageText, pendingImageUri, sendInHd)
+                                } else if (canCompose && photoUri == null) {
+                                    onSendMessage(finalMessageText, null, sendInHd, null)
+                                    notifyMessagePush(finalMessageText)
                                     messageInput = ""
-                                    pendingImageUri = null
                                     replyingToMessage = null
+                                } else if (canCompose && photoUri != null && !isUploadingPhoto) {
+                                    // Cloudinary first; honest error + retry keeps the
+                                    // composer intact, no silent base64 fallback.
+                                    isUploadingPhoto = true
+                                    micNotice = null
+                                    scope.launch {
+                                        tjUploadPhoto(context, photoUri, hd = sendInHd).fold(
+                                            onSuccess = { photoUrl ->
+                                                isUploadingPhoto = false
+                                                onSendMessage(finalMessageText, photoUri, sendInHd, photoUrl)
+                                                notifyMessagePush(
+                                                    finalMessageText.ifBlank { "📷 Photo" }
+                                                )
+                                                messageInput = ""
+                                                pendingImageUri = null
+                                                replyingToMessage = null
+                                            },
+                                            onFailure = { err ->
+                                                isUploadingPhoto = false
+                                                micNotice =
+                                                    (err.localizedMessage ?: "Photo upload failed.") +
+                                                        " Tap send to retry."
+                                            }
+                                        )
+                                    }
                                 }
                             },
                             modifier = Modifier
@@ -2110,6 +2163,7 @@ private fun ChatMessageBubble(
     val photoBitmap = remember(message.photoBase64) {
         ImageUtils.decodeBase64ToBitmap(message.photoBase64)?.asImageBitmap()
     }
+    var showFullScreenUrlPhoto by remember { mutableStateOf(false) }
     val videoPayload = remember(message.text, message.messageType) {
         if (message.messageType == "text" || message.messageType.isBlank()) {
             VideoUtils.parseChatVideoText(message.text)
@@ -2158,16 +2212,23 @@ private fun ChatMessageBubble(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                 }
-                if (photoBitmap != null) {
-                    Image(
-                        bitmap = photoBitmap,
+                if (message.photoUrl.isNotBlank() || photoBitmap != null) {
+                    TjPhotoImage(
+                        photoUrl = message.photoUrl,
+                        photoBase64 = message.photoBase64,
                         contentDescription = "Chat image",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(170.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onPhotoClick(photoBitmap) }
+                            .clickable {
+                                if (message.photoUrl.isNotBlank()) {
+                                    showFullScreenUrlPhoto = true
+                                } else if (photoBitmap != null) {
+                                    onPhotoClick(photoBitmap)
+                                }
+                            }
                     )
                     if (message.text.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
@@ -2362,5 +2423,12 @@ private fun ChatMessageBubble(
                 }
             }
         }
+    }
+    if (showFullScreenUrlPhoto) {
+        FullScreenPhotoUrlDialog(
+            photoUrl = message.photoUrl,
+            title = "Photo from ${message.senderName}",
+            onDismiss = { showFullScreenUrlPhoto = false }
+        )
     }
 }

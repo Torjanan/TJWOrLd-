@@ -70,6 +70,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.torjanan.tjchatt.core.LiveModerationUtils
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.data.model.LIVE_BROADCAST_CATEGORIES
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.data.model.PublicProfile
@@ -464,6 +466,14 @@ fun GoLivePreScreen(
                             LiveModerationUtils.parseBannedWordsInput(bannedWordsRaw)
                         ) {
                             isStarting = false
+                            // Live push: recipientUid = host; Worker fans out to friends/followers.
+                            currentUser?.userId?.let { hostId ->
+                                TjPush.notify(
+                                    hostId,
+                                    PushNotifyClient.EVENT_LIVE,
+                                    title.ifBlank { "TJ CHATT LIVE" }
+                                )
+                            }
                         }
                     },
                     enabled = !isStarting && currentUser != null,

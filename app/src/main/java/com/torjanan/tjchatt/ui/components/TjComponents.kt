@@ -59,7 +59,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -103,6 +102,8 @@ import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PublicProfile
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveRose
@@ -473,23 +474,17 @@ fun EmeraldHeaderBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showBack) {
-                Surface(
+                TjGlassIconButton(
                     onClick = onBack,
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.10f),
-                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.22f)),
-                    modifier = Modifier
-                        .size(40.dp)
-                        .minimumInteractiveComponentSize()
+                    size = 44.dp,
+                    modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = Color.White,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
             }
@@ -803,8 +798,16 @@ fun UserAvatar(
     ringColors: List<Color> = listOf(RoyalPurple, VioletNeon, CosmicPink),
     modifier: Modifier = Modifier
 ) {
-    val decodedBitmap = remember(avatarBase64) {
-        ImageUtils.decodeBase64ToBitmap(avatarBase64)?.asImageBitmap()
+    // Cloudinary avatarUrl wins; legacy avatarBase64 is only the fallback.
+    val avatarSource = remember(avatarUrl, avatarBase64) {
+        ImageUtils.resolveImageSource(avatarUrl, avatarBase64)
+    }
+    val decodedBitmap = remember(avatarSource) {
+        if (avatarSource.kind == com.torjanan.tjchatt.core.ImageSourceKind.BASE64) {
+            ImageUtils.decodeBase64ToBitmap(avatarSource.value)?.asImageBitmap()
+        } else {
+            null
+        }
     }
     Box(modifier = modifier.size(size)) {
         Box(
@@ -816,17 +819,17 @@ fun UserAvatar(
             contentAlignment = Alignment.Center
         ) {
             when {
-                decodedBitmap != null -> {
-                    Image(
-                        bitmap = decodedBitmap,
+                avatarSource.kind == com.torjanan.tjchatt.core.ImageSourceKind.URL -> {
+                    AsyncImage(
+                        model = avatarSource.value,
                         contentDescription = "$displayName avatar",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                avatarUrl.isNotBlank() -> {
-                    AsyncImage(
-                        model = avatarUrl,
+                decodedBitmap != null -> {
+                    Image(
+                        bitmap = decodedBitmap,
                         contentDescription = "$displayName avatar",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
@@ -1120,6 +1123,11 @@ fun PostCard(
     val photoBitmap = remember(post.photoBase64) {
         ImageUtils.decodeBase64ToBitmap(post.photoBase64)?.asImageBitmap()
     }
+    // Cloudinary photoUrl preferred over legacy photoBase64 (Models contract).
+    val photoSource = remember(post.photoUrl, post.photoBase64) {
+        ImageUtils.resolveImageSource(post.photoUrl, post.photoBase64)
+    }
+    var showFullScreenUrlPhoto by remember { mutableStateOf(false) }
     val resolvedName = authorProfile?.displayName?.ifBlank { post.authorName } ?: post.authorName
     val resolvedAvatarUrl = authorProfile?.avatarUrl?.ifBlank { post.authorAvatarUrl } ?: post.authorAvatarUrl
     val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
@@ -1129,7 +1137,8 @@ fun PostCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .tjCardPressDepth(),
         colors = CardDefaults.cardColors(
             containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
         ),
@@ -1221,7 +1230,7 @@ fun PostCard(
                     }
                 }
                 if (onSaveClick != null) {
-                    IconButton(onClick = onSaveClick) {
+                    TjGlassIconButton(onClick = onSaveClick) {
                         Icon(
                             imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             contentDescription = if (isSaved) "Remove saved post" else "Save post",
@@ -1231,7 +1240,7 @@ fun PostCard(
                 }
                 if (isOwnPost || onBlockAuthorClick != null || onSaveClick != null) {
                     Box {
-                        IconButton(onClick = { menuExpanded = true }) {
+                        TjGlassIconButton(onClick = { menuExpanded = true }) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
                                 contentDescription = "Post options",
@@ -1282,10 +1291,11 @@ fun PostCard(
                 )
             }
 
-            if (photoBitmap != null) {
+            if (photoSource.kind != com.torjanan.tjchatt.core.ImageSourceKind.NONE) {
                 Spacer(modifier = Modifier.height(12.dp))
-                Image(
-                    bitmap = photoBitmap,
+                TjPhotoImage(
+                    photoUrl = post.photoUrl,
+                    photoBase64 = post.photoBase64,
                     contentDescription = "Post photo by $resolvedName",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -1297,7 +1307,13 @@ fun PostCard(
                             MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                             RoundedCornerShape(18.dp)
                         )
-                        .clickable { onPhotoClick(photoBitmap) }
+                        .clickable {
+                            if (photoSource.kind == com.torjanan.tjchatt.core.ImageSourceKind.URL) {
+                                showFullScreenUrlPhoto = true
+                            } else if (photoBitmap != null) {
+                                onPhotoClick(photoBitmap)
+                            }
+                        }
                 )
             }
 
@@ -1312,7 +1328,16 @@ fun PostCard(
                     current = currentReaction,
                     count = post.likesCount,
                     reactionCounts = post.reactionCounts,
-                    onReact = onReact
+                    onReact = { target ->
+                        onReact(target)
+                        if (target != null && !isOwnPost) {
+                            TjPush.notify(
+                                recipientUid = post.authorId,
+                                eventType = PushNotifyClient.EVENT_REACTION,
+                                preview = "${target.emoji} on your post"
+                            )
+                        }
+                    }
                 )
 
                 Surface(
@@ -1368,6 +1393,14 @@ fun PostCard(
                 }
             }
         }
+    }
+
+    if (showFullScreenUrlPhoto) {
+        FullScreenPhotoUrlDialog(
+            photoUrl = post.photoUrl,
+            title = "Photo by $resolvedName",
+            onDismiss = { showFullScreenUrlPhoto = false }
+        )
     }
 
     if (showDeleteConfirm) {
@@ -1451,7 +1484,57 @@ fun FullScreenPhotoDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                IconButton(onClick = onDismiss) {
+                TjGlassIconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close photo",
+                        tint = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun FullScreenPhotoUrlDialog(
+    photoUrl: String,
+    title: String,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .padding(16.dp)
+        ) {
+            AsyncImage(
+                model = photoUrl,
+                contentDescription = title,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .align(Alignment.TopCenter),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close photo",

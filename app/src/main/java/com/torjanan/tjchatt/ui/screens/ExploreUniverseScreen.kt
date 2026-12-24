@@ -80,6 +80,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.R
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PublicProfile
@@ -111,6 +113,7 @@ import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlin.math.cos
 import kotlin.math.sin
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 private data class UniversePortal(
@@ -292,10 +295,10 @@ fun ExploreUniverseScreen(
             subtitle = "3D Digital City • Interactive Portals",
             section = TjUniverseSection.EXPLORE,
             actions = {
-                IconButton(onClick = onOpenSearch) {
+                TjGlassIconButton(onClick = onOpenSearch) {
                     Icon(Icons.Filled.Search, contentDescription = "Discover People", tint = Color.White)
                 }
-                IconButton(onClick = onOpenAi) {
+                TjGlassIconButton(onClick = onOpenAi) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = "Open TJ AI", tint = VioletNeon)
                 }
             }
@@ -574,7 +577,10 @@ fun ExploreUniverseScreen(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { onVoiceCall(friend) },
+                                        onClick = {
+                                            TjPush.notify(friend.userId, PushNotifyClient.EVENT_CALL, "Voice call")
+                                            onVoiceCall(friend)
+                                        },
                                         modifier = Modifier.size(36.dp)
                                     ) {
                                         Icon(
@@ -585,7 +591,10 @@ fun ExploreUniverseScreen(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { onVideoCall(friend) },
+                                        onClick = {
+                                            TjPush.notify(friend.userId, PushNotifyClient.EVENT_CALL, "Video call")
+                                            onVideoCall(friend)
+                                        },
                                         modifier = Modifier.size(36.dp)
                                     ) {
                                         Icon(

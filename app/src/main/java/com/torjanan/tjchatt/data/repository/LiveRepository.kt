@@ -270,6 +270,7 @@ class LiveRepository(
             val recipientIds = LinkedHashSet<String>()
             val followersSnap = db.collection("follows")
                 .whereEqualTo("followingId", hostId)
+                .limit(100)
                 .get()
                 .await()
             followersSnap.toObjectsSafe(FollowRecord::class.java)
@@ -278,6 +279,7 @@ class LiveRepository(
 
             val friendsSnap = db.collection("friendships")
                 .whereArrayContains("participantUids", hostId)
+                .limit(100)
                 .get()
                 .await()
             friendsSnap.toObjectsSafe(Friendship::class.java)
@@ -506,13 +508,30 @@ class LiveRepository(
         val path = "live_streams/$streamId"
         val safeCount = count.coerceIn(1, 25).toLong()
         return try {
-            requireUserId()
-            db.collection("live_streams").document(streamId).update(
+            val uid = requireUserId()
+            val streamRef = db.collection("live_streams").document(streamId)
+            // Per-user like marker: rules tie the likesCount delta to the
+            // marker's own count delta in the same batch, so likes are
+            // attributable per user instead of an anonymous counter bump.
+            val markerRef = streamRef.collection("like_marks").document(uid)
+            val batch = db.batch()
+            batch.set(
+                markerRef,
+                mapOf(
+                    "userId" to uid,
+                    "count" to FieldValue.increment(safeCount),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                com.google.firebase.firestore.SetOptions.merge()
+            )
+            batch.update(
+                streamRef,
                 mapOf(
                     "likesCount" to FieldValue.increment(safeCount),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -540,6 +559,9 @@ class LiveRepository(
                 mapOf(
                     "giftsCount" to FieldValue.increment(1L),
                     "giftsCoins" to FieldValue.increment(gift.coins.toLong()),
+                    // Rules tie the gift counters to this exact new gift
+                    // comment (its giftCoins must equal the coins delta).
+                    "lastGiftCommentId" to commentId,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )

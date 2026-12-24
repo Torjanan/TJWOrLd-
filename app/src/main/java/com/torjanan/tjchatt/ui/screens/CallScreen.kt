@@ -87,6 +87,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import com.torjanan.tjchatt.call.CallAudioRoute
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.call.CallAudioRouter
 import com.torjanan.tjchatt.call.CallAudioState
 import com.torjanan.tjchatt.call.CallMediaPhase
@@ -120,6 +122,7 @@ import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 /**
@@ -1047,7 +1050,7 @@ private fun CallToggleCircle(
             shape = CircleShape,
             modifier = Modifier.size(50.dp)
         ) {
-            IconButton(
+            TjGlassIconButton(
                 enabled = enabled,
                 onClick = onClick,
                 modifier = Modifier.testTag(testTag)
@@ -1180,14 +1183,20 @@ fun CallsHubScreen(
                                 )
                             }
                             if (partner != null) {
-                                IconButton(onClick = { onVoiceCall(partner) }) {
+                                TjGlassIconButton(onClick = {
+                                    TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Voice call")
+                                    onVoiceCall(partner)
+                                }) {
                                     Icon(
                                         imageVector = Icons.Filled.Call,
                                         contentDescription = "Call back",
                                         tint = AquaTeal
                                     )
                                 }
-                                IconButton(onClick = { onVideoCall(partner) }) {
+                                TjGlassIconButton(onClick = {
+                                    TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Video call")
+                                    onVideoCall(partner)
+                                }) {
                                     Icon(
                                         imageVector = Icons.Filled.Videocam,
                                         contentDescription = "Video call back",
@@ -1270,8 +1279,11 @@ fun CallsHubScreen(
                                 shape = CircleShape,
                                 color = AquaTeal.copy(alpha = 0.16f)
                             ) {
-                                IconButton(
-                                    onClick = { onVoiceCall(user) },
+                                TjGlassIconButton(
+                                    onClick = {
+                                        TjPush.notify(user.userId, PushNotifyClient.EVENT_CALL, "Voice call")
+                                        onVoiceCall(user)
+                                    },
                                     modifier = Modifier.testTag("calls_hub_voice_${user.userId}")
                                 ) {
                                     Icon(
@@ -1286,8 +1298,11 @@ fun CallsHubScreen(
                                 shape = CircleShape,
                                 color = CallAcceptGreen.copy(alpha = 0.16f)
                             ) {
-                                IconButton(
-                                    onClick = { onVideoCall(user) },
+                                TjGlassIconButton(
+                                    onClick = {
+                                        TjPush.notify(user.userId, PushNotifyClient.EVENT_CALL, "Video call")
+                                        onVideoCall(user)
+                                    },
                                     modifier = Modifier.testTag("calls_hub_video_${user.userId}")
                                 ) {
                                     Icon(

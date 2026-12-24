@@ -40,6 +40,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.torjanan.tjchatt.core.ImageSourceKind
 import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.theme.SkyCyan
@@ -65,6 +67,39 @@ fun Base64Image(
             contentScale = contentScale,
             modifier = modifier
         )
+    }
+}
+
+/**
+ * Photo/avatar renderer for the Cloudinary migration: prefers the remote
+ * [photoUrl] (Coil), falls back to legacy Firestore [photoBase64] so old
+ * posts/stories/messages keep rendering. Renders nothing when both empty.
+ */
+@Composable
+fun TjPhotoImage(
+    photoUrl: String?,
+    photoBase64: String?,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale = ContentScale.Crop
+) {
+    val source = remember(photoUrl, photoBase64) {
+        ImageUtils.resolveImageSource(photoUrl, photoBase64)
+    }
+    when (source.kind) {
+        ImageSourceKind.URL -> AsyncImage(
+            model = source.value,
+            contentDescription = contentDescription,
+            contentScale = contentScale,
+            modifier = modifier
+        )
+        ImageSourceKind.BASE64 -> Base64Image(
+            base64 = source.value,
+            contentDescription = contentDescription,
+            modifier = modifier,
+            contentScale = contentScale
+        )
+        ImageSourceKind.NONE -> Unit
     }
 }
 

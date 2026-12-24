@@ -69,6 +69,69 @@ class MainViewModel(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    // Honest accepted-friends counts by uid (server aggregate count()),
+    // loaded on demand when another user's profile opens.
+    private val _friendCounts = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val friendCounts: StateFlow<Map<String, Long>> = _friendCounts.asStateFlow()
+    private val friendCountLoadsInFlight = mutableSetOf<String>()
+
+    // Profiles fetched individually (e.g. a search result or author who is
+    // not in the first-100 directory page), by uid.
+    private val _fetchedProfiles = MutableStateFlow<Map<String, PublicProfile>>(emptyMap())
+    val fetchedProfiles: StateFlow<Map<String, PublicProfile>> = _fetchedProfiles.asStateFlow()
+
+    // Server-side people search results (prefix queries on
+    // handleLower/nameLower), merged into the directory by navigation.
+    private val _searchResults = MutableStateFlow<List<PublicProfile>>(emptyList())
+    val searchResults: StateFlow<List<PublicProfile>> = _searchResults.asStateFlow()
+    private var searchJob: Job? = null
+
+    fun loadFriendCount(uid: String) {
+        if (uid.isBlank() || uid == currentUserId) return
+        synchronized(friendCountLoadsInFlight) {
+            if (!friendCountLoadsInFlight.add(uid)) return
+        }
+        viewModelScope.launch {
+            try {
+                socialRepository.countAcceptedFriends(uid).onSuccess { count ->
+                    _friendCounts.value = _friendCounts.value + (uid to count)
+                }
+            } finally {
+                synchronized(friendCountLoadsInFlight) { friendCountLoadsInFlight.remove(uid) }
+            }
+        }
+    }
+
+    fun loadPublicProfile(uid: String) {
+        if (uid.isBlank() || _fetchedProfiles.value.containsKey(uid)) return
+        viewModelScope.launch {
+            socialRepository.getPublicProfile(uid).onSuccess { profile ->
+                if (profile != null) {
+                    _fetchedProfiles.value = _fetchedProfiles.value + (uid to profile)
+                }
+            }
+        }
+    }
+
+    /**
+     * Server-side people search. Call from the search screen's query
+     * change; results land in [searchResults] for navigation to merge
+     * into the directory list the screen filters.
+     */
+    fun searchProfiles(query: String) {
+        searchJob?.cancel()
+        if (query.isBlank()) {
+            _searchResults.value = emptyList()
+            return
+        }
+        searchJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(250L)
+            socialRepository.searchProfiles(query).onSuccess { results ->
+                _searchResults.value = results
+            }
+        }
+    }
+
     private val _isRefreshingDirectory = MutableStateFlow(false)
     val isRefreshingDirectory: StateFlow<Boolean> = _isRefreshingDirectory.asStateFlow()
 
@@ -693,14 +756,20 @@ class MainViewModel(
         }
     }
 
-    fun createPost(context: Context, content: String, imageUri: Uri?, hd: Boolean = false) {
+    fun createPost(context: Context, content: String, imageUri: Uri?, hd: Boolean = false, photoUrl: String? = null) {
         viewModelScope.launch {
-            val base64 = imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
-            if (imageUri != null && base64 == null) {
+            val base64 = if (photoUrl.isNullOrBlank()) {
+                imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
+            } else {
+                null
+            }
+            if (photoUrl.isNullOrBlank() && imageUri != null && base64 == null) {
                 _statusMessage.value = "Could not compress image under size limit. Try another photo."
                 return@launch
             }
-            val result = socialRepository.createPost(currentProfileOrDefault(), content, base64)
+            val result = socialRepository.createPost(
+                currentProfileOrDefault(), content, base64, photoUrl = photoUrl
+            )
             _statusMessage.value = result.fold(
                 onSuccess = { if (hd && imageUri != null) "HD Post shared!" else "Post shared!" },
                 onFailure = { it.localizedMessage ?: "Failed to create post." }
@@ -731,6 +800,16 @@ class MainViewModel(
         }
     }
 
+    fun deletePostComment(postId: String, commentId: String) {
+        viewModelScope.launch {
+            val result = socialRepository.deletePostComment(postId, commentId)
+            _statusMessage.value = result.fold(
+                onSuccess = { "Comment deleted." },
+                onFailure = { it.localizedMessage ?: "Failed to delete comment." }
+            )
+        }
+    }
+
     fun incrementShare(postId: String) {
         viewModelScope.launch {
             socialRepository.incrementPostShare(postId)
@@ -752,11 +831,16 @@ class MainViewModel(
         caption: String,
         backgroundHex: String,
         imageUri: Uri?,
-        hd: Boolean = false
+        hd: Boolean = false,
+        photoUrl: String? = null
     ) {
         viewModelScope.launch {
-            val base64 = imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
-            if (imageUri != null && base64 == null) {
+            val base64 = if (photoUrl.isNullOrBlank()) {
+                imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
+            } else {
+                null
+            }
+            if (photoUrl.isNullOrBlank() && imageUri != null && base64 == null) {
                 _statusMessage.value = "Could not compress story photo under size limit. Try another photo."
                 return@launch
             }
@@ -764,7 +848,8 @@ class MainViewModel(
                 author = currentProfileOrDefault(),
                 caption = caption,
                 backgroundHex = backgroundHex,
-                photoBase64 = base64
+                photoBase64 = base64,
+                photoUrl = photoUrl
             )
             _statusMessage.value = result.fold(
                 onSuccess = { if (hd && imageUri != null) "HD Story published!" else "Story published!" },
@@ -949,11 +1034,16 @@ class MainViewModel(
         messageType: String = if (imageUri != null) "image" else "text",
         audioBase64: String? = null,
         durationSec: Long? = null,
-        hd: Boolean = false
+        hd: Boolean = false,
+        photoUrl: String? = null
     ) {
         viewModelScope.launch {
-            val base64 = imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
-            if (imageUri != null && base64 == null) {
+            val base64 = if (photoUrl.isNullOrBlank()) {
+                imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
+            } else {
+                null
+            }
+            if (photoUrl.isNullOrBlank() && imageUri != null && base64 == null) {
                 _statusMessage.value = "Photo is too large to send."
                 return@launch
             }
@@ -964,7 +1054,8 @@ class MainViewModel(
                 messageType = messageType,
                 photoBase64 = base64,
                 audioBase64 = audioBase64,
-                durationSec = durationSec
+                durationSec = durationSec,
+                photoUrl = photoUrl
             )
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to send message."
@@ -1071,7 +1162,8 @@ class MainViewModel(
                 senderName = currentProfileOrDefault().displayName,
                 text = summary,
                 messageType = "text",
-                photoBase64 = post.photoBase64.takeIf { it.isNotBlank() }
+                photoBase64 = post.photoBase64.takeIf { it.isNotBlank() && post.photoUrl.isBlank() },
+                photoUrl = post.photoUrl.takeIf { it.isNotBlank() }
             )
             if (result.isSuccess) {
                 socialRepository.incrementPostShare(post.id)
@@ -1195,10 +1287,28 @@ class MainViewModel(
         }
     }
 
-    fun updateProfile(context: Context, displayName: String, handle: String, bio: String, avatarUri: Uri?) {
+    fun updateProfile(context: Context, displayName: String, handle: String, bio: String, avatarUri: Uri?, avatarUrl: String? = null) {
         viewModelScope.launch {
-            val base64 = avatarUri?.let { ImageUtils.encodeUriToCompactBase64(context, it) }
-            val result = socialRepository.updateMyProfile(displayName, handle, bio, base64)
+            val base64 = if (avatarUrl.isNullOrBlank()) {
+                avatarUri?.let { ImageUtils.encodeUriToCompactBase64(context, it) }
+            } else {
+                null
+            }
+            val result = socialRepository.updateMyProfile(
+                displayName, handle, bio, base64, avatarUrl = avatarUrl
+            )
+            _statusMessage.value = result.fold(
+                onSuccess = { "Profile updated!" },
+                onFailure = { it.localizedMessage ?: "Failed to update profile." }
+            )
+        }
+    }
+
+    fun updateProfileWithAvatarUrl(displayName: String, handle: String, bio: String, avatarUrl: String) {
+        viewModelScope.launch {
+            val result = socialRepository.updateMyProfile(
+                displayName, handle, bio, avatarBase64 = null, avatarUrl = avatarUrl
+            )
             _statusMessage.value = result.fold(
                 onSuccess = { "Profile updated!" },
                 onFailure = { it.localizedMessage ?: "Failed to update profile." }
@@ -1228,15 +1338,16 @@ class MainViewModel(
         viewModelScope.launch {
             val forwardedText = when {
                 message.text.isNotBlank() -> "↪ Forwarded:\n${message.text}".take(1950)
-                message.photoBase64.isNotBlank() -> "↪ Forwarded Photo"
+                message.photoUrl.isNotBlank() || message.photoBase64.isNotBlank() -> "↪ Forwarded Photo"
                 else -> "↪ Forwarded Message"
             }
             val result = chatAndCallRepository.sendMessage(
                 conversation = targetConversation,
                 senderName = currentProfileOrDefault().displayName,
                 text = forwardedText,
-                messageType = if (message.photoBase64.isNotBlank()) "image" else "text",
-                photoBase64 = message.photoBase64.takeIf { it.isNotBlank() }
+                messageType = if (message.photoUrl.isNotBlank() || message.photoBase64.isNotBlank()) "image" else "text",
+                photoBase64 = message.photoBase64.takeIf { it.isNotBlank() && message.photoUrl.isBlank() },
+                photoUrl = message.photoUrl.takeIf { it.isNotBlank() }
             )
             _statusMessage.value = result.fold(
                 onSuccess = { "Message forwarded!" },

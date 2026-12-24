@@ -88,6 +88,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.auth.onGoogleSignInClicked
+import com.torjanan.tjchatt.ui.components.DreamEntryPlanner
 import com.torjanan.tjchatt.ui.theme.CinzelFontFamily
 import com.torjanan.tjchatt.ui.theme.OutfitFontFamily
 import com.torjanan.tjchatt.ui.theme.PlusJakartaFontFamily
@@ -117,6 +118,10 @@ private val RopeHighlight = Color(0xFFFFE49E)
  */
 @Composable
 fun SplashScreen(onSkip: () -> Unit = {}) {
+    // Unpredictable dream entry: fresh variant every launch (aurora palette,
+    // shooting-star timing/path, fireflies, portal jitter), all inside the
+    // 1.8s splash budget, tap anywhere skips, no sound, TJ identity kept.
+    val dream = remember { DreamEntryPlanner.plan(DreamEntryPlanner.launchSeed()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var isLifecycleActive by remember { mutableStateOf(true) }
     DisposableEffect(lifecycleOwner) {
@@ -139,7 +144,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
             initialValue = 0.98f,
             targetValue = 1.03f,
             animationSpec = infiniteRepeatable(
-                animation = tween(1600),
+                animation = tween(dream.pulsePeriodMs),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "splash_pulse"
@@ -163,8 +168,14 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
     androidx.compose.runtime.LaunchedEffect(Unit) { portalStarted = true }
     val portal by animateFloatAsState(
         targetValue = if (portalStarted) 1f else 0f,
-        animationSpec = tween(1400, easing = LinearEasing),
+        animationSpec = tween(dream.portalDurationMs, easing = LinearEasing),
         label = "dream_portal"
+    )
+    // Elapsed clock for the variant shooting star, capped at the 1.8s budget.
+    val dreamElapsed by animateFloatAsState(
+        targetValue = if (portalStarted) DreamEntryPlanner.SPLASH_BUDGET_MS.toFloat() else 0f,
+        animationSpec = tween(DreamEntryPlanner.SPLASH_BUDGET_MS, easing = LinearEasing),
+        label = "dream_elapsed"
     )
     Box(
         modifier = Modifier
@@ -202,8 +213,9 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
         )
 
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawAmbientFireflies(shimmerPhase = shimmer)
-            drawDreamShootingStar(phase = shimmer)
+            drawDreamAurora(variant = dream, phase = shimmer)
+            drawVariantFireflies(variant = dream, shimmerPhase = shimmer)
+            drawVariantShootingStar(variant = dream, elapsedMs = dreamElapsed)
         }
 
         Column(
@@ -212,7 +224,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
-                .scale(0.82f + 0.18f * portal)
+                .scale(dream.portalStartScale + (1f - dream.portalStartScale) * portal)
         ) {
             IlluminatedPersonalMedallion(
                 size = 128.dp,
@@ -1242,4 +1254,102 @@ private fun DrawScope.drawDreamShootingStar(phase: Float) {
         cap = StrokeCap.Round
     )
     drawCircle(Color.White.copy(alpha = alpha), radius = 2.6f, center = Offset(startX, startY))
+}
+
+/** Aurora colours per palette; every family stays in the TJ violet/pink identity. */
+private fun dreamPaletteColors(palette: DreamEntryPlanner.AuroraPalette): List<Color> =
+    when (palette) {
+        DreamEntryPlanner.AuroraPalette.VIOLET_PINK -> listOf(VividPurple, VividMagenta, VividCyan)
+        DreamEntryPlanner.AuroraPalette.INDIGO_MAGENTA -> listOf(VividAqua, VividPurple, VividMagenta)
+        DreamEntryPlanner.AuroraPalette.PURPLE_GOLD -> listOf(VividPurple, VividGold, VividMagenta)
+        DreamEntryPlanner.AuroraPalette.VIOLET_CYAN -> listOf(VividCyan, VividAqua, VividPurple)
+    }
+
+/** Soft tilted aurora bands drifting at the variant speed. */
+private fun DrawScope.drawDreamAurora(
+    variant: DreamEntryPlanner.DreamVariant,
+    phase: Float
+) {
+    val colors = dreamPaletteColors(variant.palette)
+    val drift = sin(phase * variant.auroraSpeed).toFloat() * size.width * 0.05f
+    val tilt = variant.auroraTiltDegrees / 90f
+    colors.forEachIndexed { idx, color ->
+        val bandY = size.height * (0.10f + idx * 0.11f)
+        val start = Offset(-size.width * 0.1f + drift, bandY + size.height * tilt * 0.4f)
+        val end = Offset(size.width * 1.1f + drift, bandY - size.height * tilt * 0.4f)
+        drawLine(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    color.copy(alpha = 0.20f - idx * 0.04f),
+                    Color.Transparent
+                ),
+                start = start,
+                end = end
+            ),
+            start = start,
+            end = end,
+            strokeWidth = size.height * 0.10f,
+            cap = StrokeCap.Round
+        )
+    }
+}
+
+/** Variant fireflies: seeded positions, phases, colours and sizes. */
+private fun DrawScope.drawVariantFireflies(
+    variant: DreamEntryPlanner.DreamVariant,
+    shimmerPhase: Float
+) {
+    val colors = dreamPaletteColors(variant.palette)
+    variant.fireflies.forEach { fly ->
+        val driftX = sin(shimmerPhase + fly.phaseRadians).toFloat() * (size.width * 0.018f)
+        val driftY = cos(shimmerPhase * 0.85f + fly.phaseRadians).toFloat() * (size.height * 0.014f)
+        val alpha = 0.35f + 0.55f * ((sin(shimmerPhase * 1.6f + fly.phaseRadians) + 1f) / 2f)
+        val pt = Offset(size.width * fly.xFraction + driftX, size.height * fly.yFraction + driftY)
+        val glowRadius = 12f * fly.scale
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    colors[fly.colorSlot % colors.size].copy(alpha = 0.50f * alpha),
+                    Color.Transparent
+                ),
+                center = pt,
+                radius = glowRadius
+            ),
+            radius = glowRadius,
+            center = pt
+        )
+        drawCircle(
+            color = SoftWhite.copy(alpha = 0.9f * alpha),
+            radius = 2.2f * fly.scale,
+            center = pt
+        )
+    }
+}
+
+/** Variant shooting star: seeded start time and path inside the 1.8s budget. */
+private fun DrawScope.drawVariantShootingStar(
+    variant: DreamEntryPlanner.DreamVariant,
+    elapsedMs: Float
+) {
+    val star = variant.shootingStar
+    val t = (elapsedMs - star.startDelayMs) / star.durationMs.toFloat()
+    if (t < 0f || t > 1f) return
+    val headX = size.width * (star.startXFraction + star.travelXFraction * t)
+    val headY = size.height * (star.startYFraction + star.travelYFraction * t)
+    val tailX = size.width * star.travelXFraction * 0.45f
+    val tailY = size.height * star.travelYFraction * 0.45f
+    val alpha = (1f - t) * 0.85f
+    drawLine(
+        brush = Brush.linearGradient(
+            colors = listOf(Color.Transparent, Color.White.copy(alpha = alpha)),
+            start = Offset(headX - tailX, headY - tailY),
+            end = Offset(headX, headY)
+        ),
+        start = Offset(headX - tailX, headY - tailY),
+        end = Offset(headX, headY),
+        strokeWidth = 2.2f,
+        cap = StrokeCap.Round
+    )
+    drawCircle(Color.White.copy(alpha = alpha), radius = 2.6f, center = Offset(headX, headY))
 }

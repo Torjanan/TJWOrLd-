@@ -17,6 +17,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.Query
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,6 +103,8 @@ class TjRealtimeNotificationService : Service() {
         notificationsRegistration = db.collection("users")
             .document(uid)
             .collection("notifications")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(50)
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 if (Firebase.auth.currentUser?.uid != uid) {
@@ -129,6 +132,10 @@ class TjRealtimeNotificationService : Service() {
 
                     val newest = items.firstOrNull { !it.read && it.type != "call" && it.id !in seenNotificationIds }
                     items.forEach { if (it.id.isNotBlank()) seenNotificationIds.add(it.id) }
+                    if (seenNotificationIds.size > 200) {
+                        val keep = items.map { it.id }.toSet()
+                        seenNotificationIds.retainAll(keep)
+                    }
                     if (newest != null && prefsEnabled.isNotificationsEnabledNow(uid)) {
                         TjNotificationHelper.showActivityNotification(applicationContext, newest)
                     }
@@ -137,6 +144,8 @@ class TjRealtimeNotificationService : Service() {
 
         callsRegistration = db.collection("calls")
             .whereArrayContains("participantUids", uid)
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(20)
             .addSnapshotListener { snapshot, error ->
                 if (error != null || snapshot == null) return@addSnapshotListener
                 if (Firebase.auth.currentUser?.uid != uid) {

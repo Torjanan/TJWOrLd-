@@ -471,6 +471,8 @@ class VideoFeedRepository(
                 videoRef,
                 mapOf(
                     "commentsCount" to FieldValue.increment(1),
+                    // Rules tie the +1 to this exact new comment doc.
+                    "lastCommentId" to commentId,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
@@ -504,19 +506,16 @@ class VideoFeedRepository(
         return try {
             requireUserId()
             val videoRef = db.collection("videos").document(videoId)
-            val commentRef = videoRef.collection("comments").document(commentId)
-            val batch = db.batch()
-            batch.delete(commentRef)
-            if (currentCommentsCount > 0L) {
-                batch.update(
-                    videoRef,
-                    mapOf(
-                        "commentsCount" to FieldValue.increment(-1),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
+            db.runTransaction { tx ->
+                val count = tx.get(videoRef).getLong("commentsCount") ?: currentCommentsCount
+                tx.delete(videoRef.collection("comments").document(commentId))
+                val updates = mutableMapOf<String, Any>(
+                    "lastDeletedCommentId" to commentId,
+                    "updatedAt" to FieldValue.serverTimestamp()
                 )
-            }
-            batch.commit().await()
+                if (count > 0L) updates["commentsCount"] = FieldValue.increment(-1)
+                tx.update(videoRef, updates)
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -529,13 +528,15 @@ class VideoFeedRepository(
     suspend fun incrementVideoShare(videoId: String): Result<Unit> {
         val path = "videos/$videoId"
         return try {
-            requireUserId()
-            db.collection("videos").document(videoId).update(
-                mapOf(
-                    "sharesCount" to FieldValue.increment(1),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val uid = requireUserId()
+            val ref = db.collection("videos").document(videoId)
+            val shareRef = ref.collection("shares").document(uid)
+            db.runTransaction { tx ->
+                if (!tx.get(shareRef).exists()) {
+                    tx.set(shareRef, mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp()))
+                    tx.update(ref, mapOf("sharesCount" to FieldValue.increment(1), "updatedAt" to FieldValue.serverTimestamp()))
+                }
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

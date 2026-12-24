@@ -11,6 +11,11 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
+/** Which stored representation a photo/avatar should render from. */
+enum class ImageSourceKind { URL, BASE64, NONE }
+
+data class ResolvedImageSource(val kind: ImageSourceKind, val value: String = "")
+
 data class PhotoEncodingProfile(
     val hd: Boolean,
     val maxDimensionPx: Int,
@@ -29,6 +34,27 @@ data class PhotoEncodingProfile(
 object ImageUtils {
     private const val MAX_DECODE_DIMENSION_PX = 1280
     private const val FIRESTORE_SAFE_BASE64_LIMIT = 156_000
+
+    /** Cloudinary photo cap mirrored by the Worker grant (10 MiB). */
+    const val MAX_CLOUDINARY_IMAGE_BYTES = 10_485_760L
+
+    /**
+     * Pure display preference: a real http(s) URL (Cloudinary photoUrl /
+     * avatarUrl) always wins; legacy Firestore base64 is only the fallback
+     * for photos stored before the Cloudinary migration. Blank/garbage URLs
+     * never shadow a usable base64 photo.
+     */
+    fun resolveImageSource(url: String?, base64: String?): ResolvedImageSource {
+        val cleanUrl = url?.trim().orEmpty()
+        if (cleanUrl.startsWith("https://") || cleanUrl.startsWith("http://")) {
+            return ResolvedImageSource(ImageSourceKind.URL, cleanUrl)
+        }
+        val cleanBase64 = base64?.trim().orEmpty()
+        if (cleanBase64.isNotEmpty()) {
+            return ResolvedImageSource(ImageSourceKind.BASE64, cleanBase64)
+        }
+        return ResolvedImageSource(ImageSourceKind.NONE)
+    }
 
     internal fun encodingProfile(hd: Boolean): PhotoEncodingProfile = if (hd) {
         PhotoEncodingProfile(
@@ -120,6 +146,50 @@ object ImageUtils {
                 workingBitmap.recycle()
             }
             encoded
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    /**
+     * JPEG bytes for direct Cloudinary upload: no Firestore size ceiling, so
+     * keep more pixels/quality than the base64 profile (HD 1600px q88,
+     * standard 1080px q82), still capped at [MAX_CLOUDINARY_IMAGE_BYTES].
+     * Returns null when the image cannot be decoded/compressed.
+     */
+    suspend fun encodeUriToJpegBytes(
+        context: Context,
+        uri: Uri,
+        hd: Boolean = false
+    ): ByteArray? = withContext(Dispatchers.IO) {
+        try {
+            val maxDim = if (hd) 1600 else 1080
+            var quality = if (hd) 88 else 82
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
+            }
+            val largest = max(bounds.outWidth, bounds.outHeight)
+            var sampleSize = 1
+            while (largest / sampleSize > maxDim * 2) sampleSize *= 2
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize.coerceAtLeast(1)
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return@withContext null
+            val working = scaleDownIfNeeded(rawBitmap, maxDim)
+            if (working !== rawBitmap && !rawBitmap.isRecycled) rawBitmap.recycle()
+            var bytes: ByteArray
+            do {
+                val out = ByteArrayOutputStream()
+                working.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                bytes = out.toByteArray()
+                quality -= 8
+            } while (bytes.size > MAX_CLOUDINARY_IMAGE_BYTES && quality >= 40)
+            if (!working.isRecycled) working.recycle()
+            if (bytes.isEmpty() || bytes.size > MAX_CLOUDINARY_IMAGE_BYTES) null else bytes
         } catch (_: Throwable) {
             null
         }

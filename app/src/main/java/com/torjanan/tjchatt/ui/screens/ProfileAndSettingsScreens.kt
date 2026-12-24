@@ -64,7 +64,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -148,7 +147,13 @@ import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjPhotoImage
+import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
+import com.torjanan.tjchatt.ui.components.tjUploadPhoto
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -168,7 +173,8 @@ fun ProfileScreen(
     friendsCount: Int,
     storiesCount: Int,
     onOpenSettings: () -> Unit,
-    onUpdateProfile: (String, String, String, Uri?) -> Unit,
+    // (name, handle, bio, pickedUri, cloudinaryAvatarUrl) — avatar already uploaded.
+    onUpdateProfile: (String, String, String, Uri?, String?) -> Unit,
     onUseCreatorPhoto: (String, String, String) -> Unit,
     onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
@@ -221,7 +227,10 @@ fun ProfileScreen(
             photoUrl = null
         ).handle
     val bio = profile?.bio ?: "Connect • Chat • Share on TJ CHATT"
-    val photoPosts = remember(myPosts) { myPosts.filter { it.photoBase64.isNotBlank() } }
+    val photoPosts = remember(myPosts) {
+        myPosts.filter { it.photoUrl.isNotBlank() || it.photoBase64.isNotBlank() }
+    }
+    var fullScreenPhotoUrl by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
@@ -231,7 +240,7 @@ fun ProfileScreen(
             section = TjUniverseSection.PROFILE,
             actions = {
                 OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
-                IconButton(
+                TjGlassIconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier.testTag("profile_settings_button")
                 ) {
@@ -561,19 +570,24 @@ fun ProfileScreen(
                                 val bmp = remember(post.photoBase64) {
                                     ImageUtils.decodeBase64ToBitmap(post.photoBase64)?.asImageBitmap()
                                 }
-                                if (bmp != null) {
-                                    Image(
-                                        bitmap = bmp,
-                                        contentDescription = "Shared photo",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                            .height(210.dp)
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .clickable { fullScreenPhoto = bmp to displayName }
-                                    )
-                                }
+                                TjPhotoImage(
+                                    photoUrl = post.photoUrl,
+                                    photoBase64 = post.photoBase64,
+                                    contentDescription = "Shared photo",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .height(210.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable {
+                                            if (post.photoUrl.isNotBlank()) {
+                                                fullScreenPhotoUrl = post.photoUrl
+                                            } else if (bmp != null) {
+                                                fullScreenPhoto = bmp to displayName
+                                            }
+                                        }
+                                )
                             }
                         }
                     }
@@ -656,6 +670,14 @@ fun ProfileScreen(
         }
     }
 
+    fullScreenPhotoUrl?.let { url ->
+        FullScreenPhotoUrlDialog(
+            photoUrl = url,
+            title = "Photo by $displayName",
+            onDismiss = { fullScreenPhotoUrl = null }
+        )
+    }
+
     if (showEditDialog) {
         EditProfileDialog(
             initialName = displayName,
@@ -666,9 +688,9 @@ fun ProfileScreen(
                 showEditDialog = false
                 onUseCreatorPhoto(newName, newHandle, newBio)
             },
-            onSave = { newName, newHandle, newBio, uri ->
+            onSave = { newName, newHandle, newBio, uri, avatarUrl ->
                 showEditDialog = false
-                onUpdateProfile(newName, newHandle, newBio, uri)
+                onUpdateProfile(newName, newHandle, newBio, uri, avatarUrl)
             }
         )
     }
@@ -962,7 +984,10 @@ fun UserProfileScreen(
                                         Text("Message")
                                     }
                                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
-                                        onClick = { onVoiceCall(profile) },
+                                        onClick = {
+                                            TjPush.notify(profile.userId, PushNotifyClient.EVENT_CALL, "Voice call")
+                                            onVoiceCall(profile)
+                                        },
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier.weight(1f)
                                     ) {
@@ -974,7 +999,10 @@ fun UserProfileScreen(
                                         shape = CircleShape,
                                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                                     ) {
-                                        IconButton(onClick = { onVideoCall(profile) }) {
+                                        TjGlassIconButton(onClick = {
+                                            TjPush.notify(profile.userId, PushNotifyClient.EVENT_CALL, "Video call")
+                                            onVideoCall(profile)
+                                        }) {
                                             Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = MaterialTheme.colorScheme.primary)
                                         }
                                     }
@@ -1296,12 +1324,16 @@ private fun EditProfileDialog(
     initialBio: String,
     onDismiss: () -> Unit,
     onUseCreatorPhoto: (String, String, String) -> Unit,
-    onSave: (String, String, String, Uri?) -> Unit
+    onSave: (String, String, String, Uri?, String?) -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(initialName) }
     var handle by remember { mutableStateOf(initialHandle) }
     var bio by remember { mutableStateOf(initialBio) }
     var avatarUri by remember { mutableStateOf<Uri?>(null) }
+    var isUploadingAvatar by remember { mutableStateOf(false) }
+    var avatarUploadError by remember { mutableStateOf<String?>(null) }
 
     val picker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -1360,6 +1392,14 @@ private fun EditProfileDialog(
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
+                avatarUploadError?.let { error ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CallDeclineRed
+                    )
+                }
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1368,10 +1408,34 @@ private fun EditProfileDialog(
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
                     Spacer(modifier = Modifier.width(8.dp))
                     TjGlassButton(tone = TjGlassTone.PRIMARY,
-                        onClick = { onSave(name, handle, bio, avatarUri) },
-                        enabled = name.isNotBlank() && handle.isNotBlank()
+                        onClick = {
+                            val uri = avatarUri
+                            if (uri == null) {
+                                onSave(name, handle, bio, null, null)
+                            } else if (!isUploadingAvatar) {
+                                // Cloudinary first; honest error + retry, no base64 fallback.
+                                isUploadingAvatar = true
+                                avatarUploadError = null
+                                scope.launch {
+                                    tjUploadPhoto(context, uri).fold(
+                                        onSuccess = { avatarUrl ->
+                                            isUploadingAvatar = false
+                                            onSave(name, handle, bio, uri, avatarUrl)
+                                        },
+                                        onFailure = { err ->
+                                            isUploadingAvatar = false
+                                            avatarUploadError =
+                                                (err.localizedMessage ?: "Photo upload failed.") +
+                                                    " Tap Save to retry."
+                                        }
+                                    )
+                                }
+                            }
+                        },
+                        enabled = name.isNotBlank() && handle.isNotBlank() && !isUploadingAvatar,
+                        loading = isUploadingAvatar
                     ) {
-                        Text("Save")
+                        Text(if (isUploadingAvatar) "Uploading photo..." else "Save")
                     }
                 }
             }

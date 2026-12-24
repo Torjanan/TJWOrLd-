@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -353,13 +352,13 @@ fun LiveGuestsAndViewersSheet(
                                     Text(req.requesterName, fontWeight = FontWeight.SemiBold)
                                     Text(req.requesterHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                IconButton(
+                                TjGlassIconButton(
                                     onClick = { onRespondGuest(req, true) },
                                     modifier = Modifier.testTag("accept_guest_${req.requesterId}")
                                 ) {
                                     Icon(Icons.Default.Check, contentDescription = "Accept guest", tint = CallAcceptGreen)
                                 }
-                                IconButton(
+                                TjGlassIconButton(
                                     onClick = { onRespondGuest(req, false) },
                                     modifier = Modifier.testTag("decline_guest_${req.requesterId}")
                                 ) {
@@ -391,13 +390,13 @@ fun LiveGuestsAndViewersSheet(
                                     )
                                 }
                                 if (isHost) {
-                                    IconButton(onClick = { onToggleMyGuestMic(guest) }) {
+                                    TjGlassIconButton(onClick = { onToggleMyGuestMic(guest) }) {
                                         Icon(
                                             if (guest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
                                             contentDescription = "Toggle guest mic"
                                         )
                                     }
-                                    IconButton(
+                                    TjGlassIconButton(
                                         onClick = { onRemoveGuest(guest.requesterId) },
                                         modifier = Modifier.testTag("remove_guest_${guest.requesterId}")
                                     ) {
@@ -446,7 +445,7 @@ fun LiveGuestsAndViewersSheet(
                                 )
                             }
                             if (isHost && viewer.userId != stream.hostId) {
-                                IconButton(
+                                TjGlassIconButton(
                                     onClick = { onToggleMuteViewer(viewer.userId, viewer.displayName) },
                                     modifier = Modifier.testTag("mute_viewer_${viewer.userId}")
                                 ) {
@@ -456,7 +455,7 @@ fun LiveGuestsAndViewersSheet(
                                         tint = if (isMuted) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                IconButton(
+                                TjGlassIconButton(
                                     onClick = { onKickViewer(viewer.userId, viewer.displayName) },
                                     modifier = Modifier.testTag("kick_viewer_${viewer.userId}")
                                 ) {

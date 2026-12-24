@@ -10,6 +10,15 @@
  *   for short-lived Cloudflare TURN ICE credentials.
  * - Signs short-lived, UID-scoped Cloudinary upload and delete requests using CLOUDINARY_API_SECRET
  *   (stored strictly as a Cloudflare Worker Secret) without ever exposing secrets in responses or errors.
+ *   Video/thumbnail assets live under tj_chatt/videos/<uid>/...; standalone images
+ *   (purpose:"image") live under tj_chatt/images/<uid>/... with a required declared-size
+ *   cap, a signed allowed_formats restriction, and soft per-user/global daily sign caps.
+ * - Sends FCM push (POST /push/send) with fixed server-side templates. The recipient's
+ *   FCM tokens are read from Firestore (users/<uid>/fcm_tokens) with a Google service
+ *   account (FIREBASE_SERVICE_ACCOUNT_JSON Worker Secret only) — client-supplied tokens,
+ *   titles, bodies, and sender names are never trusted. Sender/recipient relationship is
+ *   verified against Firestore documents before sending; without the secret the route
+ *   returns 501 and the app falls back silently.
  * - Upload size boundary: Direct media uploads go straight from the Android client to api.cloudinary.com,
  *   and Cloudinary's Upload API signature does not enforce a byte-size cap. Therefore, this Worker does NOT
  *   enforce actual uploaded file sizes (100 MB video / 10 MB image). If the client passes an optional
@@ -64,6 +73,44 @@ const UPSTREAM_FETCH_TIMEOUT_MS = 5000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_PER_UID_PER_MINUTE = 30;
 const RATE_LIMIT_PER_IP_PER_MINUTE = 60;
+
+// Standalone image signing (purpose:"image"). Daily caps are per-isolate
+// best-effort like the AI counters: they slow abuse, they are not exact
+// cross-isolate enforcement. Cloudinary account limits are the hard backstop.
+const IMAGE_SIGN_DAILY_LIMIT_PER_USER = 60;
+const IMAGE_SIGN_DAILY_LIMIT_GLOBAL = 1000;
+const IMAGE_ALLOWED_FORMATS = ["jpg", "jpeg", "png", "webp", "gif", "avif"];
+
+// FCM push (POST /push/send). TJ CHATT uses a named Firestore database (see
+// app/src/main/res/values/firebase_applet_config.xml); override with the
+// FIRESTORE_DATABASE_ID text variable if it ever changes.
+const DEFAULT_FIRESTORE_DATABASE_ID =
+  "ai-studio-android-tjchatt-755102b5-4278-44a6-bcda-da253cb15433";
+const GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
+const FIRESTORE_API_BASE = "https://firestore.googleapis.com/v1";
+const FCM_API_BASE = "https://fcm.googleapis.com/v1";
+const PUSH_TYPES = new Set([
+  "message",
+  "call",
+  "friend_request",
+  "friend_accepted",
+  "live",
+  "reaction",
+  "comment",
+  "follow",
+]);
+const PUSH_PREVIEW_MAX_CHARS = 120;
+const PUSH_PER_MINUTE_PER_SENDER = 20;
+// Soft per-isolate daily caps (same caveat as above).
+const PUSH_DAILY_LIMIT_PER_SENDER = 500;
+const PUSH_DAILY_LIMIT_PER_RECIPIENT = 300;
+const PUSH_DAILY_LIMIT_PER_PAIR = 120;
+const PUSH_DAILY_LIMIT_GLOBAL = 10000;
+const PUSH_MAX_DEVICES_PER_RECIPIENT = 5;
+// Live fan-out bound (subrequest budget); followers beyond this are skipped.
+const PUSH_LIVE_FANOUT_MAX_FOLLOWERS = 12;
+const SAFE_UID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+const SAFE_TARGET_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 
 class BodyTooLargeError extends Error {
   constructor() {
@@ -287,6 +334,11 @@ async function verifyFirebaseIdToken(
   return {
     uid: payload.sub,
     email: typeof payload.email === "string" ? payload.email : null,
+    // Display name from the verified token claims only (never client body).
+    name:
+      typeof payload.name === "string"
+        ? payload.name.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 60) || null
+        : null,
   };
 }
 
@@ -491,6 +543,23 @@ function checkDailyLimit(store, key, limit, dayKey) {
   return { allowed: true, remaining: Math.max(0, limit - entry.count) };
 }
 
+// Non-incrementing daily-limit check + explicit record, so a request that
+// must pass several caps (or later validation) does not burn quota on failure.
+function dailyLimitReached(store, key, limit, dayKey) {
+  const entry = store.get(key);
+  return Boolean(entry && entry.dayKey === dayKey && entry.count >= limit);
+}
+
+function recordDailyUse(store, key, dayKey) {
+  const entry = store.get(key);
+  if (!entry || entry.dayKey !== dayKey) {
+    store.set(key, { dayKey, count: 1 });
+    return 1;
+  }
+  entry.count += 1;
+  return entry.count;
+}
+
 function validateAiMessages(body) {
   if (!body || !Array.isArray(body.messages)) return null;
   const raw = body.messages.slice(-AI_MAX_MESSAGES);
@@ -659,6 +728,560 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
   }
 }
 
+// ---------------------------------------------------------------------------
+// FCM push (POST /push/send)
+//
+// Anti-spam design:
+// - Authenticated Firebase ID token; sender uid/name come from verified claims
+//   (display name is re-read from public_profiles, still server-side).
+// - Fixed server-side templates per event type. Client title/body/senderName
+//   and any client-supplied FCM token are ignored entirely; the only client
+//   text allowed is a short capped preview for "message" events.
+// - Recipient device tokens are read from Firestore users/<uid>/fcm_tokens
+//   (field "token") using a service account — never from the request.
+// - The sender/recipient relationship is verified against Firestore documents
+//   (conversation participants, ringing call, friendship, follow, live host +
+//   follower, content author) and the recipient's block list / notification
+//   setting are honoured. No self-push.
+// - Soft per-isolate caps: per-sender minute + daily, per-recipient daily,
+//   per sender->recipient pair daily, global daily; optional eventId dedupe.
+// Remaining risk (honest): caps/dedupe are per-isolate best-effort, and a
+// legitimate participant can still trigger template pushes within the caps
+// (e.g. repeated messages in a real conversation). Exact enforcement would
+// need a KV/Durable Object store or a Blaze Cloud Function trigger.
+// ---------------------------------------------------------------------------
+
+class PushConfigError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PushConfigError";
+    this.statusCode = 501;
+    this.code = "PUSH_NOT_CONFIGURED";
+  }
+}
+
+function sanitizePushText(value, maxChars) {
+  if (typeof value !== "string") return "";
+  return value
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, maxChars);
+}
+
+// Returns { error } or a normalized request. Unknown/client-text fields
+// (title, body, senderName, fcmToken, token, ...) are deliberately dropped.
+function validatePushRequest(body, senderUid) {
+  if (!body || typeof body !== "object") return { error: "Invalid JSON request body." };
+  const type = String(body.type || body.eventType || "").trim().toLowerCase();
+  if (!PUSH_TYPES.has(type)) {
+    return {
+      error:
+        "type must be one of: message, call, friend_request, friend_accepted, live, reaction, comment, follow.",
+    };
+  }
+  const recipientUid = String(body.recipientUid || body.recipientId || "").trim();
+  if (!SAFE_UID_PATTERN.test(recipientUid)) {
+    return { error: "Invalid or missing recipientUid." };
+  }
+  // Self-push is rejected except for "live", where recipientUid == host uid
+  // means "fan out to my followers" (the Android client's convention).
+  if (recipientUid === senderUid && type !== "live") {
+    return { error: "Cannot send a push to yourself." };
+  }
+  const optionalId = (value, field) => {
+    if (value === undefined || value === null || value === "") return { value: null };
+    const id = String(value).trim();
+    if (!SAFE_TARGET_ID_PATTERN.test(id)) return { error: `Invalid ${field}.` };
+    return { value: id };
+  };
+  const target = optionalId(body.targetId, "targetId");
+  if (target.error) return target;
+  const conversation = optionalId(body.conversationId, "conversationId");
+  if (conversation.error) return conversation;
+  const call = optionalId(body.callId, "callId");
+  if (call.error) return call;
+  const event = optionalId(body.eventId, "eventId");
+  if (event.error) return event;
+
+  let targetKind = null;
+  if (body.targetKind !== undefined && body.targetKind !== null && body.targetKind !== "") {
+    targetKind = String(body.targetKind).trim().toLowerCase();
+    if (!["post", "video", "reel"].includes(targetKind)) {
+      return { error: "targetKind must be 'post', 'video', or 'reel'." };
+    }
+  }
+
+  // Identifiers are optional: the Android client sends only
+  // {recipientUid, eventType, preview?}. When an id is absent the Worker
+  // derives the relationship server-side (deterministic DM id, ringing-call
+  // query, live-stream query, friendship/follow check). Sending the exact
+  // ids is still preferred — it enables group-chat messages and exact
+  // content-author verification for reactions/comments.
+
+  // Only message events may carry client text, capped and sanitized.
+  const preview =
+    type === "message" ? sanitizePushText(body.preview, PUSH_PREVIEW_MAX_CHARS) : "";
+
+  return {
+    type,
+    recipientUid,
+    targetId: target.value,
+    targetKind,
+    conversationId: conversation.value,
+    callId: call.value,
+    eventId: event.value,
+    preview,
+  };
+}
+
+function buildPushTemplate(type, senderName, { preview = "", callType = null } = {}) {
+  const name = sanitizePushText(senderName, 60) || "TJ CHATT";
+  const bodies = {
+    message: preview || "Sent you a message",
+    call: callType === "video" ? "Incoming video call" : "Incoming voice call",
+    friend_request: "Sent you a friend request",
+    friend_accepted: "Accepted your friend request",
+    live: "Started a live stream",
+    reaction: "Reacted to your post",
+    comment: "Commented on your post",
+    follow: "Started following you",
+  };
+  return { title: name, body: bodies[type] || "New activity on TJ CHATT" };
+}
+
+function parseServiceAccount(env = {}) {
+  const raw = String(env.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim();
+  if (!raw) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new PushConfigError(
+      "FIREBASE_SERVICE_ACCOUNT_JSON secret is not valid JSON. Paste the full service-account key file contents as the secret value."
+    );
+  }
+  const clientEmail = String(parsed?.client_email || "").trim();
+  const privateKey = String(parsed?.private_key || "");
+  const projectId = String(parsed?.project_id || "").trim();
+  if (!clientEmail || !privateKey.includes("PRIVATE KEY")) {
+    throw new PushConfigError(
+      "FIREBASE_SERVICE_ACCOUNT_JSON secret is missing client_email/private_key. Paste the full service-account key file contents as the secret value."
+    );
+  }
+  const expectedProjectId = String(env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID).trim();
+  if (projectId && projectId !== expectedProjectId) {
+    throw new PushConfigError(
+      "FIREBASE_SERVICE_ACCOUNT_JSON belongs to a different Firebase project than this Worker serves."
+    );
+  }
+  return { clientEmail, privateKey, projectId: projectId || expectedProjectId };
+}
+
+function bytesToBase64Url(bytes) {
+  let binary = "";
+  const arr = new Uint8Array(bytes);
+  for (let i = 0; i < arr.length; i++) binary += String.fromCharCode(arr[i]);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function pemToPkcs8Bytes(pem) {
+  const base64 = pem
+    .replace(/-----BEGIN [^-]+-----/g, "")
+    .replace(/-----END [^-]+-----/g, "")
+    .replace(/\s+/g, "");
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+// Google OAuth2 service-account flow: RS256 JWT (crypto.subtle, PKCS8 import)
+// exchanged at oauth2.googleapis.com/token. Access token cached in-isolate.
+async function getGoogleAccessToken(serviceAccount, fetchFn, cache, nowSeconds) {
+  if (
+    cache.accessToken &&
+    cache.clientEmail === serviceAccount.clientEmail &&
+    nowSeconds < cache.expiresAtSeconds - 60
+  ) {
+    return cache.accessToken;
+  }
+  const header = { alg: "RS256", typ: "JWT" };
+  const claims = {
+    iss: serviceAccount.clientEmail,
+    sub: serviceAccount.clientEmail,
+    aud: GOOGLE_OAUTH_TOKEN_URL,
+    iat: nowSeconds,
+    exp: nowSeconds + 3600,
+    scope:
+      "https://www.googleapis.com/auth/firebase.messaging https://www.googleapis.com/auth/datastore",
+  };
+  const signingInput = `${bytesToBase64Url(new TextEncoder().encode(JSON.stringify(header)))}.${bytesToBase64Url(new TextEncoder().encode(JSON.stringify(claims)))}`;
+  const cryptoKey = await crypto.subtle.importKey(
+    "pkcs8",
+    pemToPkcs8Bytes(serviceAccount.privateKey),
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    cryptoKey,
+    new TextEncoder().encode(signingInput)
+  );
+  const assertion = `${signingInput}.${bytesToBase64Url(signature)}`;
+  const res = await fetchWithTimeout(fetchFn, GOOGLE_OAUTH_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion,
+    }).toString(),
+  });
+  if (!res.ok) {
+    throw new Error(`Google OAuth token exchange failed (HTTP ${res.status})`);
+  }
+  const data = await res.json().catch(() => null);
+  if (!data?.access_token) throw new Error("Google OAuth response missing access_token");
+  cache.accessToken = data.access_token;
+  cache.clientEmail = serviceAccount.clientEmail;
+  cache.expiresAtSeconds = nowSeconds + (Number(data.expires_in) || 3600);
+  return cache.accessToken;
+}
+
+function decodeFirestoreValue(value) {
+  if (!value || typeof value !== "object") return null;
+  if ("stringValue" in value) return value.stringValue;
+  if ("booleanValue" in value) return value.booleanValue;
+  if ("integerValue" in value) return Number(value.integerValue);
+  if ("doubleValue" in value) return Number(value.doubleValue);
+  if ("timestampValue" in value) return value.timestampValue;
+  if ("nullValue" in value) return null;
+  if ("arrayValue" in value) {
+    return (value.arrayValue?.values || []).map(decodeFirestoreValue);
+  }
+  if ("mapValue" in value) return decodeFirestoreFields(value.mapValue?.fields || {});
+  return null;
+}
+
+function decodeFirestoreFields(fields = {}) {
+  const out = {};
+  for (const [key, value] of Object.entries(fields)) out[key] = decodeFirestoreValue(value);
+  return out;
+}
+
+function firestoreDocUrl(ctx, path) {
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+  return `${FIRESTORE_API_BASE}/projects/${encodeURIComponent(ctx.projectId)}/databases/${encodeURIComponent(ctx.databaseId)}/documents/${encodedPath}`;
+}
+
+// Returns decoded fields, or null when the document does not exist.
+async function firestoreGetDoc(ctx, path) {
+  const res = await fetchWithTimeout(ctx.fetchFn, firestoreDocUrl(ctx, path), {
+    method: "GET",
+    headers: { Authorization: `Bearer ${ctx.accessToken}`, Accept: "application/json" },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore read failed (HTTP ${res.status})`);
+  const data = await res.json().catch(() => null);
+  return data ? decodeFirestoreFields(data.fields || {}) : null;
+}
+
+async function firestoreListDocs(ctx, path, pageSize = 20) {
+  const res = await fetchWithTimeout(
+    ctx.fetchFn,
+    `${firestoreDocUrl(ctx, path)}?pageSize=${pageSize}`,
+    {
+      method: "GET",
+      headers: { Authorization: `Bearer ${ctx.accessToken}`, Accept: "application/json" },
+    }
+  );
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`Firestore list failed (HTTP ${res.status})`);
+  const data = await res.json().catch(() => null);
+  return (data?.documents || []).map((doc) => ({
+    name: String(doc.name || ""),
+    fields: decodeFirestoreFields(doc.fields || {}),
+  }));
+}
+
+// Equality-only structured query (no composite index needed for equality
+// filters). filters: [[fieldPath, stringValue], ...]. Returns decoded docs.
+async function firestoreRunQuery(ctx, collectionId, filters, limit = 5) {
+  const url = `${FIRESTORE_API_BASE}/projects/${encodeURIComponent(ctx.projectId)}/databases/${encodeURIComponent(ctx.databaseId)}/documents:runQuery`;
+  const res = await fetchWithTimeout(ctx.fetchFn, url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${ctx.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId }],
+        where: {
+          compositeFilter: {
+            op: "AND",
+            filters: filters.map(([fieldPath, value]) => ({
+              fieldFilter: {
+                field: { fieldPath },
+                op: "EQUAL",
+                value: { stringValue: value },
+              },
+            })),
+          },
+        },
+        limit,
+      },
+    }),
+  });
+  if (!res.ok) throw new Error(`Firestore query failed (HTTP ${res.status})`);
+  const data = await res.json().catch(() => null);
+  if (!Array.isArray(data)) return [];
+  return data
+    .filter((entry) => entry?.document)
+    .map((entry) => ({
+      name: String(entry.document.name || ""),
+      id: String(entry.document.name || "").split("/").pop() || "",
+      fields: decodeFirestoreFields(entry.document.fields || {}),
+    }));
+}
+
+async function firestoreDeleteDocBestEffort(ctx, documentName) {
+  try {
+    await fetchWithTimeout(ctx.fetchFn, `${FIRESTORE_API_BASE}/${documentName}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${ctx.accessToken}` },
+    });
+  } catch {
+    // Stale-token cleanup is best-effort only.
+  }
+}
+
+// Verifies the real relationship behind the event. Mutates req to fill in
+// derived ids (conversationId/callId/targetId) when the client omitted them.
+// Returns { allowed, callType, fanoutFollowers? }.
+async function verifyPushRelationship(ctx, req, senderUid) {
+  const { type, recipientUid } = req;
+  if (type === "message") {
+    const candidateIds = req.conversationId
+      ? [req.conversationId]
+      : [`dm_${senderUid}_${recipientUid}`, `dm_${recipientUid}_${senderUid}`];
+    for (const id of candidateIds) {
+      const convo = await firestoreGetDoc(ctx, `conversations/${id}`);
+      const participants = Array.isArray(convo?.participantUids) ? convo.participantUids : [];
+      if (participants.includes(senderUid) && participants.includes(recipientUid)) {
+        req.conversationId = id;
+        return { allowed: true };
+      }
+    }
+    return { allowed: false };
+  }
+  if (type === "call") {
+    if (req.callId) {
+      const call = await firestoreGetDoc(ctx, `calls/${req.callId}`);
+      return {
+        allowed:
+          call?.callerId === senderUid &&
+          call?.calleeId === recipientUid &&
+          call?.status === "ringing",
+        callType: call?.callType === "video" ? "video" : "voice",
+      };
+    }
+    // No callId from client: find the currently ringing call sender->recipient.
+    const ringing = await firestoreRunQuery(
+      ctx,
+      "calls",
+      [
+        ["callerId", senderUid],
+        ["calleeId", recipientUid],
+        ["status", "ringing"],
+      ],
+      5
+    );
+    if (ringing.length === 0) return { allowed: false };
+    req.callId = ringing[0].id;
+    return {
+      allowed: true,
+      callType: ringing[0].fields.callType === "video" ? "video" : "voice",
+    };
+  }
+  if (type === "friend_request" || type === "friend_accepted") {
+    // friendshipId is participantUids[0] + "_" + participantUids[1]; order varies.
+    for (const id of [`${senderUid}_${recipientUid}`, `${recipientUid}_${senderUid}`]) {
+      const doc = await firestoreGetDoc(ctx, `friendships/${id}`);
+      if (!doc) continue;
+      if (type === "friend_request") {
+        return {
+          allowed:
+            doc.requesterId === senderUid &&
+            doc.recipientId === recipientUid &&
+            doc.status === "pending",
+        };
+      }
+      return {
+        allowed:
+          doc.recipientId === senderUid &&
+          doc.requesterId === recipientUid &&
+          doc.status === "accepted",
+      };
+    }
+    return { allowed: false };
+  }
+  if (type === "follow") {
+    const doc = await firestoreGetDoc(ctx, `follows/${senderUid}_${recipientUid}`);
+    return { allowed: doc?.followerId === senderUid && doc?.followingId === recipientUid };
+  }
+  if (type === "live") {
+    // Resolve the host's currently-live stream (exact id if client sent one).
+    let streamId = req.targetId;
+    if (streamId) {
+      const stream = await firestoreGetDoc(ctx, `live_streams/${streamId}`);
+      if (stream?.hostId !== senderUid || stream?.status !== "live") {
+        return { allowed: false };
+      }
+    } else {
+      const live = await firestoreRunQuery(
+        ctx,
+        "live_streams",
+        [
+          ["hostId", senderUid],
+          ["status", "live"],
+        ],
+        1
+      );
+      if (live.length === 0) return { allowed: false };
+      streamId = live[0].id;
+      req.targetId = streamId;
+    }
+    if (recipientUid === senderUid) {
+      // Fan-out mode: notify the host's followers (bounded; Workers free
+      // tier allows ~50 subrequests per invocation and each follower costs
+      // a private-doc read + token list + FCM send).
+      const followers = await firestoreRunQuery(
+        ctx,
+        "follows",
+        [["followingId", senderUid]],
+        PUSH_LIVE_FANOUT_MAX_FOLLOWERS
+      );
+      const followerUids = followers
+        .map((doc) => doc.fields.followerId)
+        .filter((uid) => typeof uid === "string" && uid && uid !== senderUid);
+      return { allowed: true, fanoutFollowers: followerUids };
+    }
+    const follow = await firestoreGetDoc(ctx, `follows/${recipientUid}_${senderUid}`);
+    return {
+      allowed: follow?.followerId === recipientUid && follow?.followingId === senderUid,
+    };
+  }
+  // reaction / comment
+  if (req.targetId) {
+    // Recipient must own the target content.
+    const collections = req.targetKind
+      ? [{ post: "posts", video: "videos", reel: "reels" }[req.targetKind]]
+      : ["posts", "videos", "reels"];
+    for (const collection of collections) {
+      const doc = await firestoreGetDoc(ctx, `${collection}/${req.targetId}`);
+      if (doc?.authorId === recipientUid) return { allowed: true };
+    }
+    return { allowed: false };
+  }
+  // No target from client: require an existing friendship or follow either
+  // way, so strangers cannot template-spam arbitrary users. (Sending
+  // targetId+targetKind enables exact author checks for public content.)
+  for (const id of [`${senderUid}_${recipientUid}`, `${recipientUid}_${senderUid}`]) {
+    const friendship = await firestoreGetDoc(ctx, `friendships/${id}`);
+    if (friendship?.status === "accepted") return { allowed: true };
+  }
+  for (const id of [`${senderUid}_${recipientUid}`, `${recipientUid}_${senderUid}`]) {
+    const follow = await firestoreGetDoc(ctx, `follows/${id}`);
+    if (follow?.followerId && follow?.followingId) return { allowed: true };
+  }
+  return { allowed: false };
+}
+
+// Returns "blocked", "notifications_disabled", or null (allowed).
+async function recipientPushGate(ctx, recipientUid, senderUid) {
+  const recipientPrivate = await firestoreGetDoc(
+    ctx,
+    `users/${recipientUid}/private/account`
+  );
+  const blocked = Array.isArray(recipientPrivate?.blockedUserIds)
+    ? recipientPrivate.blockedUserIds
+    : [];
+  if (blocked.includes(senderUid)) return "blocked";
+  if (recipientPrivate?.notificationsEnabled === false) return "notifications_disabled";
+  return null;
+}
+
+// Sends to the recipient's Firestore-registered devices only.
+// Returns { sent, failed, devices } (devices = usable token count).
+async function deliverPushToRecipient(ctx, recipientUid, template, data, type) {
+  const tokenDocs = await firestoreListDocs(ctx, `users/${recipientUid}/fcm_tokens`, 20);
+  const devices = tokenDocs
+    .filter(
+      (doc) =>
+        doc.fields.userId === recipientUid &&
+        typeof doc.fields.token === "string" &&
+        doc.fields.token.length >= 10 &&
+        doc.fields.token.length <= 512
+    )
+    .sort((a, b) =>
+      String(b.fields.updatedAt || "").localeCompare(String(a.fields.updatedAt || ""))
+    )
+    .slice(0, PUSH_MAX_DEVICES_PER_RECIPIENT);
+  let sent = 0;
+  let failed = 0;
+  for (const device of devices) {
+    const result = await sendFcmMessage(ctx, device.fields.token, template, data, type);
+    if (result.ok) {
+      sent += 1;
+    } else {
+      failed += 1;
+      if (result.unregistered && device.name) {
+        await firestoreDeleteDocBestEffort(ctx, device.name);
+      }
+    }
+  }
+  return { sent, failed, devices: devices.length };
+}
+
+async function sendFcmMessage(ctx, deviceToken, notification, data, type) {
+  const collapseKey =
+    type === "call"
+      ? `call_${data.callId}`
+      : type === "message"
+        ? `msg_${data.conversationId}`
+        : `${type}_${data.senderId}`;
+  const res = await fetchWithTimeout(
+    ctx.fetchFn,
+    `${FCM_API_BASE}/projects/${encodeURIComponent(ctx.projectId)}/messages:send`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${ctx.accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        message: {
+          token: deviceToken,
+          notification,
+          data,
+          android: {
+            priority: type === "call" || type === "message" ? "HIGH" : "NORMAL",
+            ttl: type === "call" ? "60s" : "86400s",
+            collapse_key: collapseKey.slice(0, 64),
+          },
+        },
+      }),
+    },
+    10000
+  );
+  if (res.ok) return { ok: true };
+  const body = await res.json().catch(() => null);
+  const status = String(body?.error?.status || "");
+  return { ok: false, unregistered: res.status === 404 || status === "UNREGISTERED" };
+}
+
 export function createWorkerHandler({
   fetchFn = fetch,
   verifyToken = null,
@@ -671,6 +1294,10 @@ export function createWorkerHandler({
   const ipRateLimits = new Map();
   const aiDailyLimits = new Map();
   const aiImageDailyLimits = new Map();
+  const imageSignDailyLimits = new Map();
+  const pushDailyLimits = new Map();
+  const pushEventIds = new Map(); // eventId dedupe key -> dayKey (soft, per-isolate)
+  const googleOAuthCache = { accessToken: null, clientEmail: null, expiresAtSeconds: 0 };
 
   return async function fetchHandler(request, env = {}) {
     const url = new URL(request.url);
@@ -687,7 +1314,8 @@ export function createWorkerHandler({
       path === "/cloudinary/sign-upload" ||
       path === "/cloudinary/delete" ||
       path === "/ai/chat" ||
-      path === "/ai/image";
+      path === "/ai/image" ||
+      path === "/push/send";
     if (isProtectedRoute) {
       const clientIp =
         request.headers.get("cf-connecting-ip") ||
@@ -769,6 +1397,131 @@ export function createWorkerHandler({
         const body = await readJsonBodySafe(request);
         if (!body) {
           return jsonResponse({ error: "Invalid JSON request body." }, 400);
+        }
+
+        // purpose distinguishes standalone images from the legacy video flow.
+        // Absent/"video" keeps the exact old behaviour (video + thumbnail).
+        // The Android photo client sends {imageId, resourceType:"image"}
+        // without purpose, so infer image when imageId is present and no
+        // videoId is.
+        const purpose = String(
+          body.purpose || (body.imageId && !body.videoId ? "image" : "video")
+        )
+          .trim()
+          .toLowerCase();
+        if (purpose !== "video" && purpose !== "image") {
+          return jsonResponse({ error: "purpose must be 'video' or 'image'." }, 400);
+        }
+
+        if (purpose === "image") {
+          const imageId = String(body.imageId || "").trim();
+          if (!SAFE_ID_PATTERN.test(imageId)) {
+            return jsonResponse({ error: "Invalid or missing imageId." }, 400);
+          }
+          const imageResourceType = String(body.resourceType || "image").trim().toLowerCase();
+          if (imageResourceType !== "image") {
+            return jsonResponse(
+              { error: "resourceType must be 'image' for purpose 'image'." },
+              400
+            );
+          }
+          // No client-chosen folder/publicId: the path is derived from the
+          // verified uid only. Declared format is validated and the signed
+          // allowed_formats parameter makes Cloudinary enforce it server-side.
+          let format = null;
+          if (body.format !== undefined && body.format !== null && body.format !== "") {
+            format = String(body.format).trim().toLowerCase().replace(/^\./, "");
+            if (!IMAGE_ALLOWED_FORMATS.includes(format)) {
+              return jsonResponse(
+                { error: `format must be one of: ${IMAGE_ALLOWED_FORMATS.join(", ")}.` },
+                400
+              );
+            }
+          }
+          // Declared size is REQUIRED for images and capped at 10 MB. This is
+          // a pre-check of the declared value only (direct uploads bypass the
+          // Worker); Cloudinary's own limits remain the byte backstop.
+          if (
+            typeof body.fileSizeBytes !== "number" ||
+            !Number.isSafeInteger(body.fileSizeBytes) ||
+            body.fileSizeBytes <= 0
+          ) {
+            return jsonResponse(
+              { error: "fileSizeBytes (positive integer) is required for image uploads." },
+              400
+            );
+          }
+          if (body.fileSizeBytes > CLOUDINARY_FREE_ADVISORY_MAX_IMAGE_BYTES) {
+            return jsonResponse(
+              { error: "Declared fileSizeBytes exceeds the 10 MB image limit." },
+              413
+            );
+          }
+
+          const dayKey = new Date(nowSecondsFn() * 1000).toISOString().slice(0, 10);
+          const perUserLimit = parsePositiveIntEnv(
+            env.IMAGE_SIGN_DAILY_LIMIT_PER_USER,
+            IMAGE_SIGN_DAILY_LIMIT_PER_USER,
+            10000
+          );
+          const globalLimit = parsePositiveIntEnv(
+            env.IMAGE_SIGN_DAILY_LIMIT_GLOBAL,
+            IMAGE_SIGN_DAILY_LIMIT_GLOBAL,
+            1000000
+          );
+          if (
+            dailyLimitReached(imageSignDailyLimits, `user:${decoded.uid}`, perUserLimit, dayKey) ||
+            dailyLimitReached(imageSignDailyLimits, "global", globalLimit, dayKey)
+          ) {
+            return jsonResponse(
+              {
+                error: "Daily image upload limit reached. Please try again tomorrow.",
+                code: "IMAGE_SIGN_DAILY_LIMIT",
+              },
+              429
+            );
+          }
+          const usedToday = recordDailyUse(imageSignDailyLimits, `user:${decoded.uid}`, dayKey);
+          recordDailyUse(imageSignDailyLimits, "global", dayKey);
+
+          const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
+          const publicId = `tj_chatt/images/${safeUid}/${imageId}`;
+          const timestamp = nowSecondsFn();
+          const allowedFormats = IMAGE_ALLOWED_FORMATS.join(",");
+          const signature = await signCloudinaryParams(
+            {
+              allowed_formats: allowedFormats,
+              overwrite: "true",
+              public_id: publicId,
+              timestamp: String(timestamp),
+            },
+            creds.apiSecret
+          );
+
+          return jsonResponse(
+            {
+              cloudName: creds.cloudName,
+              apiKey: creds.apiKey,
+              timestamp,
+              signature,
+              publicId,
+              resourceType: "image",
+              purpose: "image",
+              imageId,
+              overwrite: true,
+              // Client MUST echo allowed_formats in the multipart upload or
+              // Cloudinary rejects the signature.
+              allowedFormats,
+              format,
+              uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(
+                creds.cloudName
+              )}/image/upload`,
+              maxImageBytes: CLOUDINARY_FREE_ADVISORY_MAX_IMAGE_BYTES,
+              remainingToday: Math.max(0, perUserLimit - usedToday),
+              sizeLimitEnforcedByWorker: false,
+            },
+            200
+          );
         }
 
         const videoId = String(body.videoId || "").trim();
@@ -885,6 +1638,33 @@ export function createWorkerHandler({
         const body = await readJsonBodySafe(request);
         if (!body) {
           return jsonResponse({ error: "Invalid JSON request body." }, 400);
+        }
+
+        // purpose:"image" deletes only the caller's own standalone image
+        // (path derived from verified uid + validated imageId, never a
+        // client-supplied publicId). Absent/"video" = legacy behaviour.
+        const purpose = String(
+          body.purpose || (body.imageId && !body.videoId ? "image" : "video")
+        )
+          .trim()
+          .toLowerCase();
+        if (purpose !== "video" && purpose !== "image") {
+          return jsonResponse({ error: "purpose must be 'video' or 'image'." }, 400);
+        }
+        if (purpose === "image") {
+          const imageId = String(body.imageId || "").trim();
+          if (!SAFE_ID_PATTERN.test(imageId)) {
+            return jsonResponse({ error: "Invalid or missing imageId." }, 400);
+          }
+          const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
+          const result = await destroyCloudinaryAsset({
+            ...creds,
+            publicId: `tj_chatt/images/${safeUid}/${imageId}`,
+            resourceType: "image",
+            timestamp: nowSecondsFn(),
+            fetchFn,
+          });
+          return jsonResponse({ ok: true, results: { image: result } }, 200);
         }
 
         const videoId = String(body.videoId || "").trim();
@@ -1133,6 +1913,236 @@ export function createWorkerHandler({
       }
     }
 
+    if (path === "/push/send" && method === "POST") {
+      try {
+        const decoded = await authenticateRequest(request, env, {
+          verifyToken,
+          getKeyForKid,
+          nowSecondsFn,
+        });
+        const retryAfter = checkRateLimit(
+          uidRateLimits,
+          `push:${decoded.uid}`,
+          PUSH_PER_MINUTE_PER_SENDER,
+          Date.now()
+        );
+        if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+
+        const body = await readJsonBodySafe(request);
+        const req = validatePushRequest(body, decoded.uid);
+        if (req.error) {
+          return jsonResponse({ error: req.error, code: "PUSH_BAD_REQUEST" }, 400);
+        }
+
+        // Missing/invalid service-account secret: 501, app falls back silently.
+        const serviceAccount = parseServiceAccount(env);
+        if (!serviceAccount) {
+          return jsonResponse(
+            {
+              error:
+                "Push is not configured. Set FIREBASE_SERVICE_ACCOUNT_JSON in Cloudflare Worker Secrets.",
+              code: "PUSH_NOT_CONFIGURED",
+            },
+            501
+          );
+        }
+
+        const dayKey = new Date(nowSecondsFn() * 1000).toISOString().slice(0, 10);
+        const dedupeKey = req.eventId
+          ? `${decoded.uid}:${req.type}:${req.recipientUid}:${req.eventId}`
+          : null;
+        if (dedupeKey && pushEventIds.get(dedupeKey) === dayKey) {
+          return jsonResponse({ ok: true, sent: 0, duplicate: true }, 200);
+        }
+
+        const caps = [
+          {
+            key: `sender:${decoded.uid}`,
+            limit: parsePositiveIntEnv(
+              env.PUSH_DAILY_LIMIT_PER_SENDER,
+              PUSH_DAILY_LIMIT_PER_SENDER,
+              100000
+            ),
+          },
+          {
+            key: `recipient:${req.recipientUid}`,
+            limit: parsePositiveIntEnv(
+              env.PUSH_DAILY_LIMIT_PER_RECIPIENT,
+              PUSH_DAILY_LIMIT_PER_RECIPIENT,
+              100000
+            ),
+          },
+          {
+            key: `pair:${decoded.uid}->${req.recipientUid}`,
+            limit: PUSH_DAILY_LIMIT_PER_PAIR,
+          },
+          { key: "global", limit: PUSH_DAILY_LIMIT_GLOBAL },
+        ];
+        const isLiveFanout = req.type === "live" && req.recipientUid === decoded.uid;
+        const activeCaps = isLiveFanout
+          ? caps.filter((c) => c.key.startsWith("sender:") || c.key === "global")
+          : caps;
+        if (activeCaps.some((c) => dailyLimitReached(pushDailyLimits, c.key, c.limit, dayKey))) {
+          return jsonResponse(
+            { error: "Daily push limit reached.", code: "PUSH_DAILY_LIMIT" },
+            429
+          );
+        }
+
+        const accessToken = await getGoogleAccessToken(
+          serviceAccount,
+          fetchFn,
+          googleOAuthCache,
+          nowSecondsFn()
+        );
+        const ctx = {
+          fetchFn,
+          accessToken,
+          projectId: serviceAccount.projectId,
+          databaseId:
+            String(env.FIRESTORE_DATABASE_ID || DEFAULT_FIRESTORE_DATABASE_ID).trim() ||
+            DEFAULT_FIRESTORE_DATABASE_ID,
+        };
+
+        // Recipient block list + notification setting (server-side read).
+        // Live fan-out checks each follower individually below.
+        if (!isLiveFanout) {
+          const gate = await recipientPushGate(ctx, req.recipientUid, decoded.uid);
+          if (gate === "blocked") {
+            return jsonResponse(
+              { error: "Push not allowed for this recipient.", code: "PUSH_NOT_ALLOWED" },
+              403
+            );
+          }
+          if (gate === "notifications_disabled") {
+            return jsonResponse(
+              { ok: true, sent: 0, skipped: "notifications_disabled" },
+              200
+            );
+          }
+        }
+
+        const relationship = await verifyPushRelationship(ctx, req, decoded.uid);
+        if (!relationship.allowed) {
+          return jsonResponse(
+            { error: "Push not allowed for this recipient.", code: "PUSH_NOT_ALLOWED" },
+            403
+          );
+        }
+
+        // Implicit dedupe when the client sent no eventId: one push per
+        // ringing call, one live fan-out per stream per day.
+        const implicitDedupeKey =
+          req.type === "call" && req.callId
+            ? `${decoded.uid}:call:${req.recipientUid}:${req.callId}`
+            : isLiveFanout && req.targetId
+              ? `${decoded.uid}:live:${req.targetId}`
+              : null;
+        if (implicitDedupeKey && pushEventIds.get(implicitDedupeKey) === dayKey) {
+          return jsonResponse({ ok: true, sent: 0, duplicate: true }, 200);
+        }
+        const rememberEvent = () => {
+          if (pushEventIds.size > 10000) pushEventIds.clear();
+          if (dedupeKey) pushEventIds.set(dedupeKey, dayKey);
+          if (implicitDedupeKey) pushEventIds.set(implicitDedupeKey, dayKey);
+        };
+
+        // Sender display name: public profile (server-side), else token claim.
+        const senderProfile = await firestoreGetDoc(ctx, `public_profiles/${decoded.uid}`);
+        const senderName =
+          sanitizePushText(senderProfile?.displayName, 60) || decoded.name || "TJ CHATT";
+        const template = buildPushTemplate(req.type, senderName, {
+          preview: req.preview,
+          callType: relationship.callType,
+        });
+        const baseData = {
+          type: req.type,
+          title: template.title,
+          body: template.body,
+          senderId: decoded.uid,
+          senderName,
+          targetId: req.targetId || req.conversationId || req.callId || decoded.uid,
+          conversationId: req.conversationId || "",
+          callId: req.callId || "",
+          callType: relationship.callType || "",
+        };
+
+        if (isLiveFanout) {
+          const followers = relationship.fanoutFollowers || [];
+          if (followers.length === 0) {
+            return jsonResponse({ ok: true, sent: 0, skipped: "no_followers" }, 200);
+          }
+          for (const cap of activeCaps) recordDailyUse(pushDailyLimits, cap.key, dayKey);
+          rememberEvent();
+          let sent = 0;
+          let failed = 0;
+          let recipients = 0;
+          for (const followerUid of followers) {
+            const pairKey = `pair:${decoded.uid}->${followerUid}`;
+            const recipientKey = `recipient:${followerUid}`;
+            if (
+              dailyLimitReached(pushDailyLimits, pairKey, PUSH_DAILY_LIMIT_PER_PAIR, dayKey) ||
+              dailyLimitReached(
+                pushDailyLimits,
+                recipientKey,
+                PUSH_DAILY_LIMIT_PER_RECIPIENT,
+                dayKey
+              )
+            ) {
+              continue;
+            }
+            if ((await recipientPushGate(ctx, followerUid, decoded.uid)) !== null) continue;
+            const result = await deliverPushToRecipient(
+              ctx,
+              followerUid,
+              template,
+              { ...baseData, recipientId: followerUid },
+              req.type
+            );
+            if (result.devices === 0) continue;
+            recordDailyUse(pushDailyLimits, pairKey, dayKey);
+            recordDailyUse(pushDailyLimits, recipientKey, dayKey);
+            recipients += 1;
+            sent += result.sent;
+            failed += result.failed;
+          }
+          return jsonResponse({ ok: true, sent, failed, recipients }, 200);
+        }
+
+        const result = await deliverPushToRecipient(
+          ctx,
+          req.recipientUid,
+          template,
+          { ...baseData, recipientId: req.recipientUid },
+          req.type
+        );
+        if (result.devices === 0) {
+          return jsonResponse({ ok: true, sent: 0, skipped: "no_tokens" }, 200);
+        }
+        // Count quota only once a real send has happened.
+        for (const cap of activeCaps) recordDailyUse(pushDailyLimits, cap.key, dayKey);
+        rememberEvent();
+        return jsonResponse({ ok: true, sent: result.sent, failed: result.failed }, 200);
+      } catch (err) {
+        if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
+          return jsonResponse({ error: "Request body too large." }, 413);
+        }
+        if (err instanceof FirebaseAuthError || err?.statusCode === 401) {
+          return jsonResponse(
+            { error: "Unauthorized: invalid or expired Firebase token" },
+            401
+          );
+        }
+        if (err instanceof PushConfigError || err?.statusCode === 501) {
+          return jsonResponse({ error: err.message, code: "PUSH_NOT_CONFIGURED" }, 501);
+        }
+        return jsonResponse(
+          { error: "Push could not be sent right now.", code: "PUSH_UPSTREAM" },
+          502
+        );
+      }
+    }
+
     return jsonResponse({ error: "Not found" }, 404);
   };
 }
@@ -1158,6 +2168,9 @@ export {
   verifyFirebaseIdToken,
   validateAiMessages,
   validateAiImagePrompt,
+  validatePushRequest,
+  buildPushTemplate,
+  IMAGE_ALLOWED_FORMATS,
   DEFAULT_XKIRO_MODEL,
   XKIRO_IMAGE_MODEL,
 };

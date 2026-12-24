@@ -1557,3 +1557,289 @@ test("Heart reactions: atomic add/switch/remove, owner-only, no forged counts", 
   });
   await assertSucceeds(removeBatch.commit());
 });
+
+// --- Added 2026-12-24: handle claims, friends count, story expiry,
+// --- marker-tied counters. These use serverTimestamp() because the rules
+// --- require createdAt == request.time on creates (older tests above use
+// --- pastDate() and predate that requirement; CI does not run this file).
+let FieldValue = null;
+try {
+  require("firebase/compat/firestore");
+  FieldValue = require("firebase/compat/app").firestore.FieldValue;
+} catch (_) {
+  FieldValue = null;
+}
+const serverTs = () => FieldValue.serverTimestamp();
+const DAVE_UID = "dave_000";
+
+function profilePayload(uid, name, handle) {
+  return {
+    userId: uid,
+    displayName: name,
+    handle,
+    handleLower: handle.toLowerCase(),
+    nameLower: name.toLowerCase(),
+    bio: "",
+    visibility: "public",
+    verifiedBadge: false,
+    onlineStatus: "online",
+    friendsCount: 0,
+    followersCount: 0,
+    followingCount: 0,
+    createdAt: serverTs(),
+    updatedAt: serverTs(),
+  };
+}
+
+test("Handles: claim + profile create atomic, no stealing, rename releases", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+
+  // Profile create without a handle claim fails.
+  await assertFails(
+    aliceDb.collection("public_profiles").doc(ALICE_UID)
+      .set(profilePayload(ALICE_UID, "Alice Khan", "@alice"))
+  );
+  // Claim + profile in one batch succeeds.
+  const createBatch = aliceDb.batch();
+  createBatch.set(aliceDb.collection("handles").doc("@alice"), {
+    uid: ALICE_UID, handle: "@alice", createdAt: serverTs(),
+  });
+  createBatch.set(
+    aliceDb.collection("public_profiles").doc(ALICE_UID),
+    profilePayload(ALICE_UID, "Alice Khan", "@alice")
+  );
+  await assertSucceeds(createBatch.commit());
+
+  // Bob cannot claim or use Alice's handle.
+  await assertFails(
+    bobDb.collection("handles").doc("@alice")
+      .set({ uid: BOB_UID, handle: "@alice", createdAt: serverTs() })
+  );
+  const bobBatch = bobDb.batch();
+  bobBatch.set(bobDb.collection("handles").doc("@alice"), {
+    uid: BOB_UID, handle: "@alice", createdAt: serverTs(),
+  });
+  bobBatch.set(
+    bobDb.collection("public_profiles").doc(BOB_UID),
+    profilePayload(BOB_UID, "Bob", "@alice")
+  );
+  await assertFails(bobBatch.commit());
+  // Handles cannot be enumerated.
+  await assertFails(bobDb.collection("handles").get());
+
+  // Server-side prefix search query shape is permitted.
+  await assertSucceeds(
+    bobDb.collection("public_profiles")
+      .where("visibility", "==", "public")
+      .where("handleLower", ">=", "@ali")
+      .where("handleLower", "<", "@ali\uf8ff")
+      .limit(50)
+      .get()
+  );
+
+  // Rename: claim new, release old, update profile atomically.
+  const renameBatch = aliceDb.batch();
+  renameBatch.set(aliceDb.collection("handles").doc("@alice2"), {
+    uid: ALICE_UID, handle: "@alice2", createdAt: serverTs(),
+  });
+  renameBatch.delete(aliceDb.collection("handles").doc("@alice"));
+  renameBatch.update(aliceDb.collection("public_profiles").doc(ALICE_UID), {
+    handle: "@alice2", handleLower: "@alice2", updatedAt: serverTs(),
+  });
+  await assertSucceeds(renameBatch.commit());
+  // Released handle can be claimed by someone else.
+  await assertSucceeds(
+    charlieDb.collection("handles").doc("@alice")
+      .set({ uid: CHARLIE_UID, handle: "@alice", createdAt: serverTs() })
+  );
+});
+
+test("Friends count: accepted readable for count, pending private", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const mk = (a, b, status) => db.collection("friendships").doc(`${a}_${b}`).set({
+      participantUids: [a, b], requesterId: a, requesterName: "A", requesterHandle: "@a",
+      recipientId: b, recipientName: "B", recipientHandle: "@b", status,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await mk(ALICE_UID, BOB_UID, "accepted");
+    await mk(ALICE_UID, CHARLIE_UID, "accepted");
+    await mk(BOB_UID, CHARLIE_UID, "pending");
+  });
+  const daveDb = testEnv.authenticatedContext(DAVE_UID).firestore();
+  const snap = await daveDb.collection("friendships")
+    .where("participantUids", "array-contains", ALICE_UID)
+    .where("status", "==", "accepted")
+    .get();
+  if (snap.size !== 2) throw new Error(`expected 2 accepted, got ${snap.size}`);
+  await assertFails(
+    daveDb.collection("friendships").where("status", "==", "pending").get()
+  );
+  await assertFails(
+    daveDb.collection("friendships").doc(`${BOB_UID}_${CHARLIE_UID}`).get()
+  );
+});
+
+test("Stories: viewer marker tie, author excluded, expired delete", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const base = {
+      authorId: ALICE_UID, authorName: "Alice", caption: "hi",
+      backgroundHex: "#0E9F4C", visibility: "public", viewersCount: 0,
+    };
+    await db.collection("stories").doc("story_fresh")
+      .set({ ...base, createdAt: new Date(Date.now() - 60_000) });
+    await db.collection("stories").doc("story_old")
+      .set({ ...base, createdAt: new Date(Date.now() - 25 * 3600_000) });
+  });
+  // Plain viewersCount bump is forged: fails.
+  await assertFails(bobDb.collection("stories").doc("story_fresh").update({ viewersCount: 1 }));
+  // Marker + increment in one batch succeeds, once.
+  const viewBatch = bobDb.batch();
+  viewBatch.set(
+    bobDb.collection("stories").doc("story_fresh").collection("viewers").doc(BOB_UID),
+    { userId: BOB_UID, createdAt: serverTs() }
+  );
+  viewBatch.update(bobDb.collection("stories").doc("story_fresh"), { viewersCount: 1 });
+  await assertSucceeds(viewBatch.commit());
+  await assertFails(bobDb.collection("stories").doc("story_fresh").update({ viewersCount: 2 }));
+  // Author cannot count own view.
+  const authorBatch = aliceDb.batch();
+  authorBatch.set(
+    aliceDb.collection("stories").doc("story_fresh").collection("viewers").doc(ALICE_UID),
+    { userId: ALICE_UID, createdAt: serverTs() }
+  );
+  authorBatch.update(aliceDb.collection("stories").doc("story_fresh"), { viewersCount: 2 });
+  await assertFails(authorBatch.commit());
+  // Anyone signed-in may delete the expired story, not the fresh one.
+  await assertFails(bobDb.collection("stories").doc("story_fresh").delete());
+  await assertSucceeds(bobDb.collection("stories").doc("story_old").delete());
+});
+
+test("Post counters: share/comment/per-heart ties", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("posts").doc("post_counters").set({
+      authorId: ALICE_UID, authorName: "Alice", authorHandle: "@alice",
+      content: "hi", photoUrl: "https://example.com/p.jpg", visibility: "public",
+      likesCount: 0, reactionCounts: {}, commentsCount: 0, sharesCount: 0,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+  });
+  const postRef = bobDb.collection("posts").doc("post_counters");
+  // Forged plain bumps fail.
+  await assertFails(postRef.update({ sharesCount: 1, updatedAt: serverTs() }));
+  await assertFails(postRef.update({ commentsCount: 1, updatedAt: serverTs() }));
+  // Share marker + increment succeeds once.
+  const shareBatch = bobDb.batch();
+  shareBatch.set(postRef.collection("shares").doc(BOB_UID),
+    { userId: BOB_UID, createdAt: serverTs() });
+  shareBatch.update(postRef, { sharesCount: 1, updatedAt: serverTs() });
+  await assertSucceeds(shareBatch.commit());
+  await assertFails(postRef.update({ sharesCount: 2, updatedAt: serverTs() }));
+  // Comment + counter tied by lastCommentId succeeds.
+  const commentBatch = bobDb.batch();
+  commentBatch.set(postRef.collection("comments").doc("cmt_1"), {
+    postId: "post_counters", postVisibility: "public", authorId: BOB_UID,
+    authorName: "Bob", authorHandle: "@bob", text: "nice", createdAt: serverTs(),
+  });
+  commentBatch.update(postRef, {
+    commentsCount: 1, lastCommentId: "cmt_1", updatedAt: serverTs(),
+  });
+  await assertSucceeds(commentBatch.commit());
+  // Comment without the counter move fails.
+  await assertFails(postRef.collection("comments").doc("cmt_2").set({
+    postId: "post_counters", postVisibility: "public", authorId: BOB_UID,
+    authorName: "Bob", authorHandle: "@bob", text: "sneaky", createdAt: serverTs(),
+  }));
+  // Per-heart: add red, then moving the count to black without a liked-doc
+  // transition fails.
+  const likedRef = bobDb.collection("users").doc(BOB_UID)
+    .collection("liked_posts").doc("post_counters");
+  const likeBatch = bobDb.batch();
+  likeBatch.set(likedRef, {
+    postId: "post_counters", reaction: "red",
+    createdAt: serverTs(), updatedAt: serverTs(),
+  });
+  likeBatch.update(postRef, {
+    likesCount: 1, "reactionCounts.red": 1, updatedAt: serverTs(),
+  });
+  await assertSucceeds(likeBatch.commit());
+  await assertFails(postRef.update({
+    "reactionCounts.red": 0, "reactionCounts.black": 1, updatedAt: serverTs(),
+  }));
+});
+
+test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("live_streams").doc("stream_1").set({
+      hostId: ALICE_UID, hostName: "Alice", hostHandle: "@alice",
+      title: "Live", category: "chat", filterPreset: "natural",
+      cameraEnabled: true, micEnabled: true, visibility: "public",
+      status: "live", viewerCount: 0, peakViewerCount: 0,
+      likesCount: 0, giftsCount: 0, giftsCoins: 0,
+      slowModeSeconds: 0, bannedWordsEnabled: false, bannedWords: [],
+      pinnedCommentId: "", pinnedCommentText: "", pinnedCommentAuthor: "",
+      mutedUserIds: [], kickedUserIds: [], activeGuestIds: [],
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+  });
+  const streamRef = bobDb.collection("live_streams").doc("stream_1");
+  // Forged plain bumps fail.
+  await assertFails(streamRef.update({ likesCount: 5, updatedAt: serverTs() }));
+  await assertFails(streamRef.update({ viewerCount: 1, peakViewerCount: 1, updatedAt: serverTs() }));
+  await assertFails(streamRef.update({ giftsCount: 1, giftsCoins: 500, updatedAt: serverTs() }));
+  // Join: viewer doc + viewerCount/peak in one batch.
+  const joinBatch = bobDb.batch();
+  joinBatch.set(streamRef.collection("viewers").doc(BOB_UID), {
+    streamId: "stream_1", streamVisibility: "public", userId: BOB_UID,
+    displayName: "Bob", handle: "@bob",
+    joinedAt: serverTs(), lastActiveAt: serverTs(),
+  });
+  joinBatch.update(streamRef, { viewerCount: 1, peakViewerCount: 1, updatedAt: serverTs() });
+  await assertSucceeds(joinBatch.commit());
+  // Likes: marker delta must match.
+  const likeBatch = bobDb.batch();
+  likeBatch.set(streamRef.collection("like_marks").doc(BOB_UID), {
+    userId: BOB_UID, count: 5, updatedAt: serverTs(),
+  }, { merge: true });
+  likeBatch.update(streamRef, { likesCount: 5, updatedAt: serverTs() });
+  await assertSucceeds(likeBatch.commit());
+  // Gift: comment + counters tied by lastGiftCommentId, coins must match.
+  const giftBatch = bobDb.batch();
+  giftBatch.set(streamRef.collection("comments").doc("lg_1"), {
+    streamId: "stream_1", streamVisibility: "public", authorId: BOB_UID,
+    authorName: "Bob", authorHandle: "@bob", text: "Sent Rose (1 coins)",
+    commentType: "gift", giftName: "Rose", giftCoins: 1, createdAt: serverTs(),
+  });
+  giftBatch.update(streamRef, {
+    giftsCount: 1, giftsCoins: 1, lastGiftCommentId: "lg_1", updatedAt: serverTs(),
+  });
+  await assertSucceeds(giftBatch.commit());
+  const badGiftBatch = bobDb.batch();
+  badGiftBatch.set(streamRef.collection("comments").doc("lg_2"), {
+    streamId: "stream_1", streamVisibility: "public", authorId: BOB_UID,
+    authorName: "Bob", authorHandle: "@bob", text: "Sent Rose (1 coins)",
+    commentType: "gift", giftName: "Rose", giftCoins: 1, createdAt: serverTs(),
+  });
+  badGiftBatch.update(streamRef, {
+    giftsCount: 2, giftsCoins: 501, lastGiftCommentId: "lg_2", updatedAt: serverTs(),
+  });
+  await assertFails(badGiftBatch.commit());
+  // Host cannot forge viewer/peak counts.
+  await assertFails(
+    aliceDb.collection("live_streams").doc("stream_1")
+      .update({ viewerCount: 99, peakViewerCount: 99, updatedAt: serverTs() })
+  );
+});

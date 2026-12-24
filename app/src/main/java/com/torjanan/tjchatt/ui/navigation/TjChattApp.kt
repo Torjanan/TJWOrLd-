@@ -432,6 +432,9 @@ private fun AuthenticatedTjShell(
     val storyUploadState by mainViewModel.storyUploadState.collectAsStateWithLifecycle()
     val chatVideoUploadState by mainViewModel.chatVideoUploadState.collectAsStateWithLifecycle()
     val statusMessage by mainViewModel.statusMessage.collectAsStateWithLifecycle()
+    val friendCounts by mainViewModel.friendCounts.collectAsStateWithLifecycle()
+    val fetchedProfiles by mainViewModel.fetchedProfiles.collectAsStateWithLifecycle()
+    val searchResults by mainViewModel.searchResults.collectAsStateWithLifecycle()
     val isRefreshingDirectory by mainViewModel.isRefreshingDirectory.collectAsStateWithLifecycle()
 
     val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
@@ -509,8 +512,12 @@ private fun AuthenticatedTjShell(
     var requestedInboxTab by remember { mutableStateOf<Int?>(null) }
     var requestedReelId by remember { mutableStateOf<String?>(null) }
 
-    val visibleProfiles = remember(rawProfiles, blockedSet) {
-        rawProfiles.filter { it.userId !in blockedSet }
+    val visibleProfiles = remember(rawProfiles, searchResults, blockedSet) {
+        // Directory (first 100) merged with server-side search results so
+        // people beyond the directory page can still be found/opened.
+        (rawProfiles + searchResults)
+            .distinctBy { it.userId }
+            .filter { it.userId !in blockedSet }
     }
     val visiblePostsState = remember(postsState, blockedSet) {
         when (val s = postsState) {
@@ -1190,7 +1197,7 @@ private fun AuthenticatedTjShell(
                                     navController.navigate(TjRoutes.EXPLORE) { launchSingleTop = true }
                                 },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
-                                onCreatePost = { text, uri, hd -> mainViewModel.createPost(context, text, uri, hd) },
+                                onCreatePost = { text, uri, hd, photoUrl -> mainViewModel.createPost(context, text, uri, hd, photoUrl) },
                                 onToggleLike = { post, current, target -> mainViewModel.reactToPost(post, current, target) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
@@ -1224,7 +1231,7 @@ private fun AuthenticatedTjShell(
                                 },
                                 onAuthorClick = navigateToAuthorProfile,
                                 storyUploadState = storyUploadState,
-                                onCreateStory = { cap, hex, uri, hd -> mainViewModel.createStory(context, cap, hex, uri, hd) },
+                                onCreateStory = { cap, hex, uri, hd, photoUrl -> mainViewModel.createStory(context, cap, hex, uri, hd, photoUrl) },
                                 onCreateVideoStory = { videoUri, cap, hex, cachedMeta, hd ->
                                     mainViewModel.uploadStoryVideo(
                                         context = context,
@@ -1395,6 +1402,7 @@ private fun AuthenticatedTjShell(
                                 profilesState = visibleProfilesState,
                                 friendshipsState = friendshipsState,
                                 onRefreshDirectory = { mainViewModel.refreshDirectory() },
+                                onQueryChange = { mainViewModel.searchProfiles(it) },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
                                 onSendRequest = { target -> mainViewModel.sendFriendRequest(target) },
                                 onAcceptRequest = { req -> mainViewModel.acceptFriendRequest(req) },
@@ -1476,8 +1484,8 @@ private fun AuthenticatedTjShell(
                                 friendsCount = acceptedFriendsCount,
                                 storiesCount = storiesCount,
                                 onOpenSettings = { navController.navigate(TjRoutes.SETTINGS) },
-                                onUpdateProfile = { name, handle, bio, uri ->
-                                    mainViewModel.updateProfile(context, name, handle, bio, uri)
+                                onUpdateProfile = { name, handle, bio, uri, avatarUrl ->
+                                    mainViewModel.updateProfile(context, name, handle, bio, uri, avatarUrl)
                                 },
                                 onUseCreatorPhoto = { name, handle, bio ->
                                     mainViewModel.updateProfileWithDrawable(
@@ -1662,9 +1670,12 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.selectConversation(null)
                                     navController.popBackStack()
                                 },
-                                onSendMessage = { text, uri, hd ->
+                                onSendMessage = { text, uri, hd, photoUrl ->
                                     if (conversation != null) {
-                                        mainViewModel.sendChatMessage(context, conversation, text, uri, hd = hd)
+                                        mainViewModel.sendChatMessage(
+                                            context, conversation, text, uri,
+                                            hd = hd, photoUrl = photoUrl
+                                        )
                                     }
                                 },
                                 onSendVideoMessage = { videoUri, caption, hd, meta ->
@@ -1711,7 +1722,28 @@ private fun AuthenticatedTjShell(
                             arguments = listOf(navArgument("userId") { type = NavType.StringType })
                         ) { entry ->
                             val targetUid = entry.arguments?.getString("userId").orEmpty()
-                            val targetProfile = rawProfiles.firstOrNull { it.userId == targetUid }
+                            LaunchedEffect(targetUid) {
+                                mainViewModel.loadFriendCount(targetUid)
+                                mainViewModel.loadPublicProfile(targetUid)
+                            }
+                            val baseTargetProfile = rawProfiles.firstOrNull { it.userId == targetUid }
+                                ?: fetchedProfiles[targetUid]
+                                ?: searchResults.firstOrNull { it.userId == targetUid }
+                            // Honest accepted-friends count from the server
+                            // aggregate; falls back to the stored field
+                            // only until the count loads (or if it fails).
+                            val relForCount = friendships.firstOrNull {
+                                targetUid in it.participantUids
+                            }
+                            val targetProfile = baseTargetProfile?.let { profile ->
+                                val count = friendCounts[targetUid]
+                                    ?: if (relForCount?.status == "accepted") {
+                                        maxOf(profile.friendsCount, 1L)
+                                    } else {
+                                        profile.friendsCount
+                                    }
+                                profile.copy(friendsCount = count)
+                            }
                             val userPosts = remember(rawPosts, targetUid) {
                                 rawPosts.filter { it.authorId == targetUid }
                             }

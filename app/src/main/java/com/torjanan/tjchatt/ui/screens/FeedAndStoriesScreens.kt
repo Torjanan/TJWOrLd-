@@ -186,6 +186,10 @@ import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjPhotoImage
+import com.torjanan.tjchatt.ui.components.tjUploadPhoto
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -211,7 +215,8 @@ fun HomeFeedScreen(
     onOpenReels: () -> Unit = {},
     onOpenAi: () -> Unit = {},
     onOpenSearch: () -> Unit,
-    onCreatePost: (String, Uri?, Boolean) -> Unit,
+    // (text, pickedUri, hd, cloudinaryPhotoUrl) — photo already uploaded by the dialog.
+    onCreatePost: (String, Uri?, Boolean, String?) -> Unit,
     onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
@@ -233,7 +238,8 @@ fun HomeFeedScreen(
     onBlockUser: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     storyUploadState: VideoUploadState = VideoUploadState.Idle,
-    onCreateStory: (String, String, Uri?, Boolean) -> Unit,
+    // (caption, backgroundHex, pickedUri, hd, cloudinaryPhotoUrl)
+    onCreateStory: (String, String, Uri?, Boolean, String?) -> Unit,
     onCreateVideoStory: (Uri, String, String, VideoMediaMetadata?, Boolean) -> Unit = { _, _, _, _, _ -> },
     onCancelStoryUpload: () -> Unit = {},
     onResetStoryUploadState: () -> Unit = {},
@@ -371,7 +377,7 @@ fun HomeFeedScreen(
                             )
                         }
                     }
-                    IconButton(
+                    TjGlassIconButton(
                         onClick = onOpenNotifications,
                         modifier = Modifier.testTag("home_notifications_button")
                     ) {
@@ -397,7 +403,7 @@ fun HomeFeedScreen(
                             )
                         }
                     }
-                    IconButton(
+                    TjGlassIconButton(
                         onClick = onOpenSearch,
                         modifier = Modifier.testTag("home_search_button")
                     ) {
@@ -1101,8 +1107,8 @@ fun HomeFeedScreen(
     if (showCreatePostDialog) {
         CreatePostDialog(
             onDismiss = { showCreatePostDialog = false },
-            onPublish = { text, uri, hd ->
-                onCreatePost(text, uri, hd)
+            onPublish = { text, uri, hd, photoUrl ->
+                onCreatePost(text, uri, hd, photoUrl)
                 showCreatePostDialog = false
             }
         )
@@ -1129,8 +1135,8 @@ fun HomeFeedScreen(
             },
             onCancelUpload = onCancelStoryUpload,
             onResetUploadState = onResetStoryUploadState,
-            onPublishTextOrPhoto = { caption, bgHex, uri, hd ->
-                onCreateStory(caption, bgHex, uri, hd)
+            onPublishTextOrPhoto = { caption, bgHex, uri, hd, photoUrl ->
+                onCreateStory(caption, bgHex, uri, hd, photoUrl)
                 showCreateStoryDialog = false
             },
             onPublishVideo = { videoUri, caption, bgHex, cachedMeta, hd ->
@@ -1362,10 +1368,11 @@ fun PostCommentsBottomSheet(
                         .testTag("comment_input")
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                IconButton(
+                TjGlassIconButton(
                     onClick = {
                         if (commentText.isNotBlank()) {
                             onAddComment(commentText)
+                            TjPush.notify(post.authorId, PushNotifyClient.EVENT_COMMENT, commentText)
                             commentText = ""
                         }
                     },
@@ -1577,11 +1584,15 @@ private fun StoriesStrip(
 @Composable
 private fun CreatePostDialog(
     onDismiss: () -> Unit,
-    onPublish: (String, Uri?, Boolean) -> Unit
+    onPublish: (String, Uri?, Boolean, String?) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var content by rememberSaveable { mutableStateOf("") }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var sendInHd by remember { mutableStateOf(false) }
+    var isUploadingPhoto by remember { mutableStateOf(false) }
+    var photoUploadError by remember { mutableStateOf<String?>(null) }
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -1648,6 +1659,14 @@ private fun CreatePostDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+                photoUploadError?.let { error ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CallDeclineRed
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1669,11 +1688,37 @@ private fun CreatePostDialog(
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
                         Spacer(modifier = Modifier.width(6.dp))
                         TjGlassButton(tone = TjGlassTone.PRIMARY,
-                            onClick = { onPublish(content, selectedUri, sendInHd); content = "" },
-                            enabled = content.isNotBlank() || selectedUri != null,
+                            onClick = {
+                                val uri = selectedUri
+                                if (uri == null) {
+                                    onPublish(content, null, sendInHd, null)
+                                    content = ""
+                                } else if (!isUploadingPhoto) {
+                                    // Cloudinary first; honest error + retry, no base64 fallback.
+                                    isUploadingPhoto = true
+                                    photoUploadError = null
+                                    scope.launch {
+                                        tjUploadPhoto(context, uri, hd = sendInHd).fold(
+                                            onSuccess = { photoUrl ->
+                                                isUploadingPhoto = false
+                                                onPublish(content, uri, sendInHd, photoUrl)
+                                                content = ""
+                                            },
+                                            onFailure = { err ->
+                                                isUploadingPhoto = false
+                                                photoUploadError =
+                                                    (err.localizedMessage ?: "Photo upload failed.") +
+                                                        " Tap Post to retry."
+                                            }
+                                        )
+                                    }
+                                }
+                            },
+                            enabled = (content.isNotBlank() || selectedUri != null) && !isUploadingPhoto,
+                            loading = isUploadingPhoto,
                             modifier = Modifier.testTag("publish_post_button")
                         ) {
-                            Text("Post")
+                            Text(if (isUploadingPhoto) "Uploading photo..." else "Post")
                         }
                     }
                 }
@@ -1688,7 +1733,7 @@ private fun CreateStoryDialog(
     onDismiss: () -> Unit,
     onCancelUpload: () -> Unit,
     onResetUploadState: () -> Unit,
-    onPublishTextOrPhoto: (String, String, Uri?, Boolean) -> Unit,
+    onPublishTextOrPhoto: (String, String, Uri?, Boolean, String?) -> Unit,
     onPublishVideo: (Uri, String, String, VideoMediaMetadata?, Boolean) -> Unit
 ) {
     val context = LocalContext.current
@@ -1702,6 +1747,8 @@ private fun CreateStoryDialog(
     var inspectError by remember { mutableStateOf<String?>(null) }
     var isInspecting by remember { mutableStateOf(false) }
     var sendInHd by remember { mutableStateOf(false) }
+    var isUploadingPhoto by remember { mutableStateOf(false) }
+    var photoUploadError by remember { mutableStateOf<String?>(null) }
 
     val inFlight = uploadState is VideoUploadState.Preparing || uploadState is VideoUploadState.Uploading
 
@@ -1770,7 +1817,7 @@ private fun CreateStoryDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text("Add Status Story", style = MaterialTheme.typography.titleLarge)
-                    IconButton(
+                    TjGlassIconButton(
                         onClick = onDismiss,
                         enabled = !inFlight
                     ) {
@@ -2012,6 +2059,14 @@ private fun CreateStoryDialog(
                     )
                 }
 
+                photoUploadError?.let { error ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CallDeclineRed
+                    )
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2035,16 +2090,48 @@ private fun CreateStoryDialog(
                         TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
                                 val videoUri = selectedVideoUri
-                                if (videoUri != null) {
-                                    onPublishVideo(videoUri, caption.trim(), selectedHex, inspectedVideoMeta, sendInHd)
-                                } else {
-                                    onPublishTextOrPhoto(caption.trim(), selectedHex, selectedPhotoUri, sendInHd)
+                                val photoUri = selectedPhotoUri
+                                when {
+                                    videoUri != null -> onPublishVideo(
+                                        videoUri, caption.trim(), selectedHex, inspectedVideoMeta, sendInHd
+                                    )
+                                    photoUri == null -> onPublishTextOrPhoto(
+                                        caption.trim(), selectedHex, null, sendInHd, null
+                                    )
+                                    !isUploadingPhoto -> {
+                                        // Cloudinary first; honest error + retry, no base64 fallback.
+                                        isUploadingPhoto = true
+                                        photoUploadError = null
+                                        scope.launch {
+                                            tjUploadPhoto(context, photoUri, hd = sendInHd).fold(
+                                                onSuccess = { photoUrl ->
+                                                    isUploadingPhoto = false
+                                                    onPublishTextOrPhoto(
+                                                        caption.trim(), selectedHex, photoUri, sendInHd, photoUrl
+                                                    )
+                                                },
+                                                onFailure = { err ->
+                                                    isUploadingPhoto = false
+                                                    photoUploadError =
+                                                        (err.localizedMessage ?: "Photo upload failed.") +
+                                                            " Tap Share to retry."
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             },
-                            enabled = canShare,
+                            enabled = canShare && !isUploadingPhoto,
+                            loading = isUploadingPhoto,
                             modifier = Modifier.testTag("story_share_button")
                         ) {
-                            Text(if (selectedVideoUri != null) "Upload & Share" else "Share")
+                            Text(
+                                when {
+                                    isUploadingPhoto -> "Uploading photo..."
+                                    selectedVideoUri != null -> "Upload & Share"
+                                    else -> "Share"
+                                }
+                            )
                         }
                     }
                 }
@@ -2292,9 +2379,10 @@ private fun StoryViewerDialog(
                         }
                     }
                 }
-            } else if (photoBitmap != null) {
-                Image(
-                    bitmap = photoBitmap,
+            } else if (story.photoUrl.isNotBlank() || photoBitmap != null) {
+                TjPhotoImage(
+                    photoUrl = story.photoUrl,
+                    photoBase64 = story.photoBase64,
                     contentDescription = "Story image",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
@@ -2333,7 +2421,7 @@ private fun StoryViewerDialog(
                     )
                 }
                 if (isVideoStory) {
-                    IconButton(onClick = { isMuted = !isMuted }) {
+                    TjGlassIconButton(onClick = { isMuted = !isMuted }) {
                         Icon(
                             imageVector = if (isMuted) {
                                 Icons.AutoMirrored.Filled.VolumeOff
@@ -2346,7 +2434,7 @@ private fun StoryViewerDialog(
                     }
                 }
                 if (isOwner) {
-                    IconButton(onClick = { showDeleteConfirm = true }) {
+                    TjGlassIconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(
                             imageVector = Icons.Filled.Delete,
                             contentDescription = "Delete story",
@@ -2354,7 +2442,7 @@ private fun StoryViewerDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
+                TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close story",

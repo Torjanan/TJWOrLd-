@@ -138,6 +138,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.torjanan.tjchatt.R
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.core.AudioNotePlayer
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
@@ -166,6 +168,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 /**
@@ -500,6 +503,11 @@ fun ReelsScreen(
                             onDoubleTapLike = {
                                 if (!isLiked) {
                                     onToggleReelLike(reel, null, HeartReaction.RED)
+                                    TjPush.notify(
+                                        reel.authorId,
+                                        PushNotifyClient.EVENT_REACTION,
+                                        "❤️ on your reel"
+                                    )
                                 }
                             },
                             onRetryPlayback = {
@@ -1022,7 +1030,16 @@ private fun ReelPagerPage(
                 current = currentReaction,
                 count = reel.likesCount,
                 reactionCounts = reel.reactionCounts,
-                onReact = onReact,
+                onReact = { target ->
+                    onReact(target)
+                    if (target != null && !isOwnReel) {
+                        TjPush.notify(
+                            reel.authorId,
+                            PushNotifyClient.EVENT_REACTION,
+                            "${target.emoji} on your reel"
+                        )
+                    }
+                },
                 darkBackdrop = true,
                 compactRail = true,
                 modifier = Modifier.testTag("reel_like_button_${reel.id}")
@@ -1060,7 +1077,7 @@ private fun ReelPagerPage(
 
             // More options menu (Aspect Fit/Fill, Delete if owner, Block creator)
             Box {
-                IconButton(
+                TjGlassIconButton(
                     onClick = { menuExpanded = true },
                     modifier = Modifier
                         .size(48.dp)
@@ -1261,13 +1278,9 @@ private fun ReelRailActionButton(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        IconButton(
+        TjGlassIconButton(
             onClick = onClick,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.35f))
-                .testTag(testTag)
+            modifier = Modifier.testTag(testTag)
         ) {
             Icon(
                 imageVector = icon,
@@ -1394,7 +1407,7 @@ private fun ReelCommentsBottomSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onDismiss) {
+                TjGlassIconButton(onClick = onDismiss) {
                     Icon(Icons.Filled.Close, contentDescription = "Close comments")
                 }
             }
@@ -1487,7 +1500,7 @@ private fun ReelCommentsBottomSheet(
                                             }
                                         }
                                         if (cmt.authorId == currentUserId && cmt.id.isNotBlank()) {
-                                            IconButton(
+                                            TjGlassIconButton(
                                                 onClick = { onDeleteComment(cmt.id) },
                                                 modifier = Modifier
                                                     .size(48.dp)
@@ -1527,11 +1540,12 @@ private fun ReelCommentsBottomSheet(
                         .testTag("reel_comment_input")
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                IconButton(
+                TjGlassIconButton(
                     onClick = {
                         val trimmed = commentText.trim()
                         if (trimmed.isNotEmpty()) {
                             onSendComment(trimmed)
+                            TjPush.notify(reel.authorId, PushNotifyClient.EVENT_COMMENT, trimmed)
                             commentText = ""
                         }
                     },
@@ -1747,7 +1761,7 @@ private fun UploadReelDialog(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
-                    IconButton(
+                    TjGlassIconButton(
                         onClick = onDismiss,
                         enabled = !inFlight
                     ) {

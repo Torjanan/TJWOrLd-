@@ -105,6 +105,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import com.torjanan.tjchatt.core.UiState
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
@@ -123,7 +125,9 @@ import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.tjCardPressDepth
 
 /**
  * Reusable Video Feed card supporting inline ExoPlayer playback, thumbnails,
@@ -161,6 +165,7 @@ fun VideoFeedCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
+            .tjCardPressDepth()
             .testTag("video_card_${video.id}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
@@ -206,7 +211,7 @@ fun VideoFeedCard(
                 }
                 if (isOwnVideo || onBlockAuthorClick != null) {
                     Box {
-                        IconButton(
+                        TjGlassIconButton(
                             onClick = { menuExpanded = true },
                             modifier = Modifier.testTag("video_options_${video.id}")
                         ) {
@@ -447,7 +452,16 @@ fun VideoFeedCard(
                     current = currentReaction,
                     count = video.likesCount,
                     reactionCounts = video.reactionCounts,
-                    onReact = onReact,
+                    onReact = { target ->
+                        onReact(target)
+                        if (target != null && !isOwnVideo) {
+                            TjPush.notify(
+                                video.authorId,
+                                PushNotifyClient.EVENT_REACTION,
+                                "${target.emoji} on your video"
+                            )
+                        }
+                    },
                     modifier = Modifier.testTag("like_video_${video.id}")
                 )
 
@@ -753,7 +767,7 @@ fun FullScreenVideoPlayerDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
+                TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close full-screen player",
@@ -798,7 +812,16 @@ fun FullScreenVideoPlayerDialog(
                         current = currentReaction,
                         count = video.likesCount,
                         reactionCounts = video.reactionCounts,
-                        onReact = onReact,
+                        onReact = { target ->
+                            onReact(target)
+                            if (target != null) {
+                                TjPush.notify(
+                                    video.authorId,
+                                    PushNotifyClient.EVENT_REACTION,
+                                    "${target.emoji} on your video"
+                                )
+                            }
+                        },
                         darkBackdrop = true
                     )
                     Row(
@@ -911,7 +934,7 @@ fun FullScreenMediaVideoDialog(
                         )
                     }
                 }
-                IconButton(onClick = onDismiss) {
+                TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close video",
@@ -1035,7 +1058,7 @@ fun UploadVideoDialog(
                         style = MaterialTheme.typography.titleLarge
                     )
                     if (!isUploading) {
-                        IconButton(
+                        TjGlassIconButton(
                             onClick = {
                                 onResetUploadState()
                                 onDismiss()
@@ -1504,10 +1527,11 @@ fun VideoCommentsBottomSheet(
                         .testTag("video_comment_input")
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                IconButton(
+                TjGlassIconButton(
                     onClick = {
                         if (commentText.isNotBlank()) {
                             onAddComment(commentText)
+                            TjPush.notify(video.authorId, PushNotifyClient.EVENT_COMMENT, commentText)
                             commentText = ""
                         }
                     },

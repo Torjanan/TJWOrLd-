@@ -65,6 +65,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
@@ -90,6 +92,7 @@ import com.torjanan.tjchatt.ui.theme.FriendsIndigo
 import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 private fun matchesPersonQuery(profile: PublicProfile, rawQuery: String): Boolean {
@@ -148,7 +151,8 @@ fun SearchScreen(
     onBlockUser: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     savedPostIds: Set<String> = emptySet(),
-    onToggleSavePost: ((String) -> Unit)? = null
+    onToggleSavePost: ((String) -> Unit)? = null,
+    onQueryChange: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -166,6 +170,11 @@ fun SearchScreen(
 
     LaunchedEffect(Unit) {
         onRefreshDirectory()
+    }
+
+    // Server-side prefix search (beyond the loaded directory) as they type.
+    LaunchedEffect(query) {
+        onQueryChange(query)
     }
 
     LaunchedEffect(selectedTab) {
@@ -223,7 +232,7 @@ fun SearchScreen(
             onBack = onBack,
             section = TjUniverseSection.EXPLORE,
             actions = {
-                IconButton(onClick = onRefreshDirectory) {
+                TjGlassIconButton(onClick = onRefreshDirectory) {
                     Icon(
                         imageVector = Icons.Filled.Refresh,
                         contentDescription = "Sync directory",
@@ -364,7 +373,10 @@ fun SearchScreen(
                                                 currentUserId = currentUserId,
                                                 profile = user,
                                                 friendship = rel,
-                                                onAddFriend = { onAddFriend(user) },
+                                                onAddFriend = {
+                                                    TjPush.notify(user.userId, PushNotifyClient.EVENT_FRIEND_REQUEST, "Friend request")
+                                                    onAddFriend(user)
+                                                },
                                                 onAcceptRequest = { rel?.let { onAcceptRequest(it) } },
                                                 onCancelOrRemove = { rel?.let { onRemoveFriendship(it.id) } },
                                                 onMessage = { onMessageUser(user) },
@@ -701,7 +713,7 @@ fun FriendsScreen(
             section = TjUniverseSection.FRIENDS,
             actions = {
                 OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshingDirectory)
-                IconButton(onClick = onOpenSearch, modifier = Modifier.testTag("friends_search_button")) {
+                TjGlassIconButton(onClick = onOpenSearch, modifier = Modifier.testTag("friends_search_button")) {
                     Icon(
                         imageVector = Icons.Filled.Search,
                         contentDescription = strings.headerSearch,
@@ -831,8 +843,14 @@ fun FriendsScreen(
                                         profile = partner,
                                         onOpenProfile = { onAuthorClick(partner.userId) },
                                         onMessage = { onMessageFriend(partner) },
-                                        onVoiceCall = { onVoiceCall(partner) },
-                                        onVideoCall = { onVideoCall(partner) },
+                                        onVoiceCall = {
+                                            TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Voice call")
+                                            onVoiceCall(partner)
+                                        },
+                                        onVideoCall = {
+                                            TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Video call")
+                                            onVideoCall(partner)
+                                        },
                                         onUnfriend = { onRemoveFriendship(f.id) },
                                         onBlock = { onBlockUser(partner.userId) }
                                     )
@@ -904,7 +922,7 @@ fun FriendsScreen(
                                                     Text("Accept")
                                                 }
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                IconButton(onClick = { onRemoveFriendship(req.id) }) {
+                                                TjGlassIconButton(onClick = { onRemoveFriendship(req.id) }) {
                                                     Icon(Icons.Filled.Close, contentDescription = "Decline")
                                                 }
                                             }
@@ -1005,7 +1023,10 @@ fun FriendsScreen(
                                         currentUserId = currentUserId,
                                         profile = person,
                                         friendship = null,
-                                        onAddFriend = { onSendRequest(person) },
+                                        onAddFriend = {
+                                            TjPush.notify(person.userId, PushNotifyClient.EVENT_FRIEND_REQUEST, "Friend request")
+                                            onSendRequest(person)
+                                        },
                                         onAcceptRequest = {},
                                         onCancelOrRemove = {},
                                         onMessage = { onMessageFriend(person) },
@@ -1136,10 +1157,10 @@ private fun FriendCard(
                     color = if (profile.onlineStatus == "online") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            IconButton(onClick = onVoiceCall) {
+            TjGlassIconButton(onClick = onVoiceCall) {
                 Icon(Icons.Filled.Call, contentDescription = "Voice call ${profile.displayName}", tint = MaterialTheme.colorScheme.primary)
             }
-            IconButton(onClick = onVideoCall) {
+            TjGlassIconButton(onClick = onVideoCall) {
                 Icon(Icons.Filled.Videocam, contentDescription = "Video call ${profile.displayName}", tint = MaterialTheme.colorScheme.primary)
             }
             TjGlassButton(tone = TjGlassTone.PRIMARY,
@@ -1150,7 +1171,7 @@ private fun FriendCard(
                 Text("Chat")
             }
             Box {
-                IconButton(onClick = { menuExpanded = true }) {
+                TjGlassIconButton(onClick = { menuExpanded = true }) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "More options")
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {

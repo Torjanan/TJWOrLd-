@@ -1,1 +1,201 @@
-{"fieldOverrides": [], "indexes": [{"collectionGroup": "posts", "fields": [{"fieldPath": "visibility", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}, {"collectionGroup": "stories", "fields": [{"fieldPath": "visibility", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}, {"collectionGroup": "videos", "fields": [{"fieldPath": "visibility", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}, {"collectionGroup": "reels", "fields": [{"fieldPath": "visibility", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}, {"collectionGroup": "live_streams", "fields": [{"fieldPath": "visibility", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}, {"collectionGroup": "comments", "fields": [{"fieldPath": "streamVisibility", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}, {"collectionGroup": "comments", "fields": [{"fieldPath": "postVisibility", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}, {"collectionGroup": "comments", "fields": [{"fieldPath": "videoVisibility", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}, {"collectionGroup": "comments", "fields": [{"fieldPath": "reelVisibility", "order": "ASCENDING"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}, {"collectionGroup": "messages", "fields": [{"fieldPath": "participantUids", "arrayConfig": "CONTAINS"}, {"fieldPath": "createdAt", "order": "DESCENDING"}], "queryScope": "COLLECTION"}]}
+{
+  "fieldOverrides": [],
+  "indexes": [
+    {
+      "collectionGroup": "posts",
+      "fields": [
+        {
+          "fieldPath": "visibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "stories",
+      "fields": [
+        {
+          "fieldPath": "visibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "videos",
+      "fields": [
+        {
+          "fieldPath": "visibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "reels",
+      "fields": [
+        {
+          "fieldPath": "visibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "live_streams",
+      "fields": [
+        {
+          "fieldPath": "visibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "comments",
+      "fields": [
+        {
+          "fieldPath": "streamVisibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "comments",
+      "fields": [
+        {
+          "fieldPath": "postVisibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "comments",
+      "fields": [
+        {
+          "fieldPath": "videoVisibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "comments",
+      "fields": [
+        {
+          "fieldPath": "reelVisibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "messages",
+      "fields": [
+        {
+          "fieldPath": "participantUids",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
+      "collectionGroup": "friendships",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "participantUids",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "public_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "visibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "handleLower",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "public_profiles",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "visibility",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "nameLower",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "calls",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "participantUids",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ]
+}

@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -223,5 +224,69 @@ fun TjGlassIconButton(
             modifier = Modifier.size(if (size > 48.dp) 24.dp else 21.dp),
             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f)
         )
+    }
+}
+
+/**
+ * Content-slot glass icon ring: drop-in replacement for Material IconButton
+ * header/back/action sites whose content is more than a plain icon (custom
+ * tint, badge, spinner). onClick/enabled/modifier (incl. test tags and
+ * semantics) carry over unchanged; the transparent glass ring + gradient
+ * border + 3D press depth come from the same family as [TjGlassIconButton].
+ */
+@Composable
+fun TjGlassIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tone: TjGlassTone = TjGlassTone.NEUTRAL,
+    enabled: Boolean = true,
+    size: Dp = 48.dp,
+    shape: Shape = CircleShape,
+    contentDescription: String? = null,
+    content: @Composable () -> Unit
+) {
+    val source = remember { MutableInteractionSource() }
+    val colors = tone.gradient()
+    Box(
+        modifier = modifier
+            .size(size)
+            .tjPressDepth(source)
+            .shadow(8.dp, shape, ambientColor = colors.last(), spotColor = colors.last())
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors.map { it.copy(alpha = if (enabled) 0.26f else 0.08f) }
+                )
+            )
+            .border(
+                BorderStroke(
+                    1.1.dp,
+                    Brush.linearGradient(
+                        colors.map { it.copy(alpha = if (enabled) 0.9f else 0.3f) }
+                    )
+                ),
+                shape
+            )
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(
+                interactionSource = source,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button
+            ) { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        CompositionLocalProvider(
+            LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                .copy(alpha = if (enabled) 1f else 0.4f)
+        ) {
+            content()
+        }
     }
 }

@@ -6,8 +6,14 @@ import android.net.Uri
 import android.util.Log
 import com.torjanan.tjchatt.BuildConfig
 import com.torjanan.tjchatt.call.TurnCredentialProvider
+import com.google.firebase.auth.FirebaseAuth
+import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,6 +32,7 @@ import okio.BufferedSink
 import java.io.IOException
 import java.net.URLDecoder
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 data class CloudinaryUploadGrant(
@@ -42,7 +49,9 @@ data class CloudinaryUploadGrant(
      * Informational flag from the Worker indicating that direct-to-Cloudinary transfers
      * bypass the Worker and actual uploaded byte sizes are not enforced by the Worker.
      */
-    val sizeLimitEnforcedByWorker: Boolean = false
+    val sizeLimitEnforcedByWorker: Boolean = false,
+    /** Signed allowed_formats restriction; must be echoed in upload multipart. */
+    val allowedFormats: String = ""
 )
 
 data class CloudinaryUploadedAsset(
@@ -157,6 +166,11 @@ class CloudinaryUploadClient(
             .addFormDataPart("signature", grant.signature)
             .addFormDataPart("public_id", grant.publicId)
             .addFormDataPart("overwrite", "true")
+            .apply {
+                if (grant.allowedFormats.isNotBlank()) {
+                    addFormDataPart("allowed_formats", grant.allowedFormats)
+                }
+            }
             .build()
 
         val request = Request.Builder()
@@ -234,6 +248,11 @@ class CloudinaryUploadClient(
             .addFormDataPart("signature", grant.signature)
             .addFormDataPart("public_id", grant.publicId)
             .addFormDataPart("overwrite", "true")
+            .apply {
+                if (grant.allowedFormats.isNotBlank()) {
+                    addFormDataPart("allowed_formats", grant.allowedFormats)
+                }
+            }
             .build()
 
         val request = Request.Builder()
@@ -256,6 +275,113 @@ class CloudinaryUploadClient(
             }
         } finally {
             onCallCreated(null)
+        }
+    }
+
+    /**
+     * Signed grant for a standalone photo (post/story/avatar/chat), scoped by
+     * the Worker to tj_chatt/images/<uid>/<imageId>. The request distinguishes
+     * photos from video thumbnails by sending "resourceType":"image" plus
+     * "imageId" (and no videoId); the video/thumbnail path is unchanged.
+     */
+    suspend fun requestImageUploadSignature(
+        firebaseIdToken: String,
+        imageId: String,
+        fileSizeBytes: Long
+    ): CloudinaryUploadGrant = withContext(Dispatchers.IO) {
+        require(imageId.isNotBlank()) { "Image id is required." }
+        if (fileSizeBytes <= 0L) {
+            throw IllegalArgumentException("Unable to read selected photo size.")
+        }
+        if (fileSizeBytes > ImageUtils.MAX_CLOUDINARY_IMAGE_BYTES) {
+            throw IllegalArgumentException("Photo exceeds the 10 MB upload limit.")
+        }
+        val signUrl = deriveCloudinarySignUploadUrl(endpointProvider())
+        require(signUrl.isNotBlank()) {
+            "Cloudflare Worker endpoint is not configured for photo uploads."
+        }
+        val payloadJson = buildImageSignUploadPayloadJson(
+            imageId = imageId,
+            fileSizeBytes = fileSizeBytes
+        )
+        val request = Request.Builder()
+            .url(signUrl)
+            .post(payloadJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Authorization", "Bearer $firebaseIdToken")
+            .header("Accept", "application/json")
+            .build()
+        signingHttpClient.newCall(request).execute().use { response ->
+            val bodyText = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw CloudinaryHttpException(
+                    statusCode = response.code,
+                    message = mapHttpFailure(response.code, bodyText, stage = "signing")
+                )
+            }
+            val grant = parseSignedUploadResponse(bodyText)
+            require(grant.resourceType == "image") {
+                "Worker returned a non-image upload grant for a photo."
+            }
+            grant
+        }
+    }
+
+    /** Uploads JPEG/PNG bytes as a photo; returns the Cloudinary secure URL. */
+    suspend fun uploadImageBytes(
+        firebaseIdToken: String,
+        bytes: ByteArray,
+        imageId: String = UUID.randomUUID().toString(),
+        mimeType: String = "image/jpeg"
+    ): String {
+        require(bytes.isNotEmpty()) { "Photo is empty." }
+        val grant = requestImageUploadSignature(
+            firebaseIdToken = firebaseIdToken,
+            imageId = imageId,
+            fileSizeBytes = bytes.size.toLong()
+        )
+        val maxAllowed = grant.maxImageBytes
+            .takeIf { it > 0L }
+            ?.coerceAtMost(ImageUtils.MAX_CLOUDINARY_IMAGE_BYTES)
+            ?: ImageUtils.MAX_CLOUDINARY_IMAGE_BYTES
+        require(bytes.size.toLong() <= maxAllowed) {
+            "Photo exceeds the ${maxAllowed / (1024 * 1024)} MB upload limit."
+        }
+        val extension = if (mimeType.contains("png", ignoreCase = true)) "png" else "jpg"
+        return uploadBytes(
+            grant = grant,
+            bytes = bytes,
+            fileName = "$imageId.$extension",
+            mimeType = mimeType
+        ).secureUrl
+    }
+
+    /**
+     * Screen-facing photo flow: compress the picked [uri] to JPEG bytes,
+     * fetch the signed-in user's Firebase ID token, upload to Cloudinary and
+     * return the secure URL to store as photoUrl/avatarUrl. Throws with a
+     * user-readable message on failure so the screen can show an honest
+     * error + retry instead of silently falling back to Firestore base64.
+     */
+    suspend fun uploadImageUri(
+        context: Context,
+        uri: Uri,
+        hd: Boolean = false,
+        imageId: String = UUID.randomUUID().toString()
+    ): String {
+        val bytes = ImageUtils.encodeUriToJpegBytes(context, uri, hd = hd)
+            ?: throw IllegalStateException("Could not read that photo. Try another one.")
+        val user = FirebaseAuth.getInstance().currentUser
+            ?: throw IllegalStateException("Please sign in again before uploading a photo.")
+        val token = user.getIdToken(false).await()?.token?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Please sign in again before uploading a photo.")
+        return try {
+            uploadImageBytes(firebaseIdToken = token, bytes = bytes, imageId = imageId)
+        } catch (e: CloudinaryHttpException) {
+            if (e.statusCode != 401) throw e
+            // One forced-refresh retry for an expired ID token.
+            val refreshed = user.getIdToken(true).await()?.token?.takeIf { it.isNotBlank() }
+                ?: throw e
+            uploadImageBytes(firebaseIdToken = refreshed, bytes = bytes, imageId = imageId)
         }
     }
 
@@ -376,6 +502,30 @@ class CloudinaryUploadClient(
             append('}')
         }
 
+        /**
+         * Photo sign request: "resourceType":"image" + "imageId" tells the
+         * Worker this is a standalone photo (tj_chatt/images/<uid>/<imageId>),
+         * not a video thumbnail. No videoId field is sent.
+         */
+        internal fun buildImageSignUploadPayloadJson(
+            imageId: String,
+            fileSizeBytes: Long? = null
+        ): String = buildString {
+            append("{\"imageId\":\"")
+            append(escapeJson(imageId))
+            append("\",\"resourceType\":\"image\"")
+            if (fileSizeBytes != null && fileSizeBytes > 0L) {
+                append(",\"fileSizeBytes\":")
+                append(fileSizeBytes)
+            }
+            append('}')
+        }
+
+        fun derivePushSendUrl(rawTurnEndpoint: String): String {
+            val base = deriveWorkerBaseUrl(rawTurnEndpoint)
+            return if (base.isEmpty()) "" else "$base/push/send"
+        }
+
         internal fun isValidCloudinaryUploadUrl(
             rawUrl: String,
             cloudName: String,
@@ -439,6 +589,7 @@ class CloudinaryUploadClient(
             val maxImageBytes = (root["maxImageBytes"] as? Number)?.toLong()
                 ?: 10_485_760L
             val sizeLimitEnforcedByWorker = (root["sizeLimitEnforcedByWorker"] as? Boolean) ?: false
+            val allowedFormats = (root["allowedFormats"] as? String).orEmpty().trim()
 
             require(cloudName.isNotEmpty() && apiKey.isNotEmpty() && signature.isNotEmpty()) {
                 "Incomplete upload signature response."
@@ -463,7 +614,8 @@ class CloudinaryUploadClient(
                 uploadUrl = uploadUrl,
                 maxVideoBytes = maxVideoBytes,
                 maxImageBytes = maxImageBytes,
-                sizeLimitEnforcedByWorker = sizeLimitEnforcedByWorker
+                sizeLimitEnforcedByWorker = sizeLimitEnforcedByWorker,
+                allowedFormats = allowedFormats
             )
         }
 
@@ -554,7 +706,7 @@ class CloudinaryUploadClient(
             }
         }
 
-        private fun escapeJson(value: String): String = buildString(value.length) {
+        internal fun escapeJson(value: String): String = buildString(value.length) {
             for (ch in value) {
                 when (ch) {
                     '\\' -> append("\\\\")
@@ -708,4 +860,104 @@ class CloudinaryUploadClient(
             pos++
         }
     }
+}
+
+/**
+ * Fire-and-forget push trigger: POST {recipientUid, eventType, preview?} to
+ * the Worker /push/send with the sender's Firebase ID token. The Worker owns
+ * FCM credentials and device-token lookup; if its push secret is not
+ * configured yet (or anything else fails) this fails silently — push must
+ * never block or break the user action that triggered it.
+ *
+ * Event types: "message", "call", "friend_request", "live", "reaction",
+ * "comment". For "live", recipientUid is the HOST's uid and the Worker is
+ * expected to fan out to the host's friends/followers; every other event
+ * type is skipped when recipient == sender.
+ */
+class PushNotifyClient(
+    private val endpointProvider: () -> String = { BuildConfig.TURN_CREDENTIALS_ENDPOINT }
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
+            .build()
+    }
+
+    fun notify(recipientUid: String, eventType: String, preview: String? = null) {
+        val recipient = recipientUid.trim()
+        val type = eventType.trim()
+        if (recipient.isEmpty() || type.isEmpty()) return
+        scope.launch {
+            try {
+                // Call push: screens fire this just before the call doc is
+                // created; the Worker verifies a ringing call exists, so
+                // wait for the doc to land first.
+                if (type == EVENT_CALL) kotlinx.coroutines.delay(5_000)
+                val user = FirebaseAuth.getInstance().currentUser ?: return@launch
+                if (recipient == user.uid && type != EVENT_LIVE) return@launch
+                val url = CloudinaryUploadClient.derivePushSendUrl(endpointProvider())
+                if (url.isBlank()) return@launch
+                val token = user.getIdToken(false).await()?.token
+                    ?.takeIf { it.isNotBlank() } ?: return@launch
+                val request = Request.Builder()
+                    .url(url)
+                    .post(
+                        buildPushPayloadJson(recipient, type, preview)
+                            .toRequestBody("application/json; charset=utf-8".toMediaType())
+                    )
+                    .header("Authorization", "Bearer $token")
+                    .header("Accept", "application/json")
+                    .build()
+                httpClient.newCall(request).execute().use { response ->
+                    // Silent by design: 503 = push secret not configured yet,
+                    // 404 = no device token, etc. Never surface to the user.
+                    Log.d(TAG, "push/send $type -> HTTP ${response.code}")
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.d(TAG, "push/send $type skipped: ${e.message}")
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "PushNotifyClient"
+        const val EVENT_MESSAGE = "message"
+        const val EVENT_CALL = "call"
+        const val EVENT_FRIEND_REQUEST = "friend_request"
+        const val EVENT_LIVE = "live"
+        const val EVENT_REACTION = "reaction"
+        const val EVENT_COMMENT = "comment"
+        internal const val MAX_PREVIEW_CHARS = 140
+
+        internal fun buildPushPayloadJson(
+            recipientUid: String,
+            eventType: String,
+            preview: String? = null
+        ): String = buildString {
+            append("{\"recipientUid\":\"")
+            append(CloudinaryUploadClient.escapeJson(recipientUid.trim()))
+            append("\",\"eventType\":\"")
+            append(CloudinaryUploadClient.escapeJson(eventType.trim()))
+            append('"')
+            val cleanPreview = preview?.trim()?.take(MAX_PREVIEW_CHARS).orEmpty()
+            if (cleanPreview.isNotEmpty()) {
+                append(",\"preview\":\"")
+                append(CloudinaryUploadClient.escapeJson(cleanPreview))
+                append('"')
+            }
+            append('}')
+        }
+    }
+}
+
+/** Shared instance for screen/component call sites. */
+object TjPush {
+    private val client = PushNotifyClient()
+    fun notify(recipientUid: String, eventType: String, preview: String? = null) =
+        client.notify(recipientUid, eventType, preview)
 }

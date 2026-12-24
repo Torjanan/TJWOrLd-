@@ -483,6 +483,8 @@ class ReelsRepository(
                 reelRef,
                 mapOf(
                     "commentsCount" to FieldValue.increment(1),
+                    // Rules tie the +1 to this exact new comment doc.
+                    "lastCommentId" to commentId,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
@@ -516,19 +518,16 @@ class ReelsRepository(
         return try {
             requireUserId()
             val reelRef = db.collection("reels").document(reelId)
-            val commentRef = reelRef.collection("comments").document(commentId)
-            val batch = db.batch()
-            batch.delete(commentRef)
-            if (currentCommentsCount > 0L) {
-                batch.update(
-                    reelRef,
-                    mapOf(
-                        "commentsCount" to FieldValue.increment(-1),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
+            db.runTransaction { tx ->
+                val count = tx.get(reelRef).getLong("commentsCount") ?: currentCommentsCount
+                tx.delete(reelRef.collection("comments").document(commentId))
+                val updates = mutableMapOf<String, Any>(
+                    "lastDeletedCommentId" to commentId,
+                    "updatedAt" to FieldValue.serverTimestamp()
                 )
-            }
-            batch.commit().await()
+                if (count > 0L) updates["commentsCount"] = FieldValue.increment(-1)
+                tx.update(reelRef, updates)
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -541,13 +540,15 @@ class ReelsRepository(
     suspend fun incrementReelShare(reelId: String): Result<Unit> {
         val path = "reels/$reelId"
         return try {
-            requireUserId()
-            db.collection("reels").document(reelId).update(
-                mapOf(
-                    "sharesCount" to FieldValue.increment(1),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val uid = requireUserId()
+            val ref = db.collection("reels").document(reelId)
+            val shareRef = ref.collection("shares").document(uid)
+            db.runTransaction { tx ->
+                if (!tx.get(shareRef).exists()) {
+                    tx.set(shareRef, mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp()))
+                    tx.update(ref, mapOf("sharesCount" to FieldValue.increment(1), "updatedAt" to FieldValue.serverTimestamp()))
+                }
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

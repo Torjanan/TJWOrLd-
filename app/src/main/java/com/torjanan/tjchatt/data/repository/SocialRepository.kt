@@ -13,6 +13,9 @@ import com.torjanan.tjchatt.data.model.Friendship
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.ReactionPlanner
 import com.torjanan.tjchatt.data.model.LikedPost
+import com.torjanan.tjchatt.data.model.MediaUrls
+import com.torjanan.tjchatt.data.model.ProfileSearchKeys
+import com.torjanan.tjchatt.data.model.StoryExpiry
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.PostComment
 import com.torjanan.tjchatt.data.model.PrivateAccount
@@ -23,6 +26,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -30,7 +34,11 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.Transaction
 import com.google.firebase.firestore.snapshots
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -38,6 +46,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -53,6 +62,14 @@ class SocialRepository(
     private val auth: FirebaseAuth = Firebase.auth,
     private val cloudinaryClient: CloudinaryUploadClient = CloudinaryUploadClient()
 ) {
+    // Fire-and-forget hygiene work (expired own stories, search-key backfill)
+    // triggered from snapshot flows; never blocks the UI stream.
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val expiredStoryCleanupAttempted: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+    private val searchKeyBackfillAttempted: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+
     private fun requireUserId(): String {
         return auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
@@ -147,6 +164,53 @@ class SocialRepository(
         }
     }
 
+    /**
+     * Atomically claims handles/{handleLower} for [uid] and performs the
+     * profile write in the same transaction. Throws [HandleTakenException]
+     * (and writes nothing) when another user owns the handle. Releases the
+     * previous claim when the handle changed and we owned it.
+     */
+    private suspend fun writeProfileWithHandleClaim(
+        uid: String,
+        newHandle: String,
+        oldHandle: String?,
+        writeProfile: (Transaction) -> Unit
+    ) {
+        val newLower = ProfileSearchKeys.handleLower(newHandle)
+        val newRef = db.collection("handles").document(newLower)
+        val oldLower = oldHandle?.takeIf { it.isNotBlank() }
+            ?.let { ProfileSearchKeys.handleLower(it) }
+            ?.takeIf { it != newLower && ProfileSearchKeys.isValidHandleLower(it) }
+        val oldRef = oldLower?.let { db.collection("handles").document(it) }
+        db.runTransaction { tx ->
+            val newSnap = tx.get(newRef)
+            val oldSnap = oldRef?.let { tx.get(it) }
+            if (newSnap.exists() && newSnap.getString("uid") != uid) {
+                throw HandleTakenException(newHandle)
+            }
+            if (!newSnap.exists()) {
+                tx.set(
+                    newRef,
+                    mapOf(
+                        "uid" to uid,
+                        "handle" to newHandle,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            } else if (newSnap.getString("handle") != newHandle) {
+                // Same owner, casing-only change.
+                tx.update(newRef, mapOf("handle" to newHandle))
+            }
+            if (oldRef != null && oldSnap != null && oldSnap.exists() &&
+                oldSnap.getString("uid") == uid
+            ) {
+                tx.delete(oldRef)
+            }
+            writeProfile(tx)
+            null
+        }.await()
+    }
+
     suspend fun ensureUserProfileInitialized(user: FirebaseUser): Result<Unit> {
         val uid = user.uid
         val publicPath = "public_profiles/$uid"
@@ -177,38 +241,67 @@ class SocialRepository(
             val defaults = buildDefaultProfile(user)
 
             if (existingPublic == null || !existingPublic.exists()) {
-                val payload = mutableMapOf<String, Any>(
-                    "userId" to uid,
-                    "displayName" to defaults.displayName,
-                    "handle" to defaults.handle,
-                    "bio" to defaults.bio,
-                    "visibility" to "public",
-                    "verifiedBadge" to false,
-                    "onlineStatus" to "online",
-                    "friendsCount" to 0L,
-                    "followersCount" to 0L,
-                    "followingCount" to 0L,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-                if (defaults.avatarUrl.isNotBlank()) {
-                    payload["avatarUrl"] = defaults.avatarUrl
-                }
-                try {
-                    withTimeoutOrNull(6000L) {
-                        publicRef.set(payload).await()
+                // Claim the handle and create the profile atomically. If the
+                // generated handle is already owned by someone else, retry
+                // with a longer uid suffix instead of stealing or failing.
+                val candidates = listOf(
+                    defaults.handle,
+                    (defaults.handle + uid.drop(4).take(4)).take(32),
+                    (defaults.handle + uid.drop(4).take(10)).take(32)
+                ).distinct()
+                var created = false
+                for (candidate in candidates) {
+                    if (created) break
+                    val payload = mutableMapOf<String, Any>(
+                        "userId" to uid,
+                        "displayName" to defaults.displayName,
+                        "handle" to candidate,
+                        "handleLower" to ProfileSearchKeys.handleLower(candidate),
+                        "nameLower" to ProfileSearchKeys.nameLower(defaults.displayName),
+                        "bio" to defaults.bio,
+                        "visibility" to "public",
+                        "verifiedBadge" to false,
+                        "onlineStatus" to "online",
+                        "friendsCount" to 0L,
+                        "followersCount" to 0L,
+                        "followingCount" to 0L,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (defaults.avatarUrl.isNotBlank()) {
+                        payload["avatarUrl"] = defaults.avatarUrl
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Fallback if doc actually existed on server while cache was stale
-                    withTimeoutOrNull(4000L) {
-                        publicRef.update(
-                            mapOf(
-                                "onlineStatus" to "online",
-                                "updatedAt" to FieldValue.serverTimestamp()
-                            )
-                        ).await()
+                    try {
+                        withTimeoutOrNull(6000L) {
+                            writeProfileWithHandleClaim(uid, candidate, null) { tx ->
+                                tx.set(publicRef, payload)
+                            }
+                        }
+                        created = true
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (e is HandleTakenException ||
+                            e.cause is HandleTakenException ||
+                            e.message?.contains("already taken") == true
+                        ) {
+                            continue
+                        }
+                        // Fallback if doc actually existed on server while cache was stale
+                        withTimeoutOrNull(4000L) {
+                            try {
+                                publicRef.update(
+                                    mapOf(
+                                        "onlineStatus" to "online",
+                                        "updatedAt" to FieldValue.serverTimestamp()
+                                    )
+                                ).await()
+                            } catch (e2: CancellationException) {
+                                throw e2
+                            } catch (_: Exception) {
+                            }
+                        }
+                        break
                     }
                 }
             } else {
@@ -227,12 +320,51 @@ class SocialRepository(
                 if (existingPublic.getString("avatarUrl").isNullOrBlank() && defaults.avatarUrl.isNotBlank()) {
                     updates["avatarUrl"] = defaults.avatarUrl
                 }
+                // Backfill lowercase search keys on own profile load.
+                val desiredName = (updates["displayName"] as? String) ?: existingName
+                val desiredNameLower = ProfileSearchKeys.nameLower(desiredName)
+                if (desiredNameLower.isNotBlank() &&
+                    existingPublic.getString("nameLower") != desiredNameLower
+                ) {
+                    updates["nameLower"] = desiredNameLower
+                }
+                val desiredHandle = (updates["handle"] as? String) ?: existingHandle
+                val normalizedDesiredHandle = ProfileSearchKeys.normalizeHandle(desiredHandle)
+                if (normalizedDesiredHandle != null &&
+                    existingPublic.getString("handleLower") !=
+                    ProfileSearchKeys.handleLower(normalizedDesiredHandle)
+                ) {
+                    updates["handleLower"] = ProfileSearchKeys.handleLower(normalizedDesiredHandle)
+                }
                 withTimeoutOrNull(4000L) {
                     try {
-                        publicRef.update(updates).await()
+                        // Always verify/claim: a legacy profile may have
+                        // search keys but no handles/ claim yet.
+                        val needsClaim = normalizedDesiredHandle != null
+                        if (needsClaim && normalizedDesiredHandle != null) {
+                            // Claim (or confirm) the handle in the same
+                            // transaction as the profile update/backfill.
+                            writeProfileWithHandleClaim(
+                                uid, normalizedDesiredHandle, existingHandle
+                            ) { tx -> tx.update(publicRef, updates) }
+                        } else {
+                            publicRef.update(updates).await()
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
+                        // Legacy duplicate handle owned by someone else (or a
+                        // transient failure): never change/steal the handle,
+                        // but still apply the non-handle updates.
+                        val safeUpdates = updates.filterKeys {
+                            it != "handle" && it != "handleLower"
+                        }
+                        try {
+                            publicRef.update(safeUpdates).await()
+                        } catch (e2: CancellationException) {
+                            throw e2
+                        } catch (_: Exception) {
+                        }
                     }
                 }
             }
@@ -287,12 +419,138 @@ class SocialRepository(
                     try {
                         snapshot.toObject(PublicProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                             ?.let { p -> p.copy(userId = p.userId.ifBlank { snapshot.id }) }
+                            ?.also { profile -> backfillSearchKeysIfMissing(uid, profile) }
                     } catch (_: Throwable) {
                         null
                     }
                 }
                 .logAndRethrow(uid, path, OperationType.GET)
         )
+    }
+
+    /**
+     * Own-profile-load backfill: writes nameLower/handleLower (claiming the
+     * handle if free) when a legacy profile is missing them. Runs at most
+     * once per handle/name combination per app session; a handle owned by
+     * someone else is left untouched (conflict surfaces on profile edit).
+     */
+    private fun backfillSearchKeysIfMissing(uid: String, profile: PublicProfile) {
+        if (auth.currentUser?.uid != uid) return
+        val normalizedHandle = ProfileSearchKeys.normalizeHandle(profile.handle) ?: return
+        val wantHandleLower = ProfileSearchKeys.handleLower(normalizedHandle)
+        val wantNameLower = ProfileSearchKeys.nameLower(profile.displayName)
+        if (profile.handleLower == wantHandleLower && profile.nameLower == wantNameLower) return
+        val attemptKey = "$uid|$wantHandleLower|$wantNameLower"
+        if (!searchKeyBackfillAttempted.add(attemptKey)) return
+        backgroundScope.launch {
+            try {
+                val updates = mutableMapOf<String, Any>(
+                    "handleLower" to wantHandleLower,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (wantNameLower.isNotBlank()) updates["nameLower"] = wantNameLower
+                writeProfileWithHandleClaim(uid, normalizedHandle, profile.handle) { tx ->
+                    tx.update(db.collection("public_profiles").document(uid), updates)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Handle owned by another user or transient failure: leave
+                // the profile as-is; edit-profile surfaces the conflict.
+                try {
+                    if (wantNameLower.isNotBlank() && profile.nameLower != wantNameLower) {
+                        db.collection("public_profiles").document(uid).update(
+                            mapOf(
+                                "nameLower" to wantNameLower,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                } catch (e2: CancellationException) {
+                    throw e2
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
+    suspend fun getPublicProfile(uid: String): Result<PublicProfile?> {
+        val path = "public_profiles/$uid"
+        return try {
+            requireUserId()
+            val snap = db.collection("public_profiles").document(uid).get().await()
+            val profile = try {
+                snap.toObject(PublicProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            } catch (_: Throwable) {
+                null
+            }?.let { it.copy(userId = it.userId.ifBlank { snap.id }) }
+            Result.success(profile)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Honest accepted-friends count for any user via a server aggregate
+     * count() over accepted friendships. Rules permit listing accepted
+     * friendships (public social graph); pending requests stay private.
+     */
+    suspend fun countAcceptedFriends(uid: String): Result<Long> {
+        val path = "friendships"
+        return try {
+            requireUserId()
+            val snap = db.collection("friendships")
+                .whereArrayContains("participantUids", uid)
+                .whereEqualTo("status", "accepted")
+                .count()
+                .get(AggregateSource.SERVER)
+                .await()
+            Result.success(snap.count)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Server-side people search beyond the 100-profile directory: prefix
+     * range queries on handleLower and nameLower (limit 50 each), merged
+     * and de-duplicated with handle matches first.
+     */
+    suspend fun searchProfiles(rawQuery: String, limit: Int = 50): Result<List<PublicProfile>> {
+        val path = "public_profiles"
+        return try {
+            requireUserId()
+            val safeLimit = limit.coerceIn(1, 50)
+            val handlePrefix = ProfileSearchKeys.handleQueryPrefix(rawQuery)
+            val namePrefix = ProfileSearchKeys.nameQueryPrefix(rawQuery)
+            if (handlePrefix == null && namePrefix == null) {
+                return Result.success(emptyList())
+            }
+            suspend fun prefixQuery(field: String, prefix: String): List<PublicProfile> {
+                val snap = db.collection("public_profiles")
+                    .whereEqualTo("visibility", "public")
+                    .whereGreaterThanOrEqualTo(field, prefix)
+                    .whereLessThan(field, ProfileSearchKeys.prefixUpperBound(prefix))
+                    .limit(safeLimit.toLong())
+                    .get()
+                    .await()
+                return snap.toObjectsSafe(PublicProfile::class.java)
+            }
+            val byHandle = handlePrefix?.let { prefixQuery("handleLower", it) }.orEmpty()
+            val byName = namePrefix?.let { prefixQuery("nameLower", it) }.orEmpty()
+            Result.success(ProfileSearchKeys.mergeProfiles(listOf(byHandle, byName), safeLimit))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     fun observePublicProfiles(uid: String): Flow<List<PublicProfile>> = flow {
@@ -320,7 +578,7 @@ class SocialRepository(
         return try {
             val currentUser = auth.currentUser
             currentUser?.let { ensureUserProfileInitialized(it) }
-            val query = db.collection("public_profiles").whereEqualTo("visibility", "public")
+            val query = db.collection("public_profiles").whereEqualTo("visibility", "public").limit(100)
             val snap = withTimeoutOrNull(6000L) {
                 try {
                     query.get(Source.SERVER).await()
@@ -353,27 +611,62 @@ class SocialRepository(
         displayName: String,
         handle: String,
         bio: String,
-        avatarBase64: String? = null
+        avatarBase64: String? = null,
+        avatarUrl: String? = null
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "public_profiles/$uid"
         return try {
             require(displayName.trim().length in 1..60) { "Name must be 1 to 60 characters." }
-            val formattedHandle = handle.trim().let { if (it.startsWith("@")) it else "@$it" }
-            require(formattedHandle.length in 2..32) { "Handle must be 2 to 32 characters." }
+            val formattedHandle = ProfileSearchKeys.normalizeHandle(handle)
+                ?: throw IllegalArgumentException(
+                    "Handle must be @ plus 1-31 letters, numbers, dots, dashes or underscores."
+                )
             require(bio.trim().length <= 220) { "Bio cannot exceed 220 characters." }
 
             val updates = mutableMapOf<String, Any>(
                 "displayName" to displayName.trim(),
                 "handle" to formattedHandle,
+                "handleLower" to ProfileSearchKeys.handleLower(formattedHandle),
+                "nameLower" to ProfileSearchKeys.nameLower(displayName),
                 "bio" to bio.trim(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (!avatarBase64.isNullOrBlank()) {
+            // Prefer a CDN avatar URL over base64; clear stale base64 so
+            // every client renders the same photo.
+            val validAvatarUrl = MediaUrls.validHttpsUrlOrNull(avatarUrl)
+            if (avatarUrl != null && validAvatarUrl == null) {
+                throw IllegalArgumentException("Avatar photo URL must be a valid https link.")
+            }
+            if (validAvatarUrl != null) {
+                updates["avatarUrl"] = validAvatarUrl
+                updates["avatarBase64"] = ""
+            } else if (!avatarBase64.isNullOrBlank()) {
                 require(avatarBase64.length <= 160_000) { "Selected photo is too large." }
                 updates["avatarBase64"] = avatarBase64
             }
-            db.collection("public_profiles").document(uid).update(updates).await()
+            val profileRef = db.collection("public_profiles").document(uid)
+            val oldHandle = try {
+                profileRef.get().await().getString("handle")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            try {
+                writeProfileWithHandleClaim(uid, formattedHandle, oldHandle) { tx ->
+                    tx.update(profileRef, updates)
+                }
+            } catch (e: Exception) {
+                if (e is HandleTakenException || e.cause is HandleTakenException) {
+                    return Result.failure(
+                        IllegalStateException(
+                            "That handle is already taken. Choose another handle."
+                        )
+                    )
+                }
+                throw e
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -440,14 +733,19 @@ class SocialRepository(
     suspend fun createPost(
         author: PublicProfile,
         content: String,
-        photoBase64: String?
+        photoBase64: String?,
+        photoUrl: String? = null
     ): Result<Unit> {
         val docId = "post_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "posts/$docId"
         return try {
             val uid = requireUserId()
             val trimmed = content.trim()
-            require(trimmed.isNotEmpty() || !photoBase64.isNullOrBlank()) {
+            val validPhotoUrl = MediaUrls.validHttpsUrlOrNull(photoUrl)
+            if (photoUrl != null && validPhotoUrl == null) {
+                throw IllegalArgumentException("Post photo URL must be a valid https link.")
+            }
+            require(trimmed.isNotEmpty() || validPhotoUrl != null || !photoBase64.isNullOrBlank()) {
                 "Write something or attach a photo to post."
             }
             require(trimmed.length <= 2000) { "Post cannot exceed 2000 characters." }
@@ -468,7 +766,10 @@ class SocialRepository(
             if (author.avatarUrl.isNotBlank()) {
                 payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
             }
-            if (!photoBase64.isNullOrBlank()) {
+            // Prefer the CDN URL; base64 only when no URL was supplied.
+            if (validPhotoUrl != null) {
+                payload["photoUrl"] = validPhotoUrl
+            } else if (!photoBase64.isNullOrBlank()) {
                 require(photoBase64.length <= 160_000) { "Image is too large." }
                 payload["photoBase64"] = photoBase64
             }
@@ -548,16 +849,36 @@ class SocialRepository(
         }
     }
 
+    /**
+     * Counts each user as a sharer at most once: the sharesCount increment
+     * is tied in rules to creating posts/{id}/shares/{uid} in the same
+     * transaction, so the counter cannot be forged by repeat updates.
+     */
     suspend fun incrementPostShare(postId: String): Result<Unit> {
         val path = "posts/$postId"
         return try {
-            requireUserId()
-            db.collection("posts").document(postId).update(
-                mapOf(
-                    "sharesCount" to FieldValue.increment(1),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val uid = requireUserId()
+            val postRef = db.collection("posts").document(postId)
+            val shareRef = postRef.collection("shares").document(uid)
+            db.runTransaction { tx ->
+                if (!tx.get(shareRef).exists()) {
+                    tx.set(
+                        shareRef,
+                        mapOf(
+                            "userId" to uid,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    tx.update(
+                        postRef,
+                        mapOf(
+                            "sharesCount" to FieldValue.increment(1),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -627,6 +948,8 @@ class SocialRepository(
                 postRef,
                 mapOf(
                     "commentsCount" to FieldValue.increment(1),
+                    // Rules tie the +1 to this exact new comment doc.
+                    "lastCommentId" to commentId,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
@@ -651,6 +974,33 @@ class SocialRepository(
         }
     }
 
+    suspend fun deletePostComment(postId: String, commentId: String): Result<Unit> {
+        val path = "posts/$postId/comments/$commentId"
+        return try {
+            requireUserId()
+            val postRef = db.collection("posts").document(postId)
+            db.runTransaction { tx ->
+                val count = tx.get(postRef).getLong("commentsCount") ?: 0L
+                tx.delete(postRef.collection("comments").document(commentId))
+                val updates = mutableMapOf<String, Any>(
+                    "lastDeletedCommentId" to commentId,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (count > 0L) {
+                    updates["commentsCount"] = FieldValue.increment(-1)
+                }
+                tx.update(postRef, updates)
+                null
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     fun observeStories(uid: String): Flow<List<Story>> = flow {
         val path = "stories"
         emitAll(
@@ -659,25 +1009,54 @@ class SocialRepository(
                 .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(Story::class.java)
+                    val nowMs = System.currentTimeMillis()
+                    val all = snapshot.toObjectsSafe(Story::class.java)
+                    // Stories expire after 24h: never show expired ones, and
+                    // clean up our own expired story docs in the background.
+                    cleanupOwnExpiredStories(uid, all, nowMs)
+                    all.filter { !StoryExpiry.isExpired(it, nowMs) }
                         .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .logAndRethrow(uid, path)
         )
     }
 
+    private fun cleanupOwnExpiredStories(uid: String, stories: List<Story>, nowMs: Long) {
+        val ownExpired = stories.filter {
+            it.authorId == uid && StoryExpiry.isExpired(it, nowMs) &&
+                expiredStoryCleanupAttempted.add(it.id)
+        }
+        if (ownExpired.isEmpty()) return
+        backgroundScope.launch {
+            ownExpired.take(20).forEach { story ->
+                try {
+                    // deleteStory also removes Cloudinary video assets.
+                    deleteStory(story)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
     suspend fun createStory(
         author: PublicProfile,
         caption: String,
         backgroundHex: String,
-        photoBase64: String?
+        photoBase64: String?,
+        photoUrl: String? = null
     ): Result<Unit> {
         val storyId = "story_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "stories/$storyId"
         return try {
             val uid = requireUserId()
             val trimmed = caption.trim()
-            require(trimmed.isNotEmpty() || !photoBase64.isNullOrBlank()) {
+            val validPhotoUrl = MediaUrls.validHttpsUrlOrNull(photoUrl)
+            if (photoUrl != null && validPhotoUrl == null) {
+                throw IllegalArgumentException("Story photo URL must be a valid https link.")
+            }
+            require(trimmed.isNotEmpty() || validPhotoUrl != null || !photoBase64.isNullOrBlank()) {
                 "Add text or a photo to share your story."
             }
             require(trimmed.length <= 300) { "Story caption cannot exceed 300 characters." }
@@ -694,7 +1073,9 @@ class SocialRepository(
             if (author.avatarUrl.isNotBlank()) {
                 payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
             }
-            if (!photoBase64.isNullOrBlank()) {
+            if (validPhotoUrl != null) {
+                payload["photoUrl"] = validPhotoUrl
+            } else if (!photoBase64.isNullOrBlank()) {
                 require(photoBase64.length <= 160_000) { "Story image is too large." }
                 payload["photoBase64"] = photoBase64
             }
@@ -920,13 +1301,41 @@ class SocialRepository(
         }
     }
 
+    /**
+     * Counts each viewer once (author excluded, expired stories ignored):
+     * the viewersCount increment is tied in rules to creating
+     * stories/{id}/viewers/{uid} in the same transaction.
+     */
     suspend fun markStoryViewed(storyId: String): Result<Unit> {
         val path = "stories/$storyId"
         return try {
-            requireUserId()
-            db.collection("stories").document(storyId)
-                .update("viewersCount", FieldValue.increment(1))
-                .await()
+            val uid = requireUserId()
+            val storyRef = db.collection("stories").document(storyId)
+            val viewerRef = storyRef.collection("viewers").document(uid)
+            db.runTransaction { tx ->
+                val storySnap = tx.get(storyRef)
+                if (storySnap.exists() &&
+                    storySnap.getString("authorId") != uid &&
+                    !StoryExpiry.isExpired(
+                        storySnap.getTimestamp("createdAt")?.toDate()?.time,
+                        System.currentTimeMillis()
+                    ) &&
+                    !tx.get(viewerRef).exists()
+                ) {
+                    tx.set(
+                        viewerRef,
+                        mapOf(
+                            "userId" to uid,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    tx.update(
+                        storyRef,
+                        mapOf("viewersCount" to FieldValue.increment(1))
+                    )
+                }
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1214,3 +1623,7 @@ internal fun fcmTokenDocId(token: String): String {
         .digest(token.trim().toByteArray(Charsets.UTF_8))
     return "tok_" + digest.joinToString("") { "%02x".format(it) }.take(32)
 }
+
+/** Thrown when a handle claim doc is owned by a different user. */
+class HandleTakenException(handle: String) :
+    IllegalStateException("Handle $handle is already taken.")
