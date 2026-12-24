@@ -569,6 +569,9 @@ private fun AuthenticatedTjShell(
     }
 
     val unreadNotifications = remember(notifications) { notifications.count { !it.read } }
+    val unreadMessageNotifications = remember(notifications) {
+        notifications.count { !it.read && it.type == "message" }
+    }
     val pendingRequestsCount = remember(friendships, currentUserId) {
         friendships.count { it.status == "pending" && it.recipientId == currentUserId }
     }
@@ -727,6 +730,7 @@ private fun AuthenticatedTjShell(
         val cleanId = convId.trim()
         if (cleanId.isNotBlank()) {
             mainViewModel.selectConversation(cleanId)
+            mainViewModel.markConversationNotificationsRead(cleanId)
             navController.navigate(TjRoutes.chatDetail(cleanId)) { launchSingleTop = true }
         }
     }
@@ -811,6 +815,7 @@ private fun AuthenticatedTjShell(
     }
 
     val handleNotificationClick: (AppNotification) -> Unit = { notif ->
+        mainViewModel.markNotificationRead(notif)
         when (notif.type) {
             "friend_request" -> navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
             "friend_accepted" -> if (notif.targetId.isNotBlank()) {
@@ -904,7 +909,7 @@ private fun AuthenticatedTjShell(
                                     label = label,
                                     selected = selected,
                                     pendingRequestsCount = pendingRequestsCount,
-                                    unreadNotificationsCount = unreadNotifications,
+                                    unreadNotificationsCount = unreadMessageNotifications,
                                     activeLiveCount = activeLiveStreams.size
                                 )
                             },
@@ -1060,7 +1065,7 @@ private fun AuthenticatedTjShell(
                                             label = label,
                                             selected = selected,
                                             pendingRequestsCount = pendingRequestsCount,
-                                            unreadNotificationsCount = unreadNotifications,
+                                            unreadNotificationsCount = unreadMessageNotifications,
                                             activeLiveCount = activeLiveStreams.size,
                                             onClick = {
                                                 navController.navigate(tab.route) {
@@ -1120,7 +1125,7 @@ private fun AuthenticatedTjShell(
                                             label = label,
                                             selected = selected,
                                             pendingRequestsCount = pendingRequestsCount,
-                                            unreadNotificationsCount = unreadNotifications,
+                                            unreadNotificationsCount = unreadMessageNotifications,
                                             activeLiveCount = activeLiveStreams.size,
                                             onClick = {
                                                 navController.navigate(tab.route) {
@@ -1172,7 +1177,7 @@ private fun AuthenticatedTjShell(
                                 videoUploadState = videoUploadState,
                                 requestedFeedTab = requestedFeedTab,
                                 onFeedTabRequestConsumed = { requestedFeedTab = null },
-                                onRefreshFeed = { mainViewModel.refreshDirectory() },
+                                onRefreshFeed = { mainViewModel.retryStreams(); mainViewModel.refreshDirectory() },
                                 onRetryFeed = { mainViewModel.retryStreams() },
                                 onOpenFriends = {
                                     navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }

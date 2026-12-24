@@ -1150,6 +1150,26 @@ class MainViewModel(
         }
     }
 
+    fun markNotificationRead(notification: AppNotification) {
+        if (notification.read || notification.id.isBlank()) return
+        viewModelScope.launch {
+            socialRepository.markAllNotificationsRead(currentUserId, listOf(notification.id))
+        }
+    }
+
+    /** Opening a chat clears its message notifications so badges drop. */
+    fun markConversationNotificationsRead(conversationId: String) {
+        if (conversationId.isBlank()) return
+        val ids = (notificationsState.value as? UiState.Success)?.data
+            ?.filter { !it.read && it.type == "message" && it.targetId == conversationId }
+            ?.map { it.id }
+            .orEmpty()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            socialRepository.markAllNotificationsRead(currentUserId, ids)
+        }
+    }
+
     fun refreshDirectory() {
         viewModelScope.launch {
             _isRefreshingDirectory.value = true

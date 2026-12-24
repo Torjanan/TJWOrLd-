@@ -2,7 +2,8 @@
   "firestore": [
     {
       "database": "ai-studio-android-tjchatt-755102b5-4278-44a6-bcda-da253cb15433",
-      "rules": "firestore.rules"
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
     }
   ],
   "functions": [

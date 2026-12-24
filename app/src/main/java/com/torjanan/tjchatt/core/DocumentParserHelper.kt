@@ -38,7 +38,7 @@ data class UploadedDocFile(
  * four formats reliably without third-party dependencies or broad storage permissions.
  */
 object DocumentParserHelper {
-    const val MAX_RAW_FILE_BYTES = 18L * 1024L * 1024L
+    const val MAX_RAW_FILE_BYTES = 12L * 1024L * 1024L // inline payload cap incl. base64 inflation
     private const val MAX_EXTRACTED_TEXT_BYTES = 420_000
     private val SLIDE_INDEX_REGEX = Regex("ppt/slides/slide(\\d+)\\.xml$")
     private val SHEET_INDEX_REGEX = Regex("xl/worksheets/sheet(\\d+)\\.xml$")

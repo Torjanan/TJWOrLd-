@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,6 +89,11 @@ fun NotificationsScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var filterTab by remember { mutableIntStateOf(0) }
     val allList = (notificationsState as? UiState.Success)?.data.orEmpty()
+
+    // Opening notifications clears the badge; no manual "Mark all" needed.
+    LaunchedEffect(allList) {
+        if (allList.any { !it.read }) onMarkAllRead(allList)
+    }
 
     val filteredList = remember(allList, filterTab) {
         when (filterTab) {

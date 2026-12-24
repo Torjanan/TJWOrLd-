@@ -1059,13 +1059,23 @@ class SocialRepository(
         return try {
             requireUserId()
             if (unreadIds.isEmpty()) return Result.success(Unit)
-            val batch = db.batch()
+            // Per-document updates, not one atomic batch: a single legacy
+            // notification that fails validation must not block the rest
+            // (that left the badge stuck at 1 forever).
+            var lastFailure: Exception? = null
             unreadIds.take(100).forEach { notifId ->
-                val ref = db.collection("users").document(uid).collection("notifications").document(notifId)
-                batch.update(ref, mapOf("read" to true))
+                try {
+                    db.collection("users").document(uid).collection("notifications")
+                        .document(notifId)
+                        .update(mapOf("read" to true)).await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    lastFailure = e
+                }
             }
-            batch.commit().await()
-            Result.success(Unit)
+            if (lastFailure != null && unreadIds.size == 1) Result.failure(lastFailure!!)
+            else Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

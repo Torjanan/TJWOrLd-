@@ -30,8 +30,8 @@ class XkiroAiClient(
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
-            .callTimeout(50, TimeUnit.SECONDS)
+            .readTimeout(70, TimeUnit.SECONDS)
+            .callTimeout(75, TimeUnit.SECONDS)
             .build()
     }
 
@@ -44,18 +44,24 @@ class XkiroAiClient(
         if (url.isBlank()) {
             throw XkiroAiException(0, "AI_NOT_CONFIGURED", "AI Worker endpoint is not configured.")
         }
-        val messages = JSONArray()
-        priorMessages
+        // Worker caps total message text at 12,000 chars; keep history well
+        // under it by trimming the oldest messages first, otherwise long
+        // chats always fail on the Worker route.
+        val cappedPrompt = prompt.take(4000)
+        val history = priorMessages
             .filter { !it.streaming && it.text.isNotBlank() && it.id != "welcome" }
             .takeLast(11)
-            .forEach { msg ->
-                messages.put(
-                    JSONObject()
-                        .put("role", if (msg.fromUser) "user" else "assistant")
-                        .put("content", msg.text.take(4000))
-                )
-            }
-        messages.put(JSONObject().put("role", "user").put("content", prompt.take(4000)))
+            .map { msg -> (if (msg.fromUser) "user" else "assistant") to msg.text.take(2000) }
+            .toMutableList()
+        var totalChars = cappedPrompt.length + history.sumOf { it.second.length }
+        while (totalChars > 10_000 && history.isNotEmpty()) {
+            totalChars -= history.removeAt(0).second.length
+        }
+        val messages = JSONArray()
+        history.forEach { (role, text) ->
+            messages.put(JSONObject().put("role", role).put("content", text))
+        }
+        messages.put(JSONObject().put("role", "user").put("content", cappedPrompt))
         val payload = JSONObject().put("messages", messages).toString()
 
         val request = Request.Builder()

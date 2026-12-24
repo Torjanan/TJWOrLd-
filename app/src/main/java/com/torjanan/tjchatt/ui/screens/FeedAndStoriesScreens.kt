@@ -320,10 +320,15 @@ fun HomeFeedScreen(
     val visibleStoriesState = remember(storiesState, selectedFeedTab, followingSet) {
         when (storiesState) {
             is UiState.Success -> {
+                val dayAgoMs = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+                val fresh = storiesState.data.filter { story ->
+                    val createdMs = story.createdAt?.toDate()?.time
+                    createdMs == null || createdMs >= dayAgoMs
+                }
                 val filtered = if (selectedFeedTab == 0) {
-                    storiesState.data.filter { it.authorId in followingSet }
+                    fresh.filter { it.authorId in followingSet }
                 } else {
-                    storiesState.data
+                    fresh
                 }
                 UiState.Success(filtered)
             }
@@ -1018,7 +1023,14 @@ fun HomeFeedScreen(
                             is UiState.Success -> {
                                 val allPosts = postsState.data
                                 val posts = when (selectedFeedTab) {
-                                    0 -> allPosts.filter { it.authorId in followingSet }
+                                    0 -> {
+                                        // Friends/own posts first, then newest public
+                                        // posts fill in so My Feed never looks frozen
+                                        // on an old post when few friends post.
+                                        val friendsPosts = allPosts.filter { it.authorId in followingSet }
+                                        val suggested = allPosts.filter { it.authorId !in followingSet }
+                                        friendsPosts + suggested
+                                    }
                                     3 -> allPosts.filter { it.id in savedPostIds }
                                     else -> allPosts
                                 }

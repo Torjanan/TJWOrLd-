@@ -207,7 +207,11 @@ class AiAssistantRepository {
             throw IllegalStateException("Please sign in with Google before using TJ AI.")
         }
 
-        // xKiro-via-Worker first; any failure falls through to Firebase Gemini.
+        // xKiro-via-Worker first. Definitive Worker errors (daily limit,
+        // quota, not configured) are shown to the user as-is; only
+        // transient failures fall through to Firebase Gemini, and the
+        // Worker reason is kept if Gemini fails too.
+        var xkiroFailure: String? = null
         try {
             val idToken = Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
             if (!idToken.isNullOrBlank()) {
@@ -218,7 +222,17 @@ class AiAssistantRepository {
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: XkiroAiException) {
+            val definitive = e.statusCode == 429 || e.statusCode == 503 ||
+                e.code.contains("LIMIT", ignoreCase = true) ||
+                e.code.contains("QUOTA", ignoreCase = true) ||
+                e.code.contains("NOT_CONFIGURED", ignoreCase = true)
+            if (definitive) throw e
+            xkiroFailure = e.message
+            Log.w(TAG, "xKiro Worker route unavailable; falling back to Firebase Gemini", e)
+            onChunk("")
         } catch (e: Exception) {
+            xkiroFailure = e.localizedMessage
             Log.w(TAG, "xKiro Worker route unavailable; falling back to Firebase Gemini", e)
             onChunk("")
         }
@@ -261,6 +275,13 @@ class AiAssistantRepository {
             throw e
         } catch (e: Exception) {
             if (!isTransientAiFailure(e)) {
+                val workerReason = xkiroFailure?.takeIf { it.isNotBlank() }
+                if (workerReason != null) {
+                    throw IllegalStateException(
+                        "TJ AI could not reply. Worker: $workerReason " +
+                            "Gemini: ${e.localizedMessage ?: "unavailable"}"
+                    )
+                }
                 throw e
             }
             Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error; failing over to $FALLBACK_MODEL_NAME", e)
