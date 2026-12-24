@@ -79,6 +79,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -231,7 +232,7 @@ fun UniverseOrbitalLogo(
 @Composable
 fun TjBrandOrb(
     size: Dp = 96.dp,
-    accentColors: List<Color> = listOf(EmeraldNeon, SkyCyan, VioletNeon),
+    accentColors: List<Color> = listOf(VioletNeon, RoyalPurple, CosmicPink),
     modifier: Modifier = Modifier
 ) {
     val photoSize = size * 0.80f
@@ -262,6 +263,25 @@ fun TjBrandOrb(
                 radius = radius * 0.85f,
                 center = center,
                 style = Stroke(width = (size.toPx() * 0.048f).coerceAtLeast(2.2f))
+            )
+            // 3D sphere finish: top-left specular highlight + bottom shade
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.38f), Color.Transparent),
+                    center = Offset(center.x - radius * 0.34f, center.y - radius * 0.40f),
+                    radius = radius * 0.55f
+                ),
+                radius = radius * 0.55f,
+                center = Offset(center.x - radius * 0.34f, center.y - radius * 0.40f)
+            )
+            drawArc(
+                color = Color.Black.copy(alpha = 0.22f),
+                startAngle = 25f,
+                sweepAngle = 130f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius * 0.80f, center.y - radius * 0.80f),
+                size = Size(radius * 1.60f, radius * 1.60f),
+                style = Stroke(width = (size.toPx() * 0.05f).coerceAtLeast(2.4f))
             )
         }
         Image(
@@ -603,6 +623,7 @@ fun HeartReactionButton(
     compactRail: Boolean = false
 ) {
     var pickerOpen by remember { mutableStateOf(false) }
+    val pressSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val breakdown = HeartReaction.breakdown(reactionCounts)
     val scale by animateFloatAsState(
         targetValue = if (current != null) 1.1f else 1f,
@@ -617,7 +638,10 @@ fun HeartReactionButton(
                         .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.38f))
+                        .tjPressDepth(pressSource)
                         .combinedClickable(
+                            interactionSource = pressSource,
+                            indication = null,
                             onClick = { onReact(if (current == null) HeartReaction.RED else null) },
                             onLongClick = { pickerOpen = true }
                         )
@@ -665,8 +689,11 @@ fun HeartReactionButton(
                     if (current != null) RoyalPurple.copy(alpha = 0.55f) else Color.Transparent
                 ),
                 modifier = Modifier
+                    .tjPressDepth(pressSource)
                     .clip(RoundedCornerShape(50))
                     .combinedClickable(
+                        interactionSource = pressSource,
+                        indication = null,
                         onClick = { onReact(if (current == null) HeartReaction.RED else null) },
                         onLongClick = { pickerOpen = true }
                     )
@@ -1110,7 +1137,7 @@ fun PostCard(
             )
         ),
         shape = RoundedCornerShape(24.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 0.dp else 2.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 6.dp else 3.dp)
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
             Row(

@@ -1017,14 +1017,14 @@ private fun AuthenticatedTjShell(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(32.dp),
-                                color = if (isDarkTheme) Color(0xDC0B1124) else Color(0xF0FFFFFF),
+                                color = if (isDarkTheme) Color(0xE6141126) else Color(0xF2FFFFFF),
                                 border = BorderStroke(
                                     width = 0.95.dp,
                                     brush = Brush.verticalGradient(
                                         if (isDarkTheme) {
                                             listOf(
                                                 SpecularWhiteHigh,
-                                                SkyCyan.copy(alpha = 0.30f),
+                                                VioletNeon.copy(alpha = 0.35f),
                                                 SpecularWhiteLow
                                             )
                                         } else {
@@ -1035,7 +1035,7 @@ private fun AuthenticatedTjShell(
                                         }
                                     )
                                 ),
-                                shadowElevation = 14.dp,
+                                shadowElevation = 18.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -1077,13 +1077,12 @@ private fun AuthenticatedTjShell(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
                                                 .size(48.dp)
-                                                .shadow(10.dp, CircleShape)
+                                                .shadow(14.dp, CircleShape)
                                                 .clip(CircleShape)
                                                 .background(
                                                     Brush.linearGradient(
                                                         listOf(
-                                                            EmeraldPrimary,
-                                                            ElectricBlue,
+                                                            VioletNeon,
                                                             RoyalPurple,
                                                             CosmicPink
                                                         )
