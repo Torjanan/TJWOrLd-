@@ -50,8 +50,6 @@ import androidx.compose.material.icons.filled.StopScreenShare
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -121,6 +119,8 @@ import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 /**
  * Full-screen incoming and active Voice / Video Call overlay with Firestore SDP/ICE signaling,
@@ -671,16 +671,12 @@ fun ActiveCallScreen(
                     (isCaller || call.status == "accepted")
                 ) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    Button(
+                    TjGlassButton(tone = TjGlassTone.SUCCESS,
                         onClick = {
                             permissionLauncher.launch(
                                 arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
                             )
                         },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldNeon,
-                            contentColor = EmeraldDeep
-                        ),
                         modifier = Modifier
                             .height(36.dp)
                             .testTag("grant_camera_permission_button")
@@ -691,15 +687,11 @@ fun ActiveCallScreen(
                     }
                 } else if (localCameraSlow && !hasLocalVideo) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    Button(
+                    TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = {
                             localCameraSlow = false
                             rtcManager.retryLocalCameraCapture()
                         },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White.copy(alpha = 0.18f),
-                            contentColor = Color.White
-                        ),
                         modifier = Modifier
                             .height(34.dp)
                             .testTag("retry_camera_button")
@@ -738,7 +730,7 @@ fun ActiveCallScreen(
                             }
                             if (!hasAudioPermission || (call.callType == "video" && !hasCameraPermission)) {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Button(
+                                TjGlassButton(tone = TjGlassTone.SUCCESS,
                                     onClick = {
                                         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
                                         if (call.callType == "video") {
@@ -746,7 +738,6 @@ fun ActiveCallScreen(
                                         }
                                         permissionLauncher.launch(perms.toTypedArray())
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldNeon, contentColor = EmeraldDeep),
                                     modifier = Modifier
                                         .height(34.dp)
                                         .testTag("grant_call_permission_button")
@@ -755,9 +746,8 @@ fun ActiveCallScreen(
                                 }
                             } else if (call.status == "accepted") {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Button(
+                                TjGlassButton(tone = TjGlassTone.SUCCESS,
                                     onClick = { rtcManager.triggerManualReconnect() },
-                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldNeon, contentColor = EmeraldDeep),
                                     modifier = Modifier
                                         .height(34.dp)
                                         .testTag("retry_call_connection_button")

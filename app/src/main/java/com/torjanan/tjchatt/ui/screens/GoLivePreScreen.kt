@@ -42,11 +42,7 @@ import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -82,6 +78,8 @@ import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.LiveRose
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @Composable
 fun GoLivePreScreen(
@@ -316,17 +314,14 @@ fun GoLivePreScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(LIVE_BROADCAST_CATEGORIES) { cat ->
-                        FilterChip(
+                        TjGlassButton(
+                            tone = if (selectedCategory == cat) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                            compact = true,
                             selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat },
-                            label = { Text(cat) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = Color.White.copy(alpha = 0.08f),
-                                labelColor = Color.White.copy(alpha = 0.85f),
-                                selectedContainerColor = LiveCrimson,
-                                selectedLabelColor = Color.White
-                            )
-                        )
+                            onClick = { selectedCategory = cat }
+                        ) {
+                            Text(cat)
+                        }
                     }
                 }
 
@@ -411,16 +406,14 @@ fun GoLivePreScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(0, 5, 15, 30).forEach { sec ->
-                            FilterChip(
+                            TjGlassButton(
+                                tone = if (slowModeSeconds == sec) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                                compact = true,
                                 selected = slowModeSeconds == sec,
-                                onClick = { slowModeSeconds = sec },
-                                label = { Text(if (sec == 0) "No slow" else "${sec}s") },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    labelColor = Color.White,
-                                    selectedContainerColor = LiveRose,
-                                    selectedLabelColor = Color.White
-                                )
-                            )
+                                onClick = { slowModeSeconds = sec }
+                            ) {
+                                Text(if (sec == 0) "No slow" else "${sec}s")
+                            }
                         }
                     }
                     Row(
@@ -455,9 +448,9 @@ fun GoLivePreScreen(
                     }
                 }
 
-                Button(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
-                        if (isStarting) return@Button
+                        if (isStarting) return@TjGlassButton
                         isStarting = true
                         onStartLive(
                             title,
@@ -474,7 +467,6 @@ fun GoLivePreScreen(
                         }
                     },
                     enabled = !isStarting && currentUser != null,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                     contentPadding = PaddingValues(0.dp),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier

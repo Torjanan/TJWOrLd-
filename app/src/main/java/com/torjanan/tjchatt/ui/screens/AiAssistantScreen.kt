@@ -58,7 +58,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -100,6 +99,8 @@ import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.AiUiState
 import com.torjanan.tjchatt.ui.viewmodel.LiveAiUiState
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 /**
  * TJ AI — ONE chat section, WhatsApp Meta AI style. Everything happens in
@@ -836,7 +837,7 @@ internal fun AiErrorBanner(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (!debugTokenUuid.isNullOrBlank()) {
-                        OutlinedButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL,
                             onClick = {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 cm?.setPrimaryClip(
@@ -851,7 +852,7 @@ internal fun AiErrorBanner(
                         }
                     }
                     if (isAppCheckError) {
-                        OutlinedButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL,
                             onClick = onVerifyAppCheck,
                             modifier = Modifier.testTag("ai_verify_appcheck_button")
                         ) {
@@ -861,7 +862,7 @@ internal fun AiErrorBanner(
                         }
                     }
                     if (hasRetry) {
-                        OutlinedButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL,
                             onClick = onRetry,
                             modifier = Modifier.testTag("ai_retry_button")
                         ) {

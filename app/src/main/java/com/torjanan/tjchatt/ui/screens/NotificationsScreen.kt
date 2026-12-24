@@ -36,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +69,8 @@ import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 /**
  * Sunset Orange & Coral Notifications screen with Yellow Heart likes,
@@ -112,7 +113,7 @@ fun NotificationsScreen(
             section = TjUniverseSection.NOTIFICATIONS,
             actions = {
                 if (allList.any { !it.read }) {
-                    TextButton(onClick = { onMarkAllRead(allList) }) {
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { onMarkAllRead(allList) }) {
                         Icon(
                             imageVector = Icons.Filled.DoneAll,
                             contentDescription = "Mark all as read",

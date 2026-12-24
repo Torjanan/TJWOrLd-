@@ -66,25 +66,20 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -162,6 +157,9 @@ import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -251,7 +249,7 @@ fun InboxScreen(
                 section = activeSection,
                 actions = {
                     if (selectedTab == 2 && notificationsList.any { !it.read }) {
-                        TextButton(onClick = { onMarkAllNotificationsRead(notificationsList) }) {
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { onMarkAllNotificationsRead(notificationsList) }) {
                             Icon(
                                 imageVector = Icons.Filled.DoneAll,
                                 contentDescription = "Mark all as read",
@@ -749,18 +747,18 @@ fun InboxScreen(
         }
 
         if (selectedTab != 2) {
-            FloatingActionButton(
+            TjGlassIconButton(
+                icon = Icons.Filled.Add,
+                contentDescription = "Start new chat",
                 onClick = { showNewChatDialog = true },
+                tone = TjGlassTone.PRIMARY,
+                size = 56.dp,
                 shape = RoundedCornerShape(18.dp),
-                containerColor = ElectricBlue,
-                contentColor = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
                     .testTag("new_chat_fab")
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Start new chat")
-            }
+            )
         }
     }
 
@@ -770,7 +768,7 @@ fun InboxScreen(
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("Start New Chat", style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(10.dp))
-                    OutlinedButton(
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
                             showNewChatDialog = false
                             onOpenSavedMessages()
@@ -822,7 +820,7 @@ fun InboxScreen(
                         }
                     }
                     Spacer(modifier = Modifier.height(8.dp))
-                    TextButton(
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                         onClick = { showNewChatDialog = false },
                         modifier = Modifier.align(Alignment.End)
                     ) {
@@ -906,12 +904,11 @@ private fun CreateGroupDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Button(
+                    TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = { onCreate(title, selectedUids.toList()) },
-                        enabled = title.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        enabled = title.isNotBlank()
                     ) {
                         Text("Create Group")
                     }
@@ -1538,7 +1535,7 @@ fun ChatDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Preparing video...", style = MaterialTheme.typography.labelSmall)
-                            TextButton(onClick = onCancelVideoUpload) {
+                            TjGlassButton(tone = TjGlassTone.DANGER, compact = true, onClick = onCancelVideoUpload) {
                                 Text("Cancel", color = CallDeclineRed)
                             }
                         }
@@ -1559,7 +1556,7 @@ fun ChatDetailScreen(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = EmeraldPrimary
                             )
-                            TextButton(onClick = onCancelVideoUpload) {
+                            TjGlassButton(tone = TjGlassTone.DANGER, compact = true, onClick = onCancelVideoUpload) {
                                 Text("Cancel", color = CallDeclineRed)
                             }
                         }
@@ -1914,7 +1911,7 @@ fun ChatDetailScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { actionTargetMessage = null }) { Text("Close") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { actionTargetMessage = null }) { Text("Close") }
             }
         )
     }
@@ -1966,7 +1963,7 @@ fun ChatDetailScreen(
                             }
                         }
                     }
-                    TextButton(
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                         onClick = { forwardCandidateMessage = null },
                         modifier = Modifier.align(Alignment.End)
                     ) { Text("Cancel") }
@@ -1981,7 +1978,7 @@ fun ChatDetailScreen(
             title = { Text("Delete Message") },
             text = { Text("Remove this message for everyone in the chat?") },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
                         onDeleteMessage(msg.id)
                         deleteCandidateMessage = null
@@ -1991,7 +1988,7 @@ fun ChatDetailScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteCandidateMessage = null }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { deleteCandidateMessage = null }) { Text("Cancel") }
             }
         )
     }
@@ -2082,12 +2079,11 @@ private fun GroupInfoDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Close") }
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Close") }
                     if (selectedNew.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(8.dp))
-                        Button(
-                            onClick = { onAddMembers(selectedNew.toList()) },
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
+                            onClick = { onAddMembers(selectedNew.toList()) }
                         ) {
                             Text("Add (${selectedNew.size})")
                         }

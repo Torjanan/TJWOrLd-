@@ -55,8 +55,6 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -69,11 +67,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -126,6 +122,8 @@ import com.torjanan.tjchatt.ui.theme.EmeraldDark
 import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 /**
  * Reusable Video Feed card supporting inline ExoPlayer playback, thumbnails,
@@ -516,19 +514,18 @@ fun VideoFeedCard(
                 Text("This permanently deletes \"${video.caption}\" and its video file. This action cannot be undone.")
             },
             confirmButton = {
-                Button(
+                TjGlassButton(tone = TjGlassTone.DANGER,
                     onClick = {
                         showDeleteConfirm = false
                         onDeleteClick()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = CallDeclineRed),
                     modifier = Modifier.testTag("confirm_delete_video_button")
                 ) {
                     Text("Delete")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDeleteConfirm = false }) {
                     Text("Cancel")
                 }
             }
@@ -541,7 +538,7 @@ fun VideoFeedCard(
             title = { Text("Block $resolvedName?") },
             text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
                         showBlockConfirm = false
                         onBlockAuthorClick()
@@ -551,7 +548,7 @@ fun VideoFeedCard(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
             }
         )
     }
@@ -661,7 +658,7 @@ fun VideoExoPlayerView(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                     onClick = {
                         playbackError = null
                         isBuffering = true
@@ -1052,7 +1049,7 @@ fun UploadVideoDialog(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Gallery video selector button
-                OutlinedButton(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
                         videoPicker.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
@@ -1178,7 +1175,7 @@ fun UploadVideoDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL,
                             onClick = {
                                 thumbPicker.launch(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -1194,7 +1191,7 @@ fun UploadVideoDialog(
                             Text(if (customThumbnailUri == null) "Custom Thumbnail" else "Change Thumbnail")
                         }
                         if (customThumbnailUri != null) {
-                            TextButton(
+                            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                                 onClick = { customThumbnailUri = null },
                                 enabled = !isUploading
                             ) {
@@ -1326,15 +1323,14 @@ fun UploadVideoDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isUploading) {
-                        OutlinedButton(
+                        TjGlassButton(tone = TjGlassTone.DANGER,
                             onClick = onCancelUpload,
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CallDeclineRed),
                             modifier = Modifier.testTag("cancel_video_upload_button")
                         ) {
                             Text("Cancel Upload")
                         }
                     } else {
-                        TextButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
                                 onResetUploadState()
                                 onDismiss()
@@ -1347,13 +1343,12 @@ fun UploadVideoDialog(
                             caption.trim().isNotEmpty() &&
                             !isInspecting &&
                             inspectError == null
-                        Button(
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
-                                val uri = selectedVideoUri ?: return@Button
+                                val uri = selectedVideoUri ?: return@TjGlassButton
                                 onUpload(uri, caption, description, customThumbnailUri, inspectedMeta, sendInHd)
                             },
                             enabled = canSubmit,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.testTag("publish_video_button")
                         ) {
                             Text(if (uploadState is VideoUploadState.Error) "Retry Upload" else "Upload")
@@ -1547,7 +1542,7 @@ fun ShareVideoDialog(
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("Share Video", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
                         val shareText = buildString {
                             append("${video.authorName} shared a video on TJ CHATT:\n")
@@ -1617,7 +1612,7 @@ fun ShareVideoDialog(
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                     onClick = onDismiss,
                     modifier = Modifier.align(Alignment.End)
                 ) {

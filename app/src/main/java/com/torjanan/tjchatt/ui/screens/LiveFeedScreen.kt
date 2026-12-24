@@ -37,10 +37,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -84,6 +80,8 @@ import com.torjanan.tjchatt.ui.theme.LiveRose
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseMidnight
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @Composable
 fun LiveFeedScreen(
@@ -174,21 +172,18 @@ fun LiveFeedScreen(
         ) {
             items(LIVE_CATEGORIES) { category ->
                 val selected = selectedCategory == category
-                FilterChip(
+                TjGlassButton(
+                    tone = if (selected) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                    compact = true,
                     selected = selected,
                     onClick = { selectedCategory = category },
-                    label = {
-                        Text(
+                    modifier = Modifier.testTag("live_category_${category.lowercase()}")
+                ) {
+                    Text(
                             text = category,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = LiveCrimson,
-                        selectedLabelColor = Color.White
-                    ),
-                    modifier = Modifier.testTag("live_category_${category.lowercase()}")
-                )
+                }
             }
         }
 
@@ -262,9 +257,8 @@ fun LiveFeedScreen(
                                 description = "Start a LIVE chat room with co-host slots, hearts and live chat. Host video streaming is coming soon."
                             )
                             Spacer(modifier = Modifier.height(16.dp))
-                            Button(
+                            TjGlassButton(tone = TjGlassTone.DANGER,
                                 onClick = onGoLive,
-                                colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
                                     .height(50.dp)

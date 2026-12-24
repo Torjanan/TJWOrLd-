@@ -42,23 +42,17 @@ import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VolumeOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -295,7 +289,7 @@ fun LiveGuestsAndViewersSheet(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    OutlinedButton(
+                                    TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                         onClick = { onToggleMyGuestMic(myRequest) },
                                         modifier = Modifier.weight(1f).height(48.dp)
                                     ) {
@@ -306,9 +300,8 @@ fun LiveGuestsAndViewersSheet(
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(if (myRequest.micMuted) "Unmute Mic" else "Mute Mic")
                                     }
-                                    Button(
+                                    TjGlassButton(tone = TjGlassTone.DANGER,
                                         onClick = onLeaveCoHost,
-                                        colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
                                         modifier = Modifier.weight(1f).height(48.dp)
                                     ) {
                                         Text("Leave Stage")
@@ -329,9 +322,8 @@ fun LiveGuestsAndViewersSheet(
                                 }
                             }
                             else -> {
-                                Button(
+                                TjGlassButton(tone = TjGlassTone.DANGER,
                                     onClick = onRequestJoin,
-                                    colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -513,15 +505,14 @@ fun LiveModerationSheet(
             Text("Slow Mode (comment cooldown)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0, 5, 15, 30).forEach { sec ->
-                    FilterChip(
+                    TjGlassButton(
+                        tone = if (slowMode == sec) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                        compact = true,
                         selected = slowMode == sec,
-                        onClick = { slowMode = sec },
-                        label = { Text(if (sec == 0) "Off" else "${sec}s") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = LiveCrimson,
-                            selectedLabelColor = Color.White
-                        )
-                    )
+                        onClick = { slowMode = sec }
+                    ) {
+                        Text(if (sec == 0) "Off" else "${sec}s")
+                    }
                 }
             }
             Row(
@@ -541,12 +532,11 @@ fun LiveModerationSheet(
                     .fillMaxWidth()
                     .testTag("moderation_banned_words_input")
             )
-            Button(
+            TjGlassButton(tone = TjGlassTone.DANGER,
                 onClick = {
                     onSaveModeration(slowMode, filterEnabled, LiveModerationUtils.parseBannedWordsInput(bannedRaw))
                     onDismiss()
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
                 shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -598,7 +588,7 @@ fun LiveReportAndBlockDialog(
                     label = { Text("Additional details (optional)") },
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedButton(
+                TjGlassButton(tone = TjGlassTone.DANGER,
                     onClick = {
                         onToggleBlockHost()
                         onDismiss()
@@ -612,18 +602,17 @@ fun LiveReportAndBlockDialog(
             }
         },
         confirmButton = {
-            Button(
+            TjGlassButton(tone = TjGlassTone.DANGER,
                 onClick = {
                     onSubmitReport(selectedReason, details)
                     onDismiss()
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson)
+                }
             ) {
                 Text("Submit Report")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
         }
     )
 }
@@ -647,16 +636,15 @@ fun EndLiveConfirmationDialog(
             )
         },
         confirmButton = {
-            Button(
+            TjGlassButton(tone = TjGlassTone.DANGER,
                 onClick = onConfirmEnd,
-                colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
                 modifier = Modifier.testTag("confirm_end_live_button")
             ) {
                 Text("End LIVE")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Keep Streaming") }
+            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Keep Streaming") }
         }
     )
 }

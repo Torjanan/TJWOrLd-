@@ -26,12 +26,9 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +56,8 @@ import com.torjanan.tjchatt.ui.theme.CallAcceptGreen
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.NeonCyan
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @Composable
 fun LiveSummaryScreen(
@@ -108,7 +107,7 @@ fun LiveSummaryScreen(
                 ) {
                     Text(streamState.message, textAlign = TextAlign.Center)
                     Spacer(modifier = Modifier.height(12.dp))
-                    Button(onClick = onDone) { Text("Back to LIVE") }
+                    TjGlassButton(tone = TjGlassTone.PRIMARY, onClick = onDone) { Text("Back to LIVE") }
                 }
             }
             is UiState.Success -> {
@@ -119,7 +118,7 @@ fun LiveSummaryScreen(
                     ) {
                         Text("Broadcast summary unavailable.")
                         Spacer(modifier = Modifier.height(12.dp))
-                        Button(onClick = onDone) { Text("Back to LIVE") }
+                        TjGlassButton(tone = TjGlassTone.PRIMARY, onClick = onDone) { Text("Back to LIVE") }
                     }
                 } else {
                     val startMs = stream.createdAt?.toDate()?.time ?: 0L
@@ -219,18 +218,15 @@ fun LiveSummaryScreen(
                                         label = { Text("Highlight caption") },
                                         modifier = Modifier.fillMaxWidth()
                                     )
-                                    Button(
+                                    TjGlassButton(tone = TjGlassTone.DANGER,
                                         onClick = {
-                                            if (isSaving || alreadySaved) return@Button
+                                            if (isSaving || alreadySaved) return@TjGlassButton
                                             isSaving = true
                                             onShareReplayToFeed(stream, currentUser, replayCaption) {
                                                 isSaving = false
                                             }
                                         },
                                         enabled = !alreadySaved && !isSaving,
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (alreadySaved) CallAcceptGreen else LiveCrimson
-                                        ),
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -255,7 +251,7 @@ fun LiveSummaryScreen(
                             }
                         }
 
-                        OutlinedButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL,
                             onClick = {
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                     type = "text/plain"
@@ -274,7 +270,7 @@ fun LiveSummaryScreen(
                             Text("Share Summary Externally", fontWeight = FontWeight.SemiBold)
                         }
 
-                        Button(
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = onDone,
                             shape = RoundedCornerShape(50),
                             modifier = Modifier

@@ -38,8 +38,6 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -47,7 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -85,6 +82,8 @@ import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.LiveAiUiState
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @Composable
 internal fun AiLiveWorkspace(
@@ -266,7 +265,7 @@ internal fun AiLiveWorkspace(
                     }
 
                     if (transcripts.isNotEmpty()) {
-                        TextButton(onClick = onClearTranscripts) {
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onClearTranscripts) {
                             Text("Clear", style = MaterialTheme.typography.labelMedium)
                         }
                     }
@@ -394,7 +393,7 @@ internal fun AiLiveWorkspace(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Button(
+                TjGlassButton(tone = TjGlassTone.SUCCESS,
                     onClick = {
                         if (liveActive || liveConnecting) {
                             onStopLive()
@@ -411,9 +410,6 @@ internal fun AiLiveWorkspace(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (liveActive || liveConnecting) CosmicPink else EmeraldPrimary
-                    ),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()

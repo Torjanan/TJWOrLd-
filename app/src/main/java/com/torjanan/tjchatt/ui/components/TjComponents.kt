@@ -61,10 +61,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -1089,7 +1087,7 @@ fun EmptyStateCard(
             )
             if (!actionLabel.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(14.dp))
-                OutlinedButton(onClick = onAction) {
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, onClick = onAction) {
                     Text(actionLabel)
                 }
             }
@@ -1378,7 +1376,7 @@ fun PostCard(
             title = { Text("Delete Post") },
             text = { Text("Permanently delete this post? This cannot be undone.") },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
                         showDeleteConfirm = false
                         onDeleteClick()
@@ -1388,7 +1386,7 @@ fun PostCard(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDeleteConfirm = false }) { Text("Cancel") }
             }
         )
     }
@@ -1399,7 +1397,7 @@ fun PostCard(
             title = { Text("Block $resolvedName?") },
             text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
                         showBlockConfirm = false
                         onBlockAuthorClick()
@@ -1409,7 +1407,7 @@ fun PostCard(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
             }
         )
     }
@@ -1487,7 +1485,7 @@ fun SharePostDialog(
             Column(modifier = Modifier.padding(20.dp)) {
                 Text("Share Post", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(10.dp))
-                OutlinedButton(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -1554,7 +1552,7 @@ fun SharePostDialog(
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                     onClick = onDismiss,
                     modifier = Modifier.align(Alignment.End)
                 ) {

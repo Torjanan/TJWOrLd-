@@ -32,25 +32,19 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,6 +89,8 @@ import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.FriendsIndigo
 import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 private fun matchesPersonQuery(profile: PublicProfile, rawQuery: String): Boolean {
     val clean = rawQuery.trim().lowercase().removePrefix("@")
@@ -307,9 +303,8 @@ fun SearchScreen(
                                             title = "Could not load directory",
                                             description = profilesState.message
                                         )
-                                        Button(
+                                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                                             onClick = onRefreshDirectory,
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp)
@@ -344,7 +339,7 @@ fun SearchScreen(
                                                     .padding(horizontal = 16.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                OutlinedButton(
+                                                TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                                     onClick = onRefreshDirectory,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
@@ -352,9 +347,8 @@ fun SearchScreen(
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text("Refresh")
                                                 }
-                                                Button(
+                                                TjGlassButton(tone = TjGlassTone.PRIMARY,
                                                     onClick = shareInvite,
-                                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -758,15 +752,14 @@ fun FriendsScreen(
                     ),
                     modifier = Modifier.weight(1f)
                 )
-                FilterChip(
+                TjGlassButton(
+                    tone = if (onlineOnly) TjGlassTone.SUCCESS else TjGlassTone.NEUTRAL,
+                    compact = true,
                     selected = onlineOnly,
-                    onClick = { onlineOnly = !onlineOnly },
-                    label = { Text("Online ($onlineFriendsCount)") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = AquaTeal.copy(alpha = 0.2f),
-                        selectedLabelColor = AquaTeal
-                    )
-                )
+                    onClick = { onlineOnly = !onlineOnly }
+                ) {
+                    Text("Online ($onlineFriendsCount)")
+                }
             }
 
             TjSegmentedTabs(
@@ -808,7 +801,7 @@ fun FriendsScreen(
                                             .padding(horizontal = 16.dp),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        OutlinedButton(
+                                        TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                             onClick = onOpenSearch,
                                             modifier = Modifier.weight(1f)
                                         ) {
@@ -816,9 +809,8 @@ fun FriendsScreen(
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text("Find Anyone")
                                         }
-                                        Button(
+                                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                                             onClick = shareInvite,
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -903,9 +895,8 @@ fun FriendsScreen(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
-                                                Button(
+                                                TjGlassButton(tone = TjGlassTone.PRIMARY,
                                                     onClick = { onAcceptRequest(req) },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                                     contentPadding = PaddingValues(horizontal = 12.dp)
                                                 ) {
                                                     Icon(Icons.Filled.Check, contentDescription = "Accept", modifier = Modifier.size(16.dp))
@@ -967,7 +958,7 @@ fun FriendsScreen(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
-                                                OutlinedButton(onClick = { onRemoveFriendship(req.id) }) {
+                                                TjGlassButton(tone = TjGlassTone.NEUTRAL, onClick = { onRemoveFriendship(req.id) }) {
                                                     Text("Cancel")
                                                 }
                                             }
@@ -990,7 +981,7 @@ fun FriendsScreen(
                                             .padding(horizontal = 16.dp),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        OutlinedButton(
+                                        TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                             onClick = onRefreshDirectory,
                                             modifier = Modifier.weight(1f)
                                         ) {
@@ -998,9 +989,8 @@ fun FriendsScreen(
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text("Refresh")
                                         }
-                                        Button(
+                                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                                             onClick = shareInvite,
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1073,31 +1063,29 @@ private fun PersonActionRow(
             }
             when (friendship?.status) {
                 "accepted" -> {
-                    Button(
+                    TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = onMessage,
-                        shape = RoundedCornerShape(50),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        shape = RoundedCornerShape(50)
                     ) {
                         Text("Message")
                     }
                 }
                 "pending" -> {
                     if (friendship.recipientId == currentUserId) {
-                        Button(
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = onAcceptRequest,
-                            shape = RoundedCornerShape(50),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                            shape = RoundedCornerShape(50)
                         ) {
                             Text("Accept")
                         }
                     } else {
-                        OutlinedButton(onClick = onCancelOrRemove, shape = RoundedCornerShape(50)) {
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, onClick = onCancelOrRemove, shape = RoundedCornerShape(50)) {
                             Text("Cancel")
                         }
                     }
                 }
                 else -> {
-                    OutlinedButton(onClick = onAddFriend, shape = RoundedCornerShape(50)) {
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, onClick = onAddFriend, shape = RoundedCornerShape(50)) {
                         Text("Add Friend")
                     }
                 }
@@ -1154,10 +1142,9 @@ private fun FriendCard(
             IconButton(onClick = onVideoCall) {
                 Icon(Icons.Filled.Videocam, contentDescription = "Video call ${profile.displayName}", tint = MaterialTheme.colorScheme.primary)
             }
-            Button(
+            TjGlassButton(tone = TjGlassTone.PRIMARY,
                 onClick = onMessage,
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                 contentPadding = PaddingValues(horizontal = 14.dp)
             ) {
                 Text("Chat")
@@ -1200,7 +1187,7 @@ private fun FriendCard(
             title = { Text("Remove ${profile.displayName}?") },
             text = { Text("They will be removed from your friends. You can send a new friend request later.") },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
                         showUnfriendConfirm = false
                         onUnfriend()
@@ -1210,7 +1197,7 @@ private fun FriendCard(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showUnfriendConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showUnfriendConfirm = false }) { Text("Cancel") }
             }
         )
     }
@@ -1221,7 +1208,7 @@ private fun FriendCard(
             title = { Text("Block ${profile.displayName}?") },
             text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
                         showBlockConfirm = false
                         onBlock()
@@ -1231,7 +1218,7 @@ private fun FriendCard(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
             }
         )
     }

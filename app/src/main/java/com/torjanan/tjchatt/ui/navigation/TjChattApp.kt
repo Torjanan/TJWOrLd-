@@ -66,8 +66,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,7 +81,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -199,6 +196,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 object TjRoutes {
     const val FEED = "feed"
@@ -640,7 +640,7 @@ private fun AuthenticatedTjShell(
                 )
             },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                     onClick = {
                         showNotifRationale = false
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -650,7 +650,7 @@ private fun AuthenticatedTjShell(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showNotifRationale = false }) { Text("Not now") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showNotifRationale = false }) { Text("Not now") }
             }
         )
     }
@@ -864,17 +864,16 @@ private fun AuthenticatedTjShell(
                 NavigationRail(
                     containerColor = if (accountPrefs.darkMode) Color(0xCC090E1E) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                     header = {
-                        FloatingActionButton(
+                        TjGlassIconButton(
+                            icon = Icons.Filled.Add,
+                            contentDescription = strings.tabCreate,
                             onClick = { showCreateHubSheet = true },
-                            containerColor = RoyalPurple,
-                            contentColor = Color.White,
-                            elevation = FloatingActionButtonDefaults.elevation(4.dp),
+                            tone = TjGlassTone.PRIMARY,
+                            size = 56.dp,
                             modifier = Modifier
                                 .padding(top = 8.dp, bottom = 6.dp)
                                 .testTag("nav_create")
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = strings.tabCreate)
-                        }
+                        )
                     },
                     modifier = Modifier.fillMaxHeight()
                 ) {

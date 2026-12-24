@@ -70,26 +70,21 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -188,6 +183,9 @@ import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.isDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -876,13 +874,12 @@ fun HomeFeedScreen(
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
-                                    Button(
+                                    TjGlassButton(tone = TjGlassTone.PRIMARY,
                                         onClick = {
                                             onResetVideoUploadState()
                                             showUploadVideoDialog = true
                                         },
                                         shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                         modifier = Modifier.testTag("upload_video_cta_button")
                                     ) {
                                         Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -921,12 +918,11 @@ fun HomeFeedScreen(
                                             title = "No videos yet",
                                             description = "Upload the first video from your gallery to kick off the TJ CHATT Video Feed!"
                                         )
-                                        Button(
+                                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                                             onClick = {
                                                 onResetVideoUploadState()
                                                 showUploadVideoDialog = true
                                             },
-                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp)
@@ -1031,15 +1027,14 @@ fun HomeFeedScreen(
                                                     .padding(horizontal = 16.dp, vertical = 4.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                OutlinedButton(
+                                                TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                                     onClick = { selectedFeedTab = 1 },
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     Text("Explore ${strings.discoverFeed}")
                                                 }
-                                                Button(
+                                                TjGlassButton(tone = TjGlassTone.PRIMARY,
                                                     onClick = onOpenFriends,
-                                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     Text(strings.tabFriends)
@@ -1082,7 +1077,9 @@ fun HomeFeedScreen(
             }
         }
 
-        FloatingActionButton(
+        TjGlassIconButton(
+            icon = if (selectedFeedTab == 2) Icons.Filled.Videocam else Icons.Filled.Add,
+            contentDescription = if (selectedFeedTab == 2) "Upload video" else "Create post",
             onClick = {
                 if (selectedFeedTab == 2) {
                     onResetVideoUploadState()
@@ -1091,19 +1088,14 @@ fun HomeFeedScreen(
                     showCreatePostDialog = true
                 }
             },
+            tone = TjGlassTone.PRIMARY,
+            size = 56.dp,
             shape = RoundedCornerShape(18.dp),
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp)
                 .testTag(if (selectedFeedTab == 2) "upload_video_fab" else "create_post_fab")
-        ) {
-            Icon(
-                imageVector = if (selectedFeedTab == 2) Icons.Filled.Videocam else Icons.Filled.Add,
-                contentDescription = if (selectedFeedTab == 2) "Upload video" else "Create post"
-            )
-        }
+        )
     }
 
     if (showCreatePostDialog) {
@@ -1662,7 +1654,7 @@ private fun CreatePostDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -1674,12 +1666,11 @@ private fun CreatePostDialog(
                         Text("Photo")
                     }
                     Row {
-                        TextButton(onClick = onDismiss) { Text("Cancel") }
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
                         Spacer(modifier = Modifier.width(6.dp))
-                        Button(
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = { onPublish(content, selectedUri, sendInHd); content = "" },
                             enabled = content.isNotBlank() || selectedUri != null,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.testTag("publish_post_button")
                         ) {
                             Text("Post")
@@ -1969,7 +1960,7 @@ private fun CreateStoryDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
                             photoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -1984,7 +1975,7 @@ private fun CreateStoryDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Photo")
                     }
-                    OutlinedButton(
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
                             videoPicker.launch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
@@ -2027,21 +2018,21 @@ private fun CreateStoryDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     if (inFlight) {
-                        TextButton(
+                        TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                             onClick = onCancelUpload,
                             modifier = Modifier.testTag("story_cancel_upload_button")
                         ) {
                             Text("Cancel Upload", color = CallDeclineRed)
                         }
                     } else {
-                        TextButton(onClick = onDismiss) { Text("Cancel") }
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
                         Spacer(modifier = Modifier.width(8.dp))
                         val canShare = if (selectedVideoUri != null) {
                             inspectedVideoMeta != null && inspectError == null && !isInspecting
                         } else {
                             caption.trim().isNotEmpty() || selectedPhotoUri != null
                         }
-                        Button(
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
                                 val videoUri = selectedVideoUri
                                 if (videoUri != null) {
@@ -2051,7 +2042,6 @@ private fun CreateStoryDialog(
                                 }
                             },
                             enabled = canShare,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.testTag("story_share_button")
                         ) {
                             Text(if (selectedVideoUri != null) "Upload & Share" else "Share")
@@ -2288,7 +2278,7 @@ private fun StoryViewerDialog(
                             style = MaterialTheme.typography.bodySmall
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
                                 playbackError = null
                                 isBuffering = true
@@ -2421,7 +2411,7 @@ private fun StoryViewerDialog(
             title = { Text("Delete Story?") },
             text = { Text("This story will be permanently removed for all viewers.") },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
                         showDeleteConfirm = false
                         onDelete()
@@ -2431,7 +2421,7 @@ private fun StoryViewerDialog(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) {
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDeleteConfirm = false }) {
                     Text("Cancel")
                 }
             }

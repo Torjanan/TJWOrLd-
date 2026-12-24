@@ -59,8 +59,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,13 +66,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -151,6 +147,8 @@ import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -415,7 +413,7 @@ fun ProfileScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    OutlinedButton(
+                                    TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                         onClick = { showEditDialog = true },
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier
@@ -427,11 +425,10 @@ fun ProfileScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(strings.editProfile)
                                     }
-                                    Button(
+                                    TjGlassButton(tone = TjGlassTone.DANGER,
                                         onClick = {
                                             if (activeLiveStream != null) onWatchLive(activeLiveStream.id) else onGoLive()
                                         },
-                                        colors = ButtonDefaults.buttonColors(containerColor = LiveCrimson),
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier
                                             .height(48.dp)
@@ -541,7 +538,7 @@ fun ProfileScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
-                                        TextButton(onClick = onOpenReels) {
+                                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onOpenReels) {
                                             Text("Watch", color = CosmicPink)
                                         }
                                     }
@@ -955,17 +952,16 @@ fun UserProfileScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Button(
+                                    TjGlassButton(tone = TjGlassTone.PRIMARY,
                                         onClick = { onMessageUser(profile) },
                                         shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Message")
                                     }
-                                    OutlinedButton(
+                                    TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                         onClick = { onVoiceCall(profile) },
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier.weight(1f)
@@ -990,7 +986,7 @@ fun UserProfileScreen(
                                 ) {
                                     when (friendship?.status) {
                                         "accepted" -> {
-                                            OutlinedButton(
+                                            TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                                 onClick = { showRemoveFriendConfirm = true },
                                                 shape = RoundedCornerShape(50),
                                                 modifier = Modifier.weight(1f)
@@ -1002,16 +998,15 @@ fun UserProfileScreen(
                                         }
                                         "pending" -> {
                                             if (friendship.recipientId == currentUserId) {
-                                                Button(
+                                                TjGlassButton(tone = TjGlassTone.PRIMARY,
                                                     onClick = { onAcceptRequest(friendship) },
                                                     shape = RoundedCornerShape(50),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                                     modifier = Modifier.weight(1f)
                                                 ) {
                                                     Text("Accept Request")
                                                 }
                                             } else {
-                                                OutlinedButton(
+                                                TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                                     onClick = { onRemoveFriendship(friendship.id) },
                                                     shape = RoundedCornerShape(50),
                                                     modifier = Modifier.weight(1f)
@@ -1021,7 +1016,7 @@ fun UserProfileScreen(
                                             }
                                         }
                                         else -> {
-                                            OutlinedButton(
+                                            TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                                 onClick = { onSendFriendRequest(profile) },
                                                 shape = RoundedCornerShape(50),
                                                 modifier = Modifier.weight(1f)
@@ -1032,10 +1027,9 @@ fun UserProfileScreen(
                                             }
                                         }
                                     }
-                                    OutlinedButton(
+                                    TjGlassButton(tone = TjGlassTone.DANGER,
                                         onClick = { if (isBlocked) onToggleBlock() else showBlockConfirm = true },
-                                        shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CallDeclineRed)
+                                        shape = RoundedCornerShape(50)
                                     ) {
                                         Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -1044,13 +1038,9 @@ fun UserProfileScreen(
                                 }
                                 if (onToggleFollow != null) {
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
+                                    TjGlassButton(tone = if (isFollowing) TjGlassTone.NEUTRAL else TjGlassTone.DANGER,
                                         onClick = onToggleFollow,
                                         shape = RoundedCornerShape(50),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = if (isFollowing) MaterialTheme.colorScheme.secondaryContainer else LiveCrimson,
-                                            contentColor = if (isFollowing) MaterialTheme.colorScheme.onSecondaryContainer else Color.White
-                                        ),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .testTag("user_profile_follow_button")
@@ -1071,7 +1061,7 @@ fun UserProfileScreen(
                         title = { Text("Block ${profile.displayName}?") },
                         text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
                         confirmButton = {
-                            TextButton(
+                            TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                                 onClick = {
                                     showBlockConfirm = false
                                     onToggleBlock()
@@ -1081,7 +1071,7 @@ fun UserProfileScreen(
                             }
                         },
                         dismissButton = {
-                            TextButton(onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
                         }
                     )
                 }
@@ -1091,7 +1081,7 @@ fun UserProfileScreen(
                         title = { Text("Remove ${profile.displayName}?") },
                         text = { Text("They will be removed from your friends. You can send a new friend request later.") },
                         confirmButton = {
-                            TextButton(
+                            TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                                 onClick = {
                                     showRemoveFriendConfirm = false
                                     onRemoveFriendship(friendship.id)
@@ -1101,7 +1091,7 @@ fun UserProfileScreen(
                             }
                         },
                         dismissButton = {
-                            TextButton(onClick = { showRemoveFriendConfirm = false }) { Text("Cancel") }
+                            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showRemoveFriendConfirm = false }) { Text("Cancel") }
                         }
                     )
                 }
@@ -1324,7 +1314,7 @@ private fun EditProfileDialog(
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("Edit Profile", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(12.dp))
-                OutlinedButton(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                     },
@@ -1335,7 +1325,7 @@ private fun EditProfileDialog(
                     Text(if (avatarUri != null) "New Photo Selected" else "Change Profile Photo")
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-                OutlinedButton(
+                TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = { onUseCreatorPhoto(name, handle, bio) },
                     enabled = name.isNotBlank() && handle.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
@@ -1375,12 +1365,11 @@ private fun EditProfileDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = { onSave(name, handle, bio, avatarUri) },
-                        enabled = name.isNotBlank() && handle.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
+                        enabled = name.isNotBlank() && handle.isNotBlank()
                     ) {
                         Text("Save")
                     }
@@ -1593,12 +1582,8 @@ fun SettingsScreen(
 
             item {
                 Spacer(modifier = Modifier.height(8.dp))
-                Button(
+                TjGlassButton(tone = TjGlassTone.DANGER,
                     onClick = { showLogoutConfirm = true },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = CallDeclineRed.copy(alpha = 0.12f),
-                        contentColor = CallDeclineRed
-                    ),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1619,7 +1604,7 @@ fun SettingsScreen(
             title = { Text(strings.logout) },
             text = { Text("You will need to sign in again to use TJ CHATT on this device.") },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
                         showLogoutConfirm = false
                         onLogout()
@@ -1629,7 +1614,7 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showLogoutConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showLogoutConfirm = false }) { Text("Cancel") }
             }
         )
     }
@@ -1666,7 +1651,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showLanguageDialog = false }) { Text("Close") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showLanguageDialog = false }) { Text("Close") }
             }
         )
     }
@@ -1691,7 +1676,7 @@ fun SettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(user?.displayName ?: uid)
-                                TextButton(onClick = { onToggleBlockUser(uid, blockedIds) }) {
+                                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { onToggleBlockUser(uid, blockedIds) }) {
                                     Text("Unblock")
                                 }
                             }
@@ -1700,7 +1685,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showBlockedDialog = false }) { Text("Done") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockedDialog = false }) { Text("Done") }
             }
         )
     }
@@ -1717,7 +1702,7 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showPrivacyDialog = false }) { Text("OK") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showPrivacyDialog = false }) { Text("OK") }
             }
         )
     }
@@ -1784,7 +1769,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                         onClick = {
                             scope.launch {
                                 appCheckDiag = com.torjanan.tjchatt.core.diagnoseAppCheck(context, forceRefresh = true)
@@ -1792,7 +1777,7 @@ fun SettingsScreen(
                         }
                     ) { Text("Verify") }
                     if (!lastCrashReport.isNullOrBlank()) {
-                        TextButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
                                 try {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -1804,14 +1789,14 @@ fun SettingsScreen(
                                 }
                             }
                         ) { Text("Copy Crash") }
-                        TextButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
                                 com.torjanan.tjchatt.core.CrashReporter.clearLastCrashReport(context)
                                 lastCrashReport = null
                             }
                         ) { Text("Clear Log") }
                     } else if (!diag?.debugTokenUuid.isNullOrBlank()) {
-                        TextButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
                                 try {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -1824,7 +1809,7 @@ fun SettingsScreen(
                             }
                         ) { Text("Copy Token") }
                     }
-                    TextButton(onClick = { showDiagnosticsDialog = false }) { Text("Close") }
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDiagnosticsDialog = false }) { Text("Close") }
                 }
             }
         )
@@ -1843,7 +1828,7 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { showAboutDialog = false }) { Text("Close") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showAboutDialog = false }) { Text("Close") }
             }
         )
     }

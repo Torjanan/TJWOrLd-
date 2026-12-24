@@ -104,6 +104,8 @@ import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.viewmodel.FloatingGiftBanner
 import kotlinx.coroutines.delay
 import kotlin.random.Random
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @Composable
 fun LiveRoomScreen(
@@ -780,19 +782,19 @@ fun LiveRoomScreen(
                             text = { Text("\"${comment.text}\"") },
                             confirmButton = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    androidx.compose.material3.TextButton(
+                                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                                         onClick = {
                                             onPinComment(stream.id, comment)
                                             selectedCommentForHostAction = null
                                         }
                                     ) { Text("Pin") }
-                                    androidx.compose.material3.TextButton(
+                                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                                         onClick = {
                                             onToggleMuteViewer(stream, comment.authorId, comment.authorName)
                                             selectedCommentForHostAction = null
                                         }
                                     ) { Text("Mute") }
-                                    androidx.compose.material3.TextButton(
+                                    TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                                         onClick = {
                                             onKickViewer(stream, comment.authorId, comment.authorName)
                                             selectedCommentForHostAction = null
@@ -801,7 +803,7 @@ fun LiveRoomScreen(
                                 }
                             },
                             dismissButton = {
-                                androidx.compose.material3.TextButton(onClick = { selectedCommentForHostAction = null }) {
+                                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { selectedCommentForHostAction = null }) {
                                     Text("Cancel")
                                 }
                             }

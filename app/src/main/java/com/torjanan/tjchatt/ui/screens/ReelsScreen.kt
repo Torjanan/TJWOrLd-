@@ -81,8 +81,6 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -93,11 +91,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -169,6 +165,8 @@ import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 /**
  * Full-screen vertical Reels experience powered by VerticalPager and a bounded
@@ -621,15 +619,11 @@ fun ReelsScreen(
                         }
                     }
 
-                    Button(
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
                             onResetReelUploadState()
                             showUploadDialog = true
                         },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.Transparent,
-                            contentColor = Color.White
-                        ),
                         shape = RoundedCornerShape(22.dp),
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.testTag("reels_create_button")
@@ -711,7 +705,7 @@ fun ReelsScreen(
             title = { Text("Delete Reel?") },
             text = { Text("This will permanently remove your Reel and its comments.") },
             confirmButton = {
-                TextButton(
+                TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
                         onDeleteReel(target)
                         deleteConfirmReel = null
@@ -722,7 +716,7 @@ fun ReelsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteConfirmReel = null }) {
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { deleteConfirmReel = null }) {
                     Text("Cancel")
                 }
             }
@@ -937,9 +931,8 @@ private fun ReelPagerPage(
                         color = Color.White
                     )
                     Spacer(modifier = Modifier.height(10.dp))
-                    Button(
+                    TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = onRetryPlayback,
-                        colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
                         modifier = Modifier.testTag("reel_retry_button_${reel.id}")
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1130,7 +1123,7 @@ private fun ReelPagerPage(
                     title = { Text("Block $resolvedName?") },
                     text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
                     confirmButton = {
-                        TextButton(
+                        TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                             onClick = {
                                 showBlockConfirm = false
                                 onBlockCreatorClick()
@@ -1140,7 +1133,7 @@ private fun ReelPagerPage(
                         }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
                     }
                 )
             }
@@ -1337,9 +1330,8 @@ private fun ReelsEmptyOrErrorState(
             )
             if (!actionLabel.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(4.dp))
-                Button(
+                TjGlassButton(tone = TjGlassTone.PRIMARY,
                     onClick = onAction,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier.testTag("empty_create_reel_button")
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1578,9 +1570,8 @@ private fun ShareReelDialog(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Button(
+                TjGlassButton(tone = TjGlassTone.PRIMARY,
                     onClick = onShareExternal,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("share_reel_external_button")
@@ -1648,7 +1639,7 @@ private fun ShareReelDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Close") }
+            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Close") }
         }
     )
 }
@@ -1823,10 +1814,9 @@ private fun UploadReelDialog(
                     }
                 }
 
-                Button(
+                TjGlassButton(tone = TjGlassTone.PRIMARY,
                     onClick = { videoPicker.launch("video/*") },
                     enabled = !inFlight,
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("reel_pick_video_button")
@@ -1841,7 +1831,7 @@ private fun UploadReelDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
                             thumbPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                         },
@@ -1855,7 +1845,7 @@ private fun UploadReelDialog(
                         Text(if (customThumbUri != null) "Change Cover Photo" else "Optional Custom Cover Photo")
                     }
                     if (customThumbUri != null) {
-                        TextButton(
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = { customThumbUri = null },
                             enabled = !inFlight
                         ) {
@@ -1955,20 +1945,20 @@ private fun UploadReelDialog(
                     horizontalArrangement = Arrangement.End
                 ) {
                     if (inFlight) {
-                        TextButton(
+                        TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                             onClick = onCancelUpload,
                             modifier = Modifier.testTag("reel_cancel_upload_button")
                         ) {
                             Text("Cancel Upload", color = CallDeclineRed)
                         }
                     } else {
-                        TextButton(onClick = onDismiss) {
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) {
                             Text("Cancel")
                         }
                         Spacer(modifier = Modifier.width(8.dp))
-                        Button(
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
-                                val uri = selectedVideoUri ?: return@Button
+                                val uri = selectedVideoUri ?: return@TjGlassButton
                                 onUpload(
                                     uri,
                                     caption.trim(),
@@ -1984,7 +1974,6 @@ private fun UploadReelDialog(
                                 inspectError == null &&
                                 caption.trim().isNotEmpty() &&
                                 !isInspecting,
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.testTag("reel_publish_button")
                         ) {
                             Text("Publish Reel")

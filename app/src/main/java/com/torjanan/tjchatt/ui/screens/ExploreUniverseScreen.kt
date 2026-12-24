@@ -46,8 +46,6 @@ import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -112,6 +110,8 @@ import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlin.math.cos
 import kotlin.math.sin
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 private data class UniversePortal(
     val id: String,
@@ -399,39 +399,24 @@ fun ExploreUniverseScreen(
                                 }
                             }
 
-                            FilterChip(
+                            TjGlassButton(
+                                tone = if (isLiteMode) TjGlassTone.SUCCESS else TjGlassTone.NEUTRAL,
+                                compact = true,
                                 selected = isLiteMode,
                                 onClick = { onToggleLiteMode(!isLiteMode) },
-                                label = {
-                                    Text(
-                                        text = if (isLiteMode) "Eco 2D" else "3D ON",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
+                                modifier = Modifier.testTag("universe_lite_toggle")
+                            ) {
+                                Icon(
                                         imageVector = Icons.Filled.Bolt,
                                         contentDescription = "Toggle 2D Eco mode",
                                         modifier = Modifier.size(14.dp)
                                     )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = Color.Black.copy(alpha = 0.45f),
-                                    labelColor = Color.White,
-                                    iconColor = EmeraldNeon,
-                                    selectedContainerColor = EmeraldPrimary.copy(alpha = 0.35f),
-                                    selectedLabelColor = EmeraldNeon,
-                                    selectedLeadingIconColor = EmeraldNeon
-                                ),
-                                border = FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = isLiteMode,
-                                    borderColor = Color.White.copy(alpha = 0.25f),
-                                    selectedBorderColor = EmeraldNeon
-                                ),
-                                modifier = Modifier.testTag("universe_lite_toggle")
-                            )
+                                Text(
+                                        text = if (isLiteMode) "Eco 2D" else "3D ON",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                            }
                         }
 
                         // Bottom Holographic HUD bar inside 3D Viewport
