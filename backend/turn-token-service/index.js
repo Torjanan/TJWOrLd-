@@ -29,6 +29,20 @@ const STUN_SERVERS = [
 const MAX_JSON_BODY_BYTES = 4096;
 const MAX_AI_JSON_BODY_BYTES = 32768;
 const XKIRO_CHAT_COMPLETIONS_URL = "https://api.xkiro.com/v1/chat/completions";
+const XKIRO_IMAGE_GENERATIONS_URL = "https://api.xkiro.com/v1/images/generations";
+// SenseNova U1.5 Lite is the only xKiro image model with a free allowance:
+// 20 free images per rolling 24 hours per account (xKiro docs, verified
+// 2026-12-24). The Worker caps below (5/user/day, 18/global/day) keep TJ
+// CHATT inside that free allowance so Abdul's wallet is never charged.
+// In-memory counters are per-isolate best-effort (same caveat as /ai/chat);
+// the hard backstop is an empty xKiro wallet, where xKiro refuses with 402
+// instead of charging. Never switch this to a paid image model.
+const XKIRO_IMAGE_MODEL = "sensenova/sensenova-u1.5-lite";
+const AI_IMAGE_MAX_PROMPT_CHARS = 1000;
+const AI_IMAGE_DAILY_LIMIT_PER_USER = 5;
+const AI_IMAGE_DAILY_LIMIT_GLOBAL = 18;
+const AI_IMAGE_POLL_INTERVAL_MS = 3000;
+const AI_IMAGE_POLL_DEADLINE_MS = 110000;
 // Free-tier model verified on xKiro's public model list 2026-12-22. Override
 // with the XKIRO_MODEL text variable in Cloudflare if Abdul chooses another.
 const DEFAULT_XKIRO_MODEL = "qwen/qwen3.7-flash:free";
@@ -543,15 +557,120 @@ async function callXkiroChat(env, fetchFn, messages) {
   throw err;
 }
 
+function validateAiImagePrompt(body) {
+  if (!body || typeof body.prompt !== "string") return null;
+  const prompt = body.prompt.trim();
+  if (!prompt || prompt.length > AI_IMAGE_MAX_PROMPT_CHARS) return null;
+  return prompt;
+}
+
+function extractImageJobId(data) {
+  const candidates = [data?.id, data?.job_id, data?.jobId, data?.data?.id, data?.job?.id];
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim()) return c.trim();
+    if (typeof c === "number") return String(c);
+  }
+  return null;
+}
+
+function extractImageUrl(data) {
+  const url = data?.data?.[0]?.url || data?.images?.[0]?.url || data?.url;
+  return typeof url === "string" && /^https:\/\//.test(url) ? url : null;
+}
+
+async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadlineMs }) {
+  const apiKey = String(env.XKIRO_API_KEY || "").trim();
+  if (!apiKey) return null;
+  const headers = {
+    Authorization: `Bearer ${apiKey}`,
+    "Content-Type": "application/json",
+  };
+  const submit = await fetchWithTimeout(
+    fetchFn,
+    XKIRO_IMAGE_GENERATIONS_URL,
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: XKIRO_IMAGE_MODEL,
+        prompt,
+        n: 1,
+        size: "1024x1024",
+        response_format: "url",
+      }),
+    },
+    AI_UPSTREAM_TIMEOUT_MS
+  );
+  const submitData = await submit.json().catch(() => null);
+  if (!submit.ok) {
+    // 402 = free allowance exhausted and wallet cannot cover it. Surface a
+    // friendly quota error; never retry on a paid model.
+    const err = new Error(`xKiro image request failed (HTTP ${submit.status})`);
+    err.statusCode = submit.status === 402 || submit.status === 429 ? 429 : 502;
+    err.code = submit.status === 402 ? "AI_IMAGE_FREE_LIMIT" : "AI_IMAGE_UPSTREAM";
+    throw err;
+  }
+  const immediateUrl = extractImageUrl(submitData);
+  if (immediateUrl) return { imageUrl: immediateUrl, model: XKIRO_IMAGE_MODEL };
+  const jobId = extractImageJobId(submitData);
+  if (!jobId) {
+    const err = new Error("xKiro image job id missing");
+    err.statusCode = 502;
+    err.code = "AI_IMAGE_UPSTREAM";
+    throw err;
+  }
+  const deadline = Date.now() + pollDeadlineMs;
+  for (;;) {
+    if (Date.now() >= deadline) {
+      const err = new Error("xKiro image job timed out");
+      err.statusCode = 504;
+      err.code = "AI_IMAGE_TIMEOUT";
+      throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    const poll = await fetchWithTimeout(
+      fetchFn,
+      `${XKIRO_IMAGE_GENERATIONS_URL}/${encodeURIComponent(jobId)}`,
+      { method: "GET", headers },
+      AI_UPSTREAM_TIMEOUT_MS
+    );
+    const data = await poll.json().catch(() => null);
+    if (!poll.ok) {
+      const err = new Error(`xKiro image poll failed (HTTP ${poll.status})`);
+      err.statusCode = 502;
+      err.code = "AI_IMAGE_UPSTREAM";
+      throw err;
+    }
+    const status = String(data?.status || "").toLowerCase();
+    if (status === "succeeded" || status === "completed" || status === "success") {
+      const imageUrl = extractImageUrl(data);
+      if (imageUrl) return { imageUrl, model: XKIRO_IMAGE_MODEL };
+      const err = new Error("xKiro image job succeeded without a URL");
+      err.statusCode = 502;
+      err.code = "AI_IMAGE_UPSTREAM";
+      throw err;
+    }
+    if (status !== "processing" && status !== "queued" && status !== "pending" && status !== "") {
+      const err = new Error(`xKiro image job ended with status ${status}`);
+      err.statusCode = 502;
+      err.code = "AI_IMAGE_FAILED";
+      throw err;
+    }
+  }
+}
+
 export function createWorkerHandler({
   fetchFn = fetch,
   verifyToken = null,
   nowSecondsFn = () => Math.floor(Date.now() / 1000),
+  imagePollIntervalMs = AI_IMAGE_POLL_INTERVAL_MS,
+  imagePollDeadlineMs = AI_IMAGE_POLL_DEADLINE_MS,
 } = {}) {
   const getKeyForKid = createJwksResolver(fetchFn);
   const uidRateLimits = new Map();
   const ipRateLimits = new Map();
   const aiDailyLimits = new Map();
+  const aiImageDailyLimits = new Map();
 
   return async function fetchHandler(request, env = {}) {
     const url = new URL(request.url);
@@ -567,7 +686,8 @@ export function createWorkerHandler({
       path === "/turn-credentials" ||
       path === "/cloudinary/sign-upload" ||
       path === "/cloudinary/delete" ||
-      path === "/ai/chat";
+      path === "/ai/chat" ||
+      path === "/ai/image";
     if (isProtectedRoute) {
       const clientIp =
         request.headers.get("cf-connecting-ip") ||
@@ -903,6 +1023,116 @@ export function createWorkerHandler({
       }
     }
 
+    if (path === "/ai/image" && method === "POST") {
+      try {
+        const decoded = await authenticateRequest(request, env, {
+          verifyToken,
+          getKeyForKid,
+          nowSecondsFn,
+        });
+        const retryAfter = checkRateLimit(
+          uidRateLimits,
+          `ai-image:${decoded.uid}`,
+          10,
+          Date.now()
+        );
+        if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+
+        if (!String(env.XKIRO_API_KEY || "").trim()) {
+          return jsonResponse(
+            {
+              error:
+                "AI Worker secret is not configured. Set XKIRO_API_KEY in Cloudflare Worker Secrets.",
+              code: "AI_NOT_CONFIGURED",
+            },
+            503
+          );
+        }
+
+        const body = await readJsonBodySafe(request, MAX_AI_JSON_BODY_BYTES);
+        const prompt = validateAiImagePrompt(body);
+        if (!prompt) {
+          return jsonResponse(
+            { error: "Image prompt is missing or too long.", code: "AI_BAD_REQUEST" },
+            400
+          );
+        }
+
+        const dayKey = new Date(nowSecondsFn() * 1000).toISOString().slice(0, 10);
+        const userCheck = checkDailyLimit(
+          aiImageDailyLimits,
+          `image-user:${decoded.uid}`,
+          AI_IMAGE_DAILY_LIMIT_PER_USER,
+          dayKey
+        );
+        if (!userCheck.allowed) {
+          return jsonResponse(
+            {
+              error: "Aaj ki free image limit khatam ho gayi hai. Kal dobara try karo.",
+              code: "AI_IMAGE_DAILY_LIMIT",
+            },
+            429
+          );
+        }
+        const globalCheck = checkDailyLimit(
+          aiImageDailyLimits,
+          "image-global",
+          AI_IMAGE_DAILY_LIMIT_GLOBAL,
+          dayKey
+        );
+        if (!globalCheck.allowed) {
+          return jsonResponse(
+            {
+              error: "Aaj ki free images khatam ho gayi hain. Kal dobara try karo.",
+              code: "AI_IMAGE_DAILY_LIMIT",
+            },
+            429
+          );
+        }
+
+        const result = await callXkiroImage(env, fetchFn, prompt, {
+          pollIntervalMs: imagePollIntervalMs,
+          pollDeadlineMs: imagePollDeadlineMs,
+        });
+        return jsonResponse(
+          { imageUrl: result.imageUrl, model: result.model, remainingToday: userCheck.remaining },
+          200
+        );
+      } catch (err) {
+        if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
+          return jsonResponse({ error: "Request body too large." }, 413);
+        }
+        if (err instanceof FirebaseAuthError || err?.statusCode === 401) {
+          return jsonResponse(
+            { error: "Unauthorized: invalid or expired Firebase token" },
+            401
+          );
+        }
+        if (err?.code === "AI_IMAGE_FREE_LIMIT" || err?.statusCode === 429) {
+          return jsonResponse(
+            {
+              error: "Aaj ki free images khatam ho gayi hain. Kal dobara try karo.",
+              code: "AI_IMAGE_DAILY_LIMIT",
+            },
+            429
+          );
+        }
+        if (err?.code === "AI_IMAGE_TIMEOUT") {
+          return jsonResponse(
+            {
+              error: "Image banne mein zyada time lag gaya. Thodi dair baad dobara try karo.",
+              code: "AI_IMAGE_TIMEOUT",
+            },
+            504
+          );
+        }
+        return jsonResponse(
+          { error: "Image nahi ban saki. Dobara try karo.", code: "AI_IMAGE_UPSTREAM" },
+          502
+        );
+      }
+    }
+
     return jsonResponse({ error: "Not found" }, 404);
   };
 }
@@ -927,5 +1157,7 @@ export {
   signCloudinaryParams,
   verifyFirebaseIdToken,
   validateAiMessages,
+  validateAiImagePrompt,
   DEFAULT_XKIRO_MODEL,
+  XKIRO_IMAGE_MODEL,
 };

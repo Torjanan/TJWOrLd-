@@ -199,7 +199,11 @@ data class AiChatMessage(
     val id: String,
     val fromUser: Boolean,
     val text: String,
-    val streaming: Boolean = false
+    val streaming: Boolean = false,
+    // Generated-image bubble in the single TJ AI thread (CDN URL from Worker).
+    val imageUrl: String? = null,
+    // Attached document name shown on the user's attachment bubble.
+    val attachmentName: String? = null
 )
 
 @Keep

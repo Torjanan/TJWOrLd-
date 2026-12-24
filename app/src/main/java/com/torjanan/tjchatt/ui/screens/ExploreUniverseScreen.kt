@@ -33,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Call
@@ -142,8 +141,6 @@ fun ExploreUniverseScreen(
     onOpenFriends: () -> Unit,
     onOpenGroups: () -> Unit,
     onOpenAi: () -> Unit,
-    onOpenLiveAi: () -> Unit = onOpenAi,
-    onOpenDocsAi: () -> Unit = onOpenAi,
     onOpenCalls: () -> Unit,
     onOpenReels: () -> Unit,
     onOpenVideos: () -> Unit,
@@ -204,8 +201,8 @@ fun ExploreUniverseScreen(
             ),
             UniversePortal(
                 id = "ai",
-                title = "TJ AI Studio",
-                subtitle = "Chat, Image Gen & Code",
+                title = "TJ AI",
+                subtitle = "Ek hi chat — sab kaam yahin",
                 icon = Icons.Filled.AutoAwesome,
                 colors = listOf(RoyalPurple, VioletNeon),
                 testTag = "portal_ai",
@@ -497,108 +494,51 @@ fun ExploreUniverseScreen(
                 }
             }
 
-            // Live Features Hub: Gemini Live Voice AI, Docs Analyzer, and Online Live Radar
+            // TJ AI: one single chat section for everything
             item {
                 val isDark = MaterialTheme.colorScheme.isDark
                 val onlineFriends = remember(discoverPeople) {
                     discoverPeople.filter { it.onlineStatus == "online" }
                 }
                 SectionHeaderRow(
-                    title = "Live Features Hub",
-                    subtitle = "Real-time Live Voice AI, Document Analyzer & online friends"
+                    title = "TJ AI",
+                    subtitle = "Ek hi chat — image, document, voice sab yahin"
                 )
-                Row(
+                Surface(
+                    onClick = onOpenAi,
+                    shape = RoundedCornerShape(22.dp),
+                    color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.1.dp,
+                        Brush.linearGradient(listOf(RoyalPurple, VioletNeon))
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 12.dp)
+                        .testTag("universe_ai_card")
                 ) {
-                    Surface(
-                        onClick = onOpenLiveAi,
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.1.dp,
-                            Brush.linearGradient(listOf(EmeraldNeon, SkyCyan))
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("universe_live_ai_card")
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(13.dp))
-                                        .background(Brush.linearGradient(listOf(EmeraldPrimary, AquaTeal))),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Filled.GraphicEq, contentDescription = "Live Voice AI", tint = Color.White)
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = EmeraldPrimary.copy(alpha = 0.2f)
-                                ) {
-                                    Text(
-                                        text = "LIVE",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = EmeraldNeon,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Text(
-                                text = "TJ Live AI",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Real-time voice & captions",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(Brush.linearGradient(listOf(RoyalPurple, VioletNeon))),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Filled.AutoAwesome, contentDescription = "TJ AI", tint = Color.White)
                         }
-                    }
-
-                    Surface(
-                        onClick = onOpenDocsAi,
-                        shape = RoundedCornerShape(22.dp),
-                        color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            1.1.dp,
-                            Brush.linearGradient(listOf(RoyalPurple, SkyCyan))
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("universe_docs_ai_card")
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(Brush.linearGradient(listOf(RoyalPurple, ElectricBlue))),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.Description, contentDescription = "Analyze Docs", tint = Color.White)
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
                             Text(
-                                text = "Analyze Docs",
+                                text = "TJ AI se baat karo",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "PDF, Word, Excel & PPT",
+                                text = "Chat, image, document aur Live Voice — sab ek hi jagah",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,

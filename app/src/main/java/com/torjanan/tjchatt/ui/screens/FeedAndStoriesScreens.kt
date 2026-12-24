@@ -163,7 +163,6 @@ import com.torjanan.tjchatt.ui.theme.AquaMint
 import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.ElectricBlue
 import com.torjanan.tjchatt.ui.theme.EmeraldDark
 import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
@@ -209,8 +208,6 @@ fun HomeFeedScreen(
     onOpenFriends: () -> Unit,
     onOpenReels: () -> Unit = {},
     onOpenAi: () -> Unit = {},
-    onOpenLiveAi: () -> Unit = onOpenAi,
-    onOpenDocsAi: () -> Unit = onOpenAi,
     onOpenSearch: () -> Unit,
     onCreatePost: (String, Uri?, Boolean) -> Unit,
     onToggleLike: (Post, Boolean) -> Unit,
@@ -553,7 +550,7 @@ fun HomeFeedScreen(
                         }
                     }
 
-                    // Quick Universe Hub Strip (Go LIVE, Explore, Live AI, Docs AI, Friends, Calls, AI Studio, Profile)
+                    // Quick Universe Hub Strip (Go LIVE, Explore, TJ AI, Friends, Calls, Profile)
                     item {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -623,11 +620,11 @@ fun HomeFeedScreen(
                             }
                             item {
                                 Surface(
-                                    onClick = onOpenLiveAi,
+                                    onClick = onOpenAi,
                                     shape = RoundedCornerShape(14.dp),
                                     color = EmeraldPrimary.copy(alpha = 0.16f),
                                     border = BorderStroke(1.dp, EmeraldNeon.copy(alpha = 0.55f)),
-                                    modifier = Modifier.testTag("home_quick_live_ai")
+                                    modifier = Modifier.testTag("home_quick_ai")
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -635,44 +632,16 @@ fun HomeFeedScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.GraphicEq,
-                                            contentDescription = "Live Voice AI",
+                                            contentDescription = "TJ AI",
                                             tint = EmeraldNeon,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            text = "Live AI",
+                                            text = "TJ AI",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = EmeraldNeon,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                Surface(
-                                    onClick = onOpenDocsAi,
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = ElectricBlue.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.45f)),
-                                    modifier = Modifier.testTag("home_quick_docs_ai")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Description,
-                                            contentDescription = "Analyze Docs",
-                                            tint = SkyCyan,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = "Docs AI",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
                                     }

@@ -1,6 +1,5 @@
 package com.torjanan.tjchatt.data.repository
 
-import android.graphics.Bitmap
 import android.util.Log
 import com.torjanan.tjchatt.core.UploadedDocFile
 import com.torjanan.tjchatt.data.model.AiChatMessage
@@ -10,7 +9,6 @@ import com.google.firebase.ai.LiveGenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.AudioTranscriptionConfig
 import com.google.firebase.ai.type.Content
-import com.google.firebase.ai.type.ImagePart
 import com.google.firebase.ai.type.PublicPreviewAPI
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
@@ -59,7 +57,7 @@ data class LiveVoicePreset(
 /**
  * Primary chat route: xKiro via the TJ CHATT Cloudflare Worker (`/ai/chat`, key held only
  * as a Worker secret), falling back to Firebase Gemini. Streams multi-turn responses,
- * document analysis, structured extraction, image generation,
+ * document analysis, structured extraction, image generation (Worker/xKiro free route),
  * and Gemini Live bidirectional voice sessions via Firebase AI Logic (protected by App Check & Auth).
  * Uses `gemini-4-hydrogen` (ThinkingLevel.LOW) as primary with automatic split-timeout failover
  * to `gemini-3.5-flash-lite` (ThinkingLevel.MINIMAL).
@@ -132,15 +130,6 @@ class AiAssistantRepository {
 
     private val fallbackStructuredDocModel by lazy {
         createStructuredDocModel(modelName = FALLBACK_MODEL_NAME, level = ThinkingLevel.MINIMAL)
-    }
-
-    private val imageModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = IMAGE_MODEL_NAME,
-            generationConfig = generationConfig {
-                responseModalities = listOf(ResponseModality.IMAGE)
-            }
-        )
     }
 
     @OptIn(PublicPreviewAPI::class)
@@ -444,28 +433,21 @@ class AiAssistantRepository {
         return model.generateContent(docContent).text.orEmpty().trim()
     }
 
-    suspend fun generateImage(
-        prompt: String,
-        forceRefreshAppCheck: Boolean = false
-    ): Bitmap = withContext(Dispatchers.IO) {
-        if (Firebase.auth.currentUser == null) {
-            throw IllegalStateException("Please sign in with Google before generating images with TJ AI.")
+    /**
+     * Image generation via the Worker `/ai/image` route (xKiro SenseNova
+     * free allowance, capped server-side). The old Gemini image model has
+     * no free tier and only produced quota errors, so it is gone — no paid
+     * image path remains reachable. Returns the image CDN URL.
+     */
+    suspend fun generateImage(prompt: String): String = withContext(Dispatchers.IO) {
+        val user = Firebase.auth.currentUser
+            ?: throw IllegalStateException("Please sign in with Google before generating images with TJ AI.")
+        val idToken = user.getIdToken(false).await()?.token
+        if (idToken.isNullOrBlank()) {
+            throw IllegalStateException("Authentication required. Please sign in with Google again.")
         }
-
-        maybeRefreshAppCheck(forceRefreshAppCheck)
-
         withTimeout(IMAGE_TIMEOUT_MS) {
-            val response = imageModel.generateContent(prompt)
-            val generatedBitmap = response.candidates
-                .firstOrNull()
-                ?.content
-                ?.parts
-                ?.filterIsInstance<ImagePart>()
-                ?.firstOrNull()
-                ?.image
-            generatedBitmap ?: throw IllegalStateException(
-                "TJ AI did not return an image for this prompt. Try refining your description."
-            )
+            XkiroAiClient().generateImage(idToken, prompt)
         }
     }
 
@@ -497,12 +479,14 @@ class AiAssistantRepository {
         private const val TAG = "AiAssistantRepo"
         const val PRIMARY_MODEL_NAME = "gemini-4-hydrogen"
         const val FALLBACK_MODEL_NAME = "gemini-3.5-flash-lite"
-        const val IMAGE_MODEL_NAME = "gemini-nano-banana-2.1"
+        // Image generation model lives server-side in the Worker
+        // (sensenova/sensenova-u1.5-lite, free allowance). No image model
+        // is called from the app, so no paid Gemini image path exists.
         const val LIVE_MODEL_NAME = "gemini-3.1-flash-live-preview"
         private const val PRIMARY_TIMEOUT_MS = 25_000L
         private const val DOC_PRIMARY_TIMEOUT_MS = 32_000L
         private const val FALLBACK_TIMEOUT_MS = 40_000L
-        private const val IMAGE_TIMEOUT_MS = 60_000L
+        private const val IMAGE_TIMEOUT_MS = 170_000L
 
         val LIVE_VOICE_PRESETS = listOf(
             LiveVoicePreset("Puck", "Puck", "Upbeat & Crisp"),

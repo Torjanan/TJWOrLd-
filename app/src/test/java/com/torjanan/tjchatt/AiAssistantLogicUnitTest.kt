@@ -1,7 +1,8 @@
 package com.torjanan.tjchatt
 
 import com.torjanan.tjchatt.data.repository.AiAssistantRepository
-import com.torjanan.tjchatt.ui.viewmodel.AiWorkspaceMode
+import com.torjanan.tjchatt.data.repository.XkiroAiClient
+import com.torjanan.tjchatt.ui.viewmodel.AiAssistantViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,17 +14,34 @@ class AiAssistantLogicUnitTest {
     fun modelNames_useSupportedPrimaryAndFastFallback() {
         assertEquals("gemini-4-hydrogen", AiAssistantRepository.PRIMARY_MODEL_NAME)
         assertEquals("gemini-3.5-flash-lite", AiAssistantRepository.FALLBACK_MODEL_NAME)
-        assertEquals("gemini-nano-banana-2.1", AiAssistantRepository.IMAGE_MODEL_NAME)
+        // No in-app image model: images go through the Worker free route.
+        assertEquals("gemini-3.1-flash-live-preview", AiAssistantRepository.LIVE_MODEL_NAME)
     }
 
     @Test
-    fun aiWorkspaceModes_coverAllEightStudioTools() {
-        assertEquals(8, AiWorkspaceMode.entries.size)
-        assertTrue(AiWorkspaceMode.IMAGE_GEN in AiWorkspaceMode.entries)
-        assertTrue(AiWorkspaceMode.TRANSLATE in AiWorkspaceMode.entries)
-        assertTrue(AiWorkspaceMode.CODING in AiWorkspaceMode.entries)
-        assertTrue(AiWorkspaceMode.LIVE in AiWorkspaceMode.entries)
-        assertTrue(AiWorkspaceMode.DOCS in AiWorkspaceMode.entries)
+    fun isImageRequest_detectsEnglishAndRomanUrduImageAsksOnly() {
+        assertTrue(AiAssistantViewModel.isImageRequest("image banao ek pahar ki"))
+        assertTrue(AiAssistantViewModel.isImageRequest("ek tasveer bana do billi ki"))
+        assertTrue(AiAssistantViewModel.isImageRequest("draw a photo of a city"))
+        assertTrue(AiAssistantViewModel.isImageRequest("poster design karo mere liye"))
+        // Plain chat / questions about images are not image requests.
+        assertFalse(AiAssistantViewModel.isImageRequest("image kya hoti hai?"))
+        assertFalse(AiAssistantViewModel.isImageRequest("meri photo achi hai"))
+        assertFalse(AiAssistantViewModel.isImageRequest("ek post likho"))
+        assertFalse(AiAssistantViewModel.isImageRequest("translate karo hello ko"))
+    }
+
+    @Test
+    fun workerUrls_deriveChatAndImageFromTurnEndpoint() {
+        val endpoint = "https://tj-chatt-turn-service.example.workers.dev/turn-credentials"
+        assertEquals(
+            "https://tj-chatt-turn-service.example.workers.dev/ai/chat",
+            XkiroAiClient.deriveAiChatUrl(endpoint)
+        )
+        assertEquals(
+            "https://tj-chatt-turn-service.example.workers.dev/ai/image",
+            XkiroAiClient.deriveAiImageUrl(endpoint)
+        )
     }
 
     @Test

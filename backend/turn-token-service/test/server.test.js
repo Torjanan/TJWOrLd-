@@ -644,3 +644,156 @@ test("POST /ai/chat enforces the per-user daily limit", async () => {
   assert.equal(third.status, 429);
   assert.equal((await third.json()).code, "AI_DAILY_LIMIT");
 });
+
+test("POST /ai/image requires auth, validates prompt, polls SenseNova free model, never leaks key", async () => {
+  const calls = [];
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "img-user" }),
+    imagePollIntervalMs: 1,
+    imagePollDeadlineMs: 5000,
+    fetchFn: async (url, options) => {
+      calls.push({ url, options });
+      if (options.method === "POST") {
+        assert.equal(url, "https://api.xkiro.com/v1/images/generations");
+        const sent = JSON.parse(options.body);
+        assert.equal(sent.model, "sensenova/sensenova-u1.5-lite");
+        assert.equal(sent.n, 1);
+        assert.equal(sent.prompt, "ek pahar par ghar");
+        return new Response(JSON.stringify({ id: "job_123", status: "processing" }), {
+          status: 202,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      assert.equal(url, "https://api.xkiro.com/v1/images/generations/job_123");
+      return new Response(
+        JSON.stringify({ id: "job_123", status: "succeeded", data: [{ url: "https://cdn.example/img.png" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+  });
+  const env = { XKIRO_API_KEY: "sk-test-secret" };
+  const ok = await handler(
+    new Request("https://worker.example/ai/image", {
+      method: "POST",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "ek pahar par ghar" }),
+    }),
+    env
+  );
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.imageUrl, "https://cdn.example/img.png");
+  assert.equal(body.model, "sensenova/sensenova-u1.5-lite");
+  assert.equal(JSON.stringify(body).includes("sk-test-secret"), false);
+  assert.equal(calls.length, 2);
+
+  const bad = await handler(
+    new Request("https://worker.example/ai/image", {
+      method: "POST",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "   " }),
+    }),
+    env
+  );
+  assert.equal(bad.status, 400);
+
+  const tooLong = await handler(
+    new Request("https://worker.example/ai/image", {
+      method: "POST",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "x".repeat(1001) }),
+    }),
+    env
+  );
+  assert.equal(tooLong.status, 400);
+
+  const unconfigured = await handler(
+    new Request("https://worker.example/ai/image", {
+      method: "POST",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "ghar" }),
+    }),
+    {}
+  );
+  assert.equal(unconfigured.status, 503);
+});
+
+test("POST /ai/image enforces per-user daily cap of 5 before calling upstream", async () => {
+  let upstreamCalls = 0;
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "heavy-img-user" }),
+    imagePollIntervalMs: 1,
+    imagePollDeadlineMs: 5000,
+    fetchFn: async (url, options) => {
+      upstreamCalls += 1;
+      if (options.method === "POST") {
+        return new Response(JSON.stringify({ id: `job_${upstreamCalls}`, status: "processing" }), {
+          status: 202,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({ status: "succeeded", data: [{ url: "https://cdn.example/i.png" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+  });
+  const env = { XKIRO_API_KEY: "sk-test-secret" };
+  const make = () =>
+    handler(
+      new Request("https://worker.example/ai/image", {
+        method: "POST",
+        headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "ghar" }),
+      }),
+      env
+    );
+  for (let i = 0; i < 5; i++) {
+    assert.equal((await make()).status, 200);
+  }
+  const sixth = await make();
+  assert.equal(sixth.status, 429);
+  assert.equal((await sixth.json()).code, "AI_IMAGE_DAILY_LIMIT");
+  // 5 submits + 5 polls; the capped 6th request never reached upstream.
+  assert.equal(upstreamCalls, 10);
+});
+
+test("POST /ai/image maps xKiro 402 free-allowance exhaustion to friendly 429", async () => {
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "quota-user" }),
+    imagePollIntervalMs: 1,
+    imagePollDeadlineMs: 5000,
+    fetchFn: async () =>
+      new Response(JSON.stringify({ error: { code: "insufficient_balance" } }), {
+        status: 402,
+        headers: { "Content-Type": "application/json" },
+      }),
+  });
+  const res = await handler(
+    new Request("https://worker.example/ai/image", {
+      method: "POST",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "ghar" }),
+    }),
+    { XKIRO_API_KEY: "sk-test-secret" }
+  );
+  assert.equal(res.status, 429);
+  assert.equal((await res.json()).code, "AI_IMAGE_DAILY_LIMIT");
+});
+
+test("POST /ai/image without a Firebase token is rejected", async () => {
+  const handler = createWorkerHandler({
+    fetchFn: async () => {
+      throw new Error("upstream must not be called");
+    },
+  });
+  const res = await handler(
+    new Request("https://worker.example/ai/image", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "ghar" }),
+    }),
+    { XKIRO_API_KEY: "sk-test-secret" }
+  );
+  assert.equal(res.status, 401);
+});

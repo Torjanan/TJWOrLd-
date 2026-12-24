@@ -1,16 +1,18 @@
 package com.torjanan.tjchatt.ui.screens
 
+import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
+import android.speech.RecognizerIntent
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,39 +35,35 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,24 +76,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.AppCheckDiagnostic
+import com.torjanan.tjchatt.core.DocumentParserHelper
 import com.torjanan.tjchatt.core.UploadedDocFile
 import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
-import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
-import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
@@ -103,112 +98,89 @@ import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.AiUiState
-import com.torjanan.tjchatt.ui.viewmodel.AiWorkspaceMode
-import com.torjanan.tjchatt.ui.viewmodel.DocExtractionUiState
-import com.torjanan.tjchatt.ui.viewmodel.ImageGenUiState
 import com.torjanan.tjchatt.ui.viewmodel.LiveAiUiState
-import java.io.File
-import java.io.FileOutputStream
 
 /**
- * Purple & Violet TJ AI Studio workspace featuring Chat, Live Voice (Gemini Live),
- * Docs & Files Analyzer (PDF/DOCX/XLSX/PPTX), Image Generation, Writing, Translate, Coding, and Creative modes.
+ * TJ AI — ONE chat section, WhatsApp Meta AI style. Everything happens in
+ * this single thread: text chat, image generation (image bubble), document
+ * attach + analysis, mic voice input, and Live Voice opened as a sheet
+ * from the header. No separate Chat/Live/Docs/Image/Writing sections.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAssistantScreen(
     messages: List<AiChatMessage>,
     uiState: AiUiState,
-    selectedMode: AiWorkspaceMode = AiWorkspaceMode.CHAT,
-    imageGenState: ImageGenUiState = ImageGenUiState.Idle,
     attachedDoc: UploadedDocFile? = null,
-    docMessages: List<AiChatMessage> = emptyList(),
-    docUiState: AiUiState = AiUiState.Idle,
-    docExtractionState: DocExtractionUiState = DocExtractionUiState.Idle,
     liveState: LiveAiUiState = LiveAiUiState.Disconnected,
     selectedLiveVoice: String = "Puck",
     liveTranscripts: List<AiChatMessage> = emptyList(),
     appCheckDiagnostic: AppCheckDiagnostic? = null,
-    onSelectMode: (AiWorkspaceMode) -> Unit = {},
     onBack: () -> Unit = {},
-    onSendPrompt: (String) -> Unit,
-    onGenerateImage: (String) -> Unit = onSendPrompt,
+    onSendPrompt: (String, Boolean) -> Unit,
     onAttachDocumentUri: (Uri) -> Unit = {},
     onClearDocument: () -> Unit = {},
-    onAskAboutDoc: (String) -> Unit = onSendPrompt,
     onExtractDocData: () -> Unit = {},
     onSelectLiveVoice: (String) -> Unit = {},
     onStartLive: () -> Unit = {},
     onStopLive: () -> Unit = {},
-    onSendLiveText: (String) -> Unit = onSendPrompt,
     onClearLiveTranscripts: () -> Unit = {},
     onRetryFailed: () -> Unit,
-    onRetryImageFailed: () -> Unit = {},
-    onRetryDocFailed: () -> Unit = {},
     onVerifyAppCheck: () -> Unit = {},
     onCancel: () -> Unit,
-    onCancelImage: () -> Unit = {},
-    onCancelDoc: () -> Unit = {},
     onDismissError: () -> Unit,
-    onDismissImageError: () -> Unit = {},
-    onDismissDocError: () -> Unit = {},
-    onDismissDocExtractionError: () -> Unit = {},
     onDismissLiveError: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.isDark
     var input by rememberSaveable { mutableStateOf("") }
-    var fullScreenBitmap by remember { mutableStateOf<Pair<Bitmap, String>?>(null) }
+    var imageModeNext by rememberSaveable { mutableStateOf(false) }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    var showLiveSheet by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val isGenerating = uiState is AiUiState.Generating
 
-    val quickPrompts = remember(selectedMode, attachedDoc) {
-        when (selectedMode) {
-            AiWorkspaceMode.LIVE -> emptyList()
-            AiWorkspaceMode.DOCS -> if (attachedDoc != null) {
-                listOf(
-                    "Key Takeaways" to "List the top 5 key points from this document clearly.",
-                    "Dates & Numbers" to "Extract all important numbers, amounts, percentages, and dates found in this file.",
-                    "Action Items" to "What concrete next steps or action items are recommended in this document?"
-                )
-            } else emptyList()
-            AiWorkspaceMode.IMAGE_GEN -> listOf(
-                "Cyber City" to "Futuristic 3D digital city floating in deep space with glowing cyan bridges and purple nebula",
-                "Cosmic Emblem" to "Sleek holographic emerald and gold crystal orb floating over neon water",
-                "Neon Garden" to "Bioluminescent digital garden with glowing turquoise flowers under starry sky",
-                "Space Island" to "Floating glass pavilion island in orbit with subtle aurora lights"
-            )
-            AiWorkspaceMode.WRITING -> listOf(
-                "Social Post" to "Write a captivating short post about exploring new digital worlds with friends.",
-                "Bio Upgrade" to "Write 3 modern, confident profile bio lines for a tech & social creator.",
-                "Birthday" to "Write a warm birthday greeting message I can send in a chat."
-            )
-            AiWorkspaceMode.TRANSLATE -> listOf(
-                "Multi-Lang" to "Translate 'Hello my friend, welcome to TJ CHATT!' into Urdu, Pashto, Arabic, and Spanish.",
-                "To Urdu" to "Translate 'Let's jump on a video call soon!' into natural conversational Urdu.",
-                "To Pashto" to "Translate 'Good morning! Have a wonderful day ahead.' into Pashto."
-            )
-            AiWorkspaceMode.CODING -> listOf(
-                "Compose Card" to "Show a clean Jetpack Compose glassmorphism Card example with rounded corners.",
-                "Kotlin Flow" to "Explain best practices for StateFlow + collectAsStateWithLifecycle in Android.",
-                "Coroutines" to "Write a concise Kotlin coroutine retry helper with exponential backoff."
-            )
-            AiWorkspaceMode.CREATIVE -> listOf(
-                "Reel Script" to "Give me a 20-second futuristic tech reel script with hook and call-to-action.",
-                "Story Idea" to "Brainstorm 3 creative photo/video story themes for today.",
-                "World Concept" to "Describe a futuristic digital lounge room friends could hang out in."
-            )
-            AiWorkspaceMode.CHAT -> listOf(
-                "Ideas" to "Give me 3 creative social post ideas for today.",
-                "Translate" to "Translate 'Hello my friend, how are you?' into Urdu, Pashto, and Spanish.",
-                "Summarize" to "Summarize the benefits of staying connected with friends and study groups.",
-                "Write" to "Write a warm birthday greeting message I can send in a chat."
-            )
+    val docPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) onAttachDocumentUri(uri)
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+            if (!spoken.isNullOrBlank()) {
+                input = if (input.isBlank()) spoken else "$input $spoken"
+            }
         }
     }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.text) {
-        if (selectedMode != AiWorkspaceMode.IMAGE_GEN && messages.isNotEmpty()) {
+    LaunchedEffect(messages.size, messages.lastOrNull()?.text, messages.lastOrNull()?.imageUrl) {
+        if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
         }
+    }
+
+    val suggestionChips: List<Pair<String, () -> Unit>> = when {
+        attachedDoc != null -> listOf(
+            "Summary banao" to { onSendPrompt("Is document ki short summary banao.", false) },
+            "Key points" to { onSendPrompt("Is document ke top 5 key points batao.", false) },
+            "Dates & numbers" to { onSendPrompt("Is file mein jo important dates aur numbers hain, woh batao.", false) },
+            "Data nikalo" to { onExtractDocData() }
+        )
+        messages.size <= 2 -> listOf(
+            "Image banao" to { imageModeNext = true },
+            "Post likho" to { onSendPrompt("Mere liye ek achi si social post likho.", false) },
+            "Translate karo" to { onSendPrompt("'Hello my friend, how are you?' ko Urdu aur Pashto mein translate karo.", false) },
+            "Code likho" to { onSendPrompt("Ek simple Kotlin function likho jo list ke numbers ka sum nikale, samjha kar.", false) },
+            "Ideas do" to { onSendPrompt("Aaj ke liye 3 creative post ideas do.", false) }
+        )
+        else -> emptyList()
     }
 
     Column(
@@ -217,12 +189,24 @@ fun AiAssistantScreen(
             .imePadding()
     ) {
         EmeraldHeaderBar(
-            title = "TJ AI Studio",
-            subtitle = "Chat • Live Voice • Docs • Image Gen",
+            title = "TJ AI",
+            subtitle = "Ek hi chat — sab kaam yahin",
             showBack = true,
             showLogo = true,
             section = TjUniverseSection.AI,
-            onBack = onBack
+            onBack = onBack,
+            actions = {
+                IconButton(
+                    onClick = { showLiveSheet = true },
+                    modifier = Modifier.testTag("ai_live_voice_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.GraphicEq,
+                        contentDescription = "Live Voice",
+                        tint = Color.White
+                    )
+                }
+            }
         )
 
         Column(
@@ -232,76 +216,42 @@ fun AiAssistantScreen(
                 .align(Alignment.CenterHorizontally)
                 .fillMaxWidth()
         ) {
-            // Workspace Mode Chips
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            if (uiState is AiUiState.Error) {
+                AiErrorBanner(
+                    context = context,
+                    message = uiState.message,
+                    isAppCheckError = uiState.isAppCheckError,
+                    debugTokenUuid = uiState.debugTokenUuid,
+                    firebaseProjectId = uiState.firebaseProjectId,
+                    firebaseAppId = uiState.firebaseAppId,
+                    appCheckDiagnostic = appCheckDiagnostic,
+                    hasRetry = !uiState.failedPrompt.isNullOrBlank(),
+                    onVerifyAppCheck = onVerifyAppCheck,
+                    onRetry = onRetryFailed,
+                    onDismiss = onDismissError
+                )
+            }
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(AiWorkspaceMode.entries) { mode ->
-                    val isSelected = mode == selectedMode
-                    val modeIcon = when (mode) {
-                        AiWorkspaceMode.CHAT -> Icons.Filled.AutoAwesome
-                        AiWorkspaceMode.LIVE -> Icons.Filled.GraphicEq
-                        AiWorkspaceMode.DOCS -> Icons.Filled.Description
-                        AiWorkspaceMode.IMAGE_GEN -> Icons.Filled.Image
-                        AiWorkspaceMode.WRITING -> Icons.Filled.EditNote
-                        AiWorkspaceMode.TRANSLATE -> Icons.Filled.Translate
-                        AiWorkspaceMode.CODING -> Icons.Filled.Code
-                        AiWorkspaceMode.CREATIVE -> Icons.Filled.Brush
-                    }
-                    Surface(
-                        onClick = { onSelectMode(mode) },
-                        shape = RoundedCornerShape(50),
-                        color = if (isSelected) RoyalPurple else if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(
-                            0.95.dp,
-                            if (isSelected) VioletNeon else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                        ),
-                        modifier = Modifier.testTag("ai_mode_${mode.name.lowercase()}")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = modeIcon,
-                                contentDescription = mode.label,
-                                tint = if (isSelected) Color.White else VioletNeon,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
+                itemsIndexed(messages, key = { index, msg -> "${msg.id.ifBlank { "ai" }}_$index" }) { _, msg ->
+                    AiChatBubble(context = context, msg = msg, isDark = isDark, uiState = uiState)
                 }
             }
 
-            // Quick Prompt Pills for Current Mode
-            if (quickPrompts.isNotEmpty()) {
+            if (suggestionChips.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(quickPrompts) { (label, promptText) ->
+                    items(suggestionChips) { (label, action) ->
                         Surface(
-                            onClick = {
-                                when (selectedMode) {
-                                    AiWorkspaceMode.IMAGE_GEN -> {
-                                        input = promptText
-                                        onGenerateImage(promptText)
-                                    }
-                                    AiWorkspaceMode.DOCS -> onAskAboutDoc(promptText)
-                                    else -> onSendPrompt(promptText)
-                                }
-                            },
-                            enabled = uiState !is AiUiState.Generating &&
-                                imageGenState !is ImageGenUiState.Generating &&
-                                docUiState !is AiUiState.Generating,
+                            onClick = action,
+                            enabled = !isGenerating,
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f))
@@ -328,8 +278,256 @@ fun AiAssistantScreen(
                     }
                 }
             }
+        }
 
-            if (selectedMode == AiWorkspaceMode.LIVE) {
+        Surface(
+            color = if (isDark) Color(0xDC0B1124) else MaterialTheme.colorScheme.surface,
+            border = BorderStroke(
+                0.9.dp,
+                Brush.verticalGradient(
+                    if (isDark) listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.30f), SpecularWhiteLow)
+                    else listOf(
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
+                    )
+                )
+            ),
+            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 720.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                if (attachedDoc != null || imageModeNext) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    ) {
+                        if (attachedDoc != null) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = RoyalPurple.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Description,
+                                        contentDescription = null,
+                                        tint = VioletNeon,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = attachedDoc.fileName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        modifier = Modifier.widthIn(max = 200.dp)
+                                    )
+                                    IconButton(
+                                        onClick = onClearDocument,
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = "File hatao",
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (imageModeNext) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = RoyalPurple.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Image,
+                                        contentDescription = null,
+                                        tint = VioletNeon,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Image banao",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    IconButton(
+                                        onClick = { imageModeNext = false },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Close,
+                                            contentDescription = "Image mode band karo",
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        IconButton(
+                            onClick = { showAttachMenu = true },
+                            enabled = !isGenerating,
+                            modifier = Modifier.testTag("ai_attach_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = "Attach",
+                                tint = VioletNeon
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showAttachMenu,
+                            onDismissRequest = { showAttachMenu = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Image banao") },
+                                leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
+                                onClick = {
+                                    showAttachMenu = false
+                                    imageModeNext = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Document lagao") },
+                                leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
+                                onClick = {
+                                    showAttachMenu = false
+                                    docPickerLauncher.launch(DocumentParserHelper.SUPPORTED_PICKER_MIME_TYPES)
+                                }
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        placeholder = {
+                            Text(
+                                when {
+                                    imageModeNext -> "Kaisi image banaun? Describe karo..."
+                                    attachedDoc != null -> "File ke baare mein poochho..."
+                                    else -> "TJ AI se kuch bhi poochho..."
+                                }
+                            )
+                        },
+                        maxLines = 4,
+                        shape = RoundedCornerShape(26.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            focusedBorderColor = VioletNeon.copy(alpha = 0.85f),
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ai_prompt_input")
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    IconButton(
+                        onClick = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(
+                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                )
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ur-PK")
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Bolo, main sun raha hoon...")
+                            }
+                            runCatching { speechLauncher.launch(intent) }
+                                .onFailure {
+                                    Toast.makeText(
+                                        context,
+                                        "Voice input is phone par available nahi hai",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                        },
+                        enabled = !isGenerating,
+                        modifier = Modifier.testTag("ai_mic_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Mic,
+                            contentDescription = "Voice input",
+                            tint = VioletNeon
+                        )
+                    }
+
+                    val canSend = input.isNotBlank()
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    isGenerating -> MaterialTheme.colorScheme.error
+                                    canSend -> RoyalPurple
+                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (isGenerating) {
+                                    onCancel()
+                                } else if (canSend) {
+                                    val prompt = input
+                                    val forceImage = imageModeNext
+                                    input = ""
+                                    imageModeNext = false
+                                    onSendPrompt(prompt, forceImage)
+                                }
+                            },
+                            enabled = isGenerating || canSend,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("ai_send_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isGenerating) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
+                                contentDescription = if (isGenerating) "Stop" else "Send",
+                                tint = if (isGenerating || canSend) Color.White
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLiveSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = {
+                showLiveSheet = false
+                onStopLive()
+            },
+            sheetState = sheetState
+        ) {
+            Column(modifier = Modifier.heightIn(min = 420.dp, max = 720.dp)) {
                 AiLiveWorkspace(
                     context = context,
                     liveState = liveState,
@@ -344,427 +542,210 @@ fun AiAssistantScreen(
                     onDismissError = onDismissLiveError,
                     modifier = Modifier.weight(1f)
                 )
-            } else if (selectedMode == AiWorkspaceMode.DOCS) {
-                AiDocumentWorkspace(
-                    context = context,
-                    attachedDoc = attachedDoc,
-                    docMessages = docMessages,
-                    docUiState = docUiState,
-                    docExtractionState = docExtractionState,
-                    appCheckDiagnostic = appCheckDiagnostic,
-                    onAttachDocumentUri = onAttachDocumentUri,
-                    onClearDocument = onClearDocument,
-                    onAskAboutDoc = onAskAboutDoc,
-                    onExtractStructuredData = onExtractDocData,
-                    onVerifyAppCheck = onVerifyAppCheck,
-                    onRetryDoc = onRetryDocFailed,
-                    onDismissDocError = onDismissDocError,
-                    onDismissExtractionError = onDismissDocExtractionError,
-                    modifier = Modifier.weight(1f)
-                )
-            } else if (selectedMode == AiWorkspaceMode.IMAGE_GEN) {
-                // Dedicated AI Image Studio Canvas
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    when (imageGenState) {
-                        is ImageGenUiState.Error -> {
-                            AiErrorBanner(
-                                context = context,
-                                message = imageGenState.message,
-                                isAppCheckError = imageGenState.isAppCheckError,
-                                debugTokenUuid = imageGenState.debugTokenUuid,
-                                firebaseProjectId = imageGenState.firebaseProjectId,
-                                firebaseAppId = imageGenState.firebaseAppId,
-                                appCheckDiagnostic = appCheckDiagnostic,
-                                hasRetry = !imageGenState.failedPrompt.isNullOrBlank(),
-                                onVerifyAppCheck = onVerifyAppCheck,
-                                onRetry = onRetryImageFailed,
-                                onDismiss = onDismissImageError
-                            )
-                        }
-                        is ImageGenUiState.Generating -> {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(300.dp),
-                                shape = RoundedCornerShape(24.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, VioletNeon.copy(alpha = 0.55f))
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    CircularProgressIndicator(color = VioletNeon)
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    Text(
-                                        text = "Creating artwork with TJ AI...",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = imageGenState.prompt,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                        is ImageGenUiState.Success -> {
-                            val bmp = remember(imageGenState.bitmap) { imageGenState.bitmap.asImageBitmap() }
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(24.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(
-                                    1.2.dp,
-                                    Brush.linearGradient(listOf(RoyalPurple, CosmicPink, SkyCyan))
-                                )
-                            ) {
-                                Column(modifier = Modifier.padding(14.dp)) {
-                                    Image(
-                                        bitmap = bmp,
-                                        contentDescription = "AI generated artwork: ${imageGenState.prompt}",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(310.dp)
-                                            .clip(RoundedCornerShape(18.dp))
-                                            .clickable {
-                                                fullScreenBitmap = imageGenState.bitmap to "TJ AI Artwork"
-                                            }
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Text(
-                                        text = imageGenState.prompt,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(
-                                            onClick = { shareGeneratedBitmap(context, imageGenState.bitmap) },
-                                            colors = ButtonDefaults.buttonColors(containerColor = RoyalPurple),
-                                            shape = RoundedCornerShape(50),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Share Artwork")
-                                        }
-                                        OutlinedButton(
-                                            onClick = { fullScreenBitmap = imageGenState.bitmap to "TJ AI Artwork" },
-                                            shape = RoundedCornerShape(50),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text("Full Screen")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        is ImageGenUiState.Idle -> {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(26.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
-                                ),
-                                border = BorderStroke(
-                                    0.95.dp,
-                                    Brush.verticalGradient(listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.45f), SkyCyan.copy(alpha = 0.3f)))
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        border = BorderStroke(1.2.dp, VioletNeon.copy(alpha = 0.7f)),
-                                        shadowElevation = 10.dp,
-                                        modifier = Modifier.size(92.dp)
-                                    ) {
-                                        Image(
-                                            painter = painterResource(id = R.drawable.img_ai_studio_orb),
-                                            contentDescription = "TJ AI Neural Orb",
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(14.dp))
-                                    Text(
-                                        text = "TJ AI Image Studio",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Text(
-                                        text = "Describe any futuristic city, cosmic portrait, emblem, or concept art below to generate a real AI image.",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // Multi-turn Chat / Writing / Translate / Coding / Creative Thread
-                if (uiState is AiUiState.Error) {
-                    AiErrorBanner(
-                        context = context,
-                        message = uiState.message,
-                        isAppCheckError = uiState.isAppCheckError,
-                        debugTokenUuid = uiState.debugTokenUuid,
-                        firebaseProjectId = uiState.firebaseProjectId,
-                        firebaseAppId = uiState.firebaseAppId,
-                        appCheckDiagnostic = appCheckDiagnostic,
-                        hasRetry = !uiState.failedPrompt.isNullOrBlank(),
-                        onVerifyAppCheck = onVerifyAppCheck,
-                        onRetry = onRetryFailed,
-                        onDismiss = onDismissError
-                    )
-                }
-
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    itemsIndexed(messages, key = { index, msg -> "${msg.id.ifBlank { "ai" }}_$index" }) { _, msg ->
-                        val bubbleShape = if (msg.fromUser) {
-                            RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)
-                        } else {
-                            RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 22.dp)
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (msg.fromUser) Arrangement.End else Arrangement.Start,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            if (!msg.fromUser) {
-                                Surface(
-                                    shape = CircleShape,
-                                    border = BorderStroke(1.dp, VioletNeon.copy(alpha = 0.65f)),
-                                    modifier = Modifier.size(34.dp)
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_ai_studio_orb),
-                                        contentDescription = "TJ AI",
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Surface(
-                                color = when {
-                                    msg.fromUser -> Color.Transparent
-                                    isDark -> UniverseGlassDark
-                                    else -> MaterialTheme.colorScheme.surface
-                                },
-                                shape = bubbleShape,
-                                border = if (msg.fromUser) null else BorderStroke(
-                                    0.9.dp,
-                                    Brush.verticalGradient(listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.35f), SpecularWhiteLow))
-                                ),
-                                modifier = Modifier
-                                    .widthIn(max = 315.dp)
-                                    .then(
-                                        if (msg.fromUser) {
-                                            Modifier
-                                                .clip(bubbleShape)
-                                                .background(Brush.linearGradient(listOf(RoyalPurple, VioletNeon)))
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                            ) {
-                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                                    if (msg.streaming && msg.text.isBlank()) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            CircularProgressIndicator(
-                                                color = VioletNeon,
-                                                strokeWidth = 2.dp,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(10.dp))
-                                            Text(
-                                                text = (uiState as? AiUiState.Generating)?.statusText ?: "Thinking...",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    } else {
-                                        Text(
-                                            text = msg.text,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = if (msg.fromUser) Color.White else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        if (!msg.fromUser && !msg.streaming && msg.id != "welcome" && msg.text.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.End
-                                            ) {
-                                                Surface(
-                                                    onClick = {
-                                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                                        cm?.setPrimaryClip(ClipData.newPlainText("TJ AI", msg.text))
-                                                        Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                                                    },
-                                                    shape = RoundedCornerShape(50),
-                                                    color = RoyalPurple.copy(alpha = 0.12f)
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.ContentCopy,
-                                                            contentDescription = "Copy response",
-                                                            tint = VioletNeon,
-                                                            modifier = Modifier.size(13.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(
-                                                            text = "Copy",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = VioletNeon
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        Surface(
-            color = if (isDark) Color(0xDC0B1124) else MaterialTheme.colorScheme.surface,
-            border = BorderStroke(
-                0.9.dp,
-                Brush.verticalGradient(
-                    if (isDark) listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.30f), SpecularWhiteLow)
-                    else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-                )
-            ),
-            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 720.dp)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text(selectedMode.hint) },
-                    maxLines = 4,
-                    shape = RoundedCornerShape(26.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        focusedBorderColor = VioletNeon.copy(alpha = 0.85f),
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("ai_prompt_input")
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                val isGenerating = when (selectedMode) {
-                    AiWorkspaceMode.IMAGE_GEN -> imageGenState is ImageGenUiState.Generating
-                    AiWorkspaceMode.DOCS -> docUiState is AiUiState.Generating
-                    AiWorkspaceMode.LIVE -> false
-                    else -> uiState is AiUiState.Generating
-                }
-                val canSend = when (selectedMode) {
-                    AiWorkspaceMode.DOCS -> input.isNotBlank() && attachedDoc != null
-                    AiWorkspaceMode.LIVE -> input.isNotBlank() && liveState is LiveAiUiState.Active
-                    else -> input.isNotBlank()
-                }
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                isGenerating -> MaterialTheme.colorScheme.error
-                                canSend -> RoyalPurple
-                                else -> MaterialTheme.colorScheme.surfaceVariant
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (isGenerating) {
-                                when (selectedMode) {
-                                    AiWorkspaceMode.IMAGE_GEN -> onCancelImage()
-                                    AiWorkspaceMode.DOCS -> onCancelDoc()
-                                    else -> onCancel()
-                                }
-                            } else if (canSend) {
-                                val prompt = input
-                                input = ""
-                                when (selectedMode) {
-                                    AiWorkspaceMode.IMAGE_GEN -> onGenerateImage(prompt)
-                                    AiWorkspaceMode.DOCS -> onAskAboutDoc(prompt)
-                                    AiWorkspaceMode.LIVE -> onSendLiveText(prompt)
-                                    else -> onSendPrompt(prompt)
-                                }
-                            }
-                        },
-                        enabled = isGenerating || canSend,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("ai_send_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isGenerating) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
-                            contentDescription = if (isGenerating) "Stop response" else "Ask TJ AI",
-                            tint = if (isGenerating || canSend) Color.White
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
             }
         }
     }
+}
 
-    fullScreenBitmap?.let { (bmp, title) ->
-        FullScreenPhotoDialog(
-            bitmap = bmp.asImageBitmap(),
-            title = title,
-            onDismiss = { fullScreenBitmap = null }
-        )
+@Composable
+private fun AiChatBubble(
+    context: Context,
+    msg: AiChatMessage,
+    isDark: Boolean,
+    uiState: AiUiState
+) {
+    val bubbleShape = if (msg.fromUser) {
+        RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)
+    } else {
+        RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 6.dp, bottomEnd = 22.dp)
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (msg.fromUser) Arrangement.End else Arrangement.Start,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        if (!msg.fromUser) {
+            Surface(
+                shape = CircleShape,
+                border = BorderStroke(1.dp, VioletNeon.copy(alpha = 0.65f)),
+                modifier = Modifier.size(34.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_ai_studio_orb),
+                    contentDescription = "TJ AI",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+        }
+        Surface(
+            color = when {
+                msg.fromUser -> Color.Transparent
+                isDark -> UniverseGlassDark
+                else -> MaterialTheme.colorScheme.surface
+            },
+            shape = bubbleShape,
+            border = if (msg.fromUser) null else BorderStroke(
+                0.9.dp,
+                Brush.verticalGradient(listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.35f), SpecularWhiteLow))
+            ),
+            modifier = Modifier
+                .widthIn(max = 315.dp)
+                .then(
+                    if (msg.fromUser) {
+                        Modifier
+                            .clip(bubbleShape)
+                            .background(Brush.linearGradient(listOf(RoyalPurple, VioletNeon)))
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                if (msg.attachmentName != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Filled.Description,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = msg.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                            Text(
+                                text = msg.attachmentName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                } else if (msg.streaming && msg.text.isBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            color = VioletNeon,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = (uiState as? AiUiState.Generating)?.statusText ?: "Thinking...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    if (!msg.imageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = msg.imageUrl,
+                            contentDescription = "TJ AI generated image",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(260.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    if (msg.streaming) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                color = VioletNeon,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = msg.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = msg.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (msg.fromUser) Color.White else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    if (!msg.fromUser && !msg.streaming && msg.id != "welcome" && msg.text.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Surface(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("TJ AI", msg.text))
+                                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                                },
+                                shape = RoundedCornerShape(50),
+                                color = RoyalPurple.copy(alpha = 0.12f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.ContentCopy,
+                                        contentDescription = "Copy",
+                                        tint = VioletNeon,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Copy",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = VioletNeon
+                                    )
+                                }
+                            }
+                            if (!msg.imageUrl.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Surface(
+                                    onClick = {
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, msg.imageUrl)
+                                        }
+                                        context.startActivity(
+                                            Intent.createChooser(shareIntent, "Share TJ AI image")
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(50),
+                                    color = RoyalPurple.copy(alpha = 0.12f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Share,
+                                            contentDescription = "Share image",
+                                            tint = VioletNeon,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Share",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = VioletNeon
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -891,24 +872,5 @@ internal fun AiErrorBanner(
                 }
             }
         }
-    }
-}
-
-private fun shareGeneratedBitmap(context: Context, bitmap: Bitmap) {
-    try {
-        val dir = File(context.cacheDir, "ai_images").apply { mkdirs() }
-        val file = File(dir, "tj_ai_${System.currentTimeMillis()}.png")
-        FileOutputStream(file).use { out ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 95, out)
-        }
-        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        context.startActivity(Intent.createChooser(shareIntent, "Share TJ AI Artwork"))
-    } catch (_: Throwable) {
-        Toast.makeText(context, "Unable to share artwork on this device", Toast.LENGTH_SHORT).show()
     }
 }

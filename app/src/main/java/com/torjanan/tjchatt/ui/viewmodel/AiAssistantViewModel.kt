@@ -3,7 +3,6 @@ package com.torjanan.tjchatt.ui.viewmodel
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -19,7 +18,6 @@ import com.torjanan.tjchatt.core.getFirebaseAppIdentity
 import com.torjanan.tjchatt.core.getLocalAppCheckDebugTokenOrNull
 import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.data.repository.AiAssistantRepository
-import com.torjanan.tjchatt.data.repository.ExtractedDocData
 import com.google.firebase.ai.type.LiveSession
 import com.google.firebase.ai.type.PublicPreviewAPI
 import java.io.IOException
@@ -37,17 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-enum class AiWorkspaceMode(val label: String, val hint: String) {
-    CHAT("Chat", "Ask TJ AI anything..."),
-    LIVE("Live Voice", "Send a quick message to Live AI..."),
-    DOCS("Docs & Files", "Ask a question about the uploaded file..."),
-    IMAGE_GEN("Image Gen", "Describe an image for TJ AI to create..."),
-    WRITING("Writing", "Describe what to write, polish, or caption..."),
-    TRANSLATE("Translate", "Paste text and target language (Urdu, Pashto, Arabic, English...)"),
-    CODING("Coding", "Ask for Kotlin, Compose, Python, JS, or bug fixes..."),
-    CREATIVE("Creative", "Brainstorm 3D universe ideas, stories, or scripts...")
-}
-
 sealed interface AiUiState {
     data object Idle : AiUiState
     data class Generating(val statusText: String = "Thinking...") : AiUiState
@@ -57,35 +44,10 @@ sealed interface AiUiState {
         val debugTokenUuid: String? = null,
         val firebaseProjectId: String? = null,
         val firebaseAppId: String? = null,
-        val failedPrompt: String? = null
+        val failedPrompt: String? = null,
+        // "chat", "image" or "doc" — so Retry repeats the same kind of work.
+        val failedKind: String = "chat"
     ) : AiUiState
-}
-
-sealed interface ImageGenUiState {
-    data object Idle : ImageGenUiState
-    data class Generating(val prompt: String) : ImageGenUiState
-    data class Success(val bitmap: Bitmap, val prompt: String) : ImageGenUiState
-    data class Error(
-        val message: String,
-        val isAppCheckError: Boolean = false,
-        val debugTokenUuid: String? = null,
-        val firebaseProjectId: String? = null,
-        val firebaseAppId: String? = null,
-        val failedPrompt: String? = null
-    ) : ImageGenUiState
-}
-
-sealed interface DocExtractionUiState {
-    data object Idle : DocExtractionUiState
-    data class Extracting(val fileName: String) : DocExtractionUiState
-    data class Success(val data: ExtractedDocData) : DocExtractionUiState
-    data class Error(
-        val message: String,
-        val isAppCheckError: Boolean = false,
-        val debugTokenUuid: String? = null,
-        val firebaseProjectId: String? = null,
-        val firebaseAppId: String? = null
-    ) : DocExtractionUiState
 }
 
 sealed interface LiveAiUiState {
@@ -107,26 +69,26 @@ sealed interface LiveAiUiState {
 }
 
 /**
- * ViewModel for TJ AI Workspace powered by Firebase AI Logic:
- * - Multi-turn Chat / Writing / Translate / Coding / Creative streaming
- * - Gemini Live real-time bidirectional voice + live transcription
- * - Document & File Analyzer (PDF, DOCX, XLSX, PPTX) + structured Schema JSON extraction
- * - AI Image Studio + App Check diagnostics
+ * ViewModel for the single TJ AI chat (WhatsApp Meta AI style): ONE thread
+ * where everything happens — text chat (xKiro free models via Worker),
+ * image generation (xKiro SenseNova free allowance via Worker, image bubble
+ * in the thread), document attach + analysis in the thread, and Gemini
+ * Live voice opened from the same screen. There are no separate
+ * Chat/Live/Docs/Image/Writing/Translate/Coding sections anymore.
  */
 @OptIn(PublicPreviewAPI::class)
 class AiAssistantViewModel(
     private val repository: AiAssistantRepository = AiAssistantRepository()
 ) : ViewModel() {
 
-    private val _selectedMode = MutableStateFlow(AiWorkspaceMode.CHAT)
-    val selectedMode: StateFlow<AiWorkspaceMode> = _selectedMode.asStateFlow()
-
     private val _messages = MutableStateFlow(
         listOf(
             AiChatMessage(
                 id = "welcome",
                 fromUser = false,
-                text = "Welcome to TJ AI Studio! Switch between Chat, Live Voice, Docs & Files, Image Gen, Writing, Translate, Coding, and Creative tools anytime."
+                text = "Salam! Main TJ AI hoon. Yahi ek chat mein sab kaam hoga — sawal poochho, " +
+                    "\"image banao\" likho to tasveer bana dunga, + se document lagao to samjha dunga, " +
+                    "aur upar wale button se Live Voice par baat bhi kar sakte ho."
             )
         )
     )
@@ -135,20 +97,8 @@ class AiAssistantViewModel(
     private val _uiState = MutableStateFlow<AiUiState>(AiUiState.Idle)
     val uiState: StateFlow<AiUiState> = _uiState.asStateFlow()
 
-    private val _imageGenState = MutableStateFlow<ImageGenUiState>(ImageGenUiState.Idle)
-    val imageGenState: StateFlow<ImageGenUiState> = _imageGenState.asStateFlow()
-
     private val _attachedDocument = MutableStateFlow<UploadedDocFile?>(null)
     val attachedDocument: StateFlow<UploadedDocFile?> = _attachedDocument.asStateFlow()
-
-    private val _docMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
-    val docMessages: StateFlow<List<AiChatMessage>> = _docMessages.asStateFlow()
-
-    private val _docUiState = MutableStateFlow<AiUiState>(AiUiState.Idle)
-    val docUiState: StateFlow<AiUiState> = _docUiState.asStateFlow()
-
-    private val _docExtractionState = MutableStateFlow<DocExtractionUiState>(DocExtractionUiState.Idle)
-    val docExtractionState: StateFlow<DocExtractionUiState> = _docExtractionState.asStateFlow()
 
     private val _selectedLiveVoice = MutableStateFlow(AiAssistantRepository.LIVE_VOICE_PRESETS.first().id)
     val selectedLiveVoice: StateFlow<String> = _selectedLiveVoice.asStateFlow()
@@ -163,23 +113,12 @@ class AiAssistantViewModel(
     val appCheckDiagnostic: StateFlow<AppCheckDiagnostic?> = _appCheckDiagnostic.asStateFlow()
 
     private var generationJob: Job? = null
-    private var docAnalysisJob: Job? = null
-    private var docExtractionJob: Job? = null
-    private var imageGenerationJob: Job? = null
+    private var activeAssistantMsgId: String? = null
     private var liveSessionJob: Job? = null
     private var activeLiveSession: LiveSession? = null
-    private var activeAssistantMsgId: String? = null
-    private var activeDocAssistantMsgId: String? = null
     private var lastAttemptFailedAppCheck: Boolean = false
     private var pendingUserTurnBuffer: String = ""
     private var pendingAiTurnBuffer: String = ""
-
-    fun selectMode(mode: AiWorkspaceMode) {
-        if (_selectedMode.value == AiWorkspaceMode.LIVE && mode != AiWorkspaceMode.LIVE) {
-            stopLiveSession()
-        }
-        _selectedMode.value = mode
-    }
 
     fun selectLiveVoice(voiceId: String) {
         _selectedLiveVoice.value = voiceId
@@ -195,73 +134,209 @@ class AiAssistantViewModel(
         }
     }
 
-    fun attachDocumentFromUri(context: Context, uri: Uri) {
-        docAnalysisJob?.cancel()
-        docExtractionJob?.cancel()
-        _docUiState.value = AiUiState.Generating("Reading file...")
-        _docExtractionState.value = DocExtractionUiState.Idle
+    private fun appendUserBubble(text: String, attachmentName: String? = null) {
+        _messages.update {
+            it + AiChatMessage(
+                id = UUID.randomUUID().toString(),
+                fromUser = true,
+                text = text,
+                attachmentName = attachmentName
+            )
+        }
+    }
 
-        viewModelScope.launch {
+    private fun appendAssistantPlaceholder(): String {
+        val id = UUID.randomUUID().toString()
+        activeAssistantMsgId = id
+        _messages.update {
+            it + AiChatMessage(id = id, fromUser = false, text = "", streaming = true)
+        }
+        return id
+    }
+
+    private fun updateAssistantBubble(id: String, text: String, streaming: Boolean, imageUrl: String? = null) {
+        _messages.update { list ->
+            list.map { msg ->
+                if (msg.id == id) {
+                    msg.copy(text = text, streaming = streaming, imageUrl = imageUrl ?: msg.imageUrl)
+                } else msg
+            }
+        }
+    }
+
+    private fun removeAssistantBubble(id: String) {
+        _messages.update { list -> list.filterNot { it.id == id } }
+    }
+
+    fun attachDocumentFromUri(context: Context, uri: Uri) {
+        if (_uiState.value is AiUiState.Generating) return
+        _uiState.value = AiUiState.Generating("File parh raha hoon...")
+        generationJob = viewModelScope.launch {
             try {
                 val loadedDoc = withContext(Dispatchers.IO) {
                     DocumentParserHelper.loadFromUri(context, uri)
                 }
                 _attachedDocument.value = loadedDoc
-                _docMessages.value = listOf(
-                    AiChatMessage(
-                        id = "doc_ready_${System.currentTimeMillis()}",
-                        fromUser = false,
-                        text = "Loaded ${loadedDoc.fileName} (${loadedDoc.extension.uppercase()}, ${loadedDoc.formattedSize}). ${loadedDoc.previewNote}. Tap Summarize Key Points, Extract Structured Data, or ask any question below."
-                    )
+                appendUserBubble(
+                    text = loadedDoc.fileName,
+                    attachmentName = "${loadedDoc.extension.uppercase()} • ${loadedDoc.formattedSize}"
                 )
-                _docUiState.value = AiUiState.Idle
+                _messages.update {
+                    it + AiChatMessage(
+                        id = UUID.randomUUID().toString(),
+                        fromUser = false,
+                        text = "File mil gayi: ${loadedDoc.fileName}. ${loadedDoc.previewNote}. " +
+                            "Ab is ke baare mein kuch bhi poochho — summary, key points, dates, sab yahi chat mein milega. " +
+                            "Normal chat ke liye upar file wale chip se file hata do."
+                    )
+                }
+                _uiState.value = AiUiState.Idle
             } catch (e: CancellationException) {
+                if (_uiState.value is AiUiState.Generating) _uiState.value = AiUiState.Idle
                 throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to read document URI", e)
-                _docUiState.value = AiUiState.Error(
-                    message = e.localizedMessage ?: "Unable to read the selected file."
+                _uiState.value = AiUiState.Error(
+                    message = e.localizedMessage ?: "Ye file nahi parh saka. Doosri file try karo."
                 )
             }
         }
     }
 
     fun clearAttachedDocument() {
-        docAnalysisJob?.cancel()
-        docExtractionJob?.cancel()
         _attachedDocument.value = null
-        _docMessages.value = emptyList()
-        _docUiState.value = AiUiState.Idle
-        _docExtractionState.value = DocExtractionUiState.Idle
     }
 
-    fun askAboutDocument(context: Context, promptText: String, forceRefreshAppCheck: Boolean = false) {
-        val doc = _attachedDocument.value ?: run {
-            _docUiState.value = AiUiState.Error("Please upload a PDF, Word, Excel, or PowerPoint file first.")
-            return
+    /**
+     * Single entry point for the one TJ AI chat. Routing is predictable:
+     * explicit image request (or + > Image banao) -> image bubble;
+     * document attached -> answer about that document;
+     * otherwise normal free chat (writing/translate/coding are just prompts).
+     */
+    fun sendPrompt(
+        context: Context,
+        userText: String,
+        forceImage: Boolean = false,
+        forceRefreshAppCheck: Boolean = false
+    ) {
+        val trimmed = userText.trim()
+        if (trimmed.isEmpty() || _uiState.value is AiUiState.Generating) return
+        when {
+            forceImage || isImageRequest(trimmed) ->
+                generateAiImage(context, trimmed, forceRefreshAppCheck)
+            _attachedDocument.value != null ->
+                askAboutDocument(context, trimmed, forceRefreshAppCheck)
+            else -> sendChatPrompt(context, trimmed, forceRefreshAppCheck)
         }
-        val trimmed = promptText.trim()
-        if (trimmed.isEmpty() || _docUiState.value is AiUiState.Generating) return
+    }
 
-        val priorHistory = _docMessages.value
-        val userMsg = AiChatMessage(
-            id = UUID.randomUUID().toString(),
-            fromUser = true,
-            text = trimmed
-        )
-        val assistantMsgId = UUID.randomUUID().toString()
-        activeDocAssistantMsgId = assistantMsgId
-        val placeholderMsg = AiChatMessage(
-            id = assistantMsgId,
-            fromUser = false,
-            text = "",
-            streaming = true
-        )
-        _docMessages.update { it + userMsg + placeholderMsg }
-        _docUiState.value = AiUiState.Generating("Analyzing ${doc.fileName}...")
-
+    private fun sendChatPrompt(context: Context, trimmed: String, forceRefreshAppCheck: Boolean) {
+        val priorHistory = _messages.value
+        appendUserBubble(trimmed)
+        val assistantMsgId = appendAssistantPlaceholder()
+        _uiState.value = AiUiState.Generating("Thinking...")
         val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
-        docAnalysisJob = viewModelScope.launch {
+        generationJob = viewModelScope.launch {
+            try {
+                val finalReply = repository.streamReply(
+                    prompt = trimmed,
+                    priorMessages = priorHistory,
+                    forceRefreshAppCheck = shouldForceRefresh,
+                    onStatus = { status ->
+                        if (_uiState.value is AiUiState.Generating) {
+                            _uiState.value = AiUiState.Generating(status)
+                        }
+                    },
+                    onChunk = { partialText ->
+                        updateAssistantBubble(assistantMsgId, partialText, streaming = true)
+                    }
+                )
+                if (finalReply.isBlank()) {
+                    removeAssistantBubble(assistantMsgId)
+                    _uiState.value = AiUiState.Error(
+                        message = "TJ AI returned an empty response. Please try again.",
+                        failedPrompt = trimmed,
+                        failedKind = "chat"
+                    )
+                } else {
+                    lastAttemptFailedAppCheck = false
+                    updateAssistantBubble(assistantMsgId, finalReply, streaming = false)
+                    _uiState.value = AiUiState.Idle
+                }
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "AI generation timed out", e)
+                removeAssistantBubble(assistantMsgId)
+                _uiState.value = AiUiState.Error(
+                    message = "Request timed out. Check your internet connection and tap Retry.",
+                    failedPrompt = trimmed,
+                    failedKind = "chat"
+                )
+            } catch (e: CancellationException) {
+                _messages.update { list ->
+                    list.filterNot { it.id == assistantMsgId && it.text.isBlank() }
+                }
+                if (_uiState.value is AiUiState.Generating) _uiState.value = AiUiState.Idle
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "AI generation failed", e)
+                removeAssistantBubble(assistantMsgId)
+                val mapped = mapErrorToUiState(context, e, trimmed)
+                lastAttemptFailedAppCheck = mapped.isAppCheckError
+                _uiState.value = mapped.copy(failedKind = "chat")
+            } finally {
+                if (activeAssistantMsgId == assistantMsgId) activeAssistantMsgId = null
+            }
+        }
+    }
+
+    private fun generateAiImage(context: Context, trimmed: String, forceRefreshAppCheck: Boolean) {
+        appendUserBubble(trimmed)
+        val assistantMsgId = appendAssistantPlaceholder()
+        updateAssistantBubble(assistantMsgId, "Image bana raha hoon, thoda intezaar karo...", streaming = true)
+        _uiState.value = AiUiState.Generating("Image bana raha hoon...")
+        generationJob = viewModelScope.launch {
+            try {
+                val imageUrl = repository.generateImage(prompt = trimmed)
+                lastAttemptFailedAppCheck = false
+                updateAssistantBubble(
+                    assistantMsgId,
+                    "Ye lo, image tayyar hai.",
+                    streaming = false,
+                    imageUrl = imageUrl
+                )
+                _uiState.value = AiUiState.Idle
+            } catch (e: TimeoutCancellationException) {
+                Log.e(TAG, "Image generation timed out", e)
+                removeAssistantBubble(assistantMsgId)
+                _uiState.value = AiUiState.Error(
+                    message = "Image banne mein zyada time lag gaya. Thodi dair baad dobara try karo.",
+                    failedPrompt = trimmed,
+                    failedKind = "image"
+                )
+            } catch (e: CancellationException) {
+                removeAssistantBubble(assistantMsgId)
+                if (_uiState.value is AiUiState.Generating) _uiState.value = AiUiState.Idle
+                throw e
+            } catch (e: Throwable) {
+                Log.e(TAG, "Image generation failed", e)
+                removeAssistantBubble(assistantMsgId)
+                val mapped = mapErrorToUiState(context, e, trimmed)
+                lastAttemptFailedAppCheck = mapped.isAppCheckError
+                _uiState.value = mapped.copy(failedKind = "image")
+            } finally {
+                if (activeAssistantMsgId == assistantMsgId) activeAssistantMsgId = null
+            }
+        }
+    }
+
+    private fun askAboutDocument(context: Context, trimmed: String, forceRefreshAppCheck: Boolean) {
+        val doc = _attachedDocument.value ?: return
+        val priorHistory = _messages.value
+        appendUserBubble(trimmed)
+        val assistantMsgId = appendAssistantPlaceholder()
+        _uiState.value = AiUiState.Generating("Analyzing ${doc.fileName}...")
+        val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
+        generationJob = viewModelScope.launch {
             try {
                 val finalReply = repository.streamDocumentAnalysis(
                     doc = doc,
@@ -269,136 +344,147 @@ class AiAssistantViewModel(
                     priorDocHistory = priorHistory,
                     forceRefreshAppCheck = shouldForceRefresh,
                     onStatus = { status ->
-                        if (_docUiState.value is AiUiState.Generating) {
-                            _docUiState.value = AiUiState.Generating(status)
+                        if (_uiState.value is AiUiState.Generating) {
+                            _uiState.value = AiUiState.Generating(status)
                         }
                     },
                     onChunk = { partialText ->
-                        _docMessages.update { list ->
-                            list.map { msg ->
-                                if (msg.id == assistantMsgId) {
-                                    msg.copy(text = partialText, streaming = true)
-                                } else msg
-                            }
-                        }
+                        updateAssistantBubble(assistantMsgId, partialText, streaming = true)
                     }
                 )
                 if (finalReply.isBlank()) {
-                    _docMessages.update { list -> list.filterNot { it.id == assistantMsgId } }
-                    _docUiState.value = AiUiState.Error(
+                    removeAssistantBubble(assistantMsgId)
+                    _uiState.value = AiUiState.Error(
                         message = "TJ AI returned an empty response for this document.",
-                        failedPrompt = trimmed
+                        failedPrompt = trimmed,
+                        failedKind = "doc"
                     )
                 } else {
                     lastAttemptFailedAppCheck = false
-                    _docMessages.update { list ->
-                        list.map { msg ->
-                            if (msg.id == assistantMsgId) {
-                                msg.copy(text = finalReply, streaming = false)
-                            } else msg
-                        }
-                    }
-                    _docUiState.value = AiUiState.Idle
+                    updateAssistantBubble(assistantMsgId, finalReply, streaming = false)
+                    _uiState.value = AiUiState.Idle
                 }
             } catch (e: TimeoutCancellationException) {
                 Log.e(TAG, "Document analysis timed out", e)
-                _docMessages.update { list -> list.filterNot { it.id == assistantMsgId } }
-                _docUiState.value = AiUiState.Error(
+                removeAssistantBubble(assistantMsgId)
+                _uiState.value = AiUiState.Error(
                     message = "Document analysis timed out. Check your connection and tap Retry.",
-                    failedPrompt = trimmed
+                    failedPrompt = trimmed,
+                    failedKind = "doc"
                 )
             } catch (e: CancellationException) {
-                _docMessages.update { list -> list.filterNot { it.id == assistantMsgId && it.text.isBlank() } }
-                if (_docUiState.value is AiUiState.Generating) {
-                    _docUiState.value = AiUiState.Idle
+                _messages.update { list ->
+                    list.filterNot { it.id == assistantMsgId && it.text.isBlank() }
                 }
+                if (_uiState.value is AiUiState.Generating) _uiState.value = AiUiState.Idle
                 throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "Document analysis failed", e)
-                _docMessages.update { list -> list.filterNot { it.id == assistantMsgId } }
+                removeAssistantBubble(assistantMsgId)
                 val mapped = mapErrorToUiState(context, e, trimmed)
                 lastAttemptFailedAppCheck = mapped.isAppCheckError
-                _docUiState.value = mapped
+                _uiState.value = mapped.copy(failedKind = "doc")
             } finally {
-                if (activeDocAssistantMsgId == assistantMsgId) {
-                    activeDocAssistantMsgId = null
-                }
+                if (activeAssistantMsgId == assistantMsgId) activeAssistantMsgId = null
             }
         }
     }
 
-    fun extractStructuredDataFromDocument(context: Context, forceRefreshAppCheck: Boolean = false) {
+    fun extractStructuredDataFromDocument(context: Context) {
         val doc = _attachedDocument.value ?: run {
-            _docExtractionState.value = DocExtractionUiState.Error("Upload a document first to extract structured data.")
+            _uiState.value = AiUiState.Error("Pehle + se ek document lagao, phir data nikalo.")
             return
         }
-        if (_docExtractionState.value is DocExtractionUiState.Extracting) return
-
-        val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
-        _docExtractionState.value = DocExtractionUiState.Extracting(doc.fileName)
-        docExtractionJob = viewModelScope.launch {
+        if (_uiState.value is AiUiState.Generating) return
+        appendUserBubble("Is file ka data nikalo")
+        val assistantMsgId = appendAssistantPlaceholder()
+        _uiState.value = AiUiState.Generating("Data nikaal raha hoon...")
+        val shouldForceRefresh = lastAttemptFailedAppCheck
+        generationJob = viewModelScope.launch {
             try {
-                val extracted = repository.extractDocumentStructuredData(
+                val data = repository.extractDocumentStructuredData(
                     doc = doc,
                     forceRefreshAppCheck = shouldForceRefresh
                 )
                 lastAttemptFailedAppCheck = false
-                _docExtractionState.value = DocExtractionUiState.Success(extracted)
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Structured extraction timed out", e)
-                _docExtractionState.value = DocExtractionUiState.Error(
-                    message = "Structured extraction timed out. Check your connection and try again."
-                )
-            } catch (e: CancellationException) {
-                if (_docExtractionState.value is DocExtractionUiState.Extracting) {
-                    _docExtractionState.value = DocExtractionUiState.Idle
+                val text = buildString {
+                    append(data.documentTitle)
+                    if (data.documentType.isNotBlank()) append(" (").append(data.documentType).append(")")
+                    if (data.executiveSummary.isNotBlank()) append("\n\n").append(data.executiveSummary)
+                    if (data.keyPoints.isNotEmpty()) {
+                        append("\n\nKey points:")
+                        data.keyPoints.forEach { append("\n• ").append(it) }
+                    }
+                    if (data.entitiesAndMetrics.isNotEmpty()) {
+                        append("\n\nImportant data:")
+                        data.entitiesAndMetrics.forEach { append("\n• ").append(it.label).append(": ").append(it.value) }
+                    }
+                    if (data.actionItems.isNotEmpty()) {
+                        append("\n\nAction items:")
+                        data.actionItems.forEach { append("\n• ").append(it) }
+                    }
                 }
+                updateAssistantBubble(assistantMsgId, text, streaming = false)
+                _uiState.value = AiUiState.Idle
+            } catch (e: CancellationException) {
+                removeAssistantBubble(assistantMsgId)
+                if (_uiState.value is AiUiState.Generating) _uiState.value = AiUiState.Idle
                 throw e
             } catch (e: Throwable) {
                 Log.e(TAG, "Structured extraction failed", e)
-                val mapped = mapErrorToUiState(context, e, "Extract structured data")
+                removeAssistantBubble(assistantMsgId)
+                val mapped = mapErrorToUiState(context, e, "Is file ka data nikalo")
                 lastAttemptFailedAppCheck = mapped.isAppCheckError
-                _docExtractionState.value = DocExtractionUiState.Error(
-                    message = mapped.message,
-                    isAppCheckError = mapped.isAppCheckError,
-                    debugTokenUuid = mapped.debugTokenUuid,
-                    firebaseProjectId = mapped.firebaseProjectId,
-                    firebaseAppId = mapped.firebaseAppId
-                )
+                _uiState.value = mapped.copy(failedKind = "doc")
+            } finally {
+                if (activeAssistantMsgId == assistantMsgId) activeAssistantMsgId = null
             }
         }
     }
 
-    fun cancelDocAnalysis() {
-        val pendingId = activeDocAssistantMsgId
-        docAnalysisJob?.cancel()
-        docAnalysisJob = null
+    fun cancelGeneration() {
+        val pendingId = activeAssistantMsgId
+        generationJob?.cancel()
+        generationJob = null
         if (pendingId != null) {
-            _docMessages.update { list ->
+            _messages.update { list ->
                 list.mapNotNull { msg ->
                     if (msg.id == pendingId) {
-                        if (msg.text.isBlank()) null else msg.copy(streaming = false)
+                        if (msg.text.isBlank() || msg.imageUrl == null && msg.streaming) {
+                            if (msg.text.isBlank()) null else msg.copy(streaming = false)
+                        } else msg.copy(streaming = false)
                     } else msg
                 }
             }
         }
-        _docUiState.value = AiUiState.Idle
+        _uiState.value = AiUiState.Idle
     }
 
-    fun retryFailedDoc(context: Context) {
-        val failed = (_docUiState.value as? AiUiState.Error)?.failedPrompt ?: return
-        askAboutDocument(context, failed, forceRefreshAppCheck = true)
+    fun retryLastFailed(context: Context) {
+        val error = _uiState.value as? AiUiState.Error ?: return
+        val failed = error.failedPrompt ?: return
+        _uiState.value = AiUiState.Idle
+        sendPrompt(
+            context = context,
+            userText = failed,
+            forceImage = error.failedKind == "image",
+            forceRefreshAppCheck = true
+        )
     }
 
-    fun clearDocError() {
-        if (_docUiState.value is AiUiState.Error) {
-            _docUiState.value = AiUiState.Idle
+    fun clearError() {
+        if (_uiState.value is AiUiState.Error) {
+            _uiState.value = AiUiState.Idle
         }
     }
 
-    fun clearDocExtractionError() {
-        if (_docExtractionState.value is DocExtractionUiState.Error) {
-            _docExtractionState.value = DocExtractionUiState.Idle
+    override fun onCleared() {
+        super.onCleared()
+        liveSessionJob?.cancel()
+        val session = activeLiveSession
+        activeLiveSession = null
+        if (session != null) {
+            runCatching { session.stopAudioConversation() }
         }
     }
 
@@ -587,226 +673,6 @@ class AiAssistantViewModel(
         }
     }
 
-    fun sendPrompt(context: Context, userText: String, forceRefreshAppCheck: Boolean = false) {
-        val trimmed = userText.trim()
-        if (trimmed.isEmpty()) return
-
-        when (_selectedMode.value) {
-            AiWorkspaceMode.IMAGE_GEN -> {
-                generateAiImage(context, trimmed, forceRefreshAppCheck)
-                return
-            }
-            AiWorkspaceMode.DOCS -> {
-                askAboutDocument(context, trimmed, forceRefreshAppCheck)
-                return
-            }
-            AiWorkspaceMode.LIVE -> {
-                sendLiveTextMessage(context, trimmed)
-                return
-            }
-            else -> Unit
-        }
-
-        if (_uiState.value is AiUiState.Generating) return
-
-        val modePrefix = when (_selectedMode.value) {
-            AiWorkspaceMode.WRITING -> "[Writing Studio Mode] "
-            AiWorkspaceMode.TRANSLATE -> "[Translation Mode] "
-            AiWorkspaceMode.CODING -> "[Coding Assistant Mode] "
-            AiWorkspaceMode.CREATIVE -> "[Creative Studio Mode] "
-            else -> ""
-        }
-        val modelPrompt = modePrefix + trimmed
-
-        val priorHistory = _messages.value
-        val userMsg = AiChatMessage(
-            id = UUID.randomUUID().toString(),
-            fromUser = true,
-            text = trimmed
-        )
-        val assistantMsgId = UUID.randomUUID().toString()
-        activeAssistantMsgId = assistantMsgId
-        val placeholderMsg = AiChatMessage(
-            id = assistantMsgId,
-            fromUser = false,
-            text = "",
-            streaming = true
-        )
-        _messages.update { it + userMsg + placeholderMsg }
-        _uiState.value = AiUiState.Generating("Thinking...")
-
-        val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
-
-        generationJob = viewModelScope.launch {
-            try {
-                val finalReply = repository.streamReply(
-                    prompt = modelPrompt,
-                    priorMessages = priorHistory,
-                    forceRefreshAppCheck = shouldForceRefresh,
-                    onStatus = { status ->
-                        if (_uiState.value is AiUiState.Generating) {
-                            _uiState.value = AiUiState.Generating(status)
-                        }
-                    },
-                    onChunk = { partialText ->
-                        _messages.update { list ->
-                            list.map { msg ->
-                                if (msg.id == assistantMsgId) {
-                                    msg.copy(text = partialText, streaming = true)
-                                } else {
-                                    msg
-                                }
-                            }
-                        }
-                    }
-                )
-                if (finalReply.isBlank()) {
-                    _messages.update { list -> list.filterNot { it.id == assistantMsgId } }
-                    _uiState.value = AiUiState.Error(
-                        message = "TJ AI returned an empty response. Please try again.",
-                        failedPrompt = trimmed
-                    )
-                } else {
-                    lastAttemptFailedAppCheck = false
-                    _messages.update { list ->
-                        list.map { msg ->
-                            if (msg.id == assistantMsgId) {
-                                msg.copy(text = finalReply, streaming = false)
-                            } else {
-                                msg
-                            }
-                        }
-                    }
-                    _uiState.value = AiUiState.Idle
-                }
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "AI generation timed out", e)
-                _messages.update { list -> list.filterNot { it.id == assistantMsgId } }
-                _uiState.value = AiUiState.Error(
-                    message = "Request timed out. Check your internet connection and tap Retry.",
-                    failedPrompt = trimmed
-                )
-            } catch (e: CancellationException) {
-                _messages.update { list -> list.filterNot { it.id == assistantMsgId && it.text.isBlank() } }
-                if (_uiState.value is AiUiState.Generating) {
-                    _uiState.value = AiUiState.Idle
-                }
-                throw e
-            } catch (e: Throwable) {
-                Log.e(TAG, "Firebase AI generation failed", e)
-                _messages.update { list -> list.filterNot { it.id == assistantMsgId } }
-                val mapped = mapErrorToUiState(context, e, trimmed)
-                lastAttemptFailedAppCheck = mapped.isAppCheckError
-                _uiState.value = mapped
-            } finally {
-                if (activeAssistantMsgId == assistantMsgId) {
-                    activeAssistantMsgId = null
-                }
-            }
-        }
-    }
-
-    fun generateAiImage(
-        context: Context,
-        promptText: String,
-        forceRefreshAppCheck: Boolean = false
-    ) {
-        val trimmed = promptText.trim()
-        if (trimmed.isEmpty() || _imageGenState.value is ImageGenUiState.Generating) return
-
-        val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
-        _imageGenState.value = ImageGenUiState.Generating(trimmed)
-        imageGenerationJob = viewModelScope.launch {
-            try {
-                val bitmap = repository.generateImage(
-                    prompt = trimmed,
-                    forceRefreshAppCheck = shouldForceRefresh
-                )
-                lastAttemptFailedAppCheck = false
-                _imageGenState.value = ImageGenUiState.Success(bitmap = bitmap, prompt = trimmed)
-            } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Image generation timed out", e)
-                _imageGenState.value = ImageGenUiState.Error(
-                    message = "Image generation timed out. Check your connection and tap Retry.",
-                    failedPrompt = trimmed
-                )
-            } catch (e: CancellationException) {
-                if (_imageGenState.value is ImageGenUiState.Generating) {
-                    _imageGenState.value = ImageGenUiState.Idle
-                }
-                throw e
-            } catch (e: Throwable) {
-                Log.e(TAG, "Firebase AI image generation failed", e)
-                val mapped = mapErrorToUiState(context, e, trimmed)
-                lastAttemptFailedAppCheck = mapped.isAppCheckError
-                _imageGenState.value = ImageGenUiState.Error(
-                    message = mapped.message,
-                    isAppCheckError = mapped.isAppCheckError,
-                    debugTokenUuid = mapped.debugTokenUuid,
-                    firebaseProjectId = mapped.firebaseProjectId,
-                    firebaseAppId = mapped.firebaseAppId,
-                    failedPrompt = mapped.failedPrompt
-                )
-            }
-        }
-    }
-
-    fun cancelGeneration() {
-        val pendingId = activeAssistantMsgId
-        generationJob?.cancel()
-        generationJob = null
-        if (pendingId != null) {
-            _messages.update { list ->
-                list.mapNotNull { msg ->
-                    if (msg.id == pendingId) {
-                        if (msg.text.isBlank()) null else msg.copy(streaming = false)
-                    } else msg
-                }
-            }
-        }
-        _uiState.value = AiUiState.Idle
-    }
-
-    fun cancelImageGeneration() {
-        imageGenerationJob?.cancel()
-        imageGenerationJob = null
-        if (_imageGenState.value is ImageGenUiState.Generating) {
-            _imageGenState.value = ImageGenUiState.Idle
-        }
-    }
-
-    fun retryLastFailed(context: Context) {
-        val failed = (_uiState.value as? AiUiState.Error)?.failedPrompt ?: return
-        sendPrompt(context, failed, forceRefreshAppCheck = true)
-    }
-
-    fun retryFailedImage(context: Context) {
-        val failed = (_imageGenState.value as? ImageGenUiState.Error)?.failedPrompt ?: return
-        generateAiImage(context, failed, forceRefreshAppCheck = true)
-    }
-
-    fun clearError() {
-        if (_uiState.value is AiUiState.Error) {
-            _uiState.value = AiUiState.Idle
-        }
-    }
-
-    fun clearImageError() {
-        if (_imageGenState.value is ImageGenUiState.Error) {
-            _imageGenState.value = ImageGenUiState.Idle
-        }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        liveSessionJob?.cancel()
-        val session = activeLiveSession
-        activeLiveSession = null
-        if (session != null) {
-            runCatching { session.stopAudioConversation() }
-        }
-    }
-
     private fun mapErrorToUiState(
         context: Context,
         e: Throwable,
@@ -915,6 +781,31 @@ class AiAssistantViewModel(
 
     internal companion object {
         private const val TAG = "AiAssistantVM"
+
+        private val IMAGE_NOUNS = listOf(
+            "image", "photo", "picture", "tasveer", "tasvir", "pic", "poster",
+            "logo", "wallpaper", "drawing", "artwork", "painting"
+        )
+        private val IMAGE_VERBS = listOf(
+            "banao", "bana do", "bana kar", "banado", "make", "create",
+            "generate", "draw", "design karo", "bana"
+        )
+
+        /**
+         * Predictable image-request detection (English + Roman Urdu):
+         * an image noun together with a make/draw verb, e.g.
+         * "image banao", "ek tasveer bana do", "draw a cat photo".
+         * Plain questions about images stay normal chat.
+         */
+        fun isImageRequest(text: String): Boolean {
+            val lower = " ${text.lowercase().trim()} "
+            val hasNoun = IMAGE_NOUNS.any { noun ->
+                lower.contains(" $noun ") || lower.contains(" $noun,") ||
+                    lower.contains(" $noun.") || lower.contains(" $noun:")
+            }
+            if (!hasNoun) return false
+            return IMAGE_VERBS.any { verb -> lower.contains(verb) }
+        }
 
         fun mergeTranscriptSegment(existing: String, incoming: String): String {
             val cur = existing.trim()

@@ -187,7 +187,6 @@ import com.torjanan.tjchatt.ui.theme.TJChattTheme
 import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.AiAssistantViewModel
-import com.torjanan.tjchatt.ui.viewmodel.AiWorkspaceMode
 import com.torjanan.tjchatt.ui.viewmodel.LiveViewModel
 import com.torjanan.tjchatt.ui.viewmodel.MainViewModel
 import com.google.firebase.Firebase
@@ -437,13 +436,8 @@ private fun AuthenticatedTjShell(
 
     val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
     val aiUiState by aiViewModel.uiState.collectAsStateWithLifecycle()
-    val aiSelectedMode by aiViewModel.selectedMode.collectAsStateWithLifecycle()
-    val aiImageGenState by aiViewModel.imageGenState.collectAsStateWithLifecycle()
     val aiAppCheckDiagnostic by aiViewModel.appCheckDiagnostic.collectAsStateWithLifecycle()
     val aiAttachedDoc by aiViewModel.attachedDocument.collectAsStateWithLifecycle()
-    val aiDocMessages by aiViewModel.docMessages.collectAsStateWithLifecycle()
-    val aiDocUiState by aiViewModel.docUiState.collectAsStateWithLifecycle()
-    val aiDocExtractionState by aiViewModel.docExtractionState.collectAsStateWithLifecycle()
     val aiLiveState by aiViewModel.liveState.collectAsStateWithLifecycle()
     val aiSelectedLiveVoice by aiViewModel.selectedLiveVoice.collectAsStateWithLifecycle()
     val aiLiveTranscripts by aiViewModel.liveTranscripts.collectAsStateWithLifecycle()
@@ -1192,14 +1186,6 @@ private fun AuthenticatedTjShell(
                                 onOpenAi = {
                                     navController.navigate(TjRoutes.AI) { launchSingleTop = true }
                                 },
-                                onOpenLiveAi = {
-                                    aiViewModel.selectMode(AiWorkspaceMode.LIVE)
-                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
-                                },
-                                onOpenDocsAi = {
-                                    aiViewModel.selectMode(AiWorkspaceMode.DOCS)
-                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
-                                },
                                 activeLiveStreams = activeLiveStreams,
                                 onWatchLive = openLiveRoom,
                                 onGoLive = {
@@ -1326,14 +1312,6 @@ private fun AuthenticatedTjShell(
                                 },
                                 onOpenProfile = navigateToAuthorProfile,
                                 onOpenConversation = { conv -> openChatById(conv.id) },
-                                onOpenLiveAi = {
-                                    aiViewModel.selectMode(AiWorkspaceMode.LIVE)
-                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
-                                },
-                                onOpenDocsAi = {
-                                    aiViewModel.selectMode(AiWorkspaceMode.DOCS)
-                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
-                                },
                                 onVoiceCall = { friend -> mainViewModel.startCall(friend, "voice") },
                                 onVideoCall = { friend -> mainViewModel.startCall(friend, "video") },
                                 liveCount = activeLiveStreams.size,
@@ -1444,43 +1422,29 @@ private fun AuthenticatedTjShell(
                             AiAssistantScreen(
                                 messages = aiMessages,
                                 uiState = aiUiState,
-                                selectedMode = aiSelectedMode,
-                                imageGenState = aiImageGenState,
-                                appCheckDiagnostic = aiAppCheckDiagnostic,
                                 attachedDoc = aiAttachedDoc,
-                                docMessages = aiDocMessages,
-                                docUiState = aiDocUiState,
-                                docExtractionState = aiDocExtractionState,
                                 liveState = aiLiveState,
                                 selectedLiveVoice = aiSelectedLiveVoice,
                                 liveTranscripts = aiLiveTranscripts,
-                                onSelectMode = { aiViewModel.selectMode(it) },
+                                appCheckDiagnostic = aiAppCheckDiagnostic,
                                 onBack = {
                                     aiViewModel.stopLiveSession()
                                     navController.popBackStack()
                                 },
-                                onSendPrompt = { aiViewModel.sendPrompt(context, it) },
-                                onGenerateImage = { aiViewModel.generateAiImage(context, it) },
-                                onRetryFailed = { aiViewModel.retryLastFailed(context) },
-                                onRetryImageFailed = { aiViewModel.retryFailedImage(context) },
-                                onVerifyAppCheck = { aiViewModel.refreshAppCheckDiagnostic(context, forceRefresh = true) },
-                                onCancel = { aiViewModel.cancelGeneration() },
-                                onCancelImage = { aiViewModel.cancelImageGeneration() },
+                                onSendPrompt = { prompt, forceImage ->
+                                    aiViewModel.sendPrompt(context, prompt, forceImage = forceImage)
+                                },
                                 onAttachDocumentUri = { aiViewModel.attachDocumentFromUri(context, it) },
                                 onClearDocument = { aiViewModel.clearAttachedDocument() },
-                                onAskAboutDoc = { aiViewModel.askAboutDocument(context, it) },
                                 onExtractDocData = { aiViewModel.extractStructuredDataFromDocument(context) },
                                 onSelectLiveVoice = { aiViewModel.selectLiveVoice(it) },
                                 onStartLive = { aiViewModel.startLiveSession(context) },
                                 onStopLive = { aiViewModel.stopLiveSession() },
-                                onSendLiveText = { aiViewModel.sendLiveTextMessage(context, it) },
                                 onClearLiveTranscripts = { aiViewModel.clearLiveTranscripts() },
-                                onRetryDocFailed = { aiViewModel.retryFailedDoc(context) },
-                                onCancelDoc = { aiViewModel.cancelDocAnalysis() },
+                                onRetryFailed = { aiViewModel.retryLastFailed(context) },
+                                onVerifyAppCheck = { aiViewModel.refreshAppCheckDiagnostic(context, forceRefresh = true) },
+                                onCancel = { aiViewModel.cancelGeneration() },
                                 onDismissError = { aiViewModel.clearError() },
-                                onDismissImageError = { aiViewModel.clearImageError() },
-                                onDismissDocError = { aiViewModel.clearDocError() },
-                                onDismissDocExtractionError = { aiViewModel.clearDocExtractionError() },
                                 onDismissLiveError = { aiViewModel.clearLiveError() }
                             )
                         }
@@ -2066,25 +2030,14 @@ private fun AuthenticatedTjShell(
                         restoreState = true
                     }
                 },
-                onOpenAiStudio = {
+                onOpenAi = {
                     showCreateHubSheet = false
-                    aiViewModel.selectMode(AiWorkspaceMode.IMAGE_GEN)
                     navController.navigate(TjRoutes.AI) { launchSingleTop = true }
                 },
                 onGoLive = {
                     showCreateHubSheet = false
                     navController.navigate(TjRoutes.GO_LIVE) { launchSingleTop = true }
                 },
-                onOpenLiveAi = {
-                    showCreateHubSheet = false
-                    aiViewModel.selectMode(AiWorkspaceMode.LIVE)
-                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
-                },
-                onOpenDocsAi = {
-                    showCreateHubSheet = false
-                    aiViewModel.selectMode(AiWorkspaceMode.DOCS)
-                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
-                }
             )
         }
 
@@ -2125,10 +2078,8 @@ private fun CreateUniverseBottomSheet(
     onCreateStory: () -> Unit,
     onUploadVideo: () -> Unit,
     onCreateReel: () -> Unit,
-    onOpenAiStudio: () -> Unit,
-    onGoLive: () -> Unit,
-    onOpenLiveAi: () -> Unit,
-    onOpenDocsAi: () -> Unit
+    onOpenAi: () -> Unit,
+    onGoLive: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
@@ -2150,7 +2101,7 @@ private fun CreateUniverseBottomSheet(
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Go LIVE, share HD stories, posts, reels, videos, live voice AI, or analyze docs",
+                text = "Go LIVE, share HD stories, posts, reels, videos, or chat with TJ AI",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -2163,22 +2114,6 @@ private fun CreateUniverseBottomSheet(
                 accentColor = LiveCrimson,
                 testTag = "create_hub_go_live",
                 onClick = onGoLive
-            )
-            CreateHubActionTile(
-                title = "TJ Live AI Voice",
-                subtitle = "Start a real-time Gemini Live voice session with live captions",
-                icon = Icons.Filled.GraphicEq,
-                accentColor = EmeraldPrimary,
-                testTag = "create_hub_live_ai",
-                onClick = onOpenLiveAi
-            )
-            CreateHubActionTile(
-                title = "Analyze Docs & Files",
-                subtitle = "Upload PDF, Word, Excel, or PowerPoint for summaries & Q&A",
-                icon = Icons.Filled.Description,
-                accentColor = SkyCyan,
-                testTag = "create_hub_docs_ai",
-                onClick = onOpenDocsAi
             )
             CreateHubActionTile(
                 title = "Create Post",
@@ -2213,12 +2148,12 @@ private fun CreateUniverseBottomSheet(
                 onClick = onCreateReel
             )
             CreateHubActionTile(
-                title = "TJ AI Image & Creative Studio",
-                subtitle = "Generate artwork or chat with TJ AI",
+                title = "TJ AI",
+                subtitle = "Ek hi chat — image, document, voice sab yahin",
                 icon = Icons.Filled.AutoAwesome,
                 accentColor = RoyalPurple,
                 testTag = "create_hub_ai",
-                onClick = onOpenAiStudio
+                onClick = onOpenAi
             )
         }
     }

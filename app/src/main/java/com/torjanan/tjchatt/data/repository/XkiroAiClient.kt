@@ -90,10 +90,60 @@ class XkiroAiClient(
         }
     }
 
+    /**
+     * Image generation via Worker `POST /ai/image` (xKiro SenseNova free
+     * allowance, capped server-side). Returns the generated image CDN URL.
+     * The Worker polls the async xKiro job, so this call can take a while.
+     */
+    suspend fun generateImage(firebaseIdToken: String, prompt: String): String =
+        withContext(Dispatchers.IO) {
+            val url = deriveAiImageUrl(endpointProvider())
+            if (url.isBlank()) {
+                throw XkiroAiException(0, "AI_NOT_CONFIGURED", "AI Worker endpoint is not configured.")
+            }
+            val payload = JSONObject().put("prompt", prompt.take(1000)).toString()
+            val request = Request.Builder()
+                .url(url)
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .header("Authorization", "Bearer $firebaseIdToken")
+                .header("Accept", "application/json")
+                .build()
+            imageHttpClient.newCall(request).execute().use { response ->
+                val bodyText = response.body?.string().orEmpty()
+                val json = runCatching { JSONObject(bodyText) }.getOrNull()
+                if (!response.isSuccessful) {
+                    throw XkiroAiException(
+                        statusCode = response.code,
+                        code = json?.optString("code").orEmpty(),
+                        message = json?.optString("error")?.takeIf { it.isNotBlank() }
+                            ?: "Image nahi ban saki. Dobara try karo."
+                    )
+                }
+                val imageUrl = json?.optString("imageUrl").orEmpty()
+                if (!imageUrl.startsWith("https://")) {
+                    throw XkiroAiException(response.code, "AI_EMPTY", "Image nahi ban saki. Dobara try karo.")
+                }
+                imageUrl
+            }
+        }
+
+    private val imageHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(150, TimeUnit.SECONDS)
+            .callTimeout(160, TimeUnit.SECONDS)
+            .build()
+    }
+
     companion object {
         fun deriveAiChatUrl(rawTurnEndpoint: String): String {
             val base = CloudinaryUploadClient.deriveWorkerBaseUrl(rawTurnEndpoint)
             return if (base.isEmpty()) "" else "$base/ai/chat"
+        }
+
+        fun deriveAiImageUrl(rawTurnEndpoint: String): String {
+            val base = CloudinaryUploadClient.deriveWorkerBaseUrl(rawTurnEndpoint)
+            return if (base.isEmpty()) "" else "$base/ai/image"
         }
     }
 }
