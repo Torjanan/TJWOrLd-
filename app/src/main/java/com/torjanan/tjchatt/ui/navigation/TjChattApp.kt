@@ -203,7 +203,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 object TjRoutes {
     const val FEED = "feed"
     const val INBOX = "inbox"
-        const val EXPLORE = "explore"
+    const val CHATS = "chats"
+    const val EXPLORE = "explore"
     const val CALLS = "calls"
     const val FRIENDS = "friends"
     const val AI = "ai"

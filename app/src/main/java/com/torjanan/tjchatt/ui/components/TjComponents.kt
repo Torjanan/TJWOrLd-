@@ -1320,7 +1320,8 @@ fun PostCard(
                 Surface(
                     onClick = onCommentClick,
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    color = RoyalPurple.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(VioletNeon.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -1329,7 +1330,7 @@ fun PostCard(
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = "Comment on post",
-                            tint = SkyCyan,
+                            tint = VioletNeon,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1346,7 +1347,8 @@ fun PostCard(
                 Surface(
                     onClick = onShareClick,
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    color = RoyalPurple.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(VioletNeon.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -1355,7 +1357,7 @@ fun PostCard(
                         Icon(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = "Share post",
-                            tint = EmeraldPrimary,
+                            tint = CosmicPink,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
