@@ -48,3 +48,10 @@ To enable (Abdul, phone browser, ~2 minutes):
 
 Note: daily counters are per-Worker-isolate best-effort (same as the existing
 minute rate limits); the xKiro key cap is the exact enforcement.
+
+## Auto deploy (Workers Builds)
+
+Connected 2026-12-24: Cloudflare Workers Builds watches `main` for changes under
+`backend/turn-token-service/` and deploys with `npx wrangler deploy --keep-vars`
+(existing dashboard variables/secrets are preserved). Pushing Worker changes to
+GitHub main is enough — no manual dashboard paste needed.
