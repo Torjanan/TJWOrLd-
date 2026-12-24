@@ -98,11 +98,11 @@ import kotlin.math.sin
 
 // Next-Gen Spatial Enchanted Universe Palette
 private val VoidObsidian = Color(0xFF04060E)
-private val VividCyan = Color(0xFF00F0FF)
-private val VividAqua = Color(0xFF2CEAA3)
+private val VividCyan = Color(0xFFB79CFF)
+private val VividAqua = Color(0xFF818CF8)
 private val VividPurple = Color(0xFF9D4EDD)
 private val VividMagenta = Color(0xFFFF38B8)
-private val VividGold = Color(0xFFFFD84D)
+private val VividGold = Color(0xFFE879F9)
 private val SoftWhite = Color(0xFFF8FAFC)
 
 private val RopeShadow = Color(0xFF2C1909)
@@ -116,7 +116,7 @@ private val RopeHighlight = Color(0xFFFFE49E)
  * spatial glass medallion and hanging TJWOrLd typography.
  */
 @Composable
-fun SplashScreen() {
+fun SplashScreen(onSkip: () -> Unit = {}) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var isLifecycleActive by remember { mutableStateOf(true) }
     DisposableEffect(lifecycleOwner) {
@@ -158,10 +158,23 @@ fun SplashScreen() {
         shimmer = 0f
     }
 
+    // Dream-world entry: portal zoom-in, tap anywhere to skip instantly.
+    var portalStarted by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { portalStarted = true }
+    val portal by animateFloatAsState(
+        targetValue = if (portalStarted) 1f else 0f,
+        animationSpec = tween(1400, easing = LinearEasing),
+        label = "dream_portal"
+    )
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(VoidObsidian),
+            .background(VoidObsidian)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onSkip() }
+            .testTag("splash_dream_entry"),
         contentAlignment = Alignment.Center
     ) {
         // 3D Photorealistic Enchanted Fantasy Tree Backdrop
@@ -190,6 +203,7 @@ fun SplashScreen() {
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawAmbientFireflies(shimmerPhase = shimmer)
+            drawDreamShootingStar(phase = shimmer)
         }
 
         Column(
@@ -198,6 +212,7 @@ fun SplashScreen() {
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 24.dp)
+                .scale(0.82f + 0.18f * portal)
         ) {
             IlluminatedPersonalMedallion(
                 size = 128.dp,
@@ -214,7 +229,7 @@ fun SplashScreen() {
             EnchantedPrismUnderline(modifier = Modifier.width(172.dp))
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "NEXT-GEN SOCIAL UNIVERSE",
+                text = "TJ CHATT • DIGITAL UNIVERSE",
                 fontFamily = PlusJakartaFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp,
@@ -1204,4 +1219,27 @@ private fun DrawScope.drawAmbientFireflies(shimmerPhase: Float) {
             center = pt
         )
     }
+}
+
+/** Occasional dream-world shooting star: one soft streak per shimmer cycle. */
+private fun DrawScope.drawDreamShootingStar(phase: Float) {
+    val cycle = (phase / (2.0 * PI).toFloat()).coerceIn(0f, 1f)
+    if (cycle < 0.55f || cycle > 0.8f) return
+    val t = (cycle - 0.55f) / 0.25f
+    val startX = size.width * (0.15f + 0.55f * t)
+    val startY = size.height * (0.10f + 0.16f * t)
+    val tail = size.width * 0.22f
+    val alpha = (1f - t) * 0.85f
+    drawLine(
+        brush = Brush.linearGradient(
+            colors = listOf(Color.Transparent, Color.White.copy(alpha = alpha)),
+            start = Offset(startX - tail, startY - tail * 0.35f),
+            end = Offset(startX, startY)
+        ),
+        start = Offset(startX - tail, startY - tail * 0.35f),
+        end = Offset(startX, startY),
+        strokeWidth = 2.2f,
+        cap = StrokeCap.Round
+    )
+    drawCircle(Color.White.copy(alpha = alpha), radius = 2.6f, center = Offset(startX, startY))
 }

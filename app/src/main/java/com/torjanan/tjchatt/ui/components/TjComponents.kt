@@ -326,6 +326,17 @@ fun SpatialBackdrop(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    // Dream-world ambience: very slow aurora drift + faint sparkle stars.
+    val auroraTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "dream_aurora")
+    val auroraPhase by auroraTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(24000, easing = androidx.compose.animation.core.LinearEasing),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "dream_aurora_phase"
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -342,10 +353,10 @@ fun SpatialBackdrop(
                             ElectricBlue.copy(alpha = 0.05f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.14f, h * 0.12f),
+                        center = Offset(w * (0.10f + 0.10f * auroraPhase), h * 0.12f),
                         radius = w * 0.72f
                     ),
-                    center = Offset(w * 0.14f, h * 0.12f),
+                    center = Offset(w * (0.10f + 0.10f * auroraPhase), h * 0.12f),
                     radius = w * 0.72f
                 )
                 drawCircle(
@@ -373,11 +384,18 @@ fun SpatialBackdrop(
                     center = Offset(w * 0.25f, h * 0.88f),
                     radius = w * 0.60f
                 )
+                // Faint dream sparkles (fixed pseudo-random field, twinkle by phase)
+                for (i in 0 until 26) {
+                    val sx = ((i * 137) % 100) / 100f * w
+                    val sy = ((i * 89) % 100) / 100f * h
+                    val tw = 0.10f + 0.14f * kotlin.math.abs(kotlin.math.sin(auroraPhase * 6.28f + i))
+                    drawCircle(Color.White.copy(alpha = tw), radius = 1.4f, center = Offset(sx, sy))
+                }
             } else {
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            SkyCyan.copy(alpha = 0.08f),
+                            VioletNeon.copy(alpha = 0.08f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.85f, h * 0.10f),

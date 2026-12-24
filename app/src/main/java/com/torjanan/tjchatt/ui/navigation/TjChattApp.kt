@@ -276,14 +276,14 @@ fun TjChattRoot(
             onUnauthenticated = {},
             scope = scope
         )
-        delay(900L)
+        delay(1800L)
         splashComplete = true
     }
 
     CompositionLocalProvider(LocalAppStrings provides stringsForLanguage(localPrefs.language)) {
         TJChattTheme(darkTheme = localPrefs.darkMode) {
             if (!splashComplete) {
-                SplashScreen()
+                SplashScreen(onSkip = { splashComplete = true })
             } else {
                 val user = currentUser
                 if (user == null) {
