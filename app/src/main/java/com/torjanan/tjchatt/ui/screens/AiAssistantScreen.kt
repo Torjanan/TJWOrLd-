@@ -89,6 +89,7 @@ import com.torjanan.tjchatt.core.DocumentParserHelper
 import com.torjanan.tjchatt.core.UploadedDocFile
 import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
+import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
