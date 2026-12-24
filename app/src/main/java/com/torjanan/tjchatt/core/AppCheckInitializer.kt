@@ -77,6 +77,13 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 appCheckFactoryInstalled = true
                 Log.d(TAG, "DebugAppCheckProviderFactory installed.")
             } else if (!appCheckFactoryInstalled) {
+                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                    DebugAppCheckProviderFactory.getInstance()
+                )
+                appCheckFactoryInstalled = true
+                Log.d(TAG, "DebugAppCheckProviderFactory installed.")
+            }
+        } else if (!appCheckFactoryInstalled) {
             // Console registration for com.torjanan.tjchatt is Play Integrity.
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
                 PlayIntegrityAppCheckProviderFactory.getInstance()
