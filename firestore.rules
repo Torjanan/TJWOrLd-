@@ -138,6 +138,99 @@ service cloud.firestore {
          data.coverUrl.matches('^https://res\\.cloudinary\\.com/\\S+/image/upload/\\S*tj_chatt/images/\\S+$'));
     }
 
+    // Avatar source lock: a profile avatar may only be our Cloudinary
+    // image delivery shape (signed tj_chatt/images/<uid>/ upload) or the
+    // Google account photo (googleusercontent). Empty = no avatar. This is
+    // enforced on profile create and on avatarUrl change only, so a legacy
+    // avatar value never blocks unrelated profile/counter updates.
+    function isValidAvatarSource(value) {
+      return value is string && value.size() <= 1000 &&
+             (value == '' ||
+              value.matches('^https://res\\.cloudinary\\.com/\\S+/image/upload/\\S*tj_chatt/images/\\S+$') ||
+              value.matches('^https://[a-zA-Z0-9-]+\\.googleusercontent\\.com/\\S+$'));
+    }
+
+    // Denormalized avatar copies (authorAvatarUrl etc.): empty or https
+    // only. The source profile avatar itself is locked by
+    // isValidAvatarSource and identity locks tie copies to the profile.
+    function isValidAvatarCopy(data, field) {
+      let value = data.get(field, '');
+      return value is string && value.size() <= 1000 &&
+             (value == '' || value.matches('^https://\\S+$'));
+    }
+
+    // Video delivery lock: only our Cloudinary video shape under the
+    // author's own tj_chatt/videos/<authorId>/ folder (signed upload), so a
+    // video/reel/story cannot point playback at an arbitrary host
+    // (tracking / IP leak) or at another user's asset. Enforced on create;
+    // updates already pin videoUrl == existing, so legacy docs keep working.
+    function isValidOwnVideoUrl(data) {
+      return data.videoUrl is string && data.videoUrl.size() >= 8 &&
+             data.videoUrl.size() <= 2048 &&
+             data.videoUrl.matches('^https://res\\.cloudinary\\.com/\\S+/video/upload/\\S*tj_chatt/videos/' + data.authorId + '/\\S+$');
+    }
+
+    function isValidOwnThumbnailUrl(data) {
+      return !('thumbnailUrl' in data) || data.thumbnailUrl == '' ||
+             (data.thumbnailUrl is string && data.thumbnailUrl.size() >= 8 &&
+              data.thumbnailUrl.size() <= 2048 &&
+              (data.thumbnailUrl.matches('^https://res\\.cloudinary\\.com/\\S+/(image|video)/upload/\\S*tj_chatt/videos/' + data.authorId + '/\\S+$') ||
+               data.thumbnailUrl.matches('^https://res\\.cloudinary\\.com/\\S+/image/upload/\\S*tj_chatt/images/' + data.authorId + '/\\S+$')));
+    }
+
+    // Base64 media is legacy-read-only: the app uploads to Cloudinary and
+    // never writes new base64 (verified in repositories; it only clears
+    // avatarBase64). New docs must carry the field absent or empty; legacy
+    // docs keep the value readable and counter updates still pass because
+    // this is only checked on create / on the field actually changing.
+    function noNewBase64(data, field) {
+      return data.get(field, '') == '';
+    }
+
+    // Notification body template lock, per type, mirroring the exact
+    // bodies the app writes (Social/Chat/Video/Reels/Live repositories).
+    // Fixed-template types must match senderName + fixed suffix exactly;
+    // caption/comment/message types are anchored patterns with the same
+    // length caps the app applies, so a notification cannot carry
+    // arbitrary spam/link text into someone's inbox.
+    function isValidNotificationBody(data) {
+      return
+        (data.type == 'like' &&
+         data.body in [data.senderName + ' reacted 🌸 to your post',
+                       data.senderName + ' reacted 🌼 to your post',
+                       data.senderName + ' reacted 🌺 to your post',
+                       data.senderName + ' reacted 🥀 to your post']) ||
+        (data.type == 'video_like' &&
+         data.body.split(' reacted ')[0] == data.senderName &&
+         data.body.matches('^[\\s\\S]{1,60} reacted (🌸|🌼|🌺|🥀) to your video "[\\s\\S]{0,40}"$')) ||
+        (data.type == 'reel_like' &&
+         data.body.split(' reacted ')[0] == data.senderName &&
+         data.body.matches('^[\\s\\S]{1,60} reacted (🌸|🌼|🌺|🥀) to your Reel "[\\s\\S]{0,40}"$')) ||
+        (data.type == 'comment' &&
+         data.body.split(' commented: ')[0] == data.senderName &&
+         data.body.matches('^[\\s\\S]{1,60} commented: [\\s\\S]{1,80}$')) ||
+        (data.type == 'video_comment' &&
+         data.body.split(' commented on your video: ')[0] == data.senderName &&
+         data.body.matches('^[\\s\\S]{1,60} commented on your video: [\\s\\S]{1,70}$')) ||
+        (data.type == 'reel_comment' &&
+         data.body.split(' commented on your Reel: ')[0] == data.senderName &&
+         data.body.matches('^[\\s\\S]{1,60} commented on your Reel: [\\s\\S]{1,70}$')) ||
+        // Message: anchored "Name: preview" pattern only (a display name
+        // may itself contain ': ', so no split-name equality here).
+        (data.type == 'message' &&
+         data.body.matches('^[\\s\\S]{1,60}: [\\s\\S]{1,80}$')) ||
+        (data.type == 'call' && data.body == data.senderName + ' is calling you') ||
+        (data.type == 'friend_request' &&
+         data.body == data.senderName + ' sent you a friend request') ||
+        (data.type == 'friend_accepted' &&
+         data.body == data.senderName + ' accepted your friend request') ||
+        (data.type == 'live_cohost' &&
+         data.body == data.senderName + ' accepted your guest request') ||
+        // live_started body is the stream title; it is bound to the real
+        // stream doc in the notification create rule below.
+        (data.type == 'live_started' && data.body.size() >= 1 && data.body.size() <= 100);
+    }
+
     // sharesCount +1 only when this user's share marker doc is created in
     // the same batch/transaction (one counted share per user).
     function shareDeltaOk(before, after, sharePath) {
@@ -336,7 +429,7 @@ service cloud.firestore {
               (data.nameLower is string &&
                data.nameLower == data.displayName.lower())) &&
              data.bio is string && data.bio.size() <= 220 &&
-             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 1000)) &&
+             isValidAvatarCopy(data, 'avatarUrl') &&
              (!('avatarBase64' in data) || (data.avatarBase64 is string && data.avatarBase64.size() <= 160000)) &&
              data.visibility == 'public' &&
              data.verifiedBadge is bool &&
@@ -363,7 +456,7 @@ service cloud.firestore {
       return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
              data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
-             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 1000)) &&
+             isValidAvatarCopy(data, 'authorAvatarUrl') &&
              data.content is string && data.content.size() <= 2000 &&
              isValidPhotoUrl(data) &&
              (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 160000)) &&
@@ -393,7 +486,7 @@ service cloud.firestore {
     function isValidStory(data) {
       return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
-             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 1000)) &&
+             isValidAvatarCopy(data, 'authorAvatarUrl') &&
              data.caption is string && data.caption.size() <= 300 &&
              data.backgroundHex is string && data.backgroundHex.size() == 7 &&
              isValidPhotoUrl(data) &&
@@ -505,7 +598,7 @@ service cloud.firestore {
       return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
              data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
-             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 1000)) &&
+             isValidAvatarCopy(data, 'authorAvatarUrl') &&
              data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 120 &&
              data.description is string && data.description.size() <= 1000 &&
              data.videoUrl is string && data.videoUrl.size() >= 8 && data.videoUrl.size() <= 2048 && data.videoUrl.matches('^https://.*') &&
@@ -539,7 +632,7 @@ service cloud.firestore {
       return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
              data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
-             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 1000)) &&
+             isValidAvatarCopy(data, 'authorAvatarUrl') &&
              data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 150 &&
              (!('musicTitle' in data) || (data.musicTitle is string && data.musicTitle.size() <= 80)) &&
              (!('musicArtist' in data) || (data.musicArtist is string && data.musicArtist.size() <= 60)) &&
@@ -593,7 +686,7 @@ service cloud.firestore {
       return data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
              data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 60 &&
              data.hostHandle is string && data.hostHandle.size() >= 1 && data.hostHandle.size() <= 32 &&
-             (!('hostAvatarUrl' in data) || (data.hostAvatarUrl is string && data.hostAvatarUrl.size() <= 1000)) &&
+             isValidAvatarCopy(data, 'hostAvatarUrl') &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
              data.category is string && data.category.size() >= 1 && data.category.size() <= 32 &&
              (!('coverBase64' in data) || (data.coverBase64 is string && data.coverBase64.size() <= 160000)) &&
@@ -631,7 +724,7 @@ service cloud.firestore {
              data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
              data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
-             (!('authorAvatarUrl' in data) || (data.authorAvatarUrl is string && data.authorAvatarUrl.size() <= 1000)) &&
+             isValidAvatarCopy(data, 'authorAvatarUrl') &&
              data.text is string && data.text.size() >= 1 && data.text.size() <= 300 &&
              data.commentType in ['chat', 'gift', 'system'] &&
              (!('giftName' in data) || (data.giftName is string && data.giftName.size() <= 40)) &&
@@ -649,7 +742,7 @@ service cloud.firestore {
              data.hostId != data.requesterId &&
              data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 60 &&
              data.requesterHandle is string && data.requesterHandle.size() >= 1 && data.requesterHandle.size() <= 32 &&
-             (!('requesterAvatarUrl' in data) || (data.requesterAvatarUrl is string && data.requesterAvatarUrl.size() <= 1000)) &&
+             isValidAvatarCopy(data, 'requesterAvatarUrl') &&
              data.status in ['pending', 'accepted', 'declined', 'removed'] &&
              data.micMuted is bool &&
              (!('offerSdp' in data) || (data.offerSdp is string && data.offerSdp.size() <= 64000)) &&
@@ -664,7 +757,7 @@ service cloud.firestore {
              data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
              data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 32 &&
-             (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 1000)) &&
+             isValidAvatarCopy(data, 'avatarUrl') &&
              isValidTimestamp(data.joinedAt) &&
              isValidTimestamp(data.lastActiveAt);
     }
@@ -733,6 +826,8 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['userId', 'displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'visibility', 'verifiedBadge', 'onlineStatus', 'friendsCount', 'followersCount', 'followingCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'visibility', 'verifiedBadge', 'onlineStatus', 'friendsCount', 'followersCount', 'followingCount', 'createdAt', 'updatedAt']) &&
+                       isValidAvatarSource(incoming().get('avatarUrl', '')) &&
+                       noNewBase64(incoming(), 'avatarBase64') &&
                        isValidPublicProfile(incoming()) &&
                        // Handle must be claimed for this uid in the same
                        // transaction (handles/{handleLower}).
@@ -761,6 +856,10 @@ service cloud.firestore {
                         !exists(/databases/$(database)/documents/handles/$(existing().handleLower)) ||
                         get(/databases/$(database)/documents/handles/$(existing().handleLower)).data.uid != request.auth.uid ||
                         !existsAfter(/databases/$(database)/documents/handles/$(existing().handleLower))) &&
+                       (!incoming().diff(existing()).affectedKeys().hasAny(['avatarUrl']) ||
+                        isValidAvatarSource(incoming().get('avatarUrl', ''))) &&
+                       (!incoming().diff(existing()).affectedKeys().hasAny(['avatarBase64']) ||
+                        incoming().get('avatarBase64', '') == '') &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'onlineStatus', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
@@ -810,6 +909,11 @@ service cloud.firestore {
                        incoming().postId == existing().postId &&
                        incoming().createdAt == existing().createdAt &&
                        isValidHeartReaction(incoming().reaction) &&
+                       // No updatedAt-only bump: the reaction itself must
+                       // change, so a liked doc cannot be re-freshened to
+                       // replay a reaction push.
+                       incoming().reaction != existing().get('reaction', 'red') &&
+                       incoming().get('updatedAt', request.time) == request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(postId) && request.auth.uid == userId;
@@ -833,6 +937,11 @@ service cloud.firestore {
                        incoming().videoId == existing().videoId &&
                        incoming().createdAt == existing().createdAt &&
                        isValidHeartReaction(incoming().reaction) &&
+                       // No updatedAt-only bump: the reaction itself must
+                       // change, so a liked doc cannot be re-freshened to
+                       // replay a reaction push.
+                       incoming().reaction != existing().get('reaction', 'red') &&
+                       incoming().get('updatedAt', request.time) == request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(videoId) && request.auth.uid == userId;
@@ -856,6 +965,11 @@ service cloud.firestore {
                        incoming().reelId == existing().reelId &&
                        incoming().createdAt == existing().createdAt &&
                        isValidHeartReaction(incoming().reaction) &&
+                       // No updatedAt-only bump: the reaction itself must
+                       // change, so a liked doc cannot be re-freshened to
+                       // replay a reaction push.
+                       incoming().reaction != existing().get('reaction', 'red') &&
+                       incoming().get('updatedAt', request.time) == request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(reelId) && request.auth.uid == userId;
@@ -950,6 +1064,9 @@ service cloud.firestore {
                           get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.hostId == incoming().senderId &&
                           existsAfter(/databases/$(database)/documents/live_streams/$(incoming().targetId)/guest_requests/$(incoming().recipientId)) &&
                           getAfter(/databases/$(database)/documents/live_streams/$(incoming().targetId)/guest_requests/$(incoming().recipientId)).data.status == 'accepted'))) &&
+                       isValidNotificationBody(incoming()) &&
+                       (incoming().type != 'live_started' ||
+                        get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.title == incoming().body) &&
                        incoming().keys().hasAll(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'read', 'createdAt']) &&
                        incoming().keys().hasOnly(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'targetId', 'eventId', 'read', 'createdAt']) &&
                        ownIdentityMatches(incoming().senderName, '', '') &&
@@ -994,6 +1111,7 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'content', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoUrl', 'photoBase64', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
+                       noNewBase64(incoming(), 'photoBase64') &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidPost(incoming());
 
@@ -1002,6 +1120,8 @@ service cloud.firestore {
                        incoming().authorId == existing().authorId &&
                        incoming().createdAt == existing().createdAt && (
                          (existing().authorId == request.auth.uid &&
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['photoBase64']) ||
+                           incoming().get('photoBase64', '') == '') &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['content', 'photoUrl', 'photoBase64', 'visibility', 'updatedAt'])) ||
                          (existing().visibility == 'public' &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'updatedAt']) &&
@@ -1072,6 +1192,7 @@ service cloud.firestore {
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'description', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
+                       isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidVideoPost(incoming());
 
@@ -1082,6 +1203,8 @@ service cloud.firestore {
                        incoming().videoUrl == existing().videoUrl &&
                        incoming().createdAt == existing().createdAt && (
                          (existing().authorId == request.auth.uid &&
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['thumbnailUrl']) ||
+                           isValidOwnThumbnailUrl(incoming())) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'description', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'updatedAt'])) ||
                          (existing().visibility == 'public' &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'updatedAt']) &&
@@ -1153,6 +1276,7 @@ service cloud.firestore {
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
+                       isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidReel(incoming());
 
@@ -1163,6 +1287,8 @@ service cloud.firestore {
                        incoming().videoUrl == existing().videoUrl &&
                        incoming().createdAt == existing().createdAt && (
                          (existing().authorId == request.auth.uid &&
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['thumbnailUrl']) ||
+                           isValidOwnThumbnailUrl(incoming())) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'musicTitle', 'musicArtist', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'updatedAt'])) ||
                          (existing().visibility == 'public' &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'updatedAt']) &&
@@ -1235,6 +1361,10 @@ service cloud.firestore {
                          'photoUrl', 'photoBase64', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath',
                          'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'viewersCount', 'createdAt'
                        ]) &&
+                       noNewBase64(incoming(), 'photoBase64') &&
+                       (!('videoUrl' in incoming()) || incoming().videoUrl == '' ||
+                        isValidOwnVideoUrl(incoming())) &&
+                       isValidOwnThumbnailUrl(incoming()) &&
                        ownIdentityMatches(incoming().authorName, '', incoming().get('authorAvatarUrl', '')) &&
                        isValidStory(incoming());
 
@@ -1336,6 +1466,11 @@ service cloud.firestore {
                        // creator, nor someone the creator blocked (index
                        // limits in conversationCreateBlockOk).
                        conversationCreateBlockOk(incoming().participantUids) &&
+                       // lastMessage* can only ever name the writer, at
+                       // write time (no forged sender / backdated bump).
+                       incoming().lastMessageSenderId == request.auth.uid &&
+                       (!('lastMessageAt' in incoming()) ||
+                        incoming().lastMessageAt == request.time) &&
                        isValidConversation(incoming());
 
       allow update: if isSignedIn() && isValidId(conversationId) &&
@@ -1344,7 +1479,14 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().groupChat == existing().groupChat &&
                        isValidConversation(incoming()) && (
-                         incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'typingUids', 'updatedAt']) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'typingUids', 'updatedAt']) &&
+                          // Changing lastMessage* requires naming yourself
+                          // as sender with lastMessageAt == request.time;
+                          // typing-only updates leave lastMessage* alone.
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt']) ||
+                           (incoming().lastMessageSenderId == request.auth.uid &&
+                            'lastMessageAt' in incoming() &&
+                            incoming().lastMessageAt == request.time))) ||
                          (existing().groupChat == true &&
                           request.auth.uid in incoming().participantUids &&
                           incoming().participantUids.hasAll(existing().participantUids) &&
@@ -1368,6 +1510,8 @@ service cloud.firestore {
                          request.auth.uid in incoming().participantUids &&
                          incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'participantUids', 'createdAt']) &&
                          incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioUrl', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'createdAt']) &&
+                         noNewBase64(incoming(), 'photoBase64') &&
+                         noNewBase64(incoming(), 'audioBase64') &&
                          ownIdentityMatches(incoming().senderName, '', '') &&
                          isValidMessage(incoming()) &&
                          incoming().participantUids == get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids &&
@@ -1511,6 +1655,7 @@ service cloud.firestore {
                        incoming().pinnedCommentId == '' &&
                        incoming().pinnedCommentText == '' &&
                        incoming().pinnedCommentAuthor == '' &&
+                       noNewBase64(incoming(), 'coverBase64') &&
                        ownIdentityMatches(incoming().hostName, incoming().hostHandle, incoming().get('hostAvatarUrl', '')) &&
                        isValidLiveStream(incoming());
 
@@ -1533,6 +1678,8 @@ service cloud.firestore {
                           incoming().peakViewerCount == existing().peakViewerCount &&
                           (incoming().viewerCount == existing().viewerCount ||
                            (incoming().status == 'ended' && incoming().viewerCount == 0)) &&
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['coverBase64']) ||
+                           incoming().get('coverBase64', '') == '') &&
                           // S6: changing the pin must bind it to a real
                           // comment (id+text+author) or clear it. Unchanged
                           // pin never blocks other host updates (e.g. end).
@@ -1637,10 +1784,17 @@ service cloud.firestore {
                          incoming().requesterId == existing().requesterId &&
                          incoming().createdAt == existing().createdAt && (
                            (request.auth.uid == existing().hostId &&
+                            (incoming().status == existing().status ||
+                             incoming().status in ['accepted', 'declined', 'removed']) &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'micMuted', 'offerSdp', 'updatedAt'])) ||
                            (request.auth.uid == existing().requesterId &&
                             !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds) &&
-                            incoming().status in ['pending', 'accepted', 'removed'] &&
+                            // Requester can only (re-)request or leave:
+                            // 'accepted'/'declined' are host-only decisions.
+                            // Status-unchanged updates (mic/answerSdp while
+                            // accepted) stay allowed.
+                            (incoming().status == existing().status ||
+                             incoming().status in ['pending', 'removed']) &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'micMuted', 'answerSdp', 'updatedAt']))
                          );
 

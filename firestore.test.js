@@ -1982,7 +1982,7 @@ test("S3 notification lock: fake/repeat notification fails, real event succeeds 
   });
   const notif = (extra = {}) => ({
     recipientId: ALICE_UID, senderId: BOB_UID, senderName: "Bob", type: "like",
-    title: "New Like", body: "Bob reacted to your post", targetId: "post_s3",
+    title: "New Like", body: "Bob reacted 🌸 to your post", targetId: "post_s3",
     eventId: "post_s3", read: false, createdAt: serverTs(), ...extra,
   });
   const ref = bobDb.collection("users").doc(ALICE_UID).collection("notifications");
@@ -2271,4 +2271,330 @@ test("S6 LIVE lock: system comment host-only, pin bound to real comment", async 
     pinnedCommentId: "", pinnedCommentText: "", pinnedCommentAuthor: "",
     updatedAt: serverTs(),
   }));
+});
+
+// --- Audit fixes (2026-12-26): lastMessage lock, LIVE guest self-accept,
+// --- reaction bump, Cloudinary URL/avatar shape, notification body
+// --- templates, base64 write ban (legacy read/update still works).
+async function seedAudit() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const prof = (uid, name, handle) =>
+      db.collection("public_profiles").doc(uid).set({
+        ...profilePayload(uid, name, handle),
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+    await prof(ALICE_UID, "Alice Khan", "@alice");
+    await prof(BOB_UID, "Bob", "@bob");
+  });
+}
+
+test("Audit conversation: lastMessage sender/time lock, typing still works", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const conv = (uid, sender) => ({
+    title: "", groupChat: false, participantUids: [ALICE_UID, BOB_UID],
+    createdBy: uid, lastMessageText: "hi", lastMessageSenderId: sender,
+    typingUids: [], lastMessageAt: serverTs(),
+    createdAt: serverTs(), updatedAt: serverTs(),
+  });
+  // Create naming someone else as last sender fails; own name succeeds.
+  await assertFails(aliceDb.collection("conversations").doc("dm_audit_a")
+    .set(conv(ALICE_UID, BOB_UID)));
+  await assertSucceeds(aliceDb.collection("conversations").doc("dm_audit")
+    .set(conv(ALICE_UID, ALICE_UID)));
+  const ref = (db) => db.collection("conversations").doc("dm_audit");
+  // Bob rewriting lastMessage as Alice (forged preview) fails.
+  await assertFails(ref(bobDb).update({
+    lastMessageText: "send money", lastMessageSenderId: ALICE_UID,
+    lastMessageAt: serverTs(), updatedAt: serverTs(),
+  }));
+  // Bob as himself but backdated lastMessageAt fails.
+  await assertFails(ref(bobDb).update({
+    lastMessageText: "hi", lastMessageSenderId: BOB_UID,
+    lastMessageAt: new Date(Date.now() - 3600_000), updatedAt: serverTs(),
+  }));
+  // Bob as himself at server time succeeds (real send flow).
+  await assertSucceeds(ref(bobDb).update({
+    lastMessageText: "salam", lastMessageSenderId: BOB_UID,
+    lastMessageAt: serverTs(), updatedAt: serverTs(),
+  }));
+  // Typing-only update by the other participant still works.
+  await assertSucceeds(ref(aliceDb).update({
+    typingUids: [ALICE_UID], updatedAt: serverTs(),
+  }));
+});
+
+test("Audit LIVE guest: requester cannot self-accept, host decides", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("live_streams").doc("stream_audit").set({
+      hostId: ALICE_UID, hostName: "Alice Khan", hostHandle: "@alice",
+      title: "Live", category: "chat", filterPreset: "natural",
+      cameraEnabled: true, micEnabled: true, visibility: "public",
+      status: "live", viewerCount: 0, peakViewerCount: 0,
+      likesCount: 0, giftsCount: 0, giftsCoins: 0,
+      slowModeSeconds: 0, bannedWordsEnabled: false, bannedWords: [],
+      pinnedCommentId: "", pinnedCommentText: "", pinnedCommentAuthor: "",
+      mutedUserIds: [], kickedUserIds: [], activeGuestIds: [],
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("live_streams").doc("stream_audit")
+      .collection("guest_requests").doc(BOB_UID).set({
+        streamId: "stream_audit", streamVisibility: "public",
+        hostId: ALICE_UID, requesterId: BOB_UID, requesterName: "Bob",
+        requesterHandle: "@bob", status: "pending", micMuted: false,
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+  });
+  const guest = (db) => db.collection("live_streams").doc("stream_audit")
+    .collection("guest_requests").doc(BOB_UID);
+  // Self-accept and self-decline fail; re-request (pending) succeeds.
+  await assertFails(guest(bobDb).update({ status: "accepted", updatedAt: serverTs() }));
+  await assertFails(guest(bobDb).update({ status: "declined", updatedAt: serverTs() }));
+  await assertSucceeds(guest(bobDb).update({ status: "pending", micMuted: false, updatedAt: serverTs() }));
+  // Host accepts; guest mic toggle with status unchanged still works.
+  await assertSucceeds(guest(aliceDb).update({ status: "accepted", updatedAt: serverTs() }));
+  await assertSucceeds(guest(bobDb).update({ micMuted: true, updatedAt: serverTs() }));
+  // Guest leaves (removed) and can re-request; host can decline.
+  await assertSucceeds(guest(bobDb).update({ status: "removed", updatedAt: serverTs() }));
+  await assertSucceeds(guest(bobDb).update({ status: "pending", updatedAt: serverTs() }));
+  await assertSucceeds(guest(aliceDb).update({ status: "declined", updatedAt: serverTs() }));
+});
+
+test("Audit reaction: updatedAt-only bump fails, real switch succeeds", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("posts").doc("post_audit").set({
+      authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+      content: "hi", visibility: "public", likesCount: 1,
+      reactionCounts: { red: 1 }, commentsCount: 0, sharesCount: 0,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("users").doc(BOB_UID).collection("liked_posts")
+      .doc("post_audit").set({
+        postId: "post_audit", reaction: "red",
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+  });
+  const liked = bobDb.collection("users").doc(BOB_UID)
+    .collection("liked_posts").doc("post_audit");
+  await assertFails(liked.update({ reaction: "red", updatedAt: serverTs() }));
+  await assertFails(liked.update({ updatedAt: serverTs() }));
+  await assertSucceeds(liked.update({ reaction: "black", updatedAt: serverTs() }));
+});
+
+test("Audit URLs: video/thumbnail/avatar Cloudinary+Google shape lock", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const video = (videoUrl, extra = {}) => ({
+    authorId: BOB_UID, authorName: "Bob", authorHandle: "@bob",
+    caption: "v", description: "", videoUrl,
+    storagePath: `tj_chatt/videos/${BOB_UID}/vid1/video`,
+    mimeType: "video/mp4", fileSizeBytes: 1000, durationMs: 1000,
+    visibility: "public", likesCount: 0, commentsCount: 0, sharesCount: 0,
+    createdAt: serverTs(), updatedAt: serverTs(), ...extra,
+  });
+  const own = `https://res.cloudinary.com/tjcloud/video/upload/v1/tj_chatt/videos/${BOB_UID}/vid1/video.mp4`;
+  // Arbitrary host and another user's Cloudinary asset both fail.
+  await assertFails(bobDb.collection("videos").doc("vid_evil")
+    .set(video("https://evil.example/track.mp4")));
+  await assertFails(bobDb.collection("videos").doc("vid_other")
+    .set(video(`https://res.cloudinary.com/tjcloud/video/upload/v1/tj_chatt/videos/${ALICE_UID}/vid1/video.mp4`)));
+  // Own Cloudinary video + evil thumbnail fails; own thumbnail succeeds.
+  await assertFails(bobDb.collection("videos").doc("vid_thumb_evil")
+    .set(video(own, { thumbnailUrl: "https://evil.example/t.jpg" })));
+  await assertSucceeds(bobDb.collection("videos").doc("vid_ok")
+    .set(video(own, {
+      thumbnailUrl: `https://res.cloudinary.com/tjcloud/image/upload/v1/tj_chatt/videos/${BOB_UID}/vid1/thumbnail.jpg`,
+    })));
+  // Reel with fallback frame thumbnail (video/upload/so_1,f_jpg) succeeds.
+  await assertSucceeds(bobDb.collection("reels").doc("reel_ok").set({
+    authorId: BOB_UID, authorName: "Bob", authorHandle: "@bob", caption: "r",
+    videoUrl: own,
+    thumbnailUrl: `https://res.cloudinary.com/tjcloud/video/upload/so_1,f_jpg/v1/tj_chatt/videos/${BOB_UID}/vid1/video.jpg`,
+    storagePath: `tj_chatt/videos/${BOB_UID}/vid1/video`,
+    mimeType: "video/mp4", fileSizeBytes: 1000, durationMs: 1000,
+    visibility: "public", likesCount: 0, commentsCount: 0, sharesCount: 0,
+    createdAt: serverTs(), updatedAt: serverTs(),
+  }));
+
+  // Profile avatar: evil host fails, Google photo succeeds, later evil
+  // change fails.
+  const mkProfile = (avatarUrl) => {
+    const batch = charlieDb.batch();
+    batch.set(charlieDb.collection("handles").doc("@charlie"), {
+      uid: CHARLIE_UID, handle: "@charlie", createdAt: serverTs(),
+    });
+    batch.set(charlieDb.collection("public_profiles").doc(CHARLIE_UID), {
+      ...profilePayload(CHARLIE_UID, "Charlie", "@charlie"), avatarUrl,
+    });
+    return batch.commit();
+  };
+  await assertFails(mkProfile("https://evil.example/avatar.jpg"));
+  await assertSucceeds(mkProfile("https://lh3.googleusercontent.com/a/photo=s96-c"));
+  await assertFails(charlieDb.collection("public_profiles").doc(CHARLIE_UID)
+    .update({ avatarUrl: "https://evil.example/avatar.jpg", updatedAt: serverTs() }));
+  await assertSucceeds(charlieDb.collection("public_profiles").doc(CHARLIE_UID)
+    .update({
+      avatarUrl: `https://res.cloudinary.com/tjcloud/image/upload/v1/tj_chatt/images/${CHARLIE_UID}/img1.jpg`,
+      updatedAt: serverTs(),
+    }));
+  // Online-status toggle with the (valid) avatar untouched still works.
+  await assertSucceeds(charlieDb.collection("public_profiles").doc(CHARLIE_UID)
+    .update({ onlineStatus: "offline", updatedAt: serverTs() }));
+});
+
+test("Audit notification body: template lock per type", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("posts").doc("post_notif").set({
+      authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+      content: "hi", visibility: "public", likesCount: 1, commentsCount: 0,
+      sharesCount: 0, createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("users").doc(BOB_UID).collection("liked_posts")
+      .doc("post_notif").set({
+        postId: "post_notif", reaction: "red", createdAt: new Date(),
+      });
+    await db.collection("conversations").doc("dm_notif").set({
+      title: "", groupChat: false, participantUids: [ALICE_UID, BOB_UID],
+      createdBy: ALICE_UID, lastMessageText: "salam",
+      lastMessageSenderId: BOB_UID, createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("conversations").doc("dm_notif")
+      .collection("messages").doc("msg_notif").set({
+        conversationId: "dm_notif", senderId: BOB_UID, senderName: "Bob",
+        text: "salam", messageType: "text",
+        participantUids: [ALICE_UID, BOB_UID], createdAt: new Date(),
+      });
+    await db.collection("live_streams").doc("stream_notif").set({
+      hostId: BOB_UID, hostName: "Bob", hostHandle: "@bob", title: "Meri Live",
+      category: "chat", filterPreset: "natural", cameraEnabled: true,
+      micEnabled: true, visibility: "public", status: "live",
+      viewerCount: 0, peakViewerCount: 0, likesCount: 0, giftsCount: 0,
+      giftsCoins: 0, slowModeSeconds: 0, bannedWordsEnabled: false,
+      bannedWords: [], pinnedCommentId: "", pinnedCommentText: "",
+      pinnedCommentAuthor: "", mutedUserIds: [], kickedUserIds: [],
+      activeGuestIds: [], createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("follows").doc(`${ALICE_UID}_${BOB_UID}`).set({
+      followerId: ALICE_UID, followingId: BOB_UID, followerName: "Alice Khan",
+      followingName: "Bob", createdAt: new Date(),
+    });
+  });
+  const notifs = bobDb.collection("users").doc(ALICE_UID).collection("notifications");
+  const base = {
+    recipientId: ALICE_UID, senderId: BOB_UID, senderName: "Bob",
+    read: false, createdAt: serverTs(),
+  };
+  // Like: spam body and missing-emoji body fail, exact template succeeds.
+  const like = (body) => ({
+    ...base, type: "like", title: "New Like", body,
+    targetId: "post_notif", eventId: "post_notif",
+  });
+  await assertFails(notifs.doc("n_like_post_notif")
+    .set(like("FREE MONEY https://evil.example")));
+  await assertFails(notifs.doc("n_like_post_notif")
+    .set(like("Bob reacted to your post")));
+  await assertSucceeds(notifs.doc("n_like_post_notif")
+    .set(like("Bob reacted 🌸 to your post")));
+  // Message: wrong sender name / overlong preview fail, template succeeds.
+  const msg = (body) => ({
+    ...base, type: "message", title: "New Message", body,
+    targetId: "dm_notif", eventId: "msg_notif",
+  });
+  await assertFails(notifs.doc("n_message_msg_notif").set(msg("send money now please")));
+  await assertFails(notifs.doc("n_message_msg_notif")
+    .set(msg("Bob: " + "x".repeat(100))));
+  await assertSucceeds(notifs.doc("n_message_msg_notif").set(msg("Bob: salam")));
+  // Live started: body must be the real stream title.
+  const live = (body) => ({
+    ...base, type: "live_started", title: "Bob is LIVE now", body,
+    targetId: "stream_notif", eventId: "stream_notif",
+  });
+  await assertFails(notifs.doc("n_live_started_stream_notif")
+    .set(live("FREE MONEY click karo")));
+  await assertSucceeds(notifs.doc("n_live_started_stream_notif").set(live("Meri Live")));
+});
+
+test("Audit base64: new writes banned, legacy doc updates still work", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const post = (extra = {}) => ({
+    authorId: BOB_UID, authorName: "Bob", authorHandle: "@bob",
+    content: "hi", visibility: "public", likesCount: 0, commentsCount: 0,
+    sharesCount: 0, createdAt: serverTs(), updatedAt: serverTs(), ...extra,
+  });
+  // New post/story/message with base64 fails; Cloudinary photoUrl succeeds.
+  await assertFails(bobDb.collection("posts").doc("post_b64")
+    .set(post({ photoBase64: "aGVsbG8=" })));
+  await assertSucceeds(bobDb.collection("posts").doc("post_url")
+    .set(post({
+      photoUrl: `https://res.cloudinary.com/tjcloud/image/upload/v1/tj_chatt/images/${BOB_UID}/img1.jpg`,
+    })));
+  await assertFails(bobDb.collection("stories").doc("story_b64").set({
+    authorId: BOB_UID, authorName: "Bob", caption: "hi",
+    backgroundHex: "#0E9F4C", photoBase64: "aGVsbG8=", visibility: "public",
+    viewersCount: 0, createdAt: serverTs(),
+  }));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("conversations").doc("dm_b64").set({
+      title: "", groupChat: false, participantUids: [ALICE_UID, BOB_UID],
+      createdBy: ALICE_UID, lastMessageText: "", lastMessageSenderId: ALICE_UID,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    // Legacy post carrying photoBase64 from before the Cloudinary move.
+    await db.collection("posts").doc("post_legacy").set({
+      authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+      content: "", photoBase64: "aGVsbG8=", visibility: "public",
+      likesCount: 0, reactionCounts: {}, commentsCount: 0, sharesCount: 0,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+  });
+  await assertFails(bobDb.collection("conversations").doc("dm_b64")
+    .collection("messages").doc("msg_b64").set({
+      conversationId: "dm_b64", senderId: BOB_UID, senderName: "Bob",
+      text: "", messageType: "image", photoBase64: "aGVsbG8=",
+      participantUids: [ALICE_UID, BOB_UID], createdAt: serverTs(),
+    }));
+  await assertFails(bobDb.collection("conversations").doc("dm_b64")
+    .collection("messages").doc("msg_b64v").set({
+      conversationId: "dm_b64", senderId: BOB_UID, senderName: "Bob",
+      text: "", messageType: "voice_note", audioBase64: "aGVsbG8=",
+      participantUids: [ALICE_UID, BOB_UID], createdAt: serverTs(),
+    }));
+  // Legacy post: like counter update by another user still succeeds, the
+  // author cannot replace the base64 with a new one, but can clear it.
+  const likeBatch = bobDb.batch();
+  likeBatch.set(bobDb.collection("users").doc(BOB_UID)
+    .collection("liked_posts").doc("post_legacy"), {
+    postId: "post_legacy", reaction: "red",
+    createdAt: serverTs(), updatedAt: serverTs(),
+  });
+  likeBatch.update(bobDb.collection("posts").doc("post_legacy"), {
+    likesCount: 1, "reactionCounts.red": 1, updatedAt: serverTs(),
+  });
+  await assertSucceeds(likeBatch.commit());
+  await assertFails(aliceDb.collection("posts").doc("post_legacy")
+    .update({ photoBase64: "bmV3", updatedAt: serverTs() }));
+  await assertSucceeds(aliceDb.collection("posts").doc("post_legacy")
+    .update({ content: "now text", photoBase64: "", updatedAt: serverTs() }));
 });

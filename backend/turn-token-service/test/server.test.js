@@ -1240,6 +1240,15 @@ const PUSH_DOCS = {
     lastMessageText: "Asal message Firestore se",
     lastMessageAt: PUSH_RECENT_ISO,
   },
+  "conversations/dm_sender1_recipient1/messages/msg_1": {
+    conversationId: "dm_sender1_recipient1",
+    senderId: "sender1",
+    senderName: "Real Sender",
+    text: "Asal message Firestore se",
+    messageType: "text",
+    participantUids: ["sender1", "recipient1"],
+    createdAt: PUSH_RECENT_ISO,
+  },
   "calls/call_123": {
     callerId: "sender1",
     calleeId: "recipient1",
@@ -1493,6 +1502,18 @@ test("POST /push/send dedupes one real message event and enforces per-sender dai
       lastMessageAt: "2026-12-25T23:59:30Z",
     })
   );
+  store.docs.set(
+    "conversations/dm_sender1_recipient1/messages/msg_2",
+    encodeFirestoreFields({
+      conversationId: "dm_sender1_recipient1",
+      senderId: "sender1",
+      senderName: "Real Sender",
+      text: "Doosra asal message",
+      messageType: "text",
+      participantUids: ["sender1", "recipient1"],
+      createdAt: "2026-12-25T23:59:30Z",
+    })
+  );
   const capped = await make();
   assert.equal(capped.status, 429);
   assert.equal((await capped.json()).code, "PUSH_DAILY_LIMIT");
@@ -1566,6 +1587,15 @@ test("POST /push/send accepts minimal Android payload and derives DM conversatio
         lastMessageSenderId: "sender1",
         lastMessageText: "Salam",
         lastMessageAt: PUSH_RECENT_ISO,
+      },
+      "conversations/dm_recipient1_sender1/messages/msg_salam": {
+        conversationId: "dm_recipient1_sender1",
+        senderId: "sender1",
+        senderName: "Real Sender",
+        text: "Salam",
+        messageType: "text",
+        participantUids: ["recipient1", "sender1"],
+        createdAt: PUSH_RECENT_ISO,
       },
     },
   });
@@ -2162,9 +2192,15 @@ test("S10 fresh unverified/anonymous accounts cannot spend AI, upload or TURN qu
     claimsAreTrusted({ emailVerified: true, signInProvider: "google.com" }),
     true
   );
+  // Verified password account no longer passes on claims alone: only
+  // google.com + verified, otherwise profile age must earn trust.
   assert.equal(
     claimsAreTrusted({ emailVerified: true, signInProvider: "password" }),
-    true
+    false
+  );
+  assert.equal(
+    claimsAreTrusted({ emailVerified: false, signInProvider: "google.com" }),
+    false
   );
   assert.equal(
     claimsAreTrusted({ emailVerified: false, signInProvider: "password" }),
@@ -2440,4 +2476,223 @@ test("voice sign: audio format lock, size cap, daily cap, retry once, own delete
     ),
     true
   );
+});
+
+test("Audit: forged lastMessage* without a real message doc cannot push", async () => {
+  const { env } = await makeServiceAccountEnv();
+  // Attacker rewrote lastMessageText/lastMessageAt as themselves but never
+  // sent a message: no message doc exists, so the push is denied and the
+  // forged preview never reaches FCM.
+  const forged = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "conversations/dm_sender1_recipient1": {
+        participantUids: ["sender1", "recipient1"],
+        lastMessageSenderId: "sender1",
+        lastMessageText: "FREE MONEY click karo",
+        lastMessageAt: PUSH_RECENT_ISO,
+      },
+    },
+  });
+  // Remove the seeded real message entirely.
+  forged.store.docs.delete("conversations/dm_sender1_recipient1/messages/msg_1");
+  const denied = await forged.handler(
+    pushRequest({
+      recipientUid: "recipient1",
+      eventType: "message",
+      conversationId: "dm_sender1_recipient1",
+      preview: "FREE MONEY click karo",
+    }),
+    env
+  );
+  assert.equal(denied.status, 403);
+  assert.equal(forged.captured.fcm.length, 0);
+
+  // Real message doc exists but lastMessageText was forged afterwards:
+  // preview comes from the message doc, not the forged conversation text.
+  const real = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "conversations/dm_sender1_recipient1": {
+        participantUids: ["sender1", "recipient1"],
+        lastMessageSenderId: "sender1",
+        lastMessageText: "FORGED PREVIEW",
+        lastMessageAt: PUSH_RECENT_ISO,
+      },
+    },
+  });
+  const ok = await real.handler(
+    pushRequest({
+      recipientUid: "recipient1",
+      eventType: "message",
+      conversationId: "dm_sender1_recipient1",
+    }),
+    env
+  );
+  assert.equal(ok.status, 200);
+  assert.equal(
+    real.captured.fcm[0].body.message.notification.body,
+    "Asal message Firestore se"
+  );
+  // Rewriting lastMessageAt does not mint a new dedupe key.
+  real.store.docs.set(
+    "conversations/dm_sender1_recipient1",
+    encodeFirestoreFields({
+      participantUids: ["sender1", "recipient1"],
+      lastMessageSenderId: "sender1",
+      lastMessageText: "FORGED AGAIN",
+      lastMessageAt: "2026-12-25T23:59:45Z",
+    })
+  );
+  const repeat = await real.handler(
+    pushRequest({
+      recipientUid: "recipient1",
+      eventType: "message",
+      conversationId: "dm_sender1_recipient1",
+    }),
+    env
+  );
+  assert.equal((await repeat.json()).duplicate, true);
+  assert.equal(real.captured.fcm.length, 1);
+});
+
+test("Audit: messageDocPreview mirrors app derivation, hides TJ_VIDEO payload", async () => {
+  const { messageDocPreview } = await import("../index.js");
+  assert.equal(messageDocPreview({ text: "salam", messageType: "text" }), "salam");
+  assert.equal(messageDocPreview({ text: "", messageType: "image" }), "📷 Photo");
+  assert.equal(
+    messageDocPreview({ text: "nice", messageType: "image" }),
+    "📷 nice"
+  );
+  assert.equal(
+    messageDocPreview({ text: "", messageType: "voice_note", durationSec: 7 }),
+    "🎤 Voice Note (7s)"
+  );
+  assert.equal(
+    messageDocPreview({
+      text: "[TJ_VIDEO]|1|5000|https://t/x.jpg|https://v/x.mp4|Meri video",
+      messageType: "text",
+    }),
+    "🎥 [HD] Meri video"
+  );
+});
+
+test("Audit: sign grant re-sign attempts capped at 3/day (memory + durable)", async () => {
+  // Memory path (no service account): image, video, thumbnail, voice.
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({
+      uid: "uid_grant_cap",
+      emailVerified: true,
+      signInProvider: "google.com",
+    }),
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    fetchFn: async () => {
+      throw new Error("upstream must not be called for signing");
+    },
+  });
+  const bodies = [
+    { purpose: "image", imageId: "img_grant1", fileSizeBytes: 1000 },
+    { videoId: "vid_grant1", resourceType: "video", fileSizeBytes: 1000 },
+    { videoId: "vid_grant1", resourceType: "image", fileSizeBytes: 1000 },
+    { purpose: "voice", voiceId: "voice_grant1", fileSizeBytes: 1000, format: "m4a" },
+  ];
+  for (const body of bodies) {
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await handler(imageSignRequest(body), CLOUD_ENV)).status, 200);
+    }
+    const fourth = await handler(imageSignRequest(body), CLOUD_ENV);
+    assert.equal(fourth.status, 429, JSON.stringify(body));
+  }
+
+  // Durable path: attempts persist across isolates in the grant doc.
+  const { env: saEnv } = await makeServiceAccountEnv();
+  const store = makeFirestoreStore({});
+  const env = { ...CLOUD_ENV, ...saEnv };
+  const sign = (h) =>
+    h.handler(
+      imageSignRequest({ purpose: "image", imageId: "img_durable_grant", fileSizeBytes: 1000 }),
+      env
+    );
+  for (let i = 0; i < 3; i++) {
+    const iso = makeDurableHandler({ uid: "uid_grant_durable", store });
+    assert.equal((await sign(iso)).status, 200);
+  }
+  const iso4 = makeDurableHandler({ uid: "uid_grant_durable", store });
+  assert.equal((await sign(iso4)).status, 429);
+});
+
+test("Audit: reaction push dedupe ignores updatedAt bump / heart switch", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const real = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "users/sender1/liked_posts/post_1": {
+        postId: "post_1",
+        reaction: "red",
+        createdAt: PUSH_RECENT_ISO,
+        updatedAt: PUSH_RECENT_ISO,
+      },
+      "posts/post_1": { authorId: "recipient1" },
+    },
+  });
+  const make = () =>
+    real.handler(pushRequest({ recipientUid: "recipient1", eventType: "reaction" }), env);
+  assert.equal((await make()).status, 200);
+  // Bump updatedAt + switch heart: still the same item, no second push.
+  real.store.docs.set(
+    "users/sender1/liked_posts/post_1",
+    encodeFirestoreFields({
+      postId: "post_1",
+      reaction: "black",
+      createdAt: PUSH_RECENT_ISO,
+      updatedAt: "2026-12-25T23:59:50Z",
+    })
+  );
+  const repeat = await make();
+  assert.equal((await repeat.json()).duplicate, true);
+  assert.equal(real.captured.fcm.length, 1);
+});
+
+test("Audit: AI chat caps are char-weighted units, global inside free quota", async () => {
+  const { aiChatWeightUnits } = await import("../index.js");
+  assert.equal(aiChatWeightUnits([{ role: "user", content: "hi" }]), 1);
+  const maxMessages = Array.from({ length: 3 }, () => ({
+    role: "user",
+    content: "x".repeat(4000),
+  }));
+  assert.equal(aiChatWeightUnits(maxMessages), 5);
+
+  // Per-user unit budget: env limit 5 units = one max-size request, then 429
+  // even though only one request was made.
+  let upstream = 0;
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({
+      uid: "uid_ai_weight",
+      emailVerified: true,
+      signInProvider: "google.com",
+    }),
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    fetchFn: async () => {
+      upstream += 1;
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: "ok" } }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+  });
+  const env = { XKIRO_API_KEY: "sk-test", AI_DAILY_LIMIT_PER_USER: "5" };
+  const big = () =>
+    handler(
+      new Request("https://worker.example/ai/chat", {
+        method: "POST",
+        headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: maxMessages }),
+      }),
+      env
+    );
+  assert.equal((await big()).status, 200);
+  const second = await big();
+  assert.equal(second.status, 429);
+  assert.equal((await second.json()).code, "AI_DAILY_LIMIT");
+  assert.equal(upstream, 1);
 });

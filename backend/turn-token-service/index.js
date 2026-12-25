@@ -17,11 +17,14 @@
  *   declared fileSizeBytes under its cap, signs an allowed_formats restriction that
  *   Cloudinary enforces server-side, and counts against per-user + global daily sign
  *   caps (retries of the same videoId/imageId on the same day count once, because the
- *   signed public_id is overwritten, not duplicated).
+ *   signed public_id is overwritten, not duplicated; but one grant may be
+ *   re-signed at most SIGN_GRANT_MAX_ATTEMPTS_PER_DAY times per day, so a
+ *   single counted grant cannot mint unlimited upload signatures).
  * - Quota routes (AI chat/image, Cloudinary sign incl. voice, TURN credentials)
  *   require a trusted account (S10): the verified Firebase token must carry
- *   email_verified=true from a non-anonymous provider (the app is Google-only,
- *   so real users pass immediately), or the account's public profile must be
+ *   email_verified=true from the google.com provider specifically (the app
+ *   is Google-only, so real users pass immediately; a verified password
+ *   account does NOT pass on claims alone), or the account's public profile must be
  *   at least ACCOUNT_MIN_AGE_HOURS old (default 24h, read via the service
  *   account). Fresh script-made email/password or anonymous accounts cannot
  *   drain AI/upload/TURN quota. Push and own-asset delete are not gated:
@@ -145,6 +148,18 @@ const TURN_DAILY_LIMIT_GLOBAL = 2000;
 // S10 account-trust gate: unverified accounts younger than this (by public
 // profile createdAt) cannot use quota routes. Env ACCOUNT_MIN_AGE_HOURS.
 const ACCOUNT_MIN_AGE_HOURS_DEFAULT = 24;
+// One counted sign grant (same videoId/imageId/voiceId, same day) may be
+// re-signed at most this many times in total that day. Retries overwrite
+// the same public_id, but each signature is a fresh upload capability, so
+// unbounded same-day re-signing would defeat the daily sign caps.
+const SIGN_GRANT_MAX_ATTEMPTS_PER_DAY = 3;
+// AI chat weighted budget: caps count estimated kilo-tokens, not requests.
+// xKiro free allowance is ~500K tokens/day for Abdul's one account; a max
+// request (12K chars in + 800 out) is ~5 units, a short one 1 unit. The
+// global default (350 units/day) keeps worst-case use inside the free
+// allowance with margin for the system prompt and a fallback-model retry.
+const AI_DAILY_LIMIT_GLOBAL_UNITS = 350;
+const AI_DAILY_LIMIT_PER_USER_UNITS = 20;
 // Worker-only collections (Firestore rules deny all client access by
 // default; only the service account touches these). expireAt lets Abdul
 // enable a Firestore TTL policy later so old docs clean themselves up.
@@ -622,18 +637,18 @@ function parsePositiveIntEnv(value, fallback, max) {
 // Abdul's xKiro key itself (empty wallet).
 // Non-incrementing daily-limit check + explicit record, so a request that
 // must pass several caps (or later validation) does not burn quota on failure.
-function dailyLimitReached(store, key, limit, dayKey) {
+function dailyLimitReached(store, key, limit, dayKey, amount = 1) {
   const entry = store.get(key);
-  return Boolean(entry && entry.dayKey === dayKey && entry.count >= limit);
+  return Boolean(entry && entry.dayKey === dayKey && entry.count + amount > limit);
 }
 
-function recordDailyUse(store, key, dayKey) {
+function recordDailyUse(store, key, dayKey, amount = 1) {
   const entry = store.get(key);
   if (!entry || entry.dayKey !== dayKey) {
-    store.set(key, { dayKey, count: 1 });
-    return 1;
+    store.set(key, { dayKey, count: amount });
+    return amount;
   }
-  entry.count += 1;
+  entry.count += amount;
   return entry.count;
 }
 
@@ -773,7 +788,36 @@ async function claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey =
       if (grantPath) {
         const grant = await firestoreGetDocInTransaction(ctx, grantPath, transaction);
         if (grant) {
-          await firestoreRollbackBestEffort(ctx, transaction);
+          // Same-day retry: no new cap count, but attempts are capped so
+          // one grant cannot mint unlimited signatures. Legacy grant docs
+          // without attempts count as 1 (the original sign).
+          const attempts = Number(grant.attempts) || 1;
+          if (attempts >= SIGN_GRANT_MAX_ATTEMPTS_PER_DAY) {
+            await firestoreRollbackBestEffort(ctx, transaction);
+            return {
+              allowed: false,
+              remaining: 0,
+              alreadyCounted: true,
+              grantAttemptsExceeded: true,
+            };
+          }
+          await firestoreCommit(
+            ctx,
+            [
+              {
+                update: {
+                  name: `${firestoreDatabaseRoot(ctx)}/${grantPath}`,
+                  fields: encodeFirestoreFields({
+                    attempts: attempts + 1,
+                    updatedAt: new Date(nowSeconds * 1000),
+                    expireAt,
+                  }),
+                },
+                updateMask: { fieldPaths: ["attempts", "updatedAt", "expireAt"] },
+              },
+            ],
+            transaction
+          );
           return { allowed: true, remaining: null, alreadyCounted: true };
         }
       }
@@ -813,6 +857,7 @@ async function claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey =
             fields: encodeFirestoreFields({
               dayKey,
               scope: String(grantKey).slice(0, 200),
+              attempts: 1,
               createdAt: new Date(nowSeconds * 1000),
               expireAt,
             }),
@@ -916,19 +961,34 @@ async function enforceDailyCaps({
     }
   }
   if (grantKey && memoryGrants.has(`${dayKey}:${grantKey}`)) {
+    const attempts = memoryGrants.get(`${dayKey}:${grantKey}`) || 1;
+    if (attempts >= SIGN_GRANT_MAX_ATTEMPTS_PER_DAY) {
+      return {
+        allowed: false,
+        remaining: 0,
+        alreadyCounted: true,
+        grantAttemptsExceeded: true,
+        durable: false,
+      };
+    }
+    memoryGrants.set(`${dayKey}:${grantKey}`, attempts + 1);
     return { allowed: true, remaining: null, alreadyCounted: true, durable: false };
   }
-  if (caps.some((cap) => dailyLimitReached(memoryStore, cap.key, cap.limit, dayKey))) {
+  if (
+    caps.some((cap) =>
+      dailyLimitReached(memoryStore, cap.key, cap.limit, dayKey, cap.amount || 1)
+    )
+  ) {
     return { allowed: false, remaining: 0, alreadyCounted: false, durable: false };
   }
   let remaining = null;
   caps.forEach((cap, i) => {
-    const used = recordDailyUse(memoryStore, cap.key, dayKey);
+    const used = recordDailyUse(memoryStore, cap.key, dayKey, cap.amount || 1);
     if (i === 0) remaining = Math.max(0, cap.limit - used);
   });
   if (grantKey) {
     if (memoryGrants.size > 10000) memoryGrants.clear();
-    memoryGrants.add(`${dayKey}:${grantKey}`);
+    memoryGrants.set(`${dayKey}:${grantKey}`, 1);
   }
   return { allowed: true, remaining, alreadyCounted: false, durable: false };
 }
@@ -936,8 +996,9 @@ async function enforceDailyCaps({
 // --- S10 account-trust gate -------------------------------------------------
 // The app signs in with Google only, so a real user's token carries
 // email_verified=true and sign_in_provider "google.com" and passes at once,
-// even on day one. Script-made accounts (email/password without verifying,
-// or anonymous, if those providers are ever enabled) carry neither, and
+// even on day one. Script-made accounts (email/password, verified or not,
+// or anonymous, if those providers are ever enabled) do not pass on claims
+// alone, and
 // must not drain AI / upload / TURN quota. They earn access only once their
 // public profile is ACCOUNT_MIN_AGE_HOURS old (default 24h), which makes
 // mass fresh-account farming useless for quota while never locking out an
@@ -947,8 +1008,11 @@ async function enforceDailyCaps({
 // account stays untrusted (verified users are unaffected either way).
 function claimsAreTrusted(decoded) {
   if (!decoded) return false;
-  if (decoded.signInProvider === "anonymous") return false;
-  return decoded.emailVerified === true;
+  // Google-only app: only a verified google.com token passes on claims.
+  // Verified password/other-provider accounts must earn trust by profile
+  // age (accountIsTrusted), so script-made verified accounts cannot spend
+  // quota on day one.
+  return decoded.signInProvider === "google.com" && decoded.emailVerified === true;
 }
 
 async function accountIsTrusted({
@@ -1063,6 +1127,15 @@ function validateAiMessages(body) {
   }
   if (messages[messages.length - 1].role !== "user") return null;
   return messages;
+}
+
+// Estimated kilo-token weight of one AI chat request: input chars/3
+// (conservative for Urdu/emoji) + system prompt + max output tokens.
+// Short chat = 1 unit, max-size request = 5 units.
+function aiChatWeightUnits(messages) {
+  const totalChars = messages.reduce((sum, m) => sum + m.content.length, 0);
+  const estTokens = totalChars / 3 + AI_SYSTEM_PROMPT.length / 3 + AI_MAX_OUTPUT_TOKENS;
+  return Math.max(1, Math.ceil(estTokens / 1000));
 }
 
 // S11: env may only select an allowlisted FREE model. A paid/unknown model
@@ -1586,6 +1659,29 @@ function isRecentEvent(value, nowSeconds, maxAgeSeconds) {
   return ts <= nowSeconds + 120 && nowSeconds - ts <= maxAgeSeconds;
 }
 
+// Notification preview derived from the real message doc itself, mirroring
+// the app's lastMessageText derivation (ChatAndCallRepository.sendMessage)
+// without trusting the conversation's lastMessageText, which any
+// participant could rewrite without sending a message.
+function messageDocPreview(fields) {
+  const text = typeof fields.text === "string" ? fields.text.trim() : "";
+  if (text.startsWith("[TJ_VIDEO]|")) {
+    const parts = text.split("|");
+    // [TJ_VIDEO]|hd|durationMs|thumb|url|caption
+    if (parts.length >= 5 && String(parts[4] || "").startsWith("https://")) {
+      const caption = parts.slice(5).join("|").trim();
+      const hdLabel = parts[1] === "1" ? " [HD]" : "";
+      return caption ? `🎥${hdLabel} ${caption}` : `🎥${hdLabel} Video`;
+    }
+  }
+  if (fields.messageType === "image") return text ? `📷 ${text}` : "📷 Photo";
+  if (fields.messageType === "voice_note") {
+    const secs = Number(fields.durationSec) || 0;
+    return `🎤 Voice Note (${secs}s)`;
+  }
+  return text;
+}
+
 // Verifies the REAL event behind a push against Firestore and derives the
 // server-side dedupe key (one event -> one push per recipient). Client ids
 // are hints only; every branch re-reads the event document. Mutates req to
@@ -1597,9 +1693,9 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
   if (type === "message") {
     // Candidates: the exact conversation (client id or deterministic DM ids)
     // plus any shared conversation where the sender spoke last (group chats,
-    // where the client sends no conversationId). The verified candidate with
-    // the newest lastMessageAt is the real event; its lastMessageText — text
-    // that exists in the chat itself — becomes the notification preview.
+    // where the client sends no conversationId). A candidate only counts
+    // with a real recent message doc from the sender inside it; the
+    // preview is derived from that message doc.
     const candidateIds = new Set(
       req.conversationId
         ? [req.conversationId]
@@ -1636,15 +1732,44 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       ) {
         continue;
       }
-      const ts = firestoreTimestampSeconds(fields.lastMessageAt);
-      if (!best || ts > best.ts) best = { ...candidate, ts };
+      // The conversation's lastMessage* alone is not proof: a participant
+      // can rewrite it without sending anything. Require a real recent
+      // message doc from this sender in this conversation (call_log
+      // excluded: the app never pushes for call logs), and derive the
+      // preview from that doc, never from lastMessageText.
+      const recentMessages = await firestoreListDocs(
+        ctx,
+        `conversations/${candidate.id}/messages`,
+        5,
+        "createdAt desc"
+      );
+      const message = recentMessages.find(
+        (doc) =>
+          doc.fields.senderId === senderUid &&
+          doc.fields.messageType !== "call_log" &&
+          Array.isArray(doc.fields.participantUids) &&
+          doc.fields.participantUids.includes(recipientUid) &&
+          isRecentEvent(
+            doc.fields.createdAt,
+            nowSeconds,
+            PUSH_MESSAGE_EVENT_MAX_AGE_SECONDS
+          )
+      );
+      if (!message) continue;
+      const ts = firestoreTimestampSeconds(message.fields.createdAt);
+      if (!best || ts > best.ts) best = { ...candidate, ts, message };
     }
     if (!best) return { allowed: false };
     req.conversationId = best.id;
     return {
       allowed: true,
-      preview: sanitizePushText(best.fields.lastMessageText, PUSH_PREVIEW_MAX_CHARS),
-      dedupeKey: `message:${best.id}:${recipientUid}:${best.fields.lastMessageAt}`,
+      preview: sanitizePushText(
+        messageDocPreview(best.message.fields),
+        PUSH_PREVIEW_MAX_CHARS
+      ),
+      // One push per real message doc per recipient: rewriting
+      // lastMessageAt cannot mint a fresh dedupe key.
+      dedupeKey: `message:${best.id}:${recipientUid}:${best.message.id}`,
     };
   }
 
@@ -1824,7 +1949,10 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
     req.targetKind = best.kind;
     return {
       allowed: true,
-      dedupeKey: `reaction:${senderUid}:${recipientUid}:${best.kind}:${best.itemId}:${best.eventAt}`,
+      // No eventAt in the key: bumping the liked doc's updatedAt (or
+      // switching hearts back and forth) cannot mint repeat pushes for
+      // the same item. First reaction push per item wins.
+      dedupeKey: `reaction:${senderUid}:${recipientUid}:${best.kind}:${best.itemId}`,
     };
   }
 
@@ -1980,7 +2108,7 @@ export function createWorkerHandler({
   const imageSignDailyLimits = new Map();
   const videoSignDailyLimits = new Map();
   const pushDailyLimits = new Map();
-  const signGrantsMemory = new Set();
+  const signGrantsMemory = new Map(); // grantKey -> attempts today
   const pushEventIds = new Set(); // dedupe keys claimed in this isolate
   const turnDailyLimits = new Map();
   const voiceSignDailyLimits = new Map();
@@ -2772,8 +2900,20 @@ export function createWorkerHandler({
 
         const nowSeconds = nowSecondsFn();
         const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
-        const perUserLimit = parsePositiveIntEnv(env.AI_DAILY_LIMIT_PER_USER, 20, 1000);
-        const globalLimit = parsePositiveIntEnv(env.AI_DAILY_LIMIT_GLOBAL, 500, 100000);
+        // Weighted caps (estimated kilo-tokens, see aiChatWeightUnits):
+        // env limits are units too and are hard-capped so a config value
+        // cannot reopen the xKiro free-quota drain.
+        const perUserLimit = parsePositiveIntEnv(
+          env.AI_DAILY_LIMIT_PER_USER,
+          AI_DAILY_LIMIT_PER_USER_UNITS,
+          100
+        );
+        const globalLimit = parsePositiveIntEnv(
+          env.AI_DAILY_LIMIT_GLOBAL,
+          AI_DAILY_LIMIT_GLOBAL_UNITS,
+          400
+        );
+        const weight = aiChatWeightUnits(messages);
         // Atomic durable caps: both counters move together or neither does,
         // and a new isolate cannot reset them.
         const userCheck = await enforceDailyCaps({
@@ -2783,8 +2923,8 @@ export function createWorkerHandler({
           nowSeconds,
           dayKey,
           caps: [
-            { key: `ai-user:${decoded.uid}`, limit: perUserLimit },
-            { key: "ai-global", limit: globalLimit },
+            { key: `ai-user:${decoded.uid}`, limit: perUserLimit, amount: weight },
+            { key: "ai-global", limit: globalLimit, amount: weight },
           ],
           memoryStore: aiDailyLimits,
           memoryGrants: signGrantsMemory,
@@ -3266,4 +3406,7 @@ export {
   resolveXkiroChatModel,
   resolveXkiroImageModel,
   claimsAreTrusted,
+  aiChatWeightUnits,
+  messageDocPreview,
+  SIGN_GRANT_MAX_ATTEMPTS_PER_DAY,
 };
