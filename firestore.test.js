@@ -1399,6 +1399,32 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
       updatedAt: pastDate(7800),
     })
   );
+  // S1: guest requests carry WebRTC SDP — a third signed-in user must not
+  // read them even though the stream is public; host/requester still can.
+  await assertFails(
+    charlieDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID).get()
+  );
+  await assertFails(
+    charlieDb.collection("live_streams").doc("live_1").collection("guest_requests")
+      .where("streamVisibility", "==", "public").get()
+  );
+  await assertFails(
+    charlieDb.collection("live_streams").doc("live_1").collection("guest_requests").get()
+  );
+  await assertSucceeds(
+    aliceDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID).get()
+  );
+  await assertSucceeds(
+    aliceDb.collection("live_streams").doc("live_1").collection("guest_requests")
+      .where("hostId", "==", ALICE_UID).get()
+  );
+  await assertSucceeds(
+    bobDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID).get()
+  );
+  await assertSucceeds(
+    bobDb.collection("live_streams").doc("live_1").collection("guest_requests")
+      .where("requesterId", "==", BOB_UID).get()
+  );
   await assertSucceeds(
     aliceDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID).update({
       status: "accepted",

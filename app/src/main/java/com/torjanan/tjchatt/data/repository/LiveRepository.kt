@@ -27,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -119,17 +120,22 @@ class LiveRepository(
 
     fun observeGuestRequests(uid: String, streamId: String): Flow<List<LiveGuestRequest>> = flow {
         val path = "live_streams/$streamId/guest_requests"
+        // Guest requests hold WebRTC SDP and are readable only by the host
+        // or the requester (firestore.rules), so query both roles for this
+        // user and merge: the host sees every request, a guest sees only
+        // their own, and other viewers see none.
+        val requests = db.collection("live_streams").document(streamId)
+            .collection("guest_requests")
+        val asHost = requests.whereEqualTo("hostId", uid).limit(50).snapshots()
+            .map { it.toObjectsSafe(LiveGuestRequest::class.java) }
+        val asRequester = requests.whereEqualTo("requesterId", uid).limit(50).snapshots()
+            .map { it.toObjectsSafe(LiveGuestRequest::class.java) }
         emitAll(
-            db.collection("live_streams").document(streamId)
-                .collection("guest_requests")
-                .whereEqualTo("streamVisibility", "public")
-                .limit(50)
-                .snapshots()
-                .map { snapshot ->
-                    snapshot.toObjectsSafe(LiveGuestRequest::class.java)
-                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
-                }
-                .logAndRethrow(uid, path)
+            combine(asHost, asRequester) { hostRequests, ownRequests ->
+                (hostRequests + ownRequests)
+                    .distinctBy { it.id.ifBlank { it.requesterId } }
+                    .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+            }.logAndRethrow(uid, path)
         )
     }
 

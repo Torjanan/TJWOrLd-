@@ -1394,10 +1394,13 @@ service cloud.firestore {
       }
 
       match /guest_requests/{guestId} {
+        // Guest requests carry WebRTC offer/answer SDP, so they are never
+        // public: only the host and the requester may read them. A public
+        // stream must not leak another guest's SDP to every signed-in user.
         allow get: if isSignedIn() && isValidId(streamId) && isValidId(guestId) && (
-          resource == null || existing().streamVisibility == 'public' || existing().hostId == request.auth.uid || existing().requesterId == request.auth.uid
+          resource == null || existing().hostId == request.auth.uid || existing().requesterId == request.auth.uid
         );
-        allow list: if isSignedIn() && (existing().streamVisibility == 'public' || existing().hostId == request.auth.uid || existing().requesterId == request.auth.uid);
+        allow list: if isSignedIn() && (existing().hostId == request.auth.uid || existing().requesterId == request.auth.uid);
 
         allow create: if isSignedIn() && isValidId(streamId) && isValidId(guestId) &&
                          guestId == request.auth.uid &&
