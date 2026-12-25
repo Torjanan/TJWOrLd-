@@ -298,6 +298,41 @@ test("Conversations & Messages: participant isolation and membership checks", as
     })
   );
 
+  // Voice notes on Cloudinary: audioUrl with the exact delivery shape is
+  // accepted; arbitrary hosts / non-voice paths / http are rejected so
+  // playback can never be pointed at a tracking host.
+  const voiceMsg = (id, audioUrl) =>
+    aliceDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc(id).set({
+      conversationId: "dm_alice_bob",
+      senderId: ALICE_UID,
+      senderName: "Alice",
+      text: "Voice Message (0:03)",
+      messageType: "voice_note",
+      audioUrl,
+      durationSec: 3,
+      participantUids: [ALICE_UID, BOB_UID],
+      createdAt: pastDate(400),
+    });
+  await assertSucceeds(
+    voiceMsg(
+      "msg_voice_url",
+      `https://res.cloudinary.com/tj_cloud/video/upload/v123/tj_chatt/voice/${ALICE_UID}/voice_a1.m4a`
+    )
+  );
+  await assertFails(voiceMsg("msg_voice_evil", "https://evil.example/tj_chatt/voice/x.m4a"));
+  await assertFails(
+    voiceMsg(
+      "msg_voice_wrongpath",
+      "https://res.cloudinary.com/tj_cloud/video/upload/v123/tj_chatt/videos/x/video.mp4"
+    )
+  );
+  await assertFails(
+    voiceMsg(
+      "msg_voice_http",
+      `http://res.cloudinary.com/tj_cloud/video/upload/v123/tj_chatt/voice/${ALICE_UID}/voice_a1.m4a`
+    )
+  );
+
   // Charlie cannot send a message or list messages in dm_alice_bob
   await assertFails(
     charlieDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_2").set({

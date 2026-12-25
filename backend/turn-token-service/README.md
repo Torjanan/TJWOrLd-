@@ -96,9 +96,22 @@ To enable (Abdul, phone browser, ~2 minutes):
 2. Worker → **Settings → Variables and Secrets** → Add → type **Secret**,
    name `XKIRO_API_KEY`, value = the xKiro API key (paste only there — never
    in chat, GitHub, or the app). Save/Deploy.
-3. Optional text variables: `XKIRO_MODEL` (default `qwen/qwen3.7-flash:free`,
-   a free-tier model; fallback `qwen/qwen3.5-flash:free`),
+3. Optional text variables: `XKIRO_MODEL` (default `qwen/qwen3.7-flash:free`;
+   S11 allowlist — only the two free models in code are accepted, any paid
+   value is ignored so the wallet can never be charged by config mistake;
+   same lock on `XKIRO_IMAGE_MODEL`),
    `AI_DAILY_LIMIT_PER_USER`, `AI_DAILY_LIMIT_GLOBAL`.
+
+Account trust (S10): AI, Cloudinary sign (image/video/thumbnail/voice) and
+TURN routes require a trusted account — verified email on the Firebase
+token (Google sign-in, the app's only method, passes immediately) or a
+public profile at least `ACCOUNT_MIN_AGE_HOURS` old (default 24). Fresh
+unverified/anonymous accounts get `403 ACCOUNT_NOT_TRUSTED` and cannot
+drain quota. TURN credentials also have durable daily caps
+(`TURN_DAILY_LIMIT_PER_USER` default 60, `TURN_DAILY_LIMIT_GLOBAL` default
+2000) on top of the per-minute limit. Voice notes sign with
+`purpose:"voice"` (`tj_chatt/voice/<uid>/<voiceId>`, audio format lock,
+2 MB declared cap, `VOICE_SIGN_DAILY_LIMIT_*` default 100/user, 2000 global).
 4. Also set a spending/quota cap on the xKiro key itself in xKiro's dashboard —
    that is the hard backstop if the Worker limits are ever bypassed.
 

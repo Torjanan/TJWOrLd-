@@ -109,6 +109,8 @@ test("GET /turn-credentials rejects missing, forged, expired, or wrong-project F
       aud: "gen-lang-client-0220970957",
       iss: "https://securetoken.google.com/gen-lang-client-0220970957",
       sub: "user_123",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
       iat: nowSec - 7200,
       auth_time: nowSec - 7200,
       exp: nowSec - 10,
@@ -130,6 +132,8 @@ test("GET /turn-credentials rejects missing, forged, expired, or wrong-project F
       aud: "other-firebase-project",
       iss: "https://securetoken.google.com/other-firebase-project",
       sub: "user_123",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
       iat: nowSec - 60,
       auth_time: nowSec - 60,
       exp: nowSec + 3600,
@@ -151,6 +155,8 @@ test("GET /turn-credentials rejects missing, forged, expired, or wrong-project F
       aud: "gen-lang-client-0220970957",
       iss: "https://securetoken.google.com/gen-lang-client-0220970957",
       sub: "user_123",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
       iat: nowSec - 60,
       auth_time: nowSec - 60,
       exp: nowSec + 3600,
@@ -162,6 +168,8 @@ test("GET /turn-credentials rejects missing, forged, expired, or wrong-project F
       aud: "gen-lang-client-0220970957",
       iss: "https://securetoken.google.com/gen-lang-client-0220970957",
       sub: "attacker_uid",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
       iat: nowSec - 60,
       auth_time: nowSec - 60,
       exp: nowSec + 3600,
@@ -217,6 +225,8 @@ test("GET /turn-credentials verifies real RS256 Firebase JWT and exchanges Cloud
       aud: "gen-lang-client-0220970957",
       iss: "https://securetoken.google.com/gen-lang-client-0220970957",
       sub: "firebase_user_abc",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
       email: "user@gmail.com",
       iat: nowSec - 30,
       auth_time: nowSec - 30,
@@ -281,6 +291,8 @@ test("GET /turn-credentials returns 503 when Cloudflare Worker secrets are uncon
       aud: "gen-lang-client-0220970957",
       iss: "https://securetoken.google.com/gen-lang-client-0220970957",
       sub: "firebase_user_abc",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
       iat: nowSec - 10,
       auth_time: nowSec - 10,
       exp: nowSec + 3600,
@@ -358,6 +370,8 @@ test("POST /cloudinary/sign-upload verifies Firebase JWT, rejects invalid inputs
       aud: "gen-lang-client-0220970957",
       iss: "https://securetoken.google.com/gen-lang-client-0220970957",
       sub: "uid_alice_99",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
       iat: nowSec - 30,
       auth_time: nowSec - 30,
       exp: nowSec + 3600,
@@ -440,6 +454,8 @@ test("POST /cloudinary/sign-upload pre-validates optional declared fileSizeBytes
       aud: "gen-lang-client-0220970957",
       iss: "https://securetoken.google.com/gen-lang-client-0220970957",
       sub: "uid_size_check",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
       iat: nowSec - 30,
       auth_time: nowSec - 30,
       exp: nowSec + 3600,
@@ -535,6 +551,8 @@ test("POST /cloudinary/delete verifies Firebase JWT and deletes only caller-scop
       aud: "gen-lang-client-0220970957",
       iss: "https://securetoken.google.com/gen-lang-client-0220970957",
       sub: "uid_owner_1",
+      email_verified: true,
+      firebase: { sign_in_provider: "google.com" },
       iat: nowSec - 10,
       auth_time: nowSec - 10,
       exp: nowSec + 3600,
@@ -573,7 +591,7 @@ test("POST /cloudinary/delete verifies Firebase JWT and deletes only caller-scop
 
 test("POST /ai/chat requires auth, validates messages, and never leaks the xKiro key", async () => {
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "user123" }),
+    verifyToken: async () => ({ uid: "user123", emailVerified: true, signInProvider: "google.com" }),
     fetchFn: async (url, options) => {
       assert.equal(url, "https://api.xkiro.com/v1/chat/completions");
       const sent = JSON.parse(options.body);
@@ -624,7 +642,7 @@ test("POST /ai/chat requires auth, validates messages, and never leaks the xKiro
 
 test("POST /ai/chat enforces the per-user daily limit", async () => {
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "heavy-user" }),
+    verifyToken: async () => ({ uid: "heavy-user", emailVerified: true, signInProvider: "google.com" }),
     fetchFn: async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), {
         status: 200,
@@ -651,7 +669,7 @@ test("POST /ai/chat enforces the per-user daily limit", async () => {
 test("POST /ai/image requires auth, validates prompt, polls SenseNova free model, never leaks key", async () => {
   const calls = [];
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "img-user" }),
+    verifyToken: async () => ({ uid: "img-user", emailVerified: true, signInProvider: "google.com" }),
     imagePollIntervalMs: 1,
     imagePollDeadlineMs: 5000,
     fetchFn: async (url, options) => {
@@ -724,7 +742,7 @@ test("POST /ai/image requires auth, validates prompt, polls SenseNova free model
 test("POST /ai/image enforces per-user daily cap of 5 before calling upstream", async () => {
   let upstreamCalls = 0;
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "heavy-img-user" }),
+    verifyToken: async () => ({ uid: "heavy-img-user", emailVerified: true, signInProvider: "google.com" }),
     imagePollIntervalMs: 1,
     imagePollDeadlineMs: 5000,
     fetchFn: async (url, options) => {
@@ -763,7 +781,7 @@ test("POST /ai/image enforces per-user daily cap of 5 before calling upstream", 
 
 test("POST /ai/image maps xKiro 402 free-allowance exhaustion to friendly 429", async () => {
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "quota-user" }),
+    verifyToken: async () => ({ uid: "quota-user", emailVerified: true, signInProvider: "google.com" }),
     imagePollIntervalMs: 1,
     imagePollDeadlineMs: 5000,
     fetchFn: async () =>
@@ -822,7 +840,7 @@ function imageSignRequest(body) {
 test("POST /cloudinary/sign-upload purpose=image scopes to caller uid, validates format/size, signs allowed_formats", async () => {
   const nowSec = 1_765_100_000;
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "uid_img_owner" }),
+    verifyToken: async () => ({ uid: "uid_img_owner", emailVerified: true, signInProvider: "google.com" }),
     nowSecondsFn: () => nowSec,
     fetchFn: async () => {
       throw new Error("upstream must not be called for signing");
@@ -899,7 +917,7 @@ test("POST /cloudinary/sign-upload purpose=image scopes to caller uid, validates
 
 test("POST /cloudinary/sign-upload purpose=image enforces per-user daily sign cap", async () => {
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "uid_img_heavy" }),
+    verifyToken: async () => ({ uid: "uid_img_heavy", emailVerified: true, signInProvider: "google.com" }),
     fetchFn: async () => {
       throw new Error("upstream must not be called for signing");
     },
@@ -920,7 +938,7 @@ test("POST /cloudinary/sign-upload purpose=image enforces per-user daily sign ca
 test("POST /cloudinary/delete purpose=image deletes only caller's own image", async () => {
   const destroyCalls = [];
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "uid_img_owner" }),
+    verifyToken: async () => ({ uid: "uid_img_owner", emailVerified: true, signInProvider: "google.com" }),
     fetchFn: async (url, opts) => {
       destroyCalls.push({ url, body: String(opts?.body || "") });
       return new Response(JSON.stringify({ result: "ok" }), {
@@ -1515,7 +1533,7 @@ test("POST /push/send skips silently when recipient has no tokens or notificatio
 
 test("image sign infers purpose from Android shape {imageId, resourceType:image} without purpose", async () => {
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "uid_android_shape" }),
+    verifyToken: async () => ({ uid: "uid_android_shape", emailVerified: true, signInProvider: "google.com" }),
     fetchFn: async () => {
       throw new Error("upstream must not be called for signing");
     },
@@ -1699,7 +1717,7 @@ function makeDurableHandler({ uid, store, upstream = null }) {
   const captured = { oauth: [], fcm: [], firestorePaths: [], deletes: [], commits: [] };
   const firestoreFetch = mockFirestoreFetch(store, captured, null);
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid }),
+    verifyToken: async () => ({ uid, emailVerified: true, signInProvider: "google.com" }),
     nowSecondsFn: () => PUSH_NOW_SECONDS,
     pushVerifyDelaysMs: [0, 0],
     imagePollIntervalMs: 1,
@@ -1723,7 +1741,7 @@ function makeDurableHandler({ uid, store, upstream = null }) {
 
 test("S7 video sign: declared size required, format locked in signature, daily cap, retry counts once", async () => {
   const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "uid_video_heavy" }),
+    verifyToken: async () => ({ uid: "uid_video_heavy", emailVerified: true, signInProvider: "google.com" }),
     nowSecondsFn: () => PUSH_NOW_SECONDS,
     fetchFn: async () => {
       throw new Error("upstream must not be called for signing");
@@ -2056,4 +2074,370 @@ test("S8 follow / friend_accepted / single live repeat pushes dedupe durably", a
   assert.equal((await liveMake()).status, 200);
   assert.equal((await (await liveMake()).json()).duplicate, true);
   assert.equal(live.captured.fcm.length, 1);
+});
+
+// --- S10/S11 + voice sign (2026-12-26 batch) --------------------------------
+
+test("S11 paid env model is ignored: chat and image stay on free allowlist", async () => {
+  const { resolveXkiroChatModel, resolveXkiroImageModel } = await import("../index.js");
+  assert.equal(resolveXkiroChatModel({}), "qwen/qwen3.7-flash:free");
+  assert.equal(
+    resolveXkiroChatModel({ XKIRO_MODEL: "qwen/qwen3.5-flash:free" }),
+    "qwen/qwen3.5-flash:free"
+  );
+  // Paid / unknown / sneaky values all fall back to the free default.
+  for (const bad of [
+    "openai/gpt-5",
+    "qwen/qwen3.7-flash",
+    "qwen/qwen3.7-flash:free:paid",
+    "evil/model:free",
+    "  anthropic/claude-opus  ",
+  ]) {
+    assert.equal(resolveXkiroChatModel({ XKIRO_MODEL: bad }), "qwen/qwen3.7-flash:free", bad);
+  }
+  assert.equal(resolveXkiroImageModel({}), "sensenova/sensenova-u1.5-lite");
+  assert.equal(
+    resolveXkiroImageModel({ XKIRO_IMAGE_MODEL: "openai/dall-e-3" }),
+    "sensenova/sensenova-u1.5-lite"
+  );
+
+  // End to end: upstream receives the free model even with paid env set.
+  const seenModels = [];
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({
+      uid: "uid_s11",
+      emailVerified: true,
+      signInProvider: "google.com",
+    }),
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    imagePollIntervalMs: 1,
+    imagePollDeadlineMs: 5000,
+    fetchFn: async (url, opts = {}) => {
+      seenModels.push(JSON.parse(opts.body).model);
+      if (url.includes("/chat/completions")) {
+        return new Response(
+          JSON.stringify({ choices: [{ message: { content: "salam" } }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      return new Response(
+        JSON.stringify({ data: [{ url: "https://cdn.example/i.png" }] }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    },
+  });
+  const env = {
+    XKIRO_API_KEY: "test-key",
+    XKIRO_MODEL: "openai/gpt-5",
+    XKIRO_IMAGE_MODEL: "openai/dall-e-3",
+  };
+  const chat = await handler(
+    new Request("https://worker.example/ai/chat", {
+      method: "POST",
+      headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+    }),
+    env
+  );
+  assert.equal(chat.status, 200);
+  assert.equal((await chat.json()).model, "qwen/qwen3.7-flash:free");
+  const image = await handler(
+    new Request("https://worker.example/ai/image", {
+      method: "POST",
+      headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "gulab" }),
+    }),
+    env
+  );
+  assert.equal(image.status, 200);
+  assert.deepEqual(seenModels, [
+    "qwen/qwen3.7-flash:free",
+    "sensenova/sensenova-u1.5-lite",
+  ]);
+});
+
+test("S10 fresh unverified/anonymous accounts cannot spend AI, upload or TURN quota", async () => {
+  const { claimsAreTrusted } = await import("../index.js");
+  assert.equal(
+    claimsAreTrusted({ emailVerified: true, signInProvider: "google.com" }),
+    true
+  );
+  assert.equal(
+    claimsAreTrusted({ emailVerified: true, signInProvider: "password" }),
+    true
+  );
+  assert.equal(
+    claimsAreTrusted({ emailVerified: false, signInProvider: "password" }),
+    false
+  );
+  assert.equal(
+    claimsAreTrusted({ emailVerified: true, signInProvider: "anonymous" }),
+    false
+  );
+  assert.equal(claimsAreTrusted({}), false);
+
+  let upstreamCalls = 0;
+  const makeHandler = (decoded) =>
+    createWorkerHandler({
+      verifyToken: async () => decoded,
+      nowSecondsFn: () => PUSH_NOW_SECONDS,
+      fetchFn: async () => {
+        upstreamCalls += 1;
+        throw new Error("upstream must not be called for untrusted accounts");
+      },
+    });
+  const env = {
+    ...CLOUD_ENV,
+    XKIRO_API_KEY: "test-key",
+    CLOUDFLARE_TURN_KEY_ID: "cf_key",
+    CLOUDFLARE_TURN_API_TOKEN: "cf_token",
+  };
+  const requests = [
+    () =>
+      new Request("https://worker.example/ai/chat", {
+        method: "POST",
+        headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+      }),
+    () =>
+      new Request("https://worker.example/ai/image", {
+        method: "POST",
+        headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt: "gulab" }),
+      }),
+    () =>
+      imageSignRequest({
+        purpose: "voice",
+        voiceId: "voice_fake1",
+        fileSizeBytes: 1000,
+        format: "m4a",
+      }),
+    () =>
+      imageSignRequest({ purpose: "image", imageId: "img_fake1", fileSizeBytes: 1000 }),
+    () =>
+      new Request("https://worker.example/turn-credentials", {
+        headers: { Authorization: "Bearer t" },
+      }),
+  ];
+  for (const decoded of [
+    { uid: "uid_fake_pw", emailVerified: false, signInProvider: "password" },
+    { uid: "uid_fake_anon", emailVerified: false, signInProvider: "anonymous" },
+    { uid: "uid_fake_none" },
+  ]) {
+    const handler = makeHandler(decoded);
+    for (const make of requests) {
+      const res = await handler(make(), env);
+      assert.equal(res.status, 403, `${decoded.uid} ${make().url}`);
+      assert.equal((await res.json()).code, "ACCOUNT_NOT_TRUSTED");
+    }
+  }
+  assert.equal(upstreamCalls, 0);
+});
+
+test("S10 older unverified account passes by profile age; fresh profile does not", async () => {
+  const { env: saEnv } = await makeServiceAccountEnv();
+  const oldIso = new Date((PUSH_NOW_SECONDS - 3 * 24 * 3600) * 1000).toISOString();
+  const freshIso = new Date((PUSH_NOW_SECONDS - 3600) * 1000).toISOString();
+  const store = makeFirestoreStore({
+    docs: {
+      "public_profiles/uid_old_unverified": { createdAt: oldIso },
+      "public_profiles/uid_fresh_unverified": { createdAt: freshIso },
+    },
+  });
+  const makeHandler = (uid) => {
+    const captured = { oauth: [], fcm: [], firestorePaths: [], deletes: [], commits: [] };
+    const firestoreFetch = mockFirestoreFetch(store, captured, null);
+    return createWorkerHandler({
+      verifyToken: async () => ({
+        uid,
+        emailVerified: false,
+        signInProvider: "password",
+      }),
+      nowSecondsFn: () => PUSH_NOW_SECONDS,
+      fetchFn: async (url, opts = {}) => {
+        if (url === "https://oauth2.googleapis.com/token") {
+          return new Response(JSON.stringify({ access_token: "tok" }), { status: 200 });
+        }
+        if (url.startsWith("https://firestore.googleapis.com/")) {
+          return firestoreFetch(url, opts);
+        }
+        throw new Error(`Unexpected fetch to ${url}`);
+      },
+    });
+  };
+  const env = { ...CLOUD_ENV, ...saEnv };
+  const sign = (handler) =>
+    handler(
+      imageSignRequest({ purpose: "image", imageId: "img_age1", fileSizeBytes: 1000 }),
+      env
+    );
+  assert.equal((await sign(makeHandler("uid_old_unverified"))).status, 200);
+  const fresh = await sign(makeHandler("uid_fresh_unverified"));
+  assert.equal(fresh.status, 403);
+  assert.equal((await fresh.json()).code, "ACCOUNT_NOT_TRUSTED");
+  // No profile at all stays untrusted.
+  assert.equal((await sign(makeHandler("uid_no_profile"))).status, 403);
+});
+
+test("S10 TURN daily cap: per-user limit 429s, minute limit still applies first", async () => {
+  let turnCalls = 0;
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({
+      uid: "uid_turn_cap",
+      emailVerified: true,
+      signInProvider: "google.com",
+    }),
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    fetchFn: async () => {
+      turnCalls += 1;
+      return new Response(
+        JSON.stringify({
+          iceServers: [
+            { urls: ["turn:turn.cloudflare.com:3478"], username: "u", credential: "c" },
+          ],
+        }),
+        { status: 201, headers: { "Content-Type": "application/json" } }
+      );
+    },
+  });
+  const env = {
+    CLOUDFLARE_TURN_KEY_ID: "cf_key",
+    CLOUDFLARE_TURN_API_TOKEN: "cf_token",
+    TURN_DAILY_LIMIT_PER_USER: "2",
+  };
+  const get = () =>
+    handler(
+      new Request("https://worker.example/turn-credentials", {
+        headers: { Authorization: "Bearer t" },
+      }),
+      env
+    );
+  const first = await get();
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).remainingToday, 1);
+  assert.equal((await get()).status, 200);
+  const third = await get();
+  assert.equal(third.status, 429);
+  assert.equal((await third.json()).code, "TURN_DAILY_LIMIT");
+  assert.equal(turnCalls, 2); // capped request never reached Cloudflare
+});
+
+test("voice sign: audio format lock, size cap, daily cap, retry once, own delete only", async () => {
+  const destroyBodies = [];
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({
+      uid: "uid_voice_owner",
+      emailVerified: true,
+      signInProvider: "google.com",
+    }),
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    fetchFn: async (url, opts = {}) => {
+      destroyBodies.push(String(opts.body || ""));
+      return new Response(JSON.stringify({ result: "ok" }), { status: 200 });
+    },
+  });
+  const env = { ...CLOUD_ENV, VOICE_SIGN_DAILY_LIMIT_PER_USER: "2" };
+  const sign = (body) => handler(imageSignRequest(body), env);
+
+  // Missing declared size / bad format / oversized are rejected pre-quota.
+  assert.equal(
+    (await sign({ purpose: "voice", voiceId: "voice_a1" })).status,
+    400
+  );
+  assert.equal(
+    (
+      await sign({
+        purpose: "voice",
+        voiceId: "voice_a1",
+        fileSizeBytes: 1000,
+        format: "exe",
+      })
+    ).status,
+    400
+  );
+  assert.equal(
+    (
+      await sign({
+        purpose: "voice",
+        voiceId: "voice_a1",
+        fileSizeBytes: 2_097_153,
+        format: "m4a",
+      })
+    ).status,
+    413
+  );
+  // Wrong resourceType for voice is rejected (Cloudinary audio = "video").
+  assert.equal(
+    (
+      await sign({
+        purpose: "voice",
+        voiceId: "voice_a1",
+        resourceType: "image",
+        fileSizeBytes: 1000,
+      })
+    ).status,
+    400
+  );
+
+  const first = await sign({
+    purpose: "voice",
+    voiceId: "voice_a1",
+    fileSizeBytes: 75_000,
+    format: "m4a",
+  });
+  assert.equal(first.status, 200);
+  const body = await first.json();
+  assert.equal(body.purpose, "voice");
+  assert.equal(body.resourceType, "video");
+  assert.equal(body.publicId, "tj_chatt/voice/uid_voice_owner/voice_a1");
+  assert.equal(body.allowedFormats, "m4a,aac,mp3,ogg,opus,wav");
+  assert.equal(body.uploadUrl, "https://api.cloudinary.com/v1_1/tj_cloud/video/upload");
+  assert.equal(body.remainingToday, 1);
+  const expectedSignature = await signCloudinaryParams(
+    {
+      allowed_formats: "m4a,aac,mp3,ogg,opus,wav",
+      overwrite: "true",
+      public_id: "tj_chatt/voice/uid_voice_owner/voice_a1",
+      timestamp: String(PUSH_NOW_SECONDS),
+    },
+    CLOUD_ENV.CLOUDINARY_API_SECRET
+  );
+  assert.equal(body.signature, expectedSignature);
+  assert.equal(JSON.stringify(body).includes(CLOUD_ENV.CLOUDINARY_API_SECRET), false);
+
+  // Purpose inferred from voiceId alone; same voiceId retry counts once.
+  assert.equal(
+    (await sign({ voiceId: "voice_a1", fileSizeBytes: 75_000 })).status,
+    200
+  );
+  assert.equal(
+    (await sign({ purpose: "voice", voiceId: "voice_a2", fileSizeBytes: 1000 })).status,
+    200
+  );
+  const capped = await sign({
+    purpose: "voice",
+    voiceId: "voice_a3",
+    fileSizeBytes: 1000,
+  });
+  assert.equal(capped.status, 429);
+  assert.equal((await capped.json()).code, "VOICE_SIGN_DAILY_LIMIT");
+
+  // Delete removes only the caller's own voice asset.
+  const del = await handler(
+    new Request("https://worker.example/cloudinary/delete", {
+      method: "POST",
+      headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+      body: JSON.stringify({ purpose: "voice", voiceId: "voice_a1" }),
+    }),
+    env
+  );
+  assert.equal(del.status, 200);
+  assert.deepEqual((await del.json()).results, { voice: "ok" });
+  assert.equal(destroyBodies.length, 1);
+  assert.equal(
+    decodeURIComponent(destroyBodies[0]).includes(
+      "public_id=tj_chatt/voice/uid_voice_owner/voice_a1"
+    ),
+    true
+  );
 });

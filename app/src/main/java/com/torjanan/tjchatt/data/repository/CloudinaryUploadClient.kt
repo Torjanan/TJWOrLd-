@@ -153,7 +153,8 @@ class CloudinaryUploadClient(
         bytes: ByteArray,
         fileName: String,
         mimeType: String,
-        onCallCreated: (Call?) -> Unit = {}
+        onCallCreated: (Call?) -> Unit = {},
+        stage: String = "upload"
     ): CloudinaryUploadedAsset = withContext(Dispatchers.IO) {
         require(isValidCloudinaryUploadUrl(grant.uploadUrl, grant.cloudName, grant.resourceType)) {
             "Upload URL must target Cloudinary's HTTPS upload endpoint."
@@ -188,7 +189,7 @@ class CloudinaryUploadClient(
                 if (!response.isSuccessful) {
                     throw CloudinaryHttpException(
                         statusCode = response.code,
-                        message = mapHttpFailure(response.code, bodyText, stage = "upload")
+                        message = mapHttpFailure(response.code, bodyText, stage = stage)
                     )
                 }
                 parseCloudinaryUploadResponse(bodyText)
@@ -317,14 +318,16 @@ class CloudinaryUploadClient(
         bytes: ByteArray,
         fileName: String,
         mimeType: String,
-        onCallCreated: (Call?) -> Unit = {}
+        onCallCreated: (Call?) -> Unit = {},
+        stage: String = "upload"
     ): CloudinaryUploadedAsset = retryUpload {
         uploadBytes(
             grant = signGrant(),
             bytes = bytes,
             fileName = fileName,
             mimeType = mimeType,
-            onCallCreated = onCallCreated
+            onCallCreated = onCallCreated,
+            stage = stage
         )
     }
 
@@ -461,6 +464,101 @@ class CloudinaryUploadClient(
         }
     }
 
+    /**
+     * Signed grant for a chat voice note (purpose:"voice"), scoped by the
+     * Worker to tj_chatt/voice/<uid>/<voiceId> with an audio format lock,
+     * 2 MB declared-size cap and daily caps. Cloudinary stores audio under
+     * resource_type "video".
+     */
+    suspend fun requestVoiceUploadSignature(
+        firebaseIdToken: String,
+        voiceId: String,
+        fileSizeBytes: Long
+    ): CloudinaryUploadGrant = withContext(Dispatchers.IO) {
+        require(voiceId.isNotBlank()) { "Voice id is required." }
+        if (fileSizeBytes <= 0L) {
+            throw IllegalArgumentException("Voice note file khali hai, dobara record karo.")
+        }
+        if (fileSizeBytes > MAX_VOICE_NOTE_BYTES) {
+            throw IllegalArgumentException("Voice note bohat bari hai, choti recording bhejo.")
+        }
+        val signUrl = deriveCloudinarySignUploadUrl(endpointProvider())
+        require(signUrl.isNotBlank()) {
+            "Voice note upload service configure nahi hai. Baad mein dobara try karo."
+        }
+        val payloadJson = buildVoiceSignUploadPayloadJson(
+            voiceId = voiceId,
+            fileSizeBytes = fileSizeBytes
+        )
+        val request = Request.Builder()
+            .url(signUrl)
+            .post(payloadJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .header("Authorization", "Bearer $firebaseIdToken")
+            .header("Accept", "application/json")
+            .build()
+        signingHttpClient.newCall(request).execute().use { response ->
+            val bodyText = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                throw CloudinaryHttpException(
+                    statusCode = response.code,
+                    message = mapHttpFailure(response.code, bodyText, stage = "voice-sign")
+                )
+            }
+            val grant = parseSignedUploadResponse(bodyText)
+            require(grant.resourceType == "video" && grant.publicId.startsWith("tj_chatt/voice/")) {
+                "Voice note upload grant ghalat aya. Dobara try karo."
+            }
+            grant
+        }
+    }
+
+    /**
+     * Screen/repository-facing voice flow: fetch the signed-in user's
+     * Firebase ID token, upload the recorded M4A bytes to Cloudinary with
+     * fresh-grant retries, and return the secure URL to store as audioUrl.
+     * Throws with an honest Roman Urdu message on failure — the caller must
+     * surface it; there is deliberately no Firestore base64 fallback.
+     */
+    suspend fun uploadVoiceNote(
+        bytes: ByteArray,
+        voiceId: String = UUID.randomUUID().toString().replace("-", "")
+    ): String {
+        require(bytes.isNotEmpty()) { "Voice note file khali hai, dobara record karo." }
+        require(bytes.size.toLong() <= MAX_VOICE_NOTE_BYTES) {
+            "Voice note bohat bari hai, choti recording bhejo."
+        }
+        val user = FirebaseAuth.getInstance().currentUser
+            ?: throw IllegalStateException(
+                "Voice note bhejne se pehle dobara Google se sign in karo."
+            )
+        suspend fun uploadWith(token: String): String = uploadBytesWithFreshGrant(
+            signGrant = {
+                requestVoiceUploadSignature(
+                    firebaseIdToken = token,
+                    voiceId = voiceId,
+                    fileSizeBytes = bytes.size.toLong()
+                )
+            },
+            bytes = bytes,
+            fileName = "$voiceId.m4a",
+            mimeType = "audio/mp4",
+            stage = "voice-upload"
+        ).secureUrl
+        val token = user.getIdToken(false).await()?.token?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException(
+                "Voice note bhejne se pehle dobara Google se sign in karo."
+            )
+        return try {
+            uploadWith(token)
+        } catch (e: CloudinaryHttpException) {
+            if (e.statusCode != 401) throw e
+            // One forced-refresh retry for an expired ID token.
+            val refreshed = user.getIdToken(true).await()?.token?.takeIf { it.isNotBlank() }
+                ?: throw e
+            uploadWith(refreshed)
+        }
+    }
+
     suspend fun deleteVideoAssets(
         firebaseIdToken: String,
         videoId: String,
@@ -589,6 +687,26 @@ class CloudinaryUploadClient(
                 append(",\"fileSizeBytes\":")
                 append(fileSizeBytes)
             }
+            append('}')
+        }
+
+        /** Matches the Worker voice sign cap (2 MB declared size). */
+        internal const val MAX_VOICE_NOTE_BYTES = 2_097_152L
+
+        /**
+         * Voice sign request: purpose "voice" + voiceId tells the Worker
+         * this is a chat voice note (tj_chatt/voice/<uid>/<voiceId>), with
+         * the recorded format declared so the audio lock is explicit.
+         */
+        internal fun buildVoiceSignUploadPayloadJson(
+            voiceId: String,
+            fileSizeBytes: Long
+        ): String = buildString {
+            append("{\"purpose\":\"voice\",\"voiceId\":\"")
+            append(escapeJson(voiceId))
+            append("\",\"resourceType\":\"video\",\"format\":\"m4a\"")
+            append(",\"fileSizeBytes\":")
+            append(fileSizeBytes)
             append('}')
         }
 
@@ -758,7 +876,25 @@ class CloudinaryUploadClient(
 
         internal fun mapHttpFailure(code: Int, rawBody: String, stage: String): String {
             val extractedError = extractErrorMessage(rawBody)
+            if (stage.startsWith("voice")) {
+                return when (code) {
+                    401 -> "Voice note bhejne se pehle dobara Google se sign in karo."
+                    403 -> extractedError.ifBlank {
+                        "Ye account abhi naya ya unverified hai, voice note abhi nahi bhej sakte."
+                    }
+                    413 -> "Voice note bohat bari hai, choti recording bhejo."
+                    420, 429 -> "Aaj ki voice note limit khatam ho gayi hai. Kal dobara try karo."
+                    503 -> "Voice note upload service abhi tayyar nahi hai. Baad mein dobara try karo."
+                    in 500..599 -> "Voice note upload nahi ho saka. Thodi dair baad dobara try karo."
+                    else -> extractedError.ifBlank {
+                        "Voice note upload nahi ho saka (HTTP $code). Dobara try karo."
+                    }
+                }
+            }
             return when (code) {
+                403 -> extractedError.ifBlank {
+                    "Ye account abhi naya ya unverified hai, ye feature abhi band hai."
+                }
                 401 -> if (stage == "delete") {
                     "Please sign in with Google again before deleting this video."
                 } else {

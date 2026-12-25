@@ -11,12 +11,25 @@
  * - Signs short-lived, UID-scoped Cloudinary upload and delete requests using CLOUDINARY_API_SECRET
  *   (stored strictly as a Cloudflare Worker Secret) without ever exposing secrets in responses or errors.
  *   Video/thumbnail assets live under tj_chatt/videos/<uid>/...; standalone images
- *   (purpose:"image") live under tj_chatt/images/<uid>/.... Every sign route requires a
+ *   (purpose:"image") live under tj_chatt/images/<uid>/...; voice notes
+ *   (purpose:"voice", Cloudinary resource_type "video") live under
+ *   tj_chatt/voice/<uid>/.... Every sign route requires a
  *   declared fileSizeBytes under its cap, signs an allowed_formats restriction that
  *   Cloudinary enforces server-side, and counts against per-user + global daily sign
  *   caps (retries of the same videoId/imageId on the same day count once, because the
  *   signed public_id is overwritten, not duplicated).
- * - Daily caps (AI chat/image, image/video/thumbnail sign, push) are durable: counter
+ * - Quota routes (AI chat/image, Cloudinary sign incl. voice, TURN credentials)
+ *   require a trusted account (S10): the verified Firebase token must carry
+ *   email_verified=true from a non-anonymous provider (the app is Google-only,
+ *   so real users pass immediately), or the account's public profile must be
+ *   at least ACCOUNT_MIN_AGE_HOURS old (default 24h, read via the service
+ *   account). Fresh script-made email/password or anonymous accounts cannot
+ *   drain AI/upload/TURN quota. Push and own-asset delete are not gated:
+ *   push already verifies the real Firestore event (S8).
+ * - AI models are allowlist-locked to free models in code (S11): an env var
+ *   naming a paid model is ignored and the free default is used, so a config
+ *   mistake can never charge Abdul's xKiro wallet.
+ * - Daily caps (AI chat/image, image/video/thumbnail/voice sign, TURN, push) are durable: counter
  *   documents in Firestore (worker_daily_counters), incremented inside a Firestore
  *   transaction via the service account, so a new Worker isolate/colo cannot reset
  *   them. Without a usable service-account secret (or if Firestore is unreachable) the
@@ -65,10 +78,17 @@ const AI_IMAGE_DAILY_LIMIT_PER_USER = 5;
 const AI_IMAGE_DAILY_LIMIT_GLOBAL = 18;
 const AI_IMAGE_POLL_INTERVAL_MS = 3000;
 const AI_IMAGE_POLL_DEADLINE_MS = 110000;
-// Free-tier model verified on xKiro's public model list 2026-12-22. Override
-// with the XKIRO_MODEL text variable in Cloudflare if Abdul chooses another.
+// Free-tier models verified on xKiro's public model list 2026-12-22.
+// S11 allowlist: XKIRO_MODEL may only pick one of these free models. Any
+// other value (a paid model set by mistake, a typo, a future paid default)
+// is ignored and DEFAULT_XKIRO_MODEL is used, so chat can never bill the
+// wallet. Adding a new free model is a deliberate code change, not an env
+// edit, on purpose.
 const DEFAULT_XKIRO_MODEL = "qwen/qwen3.7-flash:free";
 const FALLBACK_XKIRO_MODEL = "qwen/qwen3.5-flash:free";
+const FREE_XKIRO_CHAT_MODELS = new Set([DEFAULT_XKIRO_MODEL, FALLBACK_XKIRO_MODEL]);
+// Same lock for image: XKIRO_IMAGE_MODEL env may only name this free model.
+const FREE_XKIRO_IMAGE_MODELS = new Set([XKIRO_IMAGE_MODEL]);
 const AI_SYSTEM_PROMPT =
   "You are TJ AI Assistant inside TJ CHATT DIGITAL UNIVERSE, a futuristic social, " +
   "communication, and creative workspace platform. Help users write posts and messages, " +
@@ -110,6 +130,21 @@ const VIDEO_ALLOWED_FORMATS = [
 ];
 const THUMBNAIL_SIGN_DAILY_LIMIT_PER_USER = 20;
 const THUMBNAIL_SIGN_DAILY_LIMIT_GLOBAL = 120;
+// Voice-note sign caps. The app records max ~25s AAC (~75 KB); the declared
+// size cap leaves headroom for a longer future recorder while still bounding
+// abuse. Audio uploads use Cloudinary resource_type "video".
+const VOICE_SIGN_DAILY_LIMIT_PER_USER = 100;
+const VOICE_SIGN_DAILY_LIMIT_GLOBAL = 2000;
+const VOICE_ALLOWED_FORMATS = ["m4a", "aac", "mp3", "ogg", "opus", "wav"];
+const MAX_VOICE_BYTES = 2_097_152; // 2 MB declared-size cap
+// TURN credential daily caps (S10). The Android client caches credentials
+// for their TTL, so a real caller needs only a handful per day; 60/user is
+// generous headroom and still stops credential farming/sharing at scale.
+const TURN_DAILY_LIMIT_PER_USER = 60;
+const TURN_DAILY_LIMIT_GLOBAL = 2000;
+// S10 account-trust gate: unverified accounts younger than this (by public
+// profile createdAt) cannot use quota routes. Env ACCOUNT_MIN_AGE_HOURS.
+const ACCOUNT_MIN_AGE_HOURS_DEFAULT = 24;
 // Worker-only collections (Firestore rules deny all client access by
 // default; only the service account touches these). expireAt lets Abdul
 // enable a Firestore TTL policy later so old docs clean themselves up.
@@ -376,6 +411,15 @@ async function verifyFirebaseIdToken(
   return {
     uid: payload.sub,
     email: typeof payload.email === "string" ? payload.email : null,
+    // S10 trust claims, from the verified token only. Firebase always sets
+    // firebase.sign_in_provider; email_verified is present when the account
+    // has an email. Account creation time is NOT a token claim, so age is
+    // checked against the public profile document instead.
+    emailVerified: payload.email_verified === true,
+    signInProvider:
+      typeof payload.firebase?.sign_in_provider === "string"
+        ? payload.firebase.sign_in_provider
+        : null,
     // Display name from the verified token claims only (never client body).
     name:
       typeof payload.name === "string"
@@ -889,6 +933,75 @@ async function enforceDailyCaps({
   return { allowed: true, remaining, alreadyCounted: false, durable: false };
 }
 
+// --- S10 account-trust gate -------------------------------------------------
+// The app signs in with Google only, so a real user's token carries
+// email_verified=true and sign_in_provider "google.com" and passes at once,
+// even on day one. Script-made accounts (email/password without verifying,
+// or anonymous, if those providers are ever enabled) carry neither, and
+// must not drain AI / upload / TURN quota. They earn access only once their
+// public profile is ACCOUNT_MIN_AGE_HOURS old (default 24h), which makes
+// mass fresh-account farming useless for quota while never locking out an
+// older account whose email simply is not verified. Account age is not a
+// token claim, so it is read from public_profiles/<uid>.createdAt through
+// the service account; without a usable service account an unverified
+// account stays untrusted (verified users are unaffected either way).
+function claimsAreTrusted(decoded) {
+  if (!decoded) return false;
+  if (decoded.signInProvider === "anonymous") return false;
+  return decoded.emailVerified === true;
+}
+
+async function accountIsTrusted({
+  decoded,
+  env,
+  fetchFn,
+  googleOAuthCache,
+  nowSeconds,
+  trustCache,
+}) {
+  if (claimsAreTrusted(decoded)) return true;
+  const uid = String(decoded?.uid || "");
+  if (!SAFE_UID_PATTERN.test(uid)) return false;
+  // Positive age decisions are cached per isolate for an hour; a profile
+  // only gets older, so a cached "trusted" can never go stale the wrong way.
+  const cachedUntil = trustCache?.get(uid) || 0;
+  if (cachedUntil > nowSeconds) return true;
+  const ctx = await getFirestoreCtxOrNull(env, fetchFn, googleOAuthCache, nowSeconds);
+  if (!ctx) return false;
+  let profile = null;
+  try {
+    profile = await firestoreGetDoc(ctx, `public_profiles/${uid}`);
+  } catch (err) {
+    console.warn(`Account-age check unavailable: ${err.message}`);
+    return false;
+  }
+  const createdAtSeconds = firestoreTimestampSeconds(profile?.createdAt);
+  if (createdAtSeconds === null) return false;
+  const minAgeHours = parsePositiveIntEnv(
+    env.ACCOUNT_MIN_AGE_HOURS,
+    ACCOUNT_MIN_AGE_HOURS_DEFAULT,
+    24 * 365
+  );
+  const trusted = nowSeconds - createdAtSeconds >= minAgeHours * 3600;
+  if (trusted && trustCache) {
+    if (trustCache.size > 10000) trustCache.clear();
+    trustCache.set(uid, nowSeconds + 3600);
+  }
+  return trusted;
+}
+
+function accountNotTrustedResponse() {
+  return jsonResponse(
+    {
+      error:
+        "Ye account abhi naya ya unverified hai, is liye ye feature abhi band hai. " +
+        "Google se sign in karo, ya account purana honay par dobara try karo.",
+      code: "ACCOUNT_NOT_TRUSTED",
+    },
+    403
+  );
+}
+
 // Durable one-push-per-event claim: create-if-absent. Returns true when this
 // caller claimed the event, false when it was already claimed. Throws on
 // infra errors (caller falls back to the in-memory dedupe set).
@@ -952,10 +1065,33 @@ function validateAiMessages(body) {
   return messages;
 }
 
+// S11: env may only select an allowlisted FREE model. A paid/unknown model
+// name in XKIRO_MODEL / XKIRO_IMAGE_MODEL is ignored (free default wins), so
+// no configuration mistake can make xKiro charge the wallet.
+function resolveXkiroChatModel(env = {}) {
+  const requested = String(env.XKIRO_MODEL || "").trim();
+  if (!requested) return DEFAULT_XKIRO_MODEL;
+  if (FREE_XKIRO_CHAT_MODELS.has(requested)) return requested;
+  console.warn(
+    `Ignoring non-allowlisted XKIRO_MODEL "${requested.slice(0, 80)}"; using free default.`
+  );
+  return DEFAULT_XKIRO_MODEL;
+}
+
+function resolveXkiroImageModel(env = {}) {
+  const requested = String(env.XKIRO_IMAGE_MODEL || "").trim();
+  if (!requested) return XKIRO_IMAGE_MODEL;
+  if (FREE_XKIRO_IMAGE_MODELS.has(requested)) return requested;
+  console.warn(
+    `Ignoring non-allowlisted XKIRO_IMAGE_MODEL "${requested.slice(0, 80)}"; using free default.`
+  );
+  return XKIRO_IMAGE_MODEL;
+}
+
 async function callXkiroChat(env, fetchFn, messages) {
   const apiKey = String(env.XKIRO_API_KEY || "").trim();
   if (!apiKey) return null;
-  const primaryModel = String(env.XKIRO_MODEL || DEFAULT_XKIRO_MODEL).trim() || DEFAULT_XKIRO_MODEL;
+  const primaryModel = resolveXkiroChatModel(env);
   const models = primaryModel === FALLBACK_XKIRO_MODEL
     ? [primaryModel]
     : [primaryModel, FALLBACK_XKIRO_MODEL];
@@ -1026,6 +1162,7 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
     Authorization: `Bearer ${apiKey}`,
     "Content-Type": "application/json",
   };
+  const imageModel = resolveXkiroImageModel(env);
   const submit = await fetchWithTimeout(
     fetchFn,
     XKIRO_IMAGE_GENERATIONS_URL,
@@ -1033,7 +1170,7 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
       method: "POST",
       headers,
       body: JSON.stringify({
-        model: XKIRO_IMAGE_MODEL,
+        model: imageModel,
         prompt,
         n: 1,
         size: "1024x1024",
@@ -1052,7 +1189,7 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
     throw err;
   }
   const immediateUrl = extractImageUrl(submitData);
-  if (immediateUrl) return { imageUrl: immediateUrl, model: XKIRO_IMAGE_MODEL };
+  if (immediateUrl) return { imageUrl: immediateUrl, model: imageModel };
   const jobId = extractImageJobId(submitData);
   if (!jobId) {
     const err = new Error("xKiro image job id missing");
@@ -1085,7 +1222,7 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
     const status = String(data?.status || "").toLowerCase();
     if (status === "succeeded" || status === "completed" || status === "success") {
       const imageUrl = extractImageUrl(data);
-      if (imageUrl) return { imageUrl, model: XKIRO_IMAGE_MODEL };
+      if (imageUrl) return { imageUrl, model: imageModel };
       const err = new Error("xKiro image job succeeded without a URL");
       err.statusCode = 502;
       err.code = "AI_IMAGE_UPSTREAM";
@@ -1845,6 +1982,9 @@ export function createWorkerHandler({
   const pushDailyLimits = new Map();
   const signGrantsMemory = new Set();
   const pushEventIds = new Set(); // dedupe keys claimed in this isolate
+  const turnDailyLimits = new Map();
+  const voiceSignDailyLimits = new Map();
+  const accountTrustCache = new Map(); // uid -> trusted-until epoch seconds
   const googleOAuthCache = { accessToken: null, clientEmail: null, expiresAtSeconds: 0 };
 
   return async function fetchHandler(request, env = {}) {
@@ -1886,11 +2026,82 @@ export function createWorkerHandler({
         Date.now()
       );
 
+    // S10: quota routes only. Returns a 403 response, or null when trusted.
+    const requireTrustedAccount = async (decoded) => {
+      const trusted = await accountIsTrusted({
+        decoded,
+        env,
+        fetchFn,
+        googleOAuthCache,
+        nowSeconds: nowSecondsFn(),
+        trustCache: accountTrustCache,
+      });
+      return trusted ? null : accountNotTrustedResponse();
+    };
+
     if (path === "/turn-credentials" && (method === "GET" || method === "POST")) {
       try {
         const decoded = await authenticateRequest(request, env, { verifyToken, getKeyForKid, nowSecondsFn });
         const retryAfter = uidRetryAfter(decoded.uid, "turn");
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+
+        // S10: fresh/unverified accounts get no TURN credentials at all
+        // (the client falls back to STUN-only), and even trusted accounts
+        // have a durable per-user + global daily credential cap on top of
+        // the minute limit, so credentials cannot be farmed or shared at
+        // scale. The client caches credentials for their TTL, so real
+        // callers stay far below the cap.
+        const untrusted = await requireTrustedAccount(decoded);
+        if (untrusted) return untrusted;
+
+        if (activeProviderName(env) === "unconfigured") {
+          return jsonResponse(
+            {
+              error:
+                "TURN Worker secrets are not configured. Set CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN in Cloudflare Worker Secrets.",
+            },
+            503
+          );
+        }
+
+        const nowSeconds = nowSecondsFn();
+        const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
+        const capResult = await enforceDailyCaps({
+          env,
+          fetchFn,
+          googleOAuthCache,
+          nowSeconds,
+          dayKey,
+          caps: [
+            {
+              key: `turn-user:${decoded.uid}`,
+              limit: parsePositiveIntEnv(
+                env.TURN_DAILY_LIMIT_PER_USER,
+                TURN_DAILY_LIMIT_PER_USER,
+                10000
+              ),
+            },
+            {
+              key: "turn-global",
+              limit: parsePositiveIntEnv(
+                env.TURN_DAILY_LIMIT_GLOBAL,
+                TURN_DAILY_LIMIT_GLOBAL,
+                1000000
+              ),
+            },
+          ],
+          memoryStore: turnDailyLimits,
+          memoryGrants: signGrantsMemory,
+        });
+        if (!capResult.allowed) {
+          return jsonResponse(
+            {
+              error: "Daily call relay limit reached. Please try again tomorrow.",
+              code: "TURN_DAILY_LIMIT",
+            },
+            429
+          );
+        }
 
         const payload = await fetchCloudflareTurnIceServers(env, fetchFn);
         if (!payload) {
@@ -1903,7 +2114,7 @@ export function createWorkerHandler({
           );
         }
 
-        return jsonResponse(payload, 200);
+        return jsonResponse({ ...payload, remainingToday: capResult.remaining }, 200);
       } catch (err) {
         if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
           return jsonResponse({ error: "Request body too large." }, 413);
@@ -1931,6 +2142,10 @@ export function createWorkerHandler({
         const retryAfter = uidRetryAfter(decoded.uid, "cloudinary-sign");
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
 
+        // S10: fresh/unverified accounts cannot spend upload quota.
+        const untrusted = await requireTrustedAccount(decoded);
+        if (untrusted) return untrusted;
+
         const creds = getCloudinaryCredentials(env);
         if (!creds) {
           return jsonResponse(
@@ -1953,12 +2168,147 @@ export function createWorkerHandler({
         // without purpose, so infer image when imageId is present and no
         // videoId is.
         const purpose = String(
-          body.purpose || (body.imageId && !body.videoId ? "image" : "video")
+          body.purpose ||
+            (body.voiceId && !body.videoId && !body.imageId
+              ? "voice"
+              : body.imageId && !body.videoId
+                ? "image"
+                : "video")
         )
           .trim()
           .toLowerCase();
-        if (purpose !== "video" && purpose !== "image") {
-          return jsonResponse({ error: "purpose must be 'video' or 'image'." }, 400);
+        if (purpose !== "video" && purpose !== "image" && purpose !== "voice") {
+          return jsonResponse(
+            { error: "purpose must be 'video', 'image', or 'voice'." },
+            400
+          );
+        }
+
+        if (purpose === "voice") {
+          // Chat voice notes: signed direct upload to Cloudinary under
+          // tj_chatt/voice/<uid>/<voiceId> (resource_type "video", which is
+          // how Cloudinary stores audio). Same locks as every sign route:
+          // declared size required + capped, signed allowed_formats audio
+          // lock, per-user + global durable daily caps, same-day retry of
+          // one voiceId counts once.
+          const voiceId = String(body.voiceId || "").trim();
+          if (!SAFE_ID_PATTERN.test(voiceId)) {
+            return jsonResponse({ error: "Invalid or missing voiceId." }, 400);
+          }
+          const voiceResourceType = String(body.resourceType || "video")
+            .trim()
+            .toLowerCase();
+          if (voiceResourceType !== "video") {
+            return jsonResponse(
+              { error: "resourceType must be 'video' for purpose 'voice'." },
+              400
+            );
+          }
+          let format = null;
+          if (body.format !== undefined && body.format !== null && body.format !== "") {
+            format = String(body.format).trim().toLowerCase().replace(/^\./, "");
+            if (!VOICE_ALLOWED_FORMATS.includes(format)) {
+              return jsonResponse(
+                { error: `format must be one of: ${VOICE_ALLOWED_FORMATS.join(", ")}.` },
+                400
+              );
+            }
+          }
+          if (
+            typeof body.fileSizeBytes !== "number" ||
+            !Number.isSafeInteger(body.fileSizeBytes) ||
+            body.fileSizeBytes <= 0
+          ) {
+            return jsonResponse(
+              { error: "fileSizeBytes (positive integer) is required for voice uploads." },
+              400
+            );
+          }
+          if (body.fileSizeBytes > MAX_VOICE_BYTES) {
+            return jsonResponse(
+              { error: "Declared fileSizeBytes exceeds the 2 MB voice note limit." },
+              413
+            );
+          }
+
+          const nowSeconds = nowSecondsFn();
+          const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
+          const capResult = await enforceDailyCaps({
+            env,
+            fetchFn,
+            googleOAuthCache,
+            nowSeconds,
+            dayKey,
+            caps: [
+              {
+                key: `voice-sign-user:${decoded.uid}`,
+                limit: parsePositiveIntEnv(
+                  env.VOICE_SIGN_DAILY_LIMIT_PER_USER,
+                  VOICE_SIGN_DAILY_LIMIT_PER_USER,
+                  10000
+                ),
+              },
+              {
+                key: "voice-sign-global",
+                limit: parsePositiveIntEnv(
+                  env.VOICE_SIGN_DAILY_LIMIT_GLOBAL,
+                  VOICE_SIGN_DAILY_LIMIT_GLOBAL,
+                  1000000
+                ),
+              },
+            ],
+            grantKey: `voice-sign:${decoded.uid}:${voiceId}`,
+            memoryStore: voiceSignDailyLimits,
+            memoryGrants: signGrantsMemory,
+          });
+          if (!capResult.allowed) {
+            return jsonResponse(
+              {
+                error: "Daily voice note limit reached. Please try again tomorrow.",
+                code: "VOICE_SIGN_DAILY_LIMIT",
+              },
+              429
+            );
+          }
+
+          const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
+          const publicId = `tj_chatt/voice/${safeUid}/${voiceId}`;
+          const timestamp = nowSeconds;
+          const allowedFormats = VOICE_ALLOWED_FORMATS.join(",");
+          const signature = await signCloudinaryParams(
+            {
+              allowed_formats: allowedFormats,
+              overwrite: "true",
+              public_id: publicId,
+              timestamp: String(timestamp),
+            },
+            creds.apiSecret
+          );
+
+          return jsonResponse(
+            {
+              cloudName: creds.cloudName,
+              apiKey: creds.apiKey,
+              timestamp,
+              signature,
+              publicId,
+              resourceType: "video",
+              purpose: "voice",
+              voiceId,
+              overwrite: true,
+              // Client MUST echo allowed_formats in the multipart upload or
+              // Cloudinary rejects the signature.
+              allowedFormats,
+              format,
+              uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(
+                creds.cloudName
+              )}/video/upload`,
+              maxVoiceBytes: MAX_VOICE_BYTES,
+              remainingToday: capResult.remaining,
+              sizeLimitEnforcedByWorker: false,
+            },
+            200
+          );
         }
 
         if (purpose === "image") {
@@ -2280,12 +2630,35 @@ export function createWorkerHandler({
         // (path derived from verified uid + validated imageId, never a
         // client-supplied publicId). Absent/"video" = legacy behaviour.
         const purpose = String(
-          body.purpose || (body.imageId && !body.videoId ? "image" : "video")
+          body.purpose ||
+            (body.voiceId && !body.videoId && !body.imageId
+              ? "voice"
+              : body.imageId && !body.videoId
+                ? "image"
+                : "video")
         )
           .trim()
           .toLowerCase();
-        if (purpose !== "video" && purpose !== "image") {
-          return jsonResponse({ error: "purpose must be 'video' or 'image'." }, 400);
+        if (purpose !== "video" && purpose !== "image" && purpose !== "voice") {
+          return jsonResponse(
+            { error: "purpose must be 'video', 'image', or 'voice'." },
+            400
+          );
+        }
+        if (purpose === "voice") {
+          const voiceId = String(body.voiceId || "").trim();
+          if (!SAFE_ID_PATTERN.test(voiceId)) {
+            return jsonResponse({ error: "Invalid or missing voiceId." }, 400);
+          }
+          const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
+          const result = await destroyCloudinaryAsset({
+            ...creds,
+            publicId: `tj_chatt/voice/${safeUid}/${voiceId}`,
+            resourceType: "video",
+            timestamp: nowSecondsFn(),
+            fetchFn,
+          });
+          return jsonResponse({ ok: true, results: { voice: result } }, 200);
         }
         if (purpose === "image") {
           const imageId = String(body.imageId || "").trim();
@@ -2376,6 +2749,10 @@ export function createWorkerHandler({
         );
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
 
+        // S10: fresh/unverified accounts cannot spend AI quota.
+        const untrusted = await requireTrustedAccount(decoded);
+        if (untrusted) return untrusted;
+
         if (!String(env.XKIRO_API_KEY || "").trim()) {
           return jsonResponse(
             {
@@ -2461,6 +2838,10 @@ export function createWorkerHandler({
           Date.now()
         );
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+
+        // S10: fresh/unverified accounts cannot spend AI image quota.
+        const untrusted = await requireTrustedAccount(decoded);
+        if (untrusted) return untrusted;
 
         if (!String(env.XKIRO_API_KEY || "").trim()) {
           return jsonResponse(
@@ -2878,6 +3259,11 @@ export {
   buildPushTemplate,
   IMAGE_ALLOWED_FORMATS,
   VIDEO_ALLOWED_FORMATS,
+  VOICE_ALLOWED_FORMATS,
   DEFAULT_XKIRO_MODEL,
+  FALLBACK_XKIRO_MODEL,
   XKIRO_IMAGE_MODEL,
+  resolveXkiroChatModel,
+  resolveXkiroImageModel,
+  claimsAreTrusted,
 };

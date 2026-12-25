@@ -230,13 +230,22 @@ data class ChatMessage(
     val messageType: String = "text",
     val photoUrl: String = "",
     val photoBase64: String = "",
+    // Voice notes live on Cloudinary now: audioUrl is the stored form.
+    // audioBase64 is legacy-only (old messages) and is never written by
+    // new sends; playback prefers audioUrl and falls back to base64.
+    val audioUrl: String = "",
     val audioBase64: String = "",
     val durationSec: Long = 0L,
     val participantUids: List<String> = emptyList(),
     val seenBy: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @get:com.google.firebase.firestore.Exclude val hasPendingWrites: Boolean = false
-)
+) {
+    /** True when this voice note can actually play (URL or legacy base64). */
+    @get:com.google.firebase.firestore.Exclude
+    val hasPlayableVoice: Boolean
+        get() = audioUrl.isNotBlank() || audioBase64.isNotBlank()
+}
 
 @Keep
 @IgnoreExtraProperties

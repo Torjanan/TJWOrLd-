@@ -114,6 +114,18 @@ service cloud.firestore {
          data.photoUrl.size() <= 2048 && data.photoUrl.matches('^https://\\S+$'));
     }
 
+    // Voice notes live on Cloudinary (signed purpose:"voice" upload under
+    // tj_chatt/voice/<uid>/...). Only that exact delivery shape is accepted,
+    // so a message cannot point playback at an arbitrary host (tracking /
+    // IP leak) or at another media type. No uid lock: forwarding a voice
+    // note legitimately re-sends the original sender's URL.
+    function isValidAudioUrl(data) {
+      return !('audioUrl' in data) ||
+        (data.audioUrl is string && data.audioUrl.size() >= 9 &&
+         data.audioUrl.size() <= 2048 &&
+         data.audioUrl.matches('^https://res\\.cloudinary\\.com/\\S+/video/upload/\\S*tj_chatt/voice/\\S+$'));
+    }
+
     // sharesCount +1 only when this user's share marker doc is created in
     // the same batch/transaction (one counted share per user).
     function shareDeltaOk(before, after, sharePath) {
@@ -428,6 +440,7 @@ service cloud.firestore {
              data.text is string && data.text.size() <= 2000 &&
              data.messageType in ['text', 'image', 'voice_note', 'call_log'] &&
              isValidPhotoUrl(data) &&
+             isValidAudioUrl(data) &&
              (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 160000)) &&
              (!('audioBase64' in data) || (data.audioBase64 is string && data.audioBase64.size() <= 160000)) &&
              (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 600)) &&
@@ -1341,7 +1354,7 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                          request.auth.uid in incoming().participantUids &&
                          incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'participantUids', 'createdAt']) &&
-                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'createdAt']) &&
+                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioUrl', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'createdAt']) &&
                          ownIdentityMatches(incoming().senderName, '', '') &&
                          isValidMessage(incoming()) &&
                          incoming().participantUids == get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids &&

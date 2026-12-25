@@ -117,6 +117,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.torjanan.tjchatt.core.AudioNotePlayer
 import com.torjanan.tjchatt.core.AudioNoteRecorder
+import com.torjanan.tjchatt.core.RecordedAudioNote
 import com.torjanan.tjchatt.core.ChatVideoPayload
 import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.core.LocalAppStrings
@@ -939,7 +940,7 @@ fun ChatDetailScreen(
     onSendVideoMessage: (Uri, String, Boolean, VideoMediaMetadata?) -> Unit = { _, _, _, _ -> },
     onCancelVideoUpload: () -> Unit = {},
     onResetVideoUploadState: () -> Unit = {},
-    onSendVoiceNote: (String, Long) -> Unit,
+    onSendVoiceNote: (RecordedAudioNote) -> Unit,
     onTypingChanged: (Boolean) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onMarkMessagesSeen: (List<ChatMessage>) -> Unit,
@@ -1079,8 +1080,7 @@ fun ChatDetailScreen(
                 val note = audioRecorder.stopRecording()
                 isRecordingAudio = false
                 if (note != null) {
-                    onSendVoiceNote(note.base64, note.durationSec)
-                    notifyMessagePush("🎤 Voice note")
+                    onSendVoiceNote(note)
                 }
             }
         }
@@ -1389,6 +1389,7 @@ fun ChatDetailScreen(
                                         AudioNotePlayer.togglePlay(
                                             context = context,
                                             messageId = msg.id,
+                                            audioUrl = msg.audioUrl,
                                             audioBase64 = msg.audioBase64
                                         ) { activeId ->
                                             playingMessageId = activeId
@@ -1682,8 +1683,7 @@ fun ChatDetailScreen(
                             val recorded = audioRecorder.stopRecording()
                             isRecordingAudio = false
                             if (recorded != null && conversation != null) {
-                                onSendVoiceNote(recorded.base64, recorded.durationSec)
-                                notifyMessagePush("🎤 Voice note")
+                                onSendVoiceNote(recorded)
                             } else {
                                 micNotice = "Voice note was too short or failed to save."
                             }
@@ -2240,7 +2240,7 @@ private fun ChatMessageBubble(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = message.audioBase64.isNotBlank()) { onPlayAudioClick() }
+                                .clickable(enabled = message.hasPlayableVoice) { onPlayAudioClick() }
                                 .padding(vertical = 2.dp)
                         ) {
                             Box(
@@ -2255,7 +2255,7 @@ private fun ChatMessageBubble(
                             ) {
                                 Icon(
                                     imageVector = when {
-                                        message.audioBase64.isBlank() -> Icons.Filled.Mic
+                                        !message.hasPlayableVoice -> Icons.Filled.Mic
                                         isPlayingAudio -> Icons.Filled.Pause
                                         else -> Icons.Filled.PlayArrow
                                     },

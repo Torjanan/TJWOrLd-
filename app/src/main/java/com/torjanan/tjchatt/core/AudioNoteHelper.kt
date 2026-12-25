@@ -9,16 +9,45 @@ import android.util.Log
 import java.io.File
 
 /**
- * Result of recording a real voice note in M4A/AAC format encoded as compact Base64.
+ * Result of recording a real voice note (M4A/AAC file in cache).
+ *
+ * The file is uploaded to Cloudinary through the Worker's signed
+ * purpose:"voice" grant and only the returned URL is stored on the chat
+ * message (audioUrl). Voice notes are never stored as Firestore base64
+ * anymore; legacy base64 playback below exists only so old messages sent
+ * before this change keep playing. The caller owns [file] and must delete
+ * it after the upload attempt, success or failure.
  */
 data class RecordedAudioNote(
-    val base64: String,
-    val durationSec: Long
+    val file: File,
+    val durationSec: Long,
+    val sizeBytes: Long
 )
 
+/** Where a voice note's audio comes from: Cloudinary URL first, legacy base64 second. */
+sealed interface VoicePlaybackSource {
+    data class RemoteUrl(val url: String) : VoicePlaybackSource
+    data class LegacyBase64(val base64: String) : VoicePlaybackSource
+    data object None : VoicePlaybackSource
+}
+
 /**
- * Handles real microphone voice note recording (MediaRecorder) and playback (MediaPlayer)
- * so voice messages work seamlessly across devices via Firestore.
+ * Pure source selection (unit-tested): a valid https [audioUrl] always wins;
+ * old messages without a URL fall back to their stored [audioBase64].
+ */
+internal fun voicePlaybackSource(audioUrl: String, audioBase64: String): VoicePlaybackSource {
+    val url = audioUrl.trim()
+    if (url.length in 9..2048 && url.startsWith("https://") && !url.any { it.isWhitespace() }) {
+        return VoicePlaybackSource.RemoteUrl(url)
+    }
+    if (audioBase64.isNotBlank()) return VoicePlaybackSource.LegacyBase64(audioBase64)
+    return VoicePlaybackSource.None
+}
+
+/**
+ * Handles real microphone voice note recording (MediaRecorder) and playback
+ * (MediaPlayer). New notes upload to Cloudinary; playback streams the URL,
+ * with legacy base64 notes decoded to a temp file as before.
  */
 class AudioNoteRecorder(private val context: Context) {
     private var recorder: MediaRecorder? = null
@@ -68,17 +97,18 @@ class AudioNoteRecorder(private val context: Context) {
             }
             recorder = null
             if (file == null || !file.exists() || file.length() <= 0L) {
+                file?.delete()
+                outputFile = null
                 return null
             }
-            val bytes = file.readBytes()
-            val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
-            file.delete()
+            val sizeBytes = file.length()
             outputFile = null
-            if (encoded.length > MAX_AUDIO_BASE64_CHARS) {
-                Log.w(TAG, "Recorded audio exceeded max Base64 budget (${encoded.length})")
+            if (sizeBytes > MAX_VOICE_NOTE_BYTES) {
+                Log.w(TAG, "Recorded voice note exceeded size cap ($sizeBytes bytes)")
+                file.delete()
                 null
             } else {
-                RecordedAudioNote(base64 = encoded, durationSec = elapsedSec)
+                RecordedAudioNote(file = file, durationSec = elapsedSec, sizeBytes = sizeBytes)
             }
         } catch (e: Throwable) {
             Log.e(TAG, "Failed to finalize audio recording", e)
@@ -104,14 +134,17 @@ class AudioNoteRecorder(private val context: Context) {
         outputFile = null
     }
 
-    private companion object {
-        const val TAG = "AudioNoteRecorder"
-        const val MAX_AUDIO_BASE64_CHARS = 155_000
+    companion object {
+        private const val TAG = "AudioNoteRecorder"
+        /** Matches the Worker voice sign cap (2 MB declared size). */
+        const val MAX_VOICE_NOTE_BYTES = 2_097_152L
     }
 }
 
 /**
  * Shared singleton audio player so only one voice note plays at a time.
+ * Cloudinary URL notes stream with prepareAsync; legacy base64 notes keep
+ * the old temp-file path.
  */
 object AudioNotePlayer {
     private const val TAG = "AudioNotePlayer"
@@ -122,45 +155,69 @@ object AudioNotePlayer {
     fun togglePlay(
         context: Context,
         messageId: String,
+        audioUrl: String,
         audioBase64: String,
         onPlaybackChanged: (playingId: String?) -> Unit
     ) {
-        if (currentMessageId == messageId && mediaPlayer?.isPlaying == true) {
+        if (currentMessageId == messageId && mediaPlayer != null) {
+            // Covers both playing and still-buffering (prepareAsync) states.
             stop()
             onPlaybackChanged(null)
             return
         }
 
         stop()
-        if (audioBase64.isBlank()) {
+        val source = voicePlaybackSource(audioUrl, audioBase64)
+        if (source is VoicePlaybackSource.None) {
             onPlaybackChanged(null)
             return
         }
 
         try {
-            val bytes = Base64.decode(audioBase64, Base64.DEFAULT)
-            val safeId = messageId.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "note" }
-            val tempFile = File(context.cacheDir, "tj_play_$safeId.m4a")
-            tempFile.writeBytes(bytes)
-
-            val player = MediaPlayer().apply {
-                setDataSource(tempFile.absolutePath)
-                setOnCompletionListener {
-                    stop()
-                    onPlaybackChanged(null)
-                }
-                setOnErrorListener { _, _, _ ->
-                    stop()
-                    onPlaybackChanged(null)
-                    true
-                }
-                prepare()
-                start()
-            }
+            val player = MediaPlayer()
             mediaPlayer = player
             currentMessageId = messageId
             onStoppedCallback = { onPlaybackChanged(null) }
-            onPlaybackChanged(messageId)
+            player.setOnCompletionListener {
+                if (currentMessageId == messageId) {
+                    stop()
+                    onPlaybackChanged(null)
+                }
+            }
+            player.setOnErrorListener { _, _, _ ->
+                if (currentMessageId == messageId) {
+                    stop()
+                    onPlaybackChanged(null)
+                }
+                true
+            }
+            when (source) {
+                is VoicePlaybackSource.RemoteUrl -> {
+                    player.setDataSource(source.url)
+                    player.setOnPreparedListener { prepared ->
+                        // User may have tapped stop/another note while buffering.
+                        if (currentMessageId == messageId && mediaPlayer === prepared) {
+                            prepared.start()
+                        }
+                    }
+                    player.prepareAsync()
+                    // Show the playing state while buffering so the tap is
+                    // visibly acknowledged and a second tap stops it.
+                    onPlaybackChanged(messageId)
+                }
+                is VoicePlaybackSource.LegacyBase64 -> {
+                    val bytes = Base64.decode(source.base64, Base64.DEFAULT)
+                    val safeId = messageId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                        .ifBlank { "note" }
+                    val tempFile = File(context.cacheDir, "tj_play_$safeId.m4a")
+                    tempFile.writeBytes(bytes)
+                    player.setDataSource(tempFile.absolutePath)
+                    player.prepare()
+                    player.start()
+                    onPlaybackChanged(messageId)
+                }
+                VoicePlaybackSource.None -> onPlaybackChanged(null)
+            }
         } catch (e: Throwable) {
             Log.e(TAG, "Failed to play voice note", e)
             stop()

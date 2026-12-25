@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.torjanan.tjchatt.core.ImageUtils
+import com.torjanan.tjchatt.core.RecordedAudioNote
 import com.torjanan.tjchatt.core.PreferencesManager
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
@@ -28,6 +29,8 @@ import com.torjanan.tjchatt.data.model.Story
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.data.repository.ChatAndCallRepository
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.data.repository.ReelsRepository
 import com.torjanan.tjchatt.data.repository.SocialRepository
 import com.torjanan.tjchatt.data.repository.VideoFeedRepository
@@ -35,6 +38,8 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -1032,7 +1037,6 @@ class MainViewModel(
         text: String,
         imageUri: Uri? = null,
         messageType: String = if (imageUri != null) "image" else "text",
-        audioBase64: String? = null,
         durationSec: Long? = null,
         hd: Boolean = false,
         photoUrl: String? = null
@@ -1053,12 +1057,66 @@ class MainViewModel(
                 text = text,
                 messageType = messageType,
                 photoBase64 = base64,
-                audioBase64 = audioBase64,
                 durationSec = durationSec,
                 photoUrl = photoUrl
             )
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to send message."
+            }
+        }
+    }
+
+    /**
+     * Sends a recorded voice note: uploads to Cloudinary, then writes the
+     * message with audioUrl only. Failure is shown honestly in Roman Urdu;
+     * the recording file is always cleaned up and nothing falls back to
+     * Firestore base64.
+     */
+    fun sendVoiceNote(conversation: Conversation, note: RecordedAudioNote) {
+        viewModelScope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    if (note.file.exists()) note.file.readBytes() else ByteArray(0)
+                }
+                if (bytes.isEmpty()) {
+                    _statusMessage.value =
+                        "Voice note file nahi mili, dobara record kar ke bhejo."
+                    return@launch
+                }
+                _statusMessage.value = "Voice note bhej raha hai..."
+                val result = chatAndCallRepository.sendVoiceNote(
+                    conversation = conversation,
+                    senderName = currentProfileOrDefault().displayName,
+                    audioBytes = bytes,
+                    durationSec = note.durationSec
+                )
+                result.fold(
+                    onSuccess = {
+                        _statusMessage.value = "Voice note bhej diya gaya."
+                        // Push only after the real message exists, so the
+                        // Worker's event verification can find it.
+                        conversation.participantUids
+                            .filter { it.isNotBlank() && it != currentUserId }
+                            .forEach { recipient ->
+                                TjPush.notify(
+                                    recipient,
+                                    PushNotifyClient.EVENT_MESSAGE,
+                                    "🎤 Voice note"
+                                )
+                            }
+                    },
+                    onFailure = {
+                        _statusMessage.value = it.localizedMessage
+                            ?: "Voice note nahi bheja ja saka. Dobara try karo."
+                    }
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _statusMessage.value =
+                    "Voice note nahi bheja ja saka. Dobara try karo."
+            } finally {
+                runCatching { note.file.delete() }
             }
         }
     }
@@ -1336,7 +1394,9 @@ class MainViewModel(
 
     fun forwardChatMessageToConversation(message: ChatMessage, targetConversation: Conversation) {
         viewModelScope.launch {
+            val isVoice = message.messageType == "voice_note" && message.hasPlayableVoice
             val forwardedText = when {
+                isVoice -> "↪ Forwarded Voice Note"
                 message.text.isNotBlank() -> "↪ Forwarded:\n${message.text}".take(1950)
                 message.photoUrl.isNotBlank() || message.photoBase64.isNotBlank() -> "↪ Forwarded Photo"
                 else -> "↪ Forwarded Message"
@@ -1345,9 +1405,18 @@ class MainViewModel(
                 conversation = targetConversation,
                 senderName = currentProfileOrDefault().displayName,
                 text = forwardedText,
-                messageType = if (message.photoUrl.isNotBlank() || message.photoBase64.isNotBlank()) "image" else "text",
+                messageType = when {
+                    isVoice -> "voice_note"
+                    message.photoUrl.isNotBlank() || message.photoBase64.isNotBlank() -> "image"
+                    else -> "text"
+                },
                 photoBase64 = message.photoBase64.takeIf { it.isNotBlank() && message.photoUrl.isBlank() },
-                photoUrl = message.photoUrl.takeIf { it.isNotBlank() }
+                photoUrl = message.photoUrl.takeIf { it.isNotBlank() },
+                audioUrl = message.audioUrl.takeIf { isVoice && it.isNotBlank() },
+                audioBase64 = message.audioBase64.takeIf {
+                    isVoice && it.isNotBlank() && message.audioUrl.isBlank()
+                },
+                durationSec = message.durationSec.takeIf { isVoice }
             )
             _statusMessage.value = result.fold(
                 onSuccess = { "Message forwarded!" },

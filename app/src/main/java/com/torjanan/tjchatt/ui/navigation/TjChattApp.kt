@@ -1685,16 +1685,11 @@ private fun AuthenticatedTjShell(
                                 },
                                 onCancelVideoUpload = { mainViewModel.cancelChatVideoUpload() },
                                 onResetVideoUploadState = { mainViewModel.resetChatVideoUploadState() },
-                                onSendVoiceNote = { audioBase64, durationSec ->
+                                onSendVoiceNote = { note ->
                                     if (conversation != null) {
-                                        mainViewModel.sendChatMessage(
-                                            context = context,
-                                            conversation = conversation,
-                                            text = "Voice Message (0:%02d)".format(durationSec),
-                                            messageType = "voice_note",
-                                            audioBase64 = audioBase64,
-                                            durationSec = durationSec
-                                        )
+                                        mainViewModel.sendVoiceNote(conversation, note)
+                                    } else {
+                                        note.file.delete()
                                     }
                                 },
                                 onTypingChanged = { isTyping ->

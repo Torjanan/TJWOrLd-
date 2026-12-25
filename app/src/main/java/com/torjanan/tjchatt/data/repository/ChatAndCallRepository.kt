@@ -255,7 +255,8 @@ class ChatAndCallRepository(
         photoBase64: String? = null,
         audioBase64: String? = null,
         durationSec: Long? = null,
-        photoUrl: String? = null
+        photoUrl: String? = null,
+        audioUrl: String? = null
     ): Result<Unit> {
         val msgId = "msg_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val convId = conversation.id
@@ -267,8 +268,13 @@ class ChatAndCallRepository(
             if (photoUrl != null && validPhotoUrl == null) {
                 throw IllegalArgumentException("Photo URL must be a valid https link.")
             }
+            val validAudioUrl = MediaUrls.validHttpsUrlOrNull(audioUrl)
+            if (audioUrl != null && validAudioUrl == null) {
+                throw IllegalArgumentException("Voice note URL must be a valid https link.")
+            }
             require(
                 trimmedText.isNotEmpty() || validPhotoUrl != null ||
+                    validAudioUrl != null ||
                     !photoBase64.isNullOrBlank() || !audioBase64.isNullOrBlank()
             ) {
                 "Message cannot be empty."
@@ -294,7 +300,11 @@ class ChatAndCallRepository(
                 require(photoBase64.length <= 160_000) { "Photo is too large." }
                 msgPayload["photoBase64"] = photoBase64
             }
-            if (!audioBase64.isNullOrBlank()) {
+            // Voice notes store the Cloudinary URL; base64 is written only
+            // when forwarding a legacy note that has no URL.
+            if (validAudioUrl != null) {
+                msgPayload["audioUrl"] = validAudioUrl
+            } else if (!audioBase64.isNullOrBlank()) {
                 require(audioBase64.length <= 160_000) { "Voice note is too large." }
                 msgPayload["audioBase64"] = audioBase64
             }
@@ -347,6 +357,43 @@ class ChatAndCallRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Uploads a recorded voice note to Cloudinary (signed Worker grant) and
+     * sends it as a voice_note message carrying only the audioUrl. On any
+     * upload failure nothing is sent and the failure carries an honest
+     * Roman Urdu message — there is no silent Firestore base64 fallback.
+     */
+    suspend fun sendVoiceNote(
+        conversation: Conversation,
+        senderName: String,
+        audioBytes: ByteArray,
+        durationSec: Long
+    ): Result<Unit> {
+        return try {
+            requireUserId()
+            val audioUrl = cloudinaryClient.uploadVoiceNote(audioBytes)
+            sendMessage(
+                conversation = conversation,
+                senderName = senderName,
+                text = "Voice Message (0:%02d)".format(durationSec.coerceAtLeast(1L)),
+                messageType = "voice_note",
+                durationSec = durationSec,
+                audioUrl = audioUrl
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("ChatRepo", "Voice note send failed: ${e.message}")
+            Result.failure(
+                IllegalStateException(
+                    e.localizedMessage?.takeIf { it.isNotBlank() }
+                        ?: "Voice note nahi bheja ja saka. Dobara try karo.",
+                    e
+                )
+            )
         }
     }
 
