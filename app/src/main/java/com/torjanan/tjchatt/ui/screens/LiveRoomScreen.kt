@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Mic
@@ -78,6 +77,7 @@ import androidx.core.content.ContextCompat
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.LiveComment
+import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.data.model.LiveGiftOption
 import com.torjanan.tjchatt.data.model.LiveGuestRequest
@@ -85,6 +85,7 @@ import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.LiveViewer
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.CameraXPreviewBox
+import com.torjanan.tjchatt.ui.components.FlowerReactionIcon
 import com.torjanan.tjchatt.ui.components.EndLiveConfirmationDialog
 import com.torjanan.tjchatt.ui.components.FloatingHeartParticle
 import com.torjanan.tjchatt.ui.components.FloatingHeartsOverlay
@@ -561,8 +562,8 @@ fun LiveRoomScreen(
                             items(comments, key = { it.id }) { item ->
                                 val bgColor = when (item.commentType) {
                                     "gift" -> Brush.horizontalGradient(listOf(RoyalPurple.copy(alpha = 0.78f), LiveCrimson.copy(alpha = 0.72f)))
-                                    "system" -> Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.56f), Color.Black.copy(alpha = 0.42f)))
-                                    else -> Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.48f), Color.Black.copy(alpha = 0.34f)))
+                                    "system" -> Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.60f)))
+                                    else -> Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.68f), Color.Black.copy(alpha = 0.55f)))
                                 }
                                 Box(
                                     modifier = Modifier
@@ -667,8 +668,8 @@ fun LiveRoomScreen(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
-                                    focusedContainerColor = Color.Black.copy(alpha = 0.45f),
-                                    unfocusedContainerColor = Color.Black.copy(alpha = 0.45f),
+                                    focusedContainerColor = Color.Black.copy(alpha = 0.68f),
+                                    unfocusedContainerColor = Color.Black.copy(alpha = 0.68f),
                                     focusedBorderColor = LiveRose,
                                     unfocusedBorderColor = Color.White.copy(alpha = 0.24f)
                                 ),
@@ -768,7 +769,7 @@ fun LiveRoomScreen(
                                     .testTag("live_heart_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Favorite, contentDescription = "Like LIVE", tint = Color.White, modifier = Modifier.size(23.dp))
+                                    FlowerReactionIcon(HeartReaction.RED, Modifier.size(26.dp))
                                 }
                             }
                         }

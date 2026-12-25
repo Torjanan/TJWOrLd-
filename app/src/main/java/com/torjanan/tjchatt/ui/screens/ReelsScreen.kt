@@ -66,7 +66,6 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
@@ -77,7 +76,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -152,6 +150,7 @@ import com.torjanan.tjchatt.data.model.ReelComment
 import com.torjanan.tjchatt.data.model.ReelItem
 import com.torjanan.tjchatt.data.repository.ReelsRepository
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
+import com.torjanan.tjchatt.ui.components.FlowerReactionIcon
 import com.torjanan.tjchatt.ui.components.HeartReactionButton
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
@@ -506,7 +505,7 @@ fun ReelsScreen(
                                     TjPush.notify(
                                         reel.authorId,
                                         PushNotifyClient.EVENT_REACTION,
-                                        "❤️ on your reel"
+                                        "🌸 on your reel"
                                     )
                                 }
                             },
@@ -560,7 +559,7 @@ fun ReelsScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.35f))
+                            .background(Color.Black.copy(alpha = 0.55f))
                             .testTag("reels_back_button")
                     ) {
                         Icon(
@@ -602,7 +601,7 @@ fun ReelsScreen(
                     if (reels.isNotEmpty()) {
                         Surface(
                             onClick = { zoomToFill = !zoomToFill },
-                            color = Color.Black.copy(alpha = 0.42f),
+                            color = Color.Black.copy(alpha = 0.62f),
                             shape = RoundedCornerShape(20.dp),
                             modifier = Modifier.testTag("reels_fit_toggle_button")
                         ) {
@@ -951,7 +950,7 @@ private fun ReelPagerPage(
             }
         }
 
-        // Center double-tap 💛 Yellow Heart burst animation
+        // Center double-tap pink flower burst animation
         AnimatedVisibility(
             visible = showDoubleTapHeart,
             enter = scaleIn(
@@ -961,11 +960,9 @@ private fun ReelPagerPage(
             exit = scaleOut(targetScale = 1.4f) + fadeOut(),
             modifier = Modifier.align(Alignment.Center)
         ) {
-            Icon(
-                imageVector = Icons.Filled.Favorite,
-                contentDescription = "Liked Reel",
-                tint = Color(0xFFFF2D55),
-                modifier = Modifier.size(96.dp)
+            FlowerReactionIcon(
+                reaction = HeartReaction.RED,
+                modifier = Modifier.size(110.dp)
             )
         }
 
@@ -1036,7 +1033,7 @@ private fun ReelPagerPage(
                         TjPush.notify(
                             reel.authorId,
                             PushNotifyClient.EVENT_REACTION,
-                            "${target.emoji} on your reel"
+                            "${target.flowerEmoji} on your reel"
                         )
                     }
                 },
@@ -1237,7 +1234,7 @@ private fun ReelPagerPage(
 
             // Music badge pill
             Surface(
-                color = Color.Black.copy(alpha = 0.45f),
+                color = Color.Black.copy(alpha = 0.65f),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.testTag("reel_music_badge_${reel.id}")
             ) {

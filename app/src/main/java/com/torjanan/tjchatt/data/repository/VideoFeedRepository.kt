@@ -428,7 +428,7 @@ class VideoFeedRepository(
                     senderName = actorName,
                     type = "video_like",
                     title = "Video Liked",
-                    body = "$actorName reacted ${target!!.emoji} to your video \"${item.caption.take(40)}\"",
+                    body = "$actorName reacted ${target!!.flowerEmoji} to your video \"${item.caption.take(40)}\"",
                     targetId = itemId,
                     eventId = itemId
                 )

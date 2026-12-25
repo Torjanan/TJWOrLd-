@@ -361,7 +361,7 @@ fun VideoFeedCard(
                                 Brush.verticalGradient(
                                     listOf(
                                         Color.Transparent,
-                                        Color.Black.copy(alpha = 0.38f)
+                                        Color.Black.copy(alpha = 0.62f)
                                     )
                                 )
                             )
@@ -458,7 +458,7 @@ fun VideoFeedCard(
                             TjPush.notify(
                                 video.authorId,
                                 PushNotifyClient.EVENT_REACTION,
-                                "${target.emoji} on your video"
+                                "${target.flowerEmoji} on your video"
                             )
                         }
                     },
@@ -818,7 +818,7 @@ fun FullScreenVideoPlayerDialog(
                                 TjPush.notify(
                                     video.authorId,
                                     PushNotifyClient.EVENT_REACTION,
-                                    "${target.emoji} on your video"
+                                    "${target.flowerEmoji} on your video"
                                 )
                             }
                         },

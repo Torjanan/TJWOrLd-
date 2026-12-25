@@ -440,7 +440,7 @@ class ReelsRepository(
                     senderName = actorName,
                     type = "reel_like",
                     title = "Reel Liked",
-                    body = "$actorName reacted ${target!!.emoji} to your Reel \"${item.caption.take(40)}\"",
+                    body = "$actorName reacted ${target!!.flowerEmoji} to your Reel \"${item.caption.take(40)}\"",
                     targetId = itemId,
                     eventId = itemId
                 )

@@ -45,13 +45,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -86,6 +84,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -618,9 +618,65 @@ fun TjSegmentedTabs(
 }
 
 /**
- * Heart reaction button: tap = quick red ❤️ (tap again removes), long-press
- * opens Abdul's five hearts 🖤 ❤️ 💛 ❤️‍🩹 💔. Shows total count plus the
- * per-heart breakdown where counts exist. Used on posts, videos and reels.
+ * Drawn flower for a [HeartReaction] (Abdul's flower like): five petals in
+ * the reaction colour around a creamy centre. Drawn instead of an emoji so
+ * the black flower exists and every colour stays exact on any backdrop.
+ * [muted] renders the unselected outline-style flower.
+ */
+@Composable
+fun FlowerReactionIcon(
+    reaction: HeartReaction,
+    modifier: Modifier = Modifier,
+    muted: Boolean = false
+) {
+    val petal = if (muted) Color(0xFF9A94B8) else Color(reaction.petalColorHex)
+    val centre = if (muted) Color(0xFFCFC9E6) else Color(reaction.centerColorHex)
+    Canvas(modifier = modifier.semantics { contentDescription = reaction.label }) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val petalW = size.width * 0.42f
+        val petalH = size.height * 0.52f
+        for (i in 0 until 5) {
+            rotate(degrees = i * 72f, pivot = Offset(cx, cy)) {
+                // Broken flower: two petals droop darker, like a wilting bloom.
+                val shade = if (!muted && reaction == HeartReaction.BROKEN && i >= 3) {
+                    petal.copy(alpha = 0.55f)
+                } else {
+                    petal
+                }
+                drawOval(
+                    color = shade,
+                    topLeft = Offset(cx - petalW / 2f, cy - petalH),
+                    size = Size(petalW, petalH)
+                )
+                drawOval(
+                    color = Color.White.copy(alpha = if (muted) 0.25f else 0.35f),
+                    topLeft = Offset(cx - petalW / 2f, cy - petalH),
+                    size = Size(petalW, petalH),
+                    style = Stroke(width = size.width * 0.03f)
+                )
+            }
+        }
+        drawCircle(color = centre, radius = size.width * 0.20f, center = Offset(cx, cy))
+        if (!muted && reaction == HeartReaction.BANDAGED) {
+            // Creamy bandage stripe across the centre.
+            rotate(degrees = -35f, pivot = Offset(cx, cy)) {
+                drawRoundRect(
+                    color = Color(0xFFFFE8C9),
+                    topLeft = Offset(cx - size.width * 0.20f, cy - size.height * 0.07f),
+                    size = Size(size.width * 0.40f, size.height * 0.14f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.07f)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Flower reaction button: tap = quick pink flower (tap again removes),
+ * long-press opens Abdul's five flowers (black, pink, yellow, bandaged,
+ * broken — same stored keys as the old hearts). Shows total count plus the
+ * per-flower breakdown where counts exist. Used on posts, videos, reels.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -638,7 +694,7 @@ fun HeartReactionButton(
     val breakdown = HeartReaction.breakdown(reactionCounts)
     val scale by animateFloatAsState(
         targetValue = if (current != null) 1.1f else 1f,
-        label = "heart_reaction_scale"
+        label = "flower_reaction_scale"
     )
 
     Box(modifier = modifier) {
@@ -648,7 +704,7 @@ fun HeartReactionButton(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.38f))
+                        .background(Color.Black.copy(alpha = 0.52f))
                         .tjPressDepth(pressSource)
                         .combinedClickable(
                             interactionSource = pressSource,
@@ -659,16 +715,11 @@ fun HeartReactionButton(
                         .testTag("heart_reaction_button"),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (current != null) {
-                        Text(current.emoji, fontSize = 24.sp, modifier = Modifier.scale(scale))
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Like — long press for heart options",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
-                    }
+                    FlowerReactionIcon(
+                        reaction = current ?: HeartReaction.RED,
+                        muted = current == null,
+                        modifier = Modifier.size(28.dp).scale(scale)
+                    )
                 }
                 Text(
                     text = "$count",
@@ -677,20 +728,33 @@ fun HeartReactionButton(
                     color = Color.White
                 )
                 if (breakdown.isNotEmpty()) {
-                    Text(
-                        text = breakdown.take(3).joinToString(" ") { "${it.first.emoji}${it.second}" },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White.copy(alpha = 0.9f),
-                        maxLines = 1
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        breakdown.take(3).forEach { (reaction, n) ->
+                            FlowerReactionIcon(reaction, Modifier.size(13.dp))
+                            Text(
+                                text = "$n",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         } else {
             val bgColor = when {
-                current != null && darkBackdrop -> RoyalPurple.copy(alpha = 0.35f)
-                current != null -> RoyalPurple.copy(alpha = 0.14f)
-                darkBackdrop -> Color.White.copy(alpha = 0.14f)
-                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                current != null && darkBackdrop -> RoyalPurple.copy(alpha = 0.55f)
+                current != null -> RoyalPurple.copy(alpha = 0.20f)
+                darkBackdrop -> Color.Black.copy(alpha = 0.45f)
+                else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f)
             }
             Surface(
                 shape = RoundedCornerShape(50),
@@ -714,25 +778,14 @@ fun HeartReactionButton(
                     modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (current != null) {
-                        Text(current.emoji, fontSize = 17.sp, modifier = Modifier.scale(scale))
-                    } else {
-                        Icon(
-                            imageVector = Icons.Outlined.FavoriteBorder,
-                            contentDescription = "Like — long press for heart options",
-                            tint = if (darkBackdrop) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    FlowerReactionIcon(
+                        reaction = current ?: HeartReaction.RED,
+                        muted = current == null,
+                        modifier = Modifier.size(20.dp).scale(scale)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = buildString {
-                            append(count)
-                            if (breakdown.isNotEmpty()) {
-                                append("  ")
-                                append(breakdown.take(3).joinToString(" ") { "${it.first.emoji}${it.second}" })
-                            }
-                        },
+                        text = "$count",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (current != null) FontWeight.Bold else FontWeight.SemiBold,
                         color = when {
@@ -742,6 +795,25 @@ fun HeartReactionButton(
                         },
                         maxLines = 1
                     )
+                    if (breakdown.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        breakdown.take(3).forEach { (reaction, n) ->
+                            FlowerReactionIcon(reaction, Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(2.dp))
+                            Text(
+                                text = "$n",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (darkBackdrop) {
+                                    Color.White
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                                maxLines = 1
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                        }
+                    }
                 }
             }
         }
@@ -769,13 +841,13 @@ fun HeartReactionButton(
                             .testTag("heart_option_${reaction.key}")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(reaction.emoji, fontSize = 24.sp)
+                            FlowerReactionIcon(reaction, Modifier.size(32.dp))
                         }
                     }
                 }
             }
             Text(
-                text = "Apna heart chuno",
+                text = "Apna phool chuno",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
@@ -1334,7 +1406,7 @@ fun PostCard(
                             TjPush.notify(
                                 recipientUid = post.authorId,
                                 eventType = PushNotifyClient.EVENT_REACTION,
-                                preview = "${target.emoji} on your post"
+                                preview = "${target.flowerEmoji} on your post"
                             )
                         }
                     }

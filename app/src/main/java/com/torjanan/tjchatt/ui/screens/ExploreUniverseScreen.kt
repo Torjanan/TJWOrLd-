@@ -827,7 +827,7 @@ fun ExploreUniverseScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = reel.caption.ifBlank { "Trending Reel • 💛 ${reel.likesCount}" },
+                                                text = reel.caption.ifBlank { "Trending Reel • 🌼 ${reel.likesCount}" },
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color.White.copy(alpha = 0.85f),
                                                 maxLines = 2,
@@ -884,7 +884,7 @@ fun ExploreUniverseScreen(
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "💛 ${post.likesCount}",
+                                    text = "🌸 ${post.likesCount}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = YellowHeartGold,
                                     fontWeight = FontWeight.Bold

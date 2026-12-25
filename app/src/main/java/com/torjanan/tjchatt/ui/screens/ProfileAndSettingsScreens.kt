@@ -542,7 +542,7 @@ fun ProfileScreen(
                                                 maxLines = 1
                                             )
                                             Text(
-                                                text = "💛 ${reel.likesCount} • 💬 ${reel.commentsCount}",
+                                                text = "🌸 ${reel.likesCount} • 💬 ${reel.commentsCount}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )

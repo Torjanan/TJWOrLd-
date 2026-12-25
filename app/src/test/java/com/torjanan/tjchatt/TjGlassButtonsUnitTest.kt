@@ -24,8 +24,8 @@ class TjGlassButtonsUnitTest {
     @Test
     fun glassFill_staysTransparentButReadable() {
         // Backdrop must show through (alpha well below solid) in every state.
-        assertTrue(tjGlassFillAlpha(enabled = true, compact = false) in 0.2f..0.4f)
-        assertTrue(tjGlassFillAlpha(enabled = true, compact = true) in 0.1f..0.3f)
+        assertTrue(tjGlassFillAlpha(enabled = true, compact = false) in 0.35f..0.55f)
+        assertTrue(tjGlassFillAlpha(enabled = true, compact = true) in 0.3f..0.45f)
         assertTrue(
             tjGlassFillAlpha(enabled = false, compact = false) <
                 tjGlassFillAlpha(enabled = true, compact = false)

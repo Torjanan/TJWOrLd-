@@ -16,8 +16,8 @@ val EmeraldSoftDark = Color(0xFF2A1B52)
 val UniverseVoid = Color(0xFF07060F)
 val UniverseMidnight = Color(0xFF0D0B1A)
 val UniverseNebula = Color(0xFF171331)
-val UniverseGlassDark = Color(0xD9141126)
-val UniverseGlassLight = Color(0xECFFFFFF)
+val UniverseGlassDark = Color(0xE61B1529)
+val UniverseGlassLight = Color(0xF5FFF6E8)
 val SpecularWhiteHigh = Color(0x38FFFFFF)
 val SpecularWhiteLow = Color(0x0DFFFFFF)
 
@@ -59,21 +59,29 @@ val ProfileIndigo = Color(0xFF7C6CF0)
 val FriendsDeep = Color(0xFF120E30)
 val FriendsIndigo = Color(0xFF818CF8)
 
-// Light Mode Surfaces (Clean Editorial Glass)
-val LightBackground = Color(0xFFF6F5FB)
-val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFECE9F7)
-val LightOnSurface = Color(0xFF17142B)
-val LightOnSurfaceMuted = Color(0xFF5E5A78)
-val LightOutline = Color(0xFFDDD8F0)
+// Creamy premium tones (Abdul, 2026-12-25: more creamy colours, readable
+// writing over glass). Cream surfaces carry dark text at high contrast.
+val Cream = Color(0xFFFFF6E8)
+val CreamSoft = Color(0xFFFFFBF2)
+val CreamDeep = Color(0xFFF3E3C8)
+val CreamAccent = Color(0xFFF7D9A8)
+val CreamOnDark = Color(0xFFFFEFD5)
+
+// Light Mode Surfaces (creamy editorial glass)
+val LightBackground = Cream
+val LightSurface = CreamSoft
+val LightSurfaceVariant = Color(0xFFF6EAD8)
+val LightOnSurface = Color(0xFF221A12)
+val LightOnSurfaceMuted = Color(0xFF57493A)
+val LightOutline = Color(0xFFE4D3B8)
 
 // Dark Mode Surfaces (Next-Gen Midnight Obsidian Spatial Void)
 val DarkBackground = Color(0xFF07060F)
-val DarkSurface = Color(0xFF12101F)
-val DarkSurfaceVariant = Color(0xFF1D1933)
-val DarkOnSurface = Color(0xFFF4F2FC)
-val DarkOnSurfaceMuted = Color(0xFFA7A3C0)
-val DarkOutline = Color(0xFF2E2A4A)
+val DarkSurface = Color(0xFF1A1426)
+val DarkSurfaceVariant = Color(0xFF2A2138)
+val DarkOnSurface = Cream
+val DarkOnSurfaceMuted = Color(0xFFD8CBB8)
+val DarkOutline = Color(0xFF453A5E)
 
 // Accessible variants for text-bearing surfaces with white text (WCAG >= 4.5:1).
 // The bright tokens above stay for icons/accents on dark headers, where they pass;

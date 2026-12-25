@@ -823,7 +823,7 @@ fun HomeFeedScreen(
                                             color = Color.White
                                         )
                                         Text(
-                                            text = "Full-screen vertical reels, music & 💛 likes",
+                                            text = "Full-screen vertical reels, music & 🌸 flower likes",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = Color.White.copy(alpha = 0.88f),
                                             maxLines = 1,

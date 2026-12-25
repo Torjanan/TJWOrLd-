@@ -836,7 +836,7 @@ class SocialRepository(
                     senderName = actorName,
                     type = "like",
                     title = "New Like",
-                    body = "$actorName reacted ${target!!.emoji} to your post",
+                    body = "$actorName reacted ${target!!.flowerEmoji} to your post",
                     targetId = itemId,
                     eventId = itemId
                 )

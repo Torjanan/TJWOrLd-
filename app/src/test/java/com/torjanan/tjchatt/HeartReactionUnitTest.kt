@@ -8,15 +8,22 @@ import org.junit.Test
 class HeartReactionUnitTest {
 
     @Test
-    fun fiveHearts_matchAbdulRequest() {
+    fun fiveFlowers_sameStoredKeysAsHearts() {
+        // Flower redesign keeps the stored keys, so legacy likes/counts and
+        // Firestore rules keep working; 'red' now reads as the pink flower.
         assertEquals(
-            listOf("🖤", "❤️", "💛", "❤️‍🩹", "💔"),
-            HeartReaction.entries.map { it.emoji }
+            listOf("black", "red", "yellow", "bandaged", "broken"),
+            HeartReaction.entries.map { it.key }
         )
+        assertEquals(
+            listOf("Black flower", "Pink flower", "Yellow flower", "Bandaged flower", "Broken flower"),
+            HeartReaction.entries.map { it.label }
+        )
+        assertEquals("Pink flower", HeartReaction.fromKey("red").label)
     }
 
     @Test
-    fun legacyLikeWithoutKey_readsAsRed() {
+    fun legacyLikeWithoutKey_readsAsPinkFlower() {
         assertEquals(HeartReaction.RED, HeartReaction.fromKey(""))
         assertEquals(HeartReaction.RED, HeartReaction.fromKey(null))
         assertEquals(HeartReaction.BLACK, HeartReaction.fromKey("black"))

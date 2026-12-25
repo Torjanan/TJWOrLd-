@@ -7,15 +7,27 @@ import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
 /**
- * Heart reactions Abdul asked for on the Like option. Stored by [key] in the
- * per-user liked_* document; legacy likes without a key read as [RED].
+ * Flower reactions on the Like option (Abdul, 2026-12-25: the five hearts
+ * become flowers in the same colours; the default quick-tap like is a pink
+ * flower). Stored by [key] in the per-user liked_* document and in
+ * reactionCounts — keys are UNCHANGED from the heart era, so legacy 'red'
+ * likes/counts simply read as the pink flower and no data or rules change
+ * is needed. [petalColorHex]/[centerColorHex] drive the drawn flower icon
+ * (no black-flower emoji exists, so the flower is drawn, not an emoji).
  */
-enum class HeartReaction(val key: String, val emoji: String, val label: String) {
-    BLACK("black", "🖤", "Black heart"),
-    RED("red", "❤️", "Red heart"),
-    YELLOW("yellow", "💛", "Yellow heart"),
-    BANDAGED("bandaged", "❤️‍🩹", "Bandaged heart"),
-    BROKEN("broken", "💔", "Broken heart");
+enum class HeartReaction(
+    val key: String,
+    val label: String,
+    val petalColorHex: Long,
+    val centerColorHex: Long,
+    /** Text-only fallback (notification bodies); UI draws the flower. */
+    val flowerEmoji: String
+) {
+    BLACK("black", "Black flower", 0xFF1A1A22, 0xFFFFF3D6, "🌸"),
+    RED("red", "Pink flower", 0xFFF472B6, 0xFFFFF3D6, "🌸"),
+    YELLOW("yellow", "Yellow flower", 0xFFFACC15, 0xFFB45309, "🌼"),
+    BANDAGED("bandaged", "Bandaged flower", 0xFFF43F5E, 0xFFFFF3D6, "🌺"),
+    BROKEN("broken", "Broken flower", 0xFF991B1B, 0xFF450A0A, "🥀");
 
     companion object {
         fun fromKey(key: String?): HeartReaction =
@@ -32,9 +44,9 @@ enum class HeartReaction(val key: String, val emoji: String, val label: String) 
 
 /**
  * Pure reaction-transition planner shared by posts/videos/reels so the three
- * repositories cannot drift. Tapping the same heart (or target == null)
- * removes it; choosing another heart switches without changing the total.
- * Legacy likes may have no per-heart count yet, so a missing count is never
+ * repositories cannot drift. Tapping the same flower (or target == null)
+ * removes it; choosing another flower switches without changing the total.
+ * Legacy likes may have no per-flower count yet, so a missing count is never
  * decremented below zero.
  */
 object ReactionPlanner {

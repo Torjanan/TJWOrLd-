@@ -57,9 +57,9 @@ internal fun TjGlassTone.gradient(): List<Color> = when (this) {
 
 /** Glass fill strength: backdrop stays visible, label stays readable. */
 internal fun tjGlassFillAlpha(enabled: Boolean, compact: Boolean): Float = when {
-    !enabled -> 0.10f
-    compact -> 0.20f
-    else -> 0.30f
+    !enabled -> 0.16f
+    compact -> 0.36f
+    else -> 0.44f
 }
 
 /**
@@ -98,6 +98,9 @@ fun TjGlassButton(
                 ambientColor = colors[1], spotColor = colors[1]
             )
             .clip(shape)
+            // Readability scrim under the glass tint: writing stays clear
+            // over any backdrop while the colourised glass look remains.
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.68f))
             .background(
                 Brush.horizontalGradient(
                     colors.map { it.copy(alpha = tjGlassFillAlpha(enabled, compact) + if (selected) 0.22f else 0f) }
@@ -197,9 +200,10 @@ fun TjGlassIconButton(
             .tjPressDepth(source)
             .shadow(8.dp, shape, ambientColor = colors.last(), spotColor = colors.last())
             .clip(shape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.62f))
             .background(
                 Brush.linearGradient(
-                    colors.map { it.copy(alpha = if (enabled) 0.26f else 0.08f) }
+                    colors.map { it.copy(alpha = if (enabled) 0.40f else 0.14f) }
                 )
             )
             .border(
@@ -253,9 +257,10 @@ fun TjGlassIconButton(
             .tjPressDepth(source)
             .shadow(8.dp, shape, ambientColor = colors.last(), spotColor = colors.last())
             .clip(shape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.62f))
             .background(
                 Brush.linearGradient(
-                    colors.map { it.copy(alpha = if (enabled) 0.26f else 0.08f) }
+                    colors.map { it.copy(alpha = if (enabled) 0.40f else 0.14f) }
                 )
             )
             .border(
