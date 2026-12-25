@@ -83,8 +83,13 @@ fun NotificationsScreen(
     onBack: () -> Unit,
     onMarkAllRead: (List<AppNotification>) -> Unit,
     onNotificationClick: (AppNotification) -> Unit,
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    onLoadMoreNotifications: () -> Unit = {}
 ) {
+    val notificationsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(notificationsListState) {
+        onLoadMoreNotifications()
+    }
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
@@ -180,6 +185,7 @@ fun NotificationsScreen(
                             )
                         } else {
                             LazyColumn(
+                                state = notificationsListState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)

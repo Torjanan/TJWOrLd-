@@ -229,25 +229,61 @@ class ChatAndCallRepository(
         }
     }
 
-    fun observeMessages(uid: String, conversationId: String): Flow<List<ChatMessage>> = flow {
+    fun observeMessages(uid: String, conversationId: String): Flow<PagedPage<ChatMessage>> = flow {
         val path = "conversations/$conversationId/messages"
         emitAll(
             db.collection("conversations").document(conversationId).collection("messages")
                 .whereArrayContains("participantUids", uid)
-                .orderBy("createdAt", Query.Direction.DESCENDING).limit(200)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.MESSAGES_FIRST.toLong())
                 .snapshots(com.google.firebase.firestore.MetadataChanges.INCLUDE)
                 .map { snapshot ->
-                    snapshot.documents.mapNotNull { doc ->
+                    snapshot.toPagedPage(PageSizes.MESSAGES_FIRST) { doc ->
                         try {
                             doc.toObject(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                                 ?.copy(hasPendingWrites = doc.metadata.hasPendingWrites())
                         } catch (_: Throwable) {
                             null
                         }
-                    }.sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                    }.let { page ->
+                        page.copy(items = page.items.sortedBy { it.createdAt ?: Timestamp(0, 0) })
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older messages page after [after] (no listener). */
+    suspend fun loadOlderMessages(
+        uid: String,
+        conversationId: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<ChatMessage>> {
+        val path = "conversations/$conversationId/messages"
+        return try {
+            val snapshot = db.collection("conversations").document(conversationId)
+                .collection("messages")
+                .whereArrayContains("participantUids", uid)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.MESSAGES_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.MESSAGES_OLDER) { doc ->
+                    try {
+                        doc.toObject(ChatMessage::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                            ?.copy(hasPendingWrites = doc.metadata.hasPendingWrites())
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun sendMessage(

@@ -699,19 +699,54 @@ class SocialRepository(
     }
 
 
-    fun observeFeedPosts(uid: String): Flow<List<Post>> = flow {
+    fun observeFeedPosts(uid: String): Flow<PagedPage<Post>> = flow {
         val path = "posts"
         emitAll(
             db.collection("posts")
                 .whereEqualTo("visibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.FEED_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(Post::class.java)
-                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.toPagedPage(PageSizes.FEED_FIRST) { doc ->
+                        try {
+                            doc.toObject(Post::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }.let { page ->
+                        page.copy(items = page.items.sortedByDescending { it.createdAt ?: Timestamp(0, 0) })
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older feed page after [after] (no listener). */
+    suspend fun loadOlderFeedPosts(uid: String, after: DocumentSnapshot): Result<PagedPage<Post>> {
+        val path = "posts"
+        return try {
+            val snapshot = db.collection("posts")
+                .whereEqualTo("visibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.FEED_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.FEED_OLDER) { doc ->
+                    try {
+                        doc.toObject(Post::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     fun observeLikedPostIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
@@ -900,19 +935,58 @@ class SocialRepository(
         }
     }
 
-    fun observeComments(uid: String, postId: String): Flow<List<PostComment>> = flow {
+    fun observeComments(uid: String, postId: String): Flow<PagedPage<PostComment>> = flow {
         val path = "posts/$postId/comments"
         emitAll(
             db.collection("posts").document(postId).collection("comments")
                 .whereEqualTo("postVisibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING).limit(200)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.COMMENTS_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(PostComment::class.java)
-                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.toPagedPage(PageSizes.COMMENTS_FIRST) { doc ->
+                        try {
+                            doc.toObject(PostComment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }.let { page ->
+                        page.copy(items = page.items.sortedBy { it.createdAt ?: Timestamp(0, 0) })
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older comments page after [after] (no listener). */
+    suspend fun loadOlderComments(
+        uid: String,
+        postId: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<PostComment>> {
+        val path = "posts/$postId/comments"
+        return try {
+            val snapshot = db.collection("posts").document(postId).collection("comments")
+                .whereEqualTo("postVisibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.COMMENTS_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.COMMENTS_OLDER) { doc ->
+                    try {
+                        doc.toObject(PostComment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun addComment(
@@ -1441,18 +1515,55 @@ class SocialRepository(
         }
     }
 
-    fun observeNotifications(uid: String): Flow<List<AppNotification>> = flow {
+    fun observeNotifications(uid: String): Flow<PagedPage<AppNotification>> = flow {
         val path = "users/$uid/notifications"
         emitAll(
             db.collection("users").document(uid).collection("notifications")
-                .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.NOTIFICATIONS_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(AppNotification::class.java)
-                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.toPagedPage(PageSizes.NOTIFICATIONS_FIRST) { doc ->
+                        try {
+                            doc.toObject(AppNotification::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }.let { page ->
+                        page.copy(items = page.items.sortedByDescending { it.createdAt ?: Timestamp(0, 0) })
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older notifications page after [after] (no listener). */
+    suspend fun loadOlderNotifications(
+        uid: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<AppNotification>> {
+        val path = "users/$uid/notifications"
+        return try {
+            val snapshot = db.collection("users").document(uid).collection("notifications")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.NOTIFICATIONS_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.NOTIFICATIONS_OLDER) { doc ->
+                    try {
+                        doc.toObject(AppNotification::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun markAllNotificationsRead(uid: String, unreadIds: List<String>): Result<Unit> {

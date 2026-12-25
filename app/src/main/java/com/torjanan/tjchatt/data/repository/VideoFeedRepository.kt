@@ -106,19 +106,54 @@ class VideoFeedRepository(
             }
         }
 
-    fun observeVideos(uid: String): Flow<List<VideoPost>> = flow {
+    fun observeVideos(uid: String): Flow<PagedPage<VideoPost>> = flow {
         val path = "videos"
         emitAll(
             db.collection("videos")
                 .whereEqualTo("visibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.FEED_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(VideoPost::class.java)
-                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.toPagedPage(PageSizes.FEED_FIRST) { doc ->
+                        try {
+                            doc.toObject(VideoPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }.let { page ->
+                        page.copy(items = page.items.sortedByDescending { it.createdAt ?: Timestamp(0, 0) })
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older videos page after [after] (no listener). */
+    suspend fun loadOlderVideos(uid: String, after: DocumentSnapshot): Result<PagedPage<VideoPost>> {
+        val path = "videos"
+        return try {
+            val snapshot = db.collection("videos")
+                .whereEqualTo("visibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.FEED_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.FEED_OLDER) { doc ->
+                    try {
+                        doc.toObject(VideoPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     fun observeLikedVideoIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
@@ -139,19 +174,58 @@ class VideoFeedRepository(
         )
     }
 
-    fun observeVideoComments(uid: String, videoId: String): Flow<List<VideoComment>> = flow {
+    fun observeVideoComments(uid: String, videoId: String): Flow<PagedPage<VideoComment>> = flow {
         val path = "videos/$videoId/comments"
         emitAll(
             db.collection("videos").document(videoId).collection("comments")
                 .whereEqualTo("videoVisibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING).limit(200)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.COMMENTS_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(VideoComment::class.java)
-                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.toPagedPage(PageSizes.COMMENTS_FIRST) { doc ->
+                        try {
+                            doc.toObject(VideoComment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }.let { page ->
+                        page.copy(items = page.items.sortedBy { it.createdAt ?: Timestamp(0, 0) })
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older video comments page after [after] (no listener). */
+    suspend fun loadOlderVideoComments(
+        uid: String,
+        videoId: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<VideoComment>> {
+        val path = "videos/$videoId/comments"
+        return try {
+            val snapshot = db.collection("videos").document(videoId).collection("comments")
+                .whereEqualTo("videoVisibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.COMMENTS_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.COMMENTS_OLDER) { doc ->
+                    try {
+                        doc.toObject(VideoComment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun uploadVideo(

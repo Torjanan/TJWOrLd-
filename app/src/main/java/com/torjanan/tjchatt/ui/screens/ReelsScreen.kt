@@ -203,7 +203,9 @@ fun ReelsScreen(
     onAuthorClick: (String) -> Unit,
     externalCreateTrigger: Int = 0,
     onExternalCreateConsumed: () -> Unit = {},
-    onRetryReels: () -> Unit = {}
+    onRetryReels: () -> Unit = {},
+    onLoadMoreReels: () -> Unit = {},
+    onLoadMoreReelComments: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
@@ -250,6 +252,13 @@ fun ReelsScreen(
     }
 
     val pagerState = rememberPagerState(pageCount = { reels.size })
+
+    // Pagination: fetch older reels before the pager runs out.
+    LaunchedEffect(pagerState.currentPage, reels.size) {
+        if (reels.isNotEmpty() && pagerState.currentPage >= reels.size - 3) {
+            onLoadMoreReels()
+        }
+    }
 
     // Scroll to notification-linked Reel once list is ready
     LaunchedEffect(initialReelId, reels) {
@@ -676,7 +685,8 @@ fun ReelsScreen(
                 activeCommentsReel = null
                 onCloseReelComments()
                 onAuthorClick(uid)
-            }
+            },
+            onLoadMoreComments = onLoadMoreReelComments
         )
     }
 
@@ -1363,13 +1373,17 @@ private fun ReelCommentsBottomSheet(
     onDismiss: () -> Unit,
     onSendComment: (String) -> Unit,
     onDeleteComment: (String) -> Unit,
-    onAuthorClick: (String) -> Unit
+    onAuthorClick: (String) -> Unit,
+    onLoadMoreComments: () -> Unit = {}
 ) {
     var commentText by rememberSaveable { mutableStateOf("") }
     val commentsListState = rememberLazyListState()
-    val commentCount = (commentsState as? UiState.Success)?.data?.size ?: 0
-    LaunchedEffect(commentCount) {
-        if (commentCount > 0) commentsListState.animateScrollToItem(commentCount - 1)
+    com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(commentsListState) {
+        onLoadMoreComments()
+    }
+    val comments = (commentsState as? UiState.Success)?.data.orEmpty()
+    LaunchedEffect(comments.lastOrNull()?.id) {
+        if (comments.isNotEmpty()) commentsListState.animateScrollToItem(comments.lastIndex)
     }
 
     ModalBottomSheet(

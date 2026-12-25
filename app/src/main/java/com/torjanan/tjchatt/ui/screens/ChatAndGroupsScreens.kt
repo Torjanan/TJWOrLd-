@@ -919,7 +919,8 @@ fun ChatDetailScreen(
     onAddGroupMembers: (Conversation, List<String>) -> Unit,
     onAuthorClick: (String) -> Unit,
     onVoiceCall: (PublicProfile) -> Unit,
-    onVideoCall: (PublicProfile) -> Unit
+    onVideoCall: (PublicProfile) -> Unit,
+    onLoadMoreMessages: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -1074,7 +1075,12 @@ fun ChatDetailScreen(
     val isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
 
     val messages = (messagesState as? UiState.Success)?.data.orEmpty()
-    LaunchedEffect(messages.size) {
+    com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(listState) {
+        onLoadMoreMessages()
+    }
+    // Scroll to bottom on open / new message only — not when older
+    // messages prepend via pagination.
+    LaunchedEffect(messages.lastOrNull()?.id) {
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
         }

@@ -1697,3 +1697,55 @@ fun formatRelativeTime(timestamp: Timestamp?): String {
         else -> "${days}d ago"
     }
 }
+
+/**
+ * Pagination trigger: calls [onLoadMore] when the last visible item is
+ * within [threshold] of the end. The ViewModel pager guards against
+ * duplicate/exhausted loads, so firing repeatedly is harmless.
+ */
+@androidx.compose.runtime.Composable
+fun LoadMoreNearEndEffect(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    threshold: Int = 5,
+    onLoadMore: () -> Unit
+) {
+    val latestOnLoadMore by androidx.compose.runtime.rememberUpdatedState(onLoadMore)
+    androidx.compose.runtime.LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow { listState.layoutInfo }.collect { info ->
+            val total = info.totalItemsCount
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            if (total > 0 && lastVisible >= total - 1 - threshold) {
+                latestOnLoadMore()
+            }
+        }
+    }
+}
+
+/**
+ * Pagination trigger for ascending lists (messages/comments) where older
+ * items prepend at the top. Only fires after the user has actually
+ * scrolled, so opening a chat/sheet (which auto-scrolls to the bottom)
+ * does not chain-load every older page.
+ */
+@androidx.compose.runtime.Composable
+fun LoadMoreNearTopEffect(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    threshold: Int = 2,
+    onLoadMore: () -> Unit
+) {
+    val latestOnLoadMore by androidx.compose.runtime.rememberUpdatedState(onLoadMore)
+    var userScrolled by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    androidx.compose.runtime.LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) userScrolled = true
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(listState, userScrolled) {
+        if (!userScrolled) return@LaunchedEffect
+        androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
+            if (index <= threshold) latestOnLoadMore()
+        }
+    }
+}

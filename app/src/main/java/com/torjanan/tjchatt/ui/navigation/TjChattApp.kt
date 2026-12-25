@@ -1157,6 +1157,10 @@ private fun AuthenticatedTjShell(
                     ) {
                         composable(TjRoutes.FEED) {
                             HomeFeedScreen(
+                                onLoadMorePosts = { mainViewModel.loadMorePosts() },
+                                onLoadMoreVideos = { mainViewModel.loadMoreVideos() },
+                                onLoadMoreComments = { mainViewModel.loadMoreComments() },
+                                onLoadMoreVideoComments = { mainViewModel.loadMoreVideoComments() },
                                 currentUserId = currentUserId,
                                 isOffline = isOffline,
                                 myProfile = effectiveMyProfile,
@@ -1468,6 +1472,8 @@ private fun AuthenticatedTjShell(
                                 (storiesState as? UiState.Success)?.data?.count { it.authorId == currentUserId } ?: 0
                             }
                             ProfileScreen(
+                                onLoadMoreComments = { mainViewModel.loadMoreComments() },
+                                onLoadMoreVideoComments = { mainViewModel.loadMoreVideoComments() },
                                 currentUserId = currentUserId,
                                 userEmail = userEmail,
                                 isOffline = isOffline,
@@ -1533,6 +1539,8 @@ private fun AuthenticatedTjShell(
 
                         composable(TjRoutes.SEARCH) {
                             SearchScreen(
+                                onLoadMoreComments = { mainViewModel.loadMoreComments() },
+                                onLoadMoreVideoComments = { mainViewModel.loadMoreVideoComments() },
                                 currentUserId = currentUserId,
                                 myProfile = effectiveMyProfile,
                                 profilesState = visibleProfilesState,
@@ -1582,6 +1590,7 @@ private fun AuthenticatedTjShell(
 
                         composable(TjRoutes.NOTIFICATIONS) {
                             NotificationsScreen(
+                                onLoadMoreNotifications = { mainViewModel.loadMoreNotifications() },
                                 notificationsState = notificationsState,
                                 onBack = { navController.popBackStack() },
                                 onMarkAllRead = { mainViewModel.markAllNotificationsRead(it) },
@@ -1592,6 +1601,8 @@ private fun AuthenticatedTjShell(
 
                         composable(TjRoutes.REELS) {
                             ReelsScreen(
+                                onLoadMoreReels = { mainViewModel.loadMoreReels() },
+                                onLoadMoreReelComments = { mainViewModel.loadMoreReelComments() },
                                 currentUserId = currentUserId,
                                 profiles = visibleProfiles,
                                 conversations = conversations,
@@ -1656,6 +1667,7 @@ private fun AuthenticatedTjShell(
                             val partnerId = conversation?.participantUids?.firstOrNull { it != currentUserId }
                             val partner = partnerId?.let { id -> rawProfiles.firstOrNull { it.userId == id } }
                             ChatDetailScreen(
+                                onLoadMoreMessages = { mainViewModel.loadMoreMessages() },
                                 currentUserId = currentUserId,
                                 conversation = conversation,
                                 partner = partner,
@@ -1751,6 +1763,8 @@ private fun AuthenticatedTjShell(
                                 friendships.firstOrNull { targetUid in it.participantUids }
                             }
                             UserProfileScreen(
+                                onLoadMoreComments = { mainViewModel.loadMoreComments() },
+                                onLoadMoreVideoComments = { mainViewModel.loadMoreVideoComments() },
                                 currentUserId = currentUserId,
                                 targetUserId = targetUid,
                                 targetProfile = targetProfile,

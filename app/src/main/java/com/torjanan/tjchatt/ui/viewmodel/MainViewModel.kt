@@ -30,6 +30,8 @@ import com.torjanan.tjchatt.data.model.Story
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.data.repository.ChatAndCallRepository
+import com.torjanan.tjchatt.data.repository.CursorPager
+import com.torjanan.tjchatt.data.repository.PagedPage
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.data.repository.ReelsRepository
@@ -51,6 +53,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -279,6 +282,37 @@ class MainViewModel(
         )
     }
 
+    // Cursor pagination: first page stays the realtime listener above;
+    // older pages load one-shot via startAfter when UI scrolls near the
+    // end (feeds) or top (messages/comments). See Pagination.kt.
+    private fun <T> Flow<PagedPage<T>>.paged(pager: CursorPager<T>): Flow<List<T>> =
+        combine(this, pager.olderItems) { page, _ -> pager.onLivePage(page) }
+
+    private val postsPager = CursorPager<Post>(
+        ascending = false, idOf = { it.id }, createdAtOf = { it.createdAt }
+    ) { _, after -> socialRepository.loadOlderFeedPosts(currentUserId, after) }
+    private val notificationsPager = CursorPager<AppNotification>(
+        ascending = false, idOf = { it.id }, createdAtOf = { it.createdAt }
+    ) { _, after -> socialRepository.loadOlderNotifications(currentUserId, after) }
+    private val messagesPager = CursorPager<ChatMessage>(
+        ascending = true, idOf = { it.id }, createdAtOf = { it.createdAt }
+    ) { convId, after -> chatAndCallRepository.loadOlderMessages(currentUserId, convId, after) }
+    private val commentsPager = CursorPager<PostComment>(
+        ascending = true, idOf = { it.id }, createdAtOf = { it.createdAt }
+    ) { postId, after -> socialRepository.loadOlderComments(currentUserId, postId, after) }
+    private val videosPager = CursorPager<VideoPost>(
+        ascending = false, idOf = { it.id }, createdAtOf = { it.createdAt }
+    ) { _, after -> videoFeedRepository.loadOlderVideos(currentUserId, after) }
+    private val videoCommentsPager = CursorPager<VideoComment>(
+        ascending = true, idOf = { it.id }, createdAtOf = { it.createdAt }
+    ) { videoId, after -> videoFeedRepository.loadOlderVideoComments(currentUserId, videoId, after) }
+    private val reelsPager = CursorPager<ReelItem>(
+        ascending = false, idOf = { it.id }, createdAtOf = { it.createdAt }
+    ) { _, after -> reelsRepository.loadOlderReels(currentUserId, after) }
+    private val reelCommentsPager = CursorPager<ReelComment>(
+        ascending = true, idOf = { it.id }, createdAtOf = { it.createdAt }
+    ) { reelId, after -> reelsRepository.loadOlderReelComments(currentUserId, reelId, after) }
+
     val myProfileState: StateFlow<UiState<PublicProfile?>> =
         socialRepository.observeMyProfile(currentUserId)
             .toUiStateFlow(TAG, "Failed to load your profile")
@@ -288,7 +322,7 @@ class MainViewModel(
             .toUiStateFlow(TAG, "Failed to load people directory")
 
     val postsState: StateFlow<UiState<List<Post>>> =
-        socialRepository.observeFeedPosts(currentUserId)
+        socialRepository.observeFeedPosts(currentUserId).paged(postsPager)
             .toUiStateFlow(TAG, "Failed to load newsfeed")
 
     val likedPostIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
@@ -308,7 +342,7 @@ class MainViewModel(
             .toUiStateFlow(TAG, "Failed to load conversations")
 
     val notificationsState: StateFlow<UiState<List<AppNotification>>> =
-        socialRepository.observeNotifications(currentUserId)
+        socialRepository.observeNotifications(currentUserId).paged(notificationsPager)
             .toUiStateFlow(TAG, "Failed to load notifications")
 
     val activeCallsState: StateFlow<UiState<List<CallSession>>> =
@@ -344,7 +378,10 @@ class MainViewModel(
             fallbackError = "Failed to load messages",
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
-            upstream = { convId -> chatAndCallRepository.observeMessages(currentUserId, convId!!) }
+            upstream = { convId ->
+                messagesPager.resetForKey(convId!!)
+                chatAndCallRepository.observeMessages(currentUserId, convId).paged(messagesPager)
+            }
         )
 
     val activeCommentsState: StateFlow<UiState<List<PostComment>>> =
@@ -353,11 +390,14 @@ class MainViewModel(
             fallbackError = "Failed to load comments",
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
-            upstream = { postId -> socialRepository.observeComments(currentUserId, postId!!) }
+            upstream = { postId ->
+                commentsPager.resetForKey(postId!!)
+                socialRepository.observeComments(currentUserId, postId).paged(commentsPager)
+            }
         )
 
     val videosState: StateFlow<UiState<List<VideoPost>>> =
-        videoFeedRepository.observeVideos(currentUserId)
+        videoFeedRepository.observeVideos(currentUserId).paged(videosPager)
             .toUiStateFlow(TAG, "Failed to load video feed")
 
     val likedVideoIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
@@ -370,11 +410,14 @@ class MainViewModel(
             fallbackError = "Failed to load video comments",
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
-            upstream = { videoId -> videoFeedRepository.observeVideoComments(currentUserId, videoId!!) }
+            upstream = { videoId ->
+                videoCommentsPager.resetForKey(videoId!!)
+                videoFeedRepository.observeVideoComments(currentUserId, videoId).paged(videoCommentsPager)
+            }
         )
 
     val reelsState: StateFlow<UiState<List<ReelItem>>> =
-        reelsRepository.observeReels(currentUserId)
+        reelsRepository.observeReels(currentUserId).paged(reelsPager)
             .toUiStateFlow(TAG, "Failed to load Reels")
 
     val likedReelIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
@@ -387,8 +430,45 @@ class MainViewModel(
             fallbackError = "Failed to load Reel comments",
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
-            upstream = { reelId -> reelsRepository.observeReelComments(currentUserId, reelId!!) }
+            upstream = { reelId ->
+                reelCommentsPager.resetForKey(reelId!!)
+                reelsRepository.observeReelComments(currentUserId, reelId).paged(reelCommentsPager)
+            }
         )
+
+    // Pagination surface for UI scroll triggers. loadMore* are no-ops
+    // while a page is loading or no older page exists.
+    val postsHasMore: StateFlow<Boolean> = postsPager.hasMore
+    val postsLoadingMore: StateFlow<Boolean> = postsPager.loadingMore
+    fun loadMorePosts() = postsPager.loadMore(viewModelScope)
+
+    val notificationsHasMore: StateFlow<Boolean> = notificationsPager.hasMore
+    val notificationsLoadingMore: StateFlow<Boolean> = notificationsPager.loadingMore
+    fun loadMoreNotifications() = notificationsPager.loadMore(viewModelScope)
+
+    val messagesHasMore: StateFlow<Boolean> = messagesPager.hasMore
+    val messagesLoadingMore: StateFlow<Boolean> = messagesPager.loadingMore
+    fun loadMoreMessages() = messagesPager.loadMore(viewModelScope)
+
+    val commentsHasMore: StateFlow<Boolean> = commentsPager.hasMore
+    val commentsLoadingMore: StateFlow<Boolean> = commentsPager.loadingMore
+    fun loadMoreComments() = commentsPager.loadMore(viewModelScope)
+
+    val videosHasMore: StateFlow<Boolean> = videosPager.hasMore
+    val videosLoadingMore: StateFlow<Boolean> = videosPager.loadingMore
+    fun loadMoreVideos() = videosPager.loadMore(viewModelScope)
+
+    val videoCommentsHasMore: StateFlow<Boolean> = videoCommentsPager.hasMore
+    val videoCommentsLoadingMore: StateFlow<Boolean> = videoCommentsPager.loadingMore
+    fun loadMoreVideoComments() = videoCommentsPager.loadMore(viewModelScope)
+
+    val reelsHasMore: StateFlow<Boolean> = reelsPager.hasMore
+    val reelsLoadingMore: StateFlow<Boolean> = reelsPager.loadingMore
+    fun loadMoreReels() = reelsPager.loadMore(viewModelScope)
+
+    val reelCommentsHasMore: StateFlow<Boolean> = reelCommentsPager.hasMore
+    val reelCommentsLoadingMore: StateFlow<Boolean> = reelCommentsPager.loadingMore
+    fun loadMoreReelComments() = reelCommentsPager.loadMore(viewModelScope)
 
     fun clearStatusMessage() {
         _statusMessage.value = null

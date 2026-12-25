@@ -257,11 +257,22 @@ fun HomeFeedScreen(
     activeLiveStreams: List<LiveStream> = emptyList(),
     onWatchLive: (String) -> Unit = {},
     onGoLive: () -> Unit = {},
-    onOpenExplore: () -> Unit = {}
+    onOpenExplore: () -> Unit = {},
+    onLoadMorePosts: () -> Unit = {},
+    onLoadMoreVideos: () -> Unit = {},
+    onLoadMoreComments: () -> Unit = {},
+    onLoadMoreVideoComments: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     var selectedFeedTab by remember { mutableIntStateOf(0) }
+    val feedListState = rememberLazyListState()
+    com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(feedListState) {
+        when (selectedFeedTab) {
+            0, 1 -> onLoadMorePosts()
+            2 -> onLoadMoreVideos()
+        }
+    }
     var showCreatePostDialog by remember { mutableStateOf(false) }
     var showUploadVideoDialog by remember { mutableStateOf(false) }
     var showCreateStoryDialog by remember { mutableStateOf(false) }
@@ -439,6 +450,7 @@ fun HomeFeedScreen(
                     .align(Alignment.CenterHorizontally)
             ) {
                 LazyColumn(
+                    state = feedListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 88.dp)
                 ) {
@@ -1166,7 +1178,8 @@ fun HomeFeedScreen(
                 onCloseComments()
             },
             onAddComment = { text -> onAddComment(post, text) },
-            onAuthorClick = onAuthorClick
+            onAuthorClick = onAuthorClick,
+            onLoadMoreComments = onLoadMoreComments
         )
     }
 
@@ -1195,7 +1208,8 @@ fun HomeFeedScreen(
             },
             onAddComment = { text -> onAddVideoComment(latestVideo, text) },
             onDeleteComment = { commentId -> onDeleteVideoComment(latestVideo, commentId) },
-            onAuthorClick = onAuthorClick
+            onAuthorClick = onAuthorClick,
+            onLoadMoreComments = onLoadMoreVideoComments
         )
     }
 
@@ -1246,13 +1260,19 @@ fun PostCommentsBottomSheet(
     profileById: Map<String, PublicProfile>,
     onDismiss: () -> Unit,
     onAddComment: (String) -> Unit,
-    onAuthorClick: (String) -> Unit
+    onAuthorClick: (String) -> Unit,
+    onLoadMoreComments: () -> Unit = {}
 ) {
     var commentText by rememberSaveable { mutableStateOf("") }
     val commentsListState = rememberLazyListState()
-    val commentCount = (commentsState as? UiState.Success)?.data?.size ?: 0
-    LaunchedEffect(commentCount) {
-        if (commentCount > 0) commentsListState.animateScrollToItem(commentCount - 1)
+    com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(commentsListState) {
+        onLoadMoreComments()
+    }
+    val comments = (commentsState as? UiState.Success)?.data.orEmpty()
+    // Scroll to bottom on open / new comment only — not when older
+    // comments prepend via pagination.
+    LaunchedEffect(comments.lastOrNull()?.id) {
+        if (comments.isNotEmpty()) commentsListState.animateScrollToItem(comments.lastIndex)
     }
     // Full-height sheet + imePadding: input sits directly above the keyboard
     // and the list shrinks instead of hiding underneath it.

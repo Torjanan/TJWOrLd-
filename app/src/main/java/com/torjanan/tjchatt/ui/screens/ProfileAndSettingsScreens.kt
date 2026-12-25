@@ -200,7 +200,9 @@ fun ProfileScreen(
     onRefresh: () -> Unit = {},
     activeLiveStream: LiveStream? = null,
     onWatchLive: (String) -> Unit = {},
-    onGoLive: () -> Unit = {}
+    onGoLive: () -> Unit = {},
+    onLoadMoreComments: () -> Unit = {},
+    onLoadMoreVideoComments: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -703,7 +705,8 @@ fun ProfileScreen(
                 onCloseComments()
             },
             onAddComment = { text -> onAddComment(post, text) },
-            onAuthorClick = onAuthorClick
+            onAuthorClick = onAuthorClick,
+            onLoadMoreComments = onLoadMoreComments
         )
     }
 
@@ -732,7 +735,8 @@ fun ProfileScreen(
             },
             onAddComment = { text -> onAddVideoComment(latest, text) },
             onDeleteComment = { commentId -> onDeleteVideoComment(latest, commentId) },
-            onAuthorClick = onAuthorClick
+            onAuthorClick = onAuthorClick,
+            onLoadMoreComments = onLoadMoreVideoComments
         )
     }
 
@@ -817,7 +821,9 @@ fun UserProfileScreen(
     activeLiveStream: LiveStream? = null,
     isFollowing: Boolean = false,
     onToggleFollow: (() -> Unit)? = null,
-    onWatchLive: (String) -> Unit = {}
+    onWatchLive: (String) -> Unit = {},
+    onLoadMoreComments: () -> Unit = {},
+    onLoadMoreVideoComments: () -> Unit = {}
 ) {
     val profile = targetProfile ?: PublicProfile(userId = targetUserId, displayName = "TJ Member")
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
@@ -1213,7 +1219,8 @@ fun UserProfileScreen(
                 onCloseComments()
             },
             onAddComment = { text -> onAddComment(post, text) },
-            onAuthorClick = onAuthorClick
+            onAuthorClick = onAuthorClick,
+            onLoadMoreComments = onLoadMoreComments
         )
     }
 
@@ -1242,7 +1249,8 @@ fun UserProfileScreen(
             },
             onAddComment = { text -> onAddVideoComment(latest, text) },
             onDeleteComment = { commentId -> onDeleteVideoComment(latest, commentId) },
-            onAuthorClick = onAuthorClick
+            onAuthorClick = onAuthorClick,
+            onLoadMoreComments = onLoadMoreVideoComments
         )
     }
 

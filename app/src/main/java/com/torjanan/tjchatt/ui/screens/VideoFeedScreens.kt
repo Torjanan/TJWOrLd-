@@ -1393,13 +1393,17 @@ fun VideoCommentsBottomSheet(
     onDismiss: () -> Unit,
     onAddComment: (String) -> Unit,
     onDeleteComment: (String) -> Unit,
-    onAuthorClick: (String) -> Unit
+    onAuthorClick: (String) -> Unit,
+    onLoadMoreComments: () -> Unit = {}
 ) {
     var commentText by rememberSaveable { mutableStateOf("") }
     val commentsListState = rememberLazyListState()
-    val commentCount = (commentsState as? UiState.Success)?.data?.size ?: 0
-    LaunchedEffect(commentCount) {
-        if (commentCount > 0) commentsListState.animateScrollToItem(commentCount - 1)
+    com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(commentsListState) {
+        onLoadMoreComments()
+    }
+    val comments = (commentsState as? UiState.Success)?.data.orEmpty()
+    LaunchedEffect(comments.lastOrNull()?.id) {
+        if (comments.isNotEmpty()) commentsListState.animateScrollToItem(comments.lastIndex)
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,

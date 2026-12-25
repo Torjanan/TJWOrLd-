@@ -105,19 +105,54 @@ class ReelsRepository(
             }
         }
 
-    fun observeReels(uid: String): Flow<List<ReelItem>> = flow {
+    fun observeReels(uid: String): Flow<PagedPage<ReelItem>> = flow {
         val path = "reels"
         emitAll(
             db.collection("reels")
                 .whereEqualTo("visibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.FEED_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(ReelItem::class.java)
-                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.toPagedPage(PageSizes.FEED_FIRST) { doc ->
+                        try {
+                            doc.toObject(ReelItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }.let { page ->
+                        page.copy(items = page.items.sortedByDescending { it.createdAt ?: Timestamp(0, 0) })
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older reels page after [after] (no listener). */
+    suspend fun loadOlderReels(uid: String, after: DocumentSnapshot): Result<PagedPage<ReelItem>> {
+        val path = "reels"
+        return try {
+            val snapshot = db.collection("reels")
+                .whereEqualTo("visibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.FEED_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.FEED_OLDER) { doc ->
+                    try {
+                        doc.toObject(ReelItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     fun observeLikedReelIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
@@ -138,19 +173,58 @@ class ReelsRepository(
         )
     }
 
-    fun observeReelComments(uid: String, reelId: String): Flow<List<ReelComment>> = flow {
+    fun observeReelComments(uid: String, reelId: String): Flow<PagedPage<ReelComment>> = flow {
         val path = "reels/$reelId/comments"
         emitAll(
             db.collection("reels").document(reelId).collection("comments")
                 .whereEqualTo("reelVisibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING).limit(200)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.COMMENTS_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(ReelComment::class.java)
-                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.toPagedPage(PageSizes.COMMENTS_FIRST) { doc ->
+                        try {
+                            doc.toObject(ReelComment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }.let { page ->
+                        page.copy(items = page.items.sortedBy { it.createdAt ?: Timestamp(0, 0) })
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older reel comments page after [after] (no listener). */
+    suspend fun loadOlderReelComments(
+        uid: String,
+        reelId: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<ReelComment>> {
+        val path = "reels/$reelId/comments"
+        return try {
+            val snapshot = db.collection("reels").document(reelId).collection("comments")
+                .whereEqualTo("reelVisibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.COMMENTS_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.COMMENTS_OLDER) { doc ->
+                    try {
+                        doc.toObject(ReelComment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun uploadReel(

@@ -152,7 +152,9 @@ fun SearchScreen(
     onAuthorClick: (String) -> Unit,
     savedPostIds: Set<String> = emptySet(),
     onToggleSavePost: ((String) -> Unit)? = null,
-    onQueryChange: (String) -> Unit = {}
+    onQueryChange: (String) -> Unit = {},
+    onLoadMoreComments: () -> Unit = {},
+    onLoadMoreVideoComments: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -528,7 +530,8 @@ fun SearchScreen(
                 onCloseComments()
             },
             onAddComment = { text -> onAddComment(post, text) },
-            onAuthorClick = onAuthorClick
+            onAuthorClick = onAuthorClick,
+            onLoadMoreComments = onLoadMoreComments
         )
     }
 
@@ -557,7 +560,8 @@ fun SearchScreen(
             },
             onAddComment = { text -> onAddVideoComment(latest, text) },
             onDeleteComment = { commentId -> onDeleteVideoComment(latest, commentId) },
-            onAuthorClick = onAuthorClick
+            onAuthorClick = onAuthorClick,
+            onLoadMoreComments = onLoadMoreVideoComments
         )
     }
 
