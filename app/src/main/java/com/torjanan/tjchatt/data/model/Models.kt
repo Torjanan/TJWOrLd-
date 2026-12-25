@@ -99,9 +99,11 @@ data class PublicProfile(
     val visibility: String = "public",
     val verifiedBadge: Boolean = false,
     val onlineStatus: String = "online",
+    // In-memory only: filled from the server aggregate count() over
+    // accepted friendships before display. The stored legacy field (always
+    // 0, like the removed followers/following counters) is never written
+    // by the app and must not be trusted as the real count.
     val friendsCount: Long = 0L,
-    val followersCount: Long = 0L,
-    val followingCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

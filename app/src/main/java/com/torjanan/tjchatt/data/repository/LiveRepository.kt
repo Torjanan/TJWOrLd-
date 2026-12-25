@@ -882,7 +882,7 @@ class LiveRepository(
                     )
                 ).await()
             }
-            // followingCount is derived client-side; rules block counter writes.
+            // No stored following counter is written; counts are derived, never stored on the profile.
             Result.success(!currentlyFollowing)
         } catch (e: CancellationException) {
             throw e

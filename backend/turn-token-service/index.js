@@ -192,6 +192,12 @@ const PUSH_PER_MINUTE_PER_SENDER = 20;
 // lands, so verification retries with short waits (see pushVerifyDelaysMs).
 const PUSH_MESSAGE_EVENT_MAX_AGE_SECONDS = 15 * 60;
 const PUSH_SOCIAL_EVENT_MAX_AGE_SECONDS = 10 * 60;
+// A ringing call is only pushable while it can still be answered (the app
+// times an unanswered ring out at ~45s); a live stream is only pushable
+// near its start, so a stale ringing/live doc cannot be replayed hours
+// later as a fresh call/live push.
+const PUSH_CALL_EVENT_MAX_AGE_SECONDS = 2 * 60;
+const PUSH_LIVE_EVENT_MAX_AGE_SECONDS = 60 * 60;
 const PUSH_RELATIONSHIP_EVENT_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 // Durable daily caps (Firestore counters, same store as AI/upload caps).
 const PUSH_DAILY_LIMIT_PER_SENDER = 500;
@@ -302,12 +308,20 @@ function parseMaxAgeSeconds(cacheControlHeader) {
   return Math.min(parsed, 86400);
 }
 
+const JWKS_KID_MISS_NEGATIVE_CACHE_MS = 60_000;
+const JWKS_NEGATIVE_CACHE_MAX_KIDS = 256;
+
 function createJwksResolver(fetchFn = fetch) {
   let cachedKeys = null;
   let cachedAtMs = 0;
   let expiresAtMs = 0;
+  let refreshInFlight = null;
+  // kid -> epoch ms until which a known-missing kid stays missing without
+  // another JWKS fetch, so bogus/rotating kids cannot force a fetch per
+  // request (or a burst of concurrent fetches) against Google.
+  const missingKids = new Map();
 
-  async function refreshKeys() {
+  async function refreshKeysOnce() {
     const res = await fetchWithTimeout(fetchFn, GOOGLE_FIREBASE_JWKS_URL, {
       method: "GET",
       headers: { Accept: "application/json" },
@@ -327,18 +341,48 @@ function createJwksResolver(fetchFn = fetch) {
     return cachedKeys;
   }
 
+  // Concurrent callers share one fetch instead of stampeding Google.
+  function refreshKeys() {
+    if (!refreshInFlight) {
+      refreshInFlight = refreshKeysOnce().finally(() => {
+        refreshInFlight = null;
+      });
+    }
+    return refreshInFlight;
+  }
+
   return async function getKeyForKid(kid) {
     const now = Date.now();
+    const negativeUntil = missingKids.get(kid) || 0;
+    if (negativeUntil > now) return null;
+    if (negativeUntil) missingKids.delete(kid);
     if (!cachedKeys || now >= expiresAtMs) {
       await refreshKeys();
     }
     let jwk = cachedKeys.find((k) => k && k.kid === kid);
     // Allow key rotation refresh if cache is at least 60s old
-    if (!jwk && now - cachedAtMs > 60_000) {
+    if (!jwk && Date.now() - cachedAtMs > 60_000) {
       await refreshKeys();
       jwk = cachedKeys.find((k) => k && k.kid === kid);
     }
-    return jwk || null;
+    if (!jwk) {
+      // Negative-cache the miss until the next rotation refresh would be
+      // allowed anyway, so a legitimately rotating kid is delayed no
+      // longer than the pre-existing 60s refresh throttle.
+      if (missingKids.size >= JWKS_NEGATIVE_CACHE_MAX_KIDS) {
+        for (const [knownKid, until] of missingKids) {
+          if (until <= Date.now()) missingKids.delete(knownKid);
+        }
+        if (missingKids.size >= JWKS_NEGATIVE_CACHE_MAX_KIDS) missingKids.clear();
+      }
+      missingKids.set(
+        kid,
+        Math.max(Date.now() + JWKS_KID_MISS_NEGATIVE_CACHE_MS, cachedAtMs + 60_000)
+      );
+      return null;
+    }
+    missingKids.delete(kid);
+    return jwk;
   };
 }
 
@@ -546,9 +590,30 @@ async function readJsonBodySafe(request, maxBytes = MAX_JSON_BODY_BYTES) {
     throw new BodyTooLargeError();
   }
   try {
-    const text = await request.text();
-    if (text.length > maxBytes) {
-      throw new BodyTooLargeError();
+    // Stream the body and enforce the cap on bytes as they arrive: a
+    // chunked body with no (or a lying) Content-Length must not be buffered
+    // whole in memory before the size check runs.
+    let text = "";
+    const reader = request.body?.getReader?.();
+    if (reader) {
+      const decoder = new TextDecoder();
+      let receivedBytes = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        receivedBytes += value?.byteLength || 0;
+        if (receivedBytes > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new BodyTooLargeError();
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
+    } else {
+      text = await request.text();
+      if (new TextEncoder().encode(text).byteLength > maxBytes) {
+        throw new BodyTooLargeError();
+      }
     }
     if (!text || !text.trim()) return {};
     const parsed = JSON.parse(text);
@@ -650,6 +715,14 @@ function recordDailyUse(store, key, dayKey, amount = 1) {
   }
   entry.count += amount;
   return entry.count;
+}
+
+// Gives back a claimed amount (push delivery failed / nothing deliverable),
+// never below zero and never into a different day's bucket.
+function releaseDailyUse(store, key, dayKey, amount = 1) {
+  const entry = store.get(key);
+  if (!entry || entry.dayKey !== dayKey) return;
+  entry.count = Math.max(0, entry.count - amount);
 }
 
 // --- Durable daily caps + push dedupe (Firestore, service account) --------
@@ -884,27 +957,55 @@ async function claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey =
   throw new Error("Firestore counter transaction kept conflicting");
 }
 
-// Read-only cap check (push pre-check; the count is recorded after a real
-// send so no-token recipients do not burn quota). Returns true if any cap
-// is already reached. Throws on infra errors.
-async function dailyCapsReachedDurable(ctx, { caps, dayKey }) {
+// Gives back amounts claimed by claimDailyCapsDurable (push delivery
+// failed / nothing deliverable), in one transaction, floored at zero so a
+// double release or a day rollover can never mint extra quota. Throws on
+// infra errors; the caller treats a failed release as conservative (the
+// count simply stays claimed).
+async function releaseDailyCapsDurable(ctx, { caps, dayKey, nowSeconds }) {
+  const hashedCaps = [];
   for (const cap of caps) {
-    const hash = await sha256Hex(cap.key);
-    const doc = await firestoreGetDoc(ctx, counterDocPath(dayKey, cap.key, hash));
-    if ((Number(doc?.count) || 0) + (cap.amount || 1) > cap.limit) return true;
+    hashedCaps.push({ ...cap, amount: cap.amount || 1, hash: await sha256Hex(cap.key) });
   }
-  return false;
-}
-
-// Records use after the fact (push send). Increments even past the limit so
-// the stored count stays truthful; admission was pre-checked.
-async function recordDailyCapsDurable(ctx, { caps, dayKey, nowSeconds }) {
-  const claim = await claimDailyCapsDurable(ctx, {
-    caps: caps.map((cap) => ({ ...cap, limit: Number.MAX_SAFE_INTEGER })),
-    dayKey,
-    nowSeconds,
-  });
-  return claim;
+  const expireAt = new Date((nowSeconds + 3 * 24 * 60 * 60) * 1000);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const transaction = await firestoreBeginTransaction(ctx);
+    try {
+      const writes = [];
+      for (const cap of hashedCaps) {
+        const path = counterDocPath(dayKey, cap.key, cap.hash);
+        const doc = await firestoreGetDocInTransaction(ctx, path, transaction);
+        const count = Number(doc?.count) || 0;
+        if (count <= 0) continue;
+        writes.push({
+          update: {
+            name: `${firestoreDatabaseRoot(ctx)}/${path}`,
+            fields: encodeFirestoreFields({
+              count: Math.max(0, count - cap.amount),
+              dayKey,
+              scope: cap.key.slice(0, 200),
+              updatedAt: new Date(nowSeconds * 1000),
+              expireAt,
+            }),
+          },
+          updateMask: { fieldPaths: ["count", "dayKey", "scope", "updatedAt", "expireAt"] },
+        });
+      }
+      if (writes.length === 0) {
+        await firestoreRollbackBestEffort(ctx, transaction);
+        return;
+      }
+      await firestoreCommit(ctx, writes, transaction);
+      return;
+    } catch (err) {
+      await firestoreRollbackBestEffort(ctx, transaction);
+      if ((err?.status === 409 || err?.grpcStatus === "ABORTED") && attempt < 2) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("Firestore counter release kept conflicting");
 }
 
 // Builds a Firestore ctx from the service-account secret, or null when the
@@ -1325,12 +1426,15 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
 //   (conversation participants, ringing call, friendship, follow, live host +
 //   follower, content author) and the recipient's block list / notification
 //   setting are honoured. No self-push.
-// - Soft per-isolate caps: per-sender minute + daily, per-recipient daily,
-//   per sender->recipient pair daily, global daily; optional eventId dedupe.
-// Remaining risk (honest): caps/dedupe are per-isolate best-effort, and a
-// legitimate participant can still trigger template pushes within the caps
-// (e.g. repeated messages in a real conversation). Exact enforcement would
-// need a KV/Durable Object store or a Blaze Cloud Function trigger.
+// - Per-sender minute cap (per-isolate) plus durable daily caps
+//   (per-sender, per-recipient, per sender->recipient pair, global) claimed
+//   atomically in Firestore BEFORE sending and released if nothing was
+//   deliverable, so concurrent pushes cannot race past a cap and a live
+//   fan-out counts once per actual recipient. One event -> one push per
+//   recipient via the durable dedupe claim.
+// Remaining risk (honest): a legitimate participant can still trigger
+// template pushes within the caps (e.g. repeated messages in a real
+// conversation).
 // ---------------------------------------------------------------------------
 
 class PushConfigError extends Error {
@@ -1774,12 +1878,17 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
   }
 
   if (type === "call") {
+    // Recency: only a call created in the last 2 minutes can push. A stale
+    // "ringing" doc (caller app died before the timeout write) must not be
+    // replayable as a fresh incoming-call push hours later.
+    const isFreshRingingCall = (fields) =>
+      fields?.callerId === senderUid &&
+      fields?.calleeId === recipientUid &&
+      fields?.status === "ringing" &&
+      isRecentEvent(fields.createdAt, nowSeconds, PUSH_CALL_EVENT_MAX_AGE_SECONDS);
     if (req.callId) {
       const call = await firestoreGetDoc(ctx, `calls/${req.callId}`);
-      const allowed =
-        call?.callerId === senderUid &&
-        call?.calleeId === recipientUid &&
-        call?.status === "ringing";
+      const allowed = isFreshRingingCall(call);
       return {
         allowed,
         callType: call?.callType === "video" ? "video" : "voice",
@@ -1797,11 +1906,12 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       ],
       5
     );
-    if (ringing.length === 0) return { allowed: false };
-    req.callId = ringing[0].id;
+    const fresh = ringing.find((doc) => isFreshRingingCall(doc.fields));
+    if (!fresh) return { allowed: false };
+    req.callId = fresh.id;
     return {
       allowed: true,
-      callType: ringing[0].fields.callType === "video" ? "video" : "voice",
+      callType: fresh.fields.callType === "video" ? "video" : "voice",
       dedupeKey: `call:${req.callId}:${recipientUid}`,
     };
   }
@@ -1856,10 +1966,18 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
 
   if (type === "live") {
     // Resolve the host's currently-live stream (exact id if client sent one).
+    // Recency: only a stream started in the last hour can push, so a stale
+    // "live" doc (host app died before ending it) cannot be replayed as a
+    // fresh "started a live stream" push days later. The push fires at
+    // go-live time, well inside the window.
+    const isFreshLiveStream = (fields) =>
+      fields?.hostId === senderUid &&
+      fields?.status === "live" &&
+      isRecentEvent(fields.createdAt, nowSeconds, PUSH_LIVE_EVENT_MAX_AGE_SECONDS);
     let streamId = req.targetId;
     if (streamId) {
       const stream = await firestoreGetDoc(ctx, `live_streams/${streamId}`);
-      if (stream?.hostId !== senderUid || stream?.status !== "live") {
+      if (!isFreshLiveStream(stream)) {
         return { allowed: false };
       }
     } else {
@@ -1870,10 +1988,11 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
           ["hostId", senderUid],
           ["status", "live"],
         ],
-        1
+        5
       );
-      if (live.length === 0) return { allowed: false };
-      streamId = live[0].id;
+      const fresh = live.find((doc) => isFreshLiveStream(doc.fields));
+      if (!fresh) return { allowed: false };
+      streamId = fresh.id;
       req.targetId = streamId;
     }
     if (recipientUid === senderUid) {
@@ -2133,10 +2252,12 @@ export function createWorkerHandler({
       path === "/ai/image" ||
       path === "/push/send";
     if (isProtectedRoute) {
-      const clientIp =
-        request.headers.get("cf-connecting-ip") ||
-        (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() ||
-        "unknown";
+      // Only Cloudflare's own header is trusted for the per-IP limit:
+      // x-forwarded-for is client-supplied and rotating it would evade the
+      // limit (or frame another address). Cloudflare always sets
+      // cf-connecting-ip in production; absent it, all callers share one
+      // conservative "unknown" bucket.
+      const clientIp = request.headers.get("cf-connecting-ip") || "unknown";
       const ipRetryAfter = checkRateLimit(
         ipRateLimits,
         clientIp,
@@ -3157,29 +3278,55 @@ export function createWorkerHandler({
             DEFAULT_FIRESTORE_DATABASE_ID,
         };
 
-        // Cap pre-check (durable read; memory fallback if Firestore errors).
-        // Counts are recorded only after a real send, so a recipient with no
-        // device tokens does not burn the sender's quota.
-        const capsReached = async (capList) => {
+        // Daily caps are CLAIMED atomically before sending (one Firestore
+        // transaction increments every counter or none), never pre-checked
+        // and recorded after: concurrent pushes racing the last slot
+        // cannot all pass. A claim is released when nothing was actually
+        // delivered (no tokens / every FCM send failed / delivery threw),
+        // so an undeliverable recipient does not burn the sender's quota.
+        // Memory fallback (Firestore unreachable) checks + records with no
+        // await in between, which is atomic within this isolate.
+        const claimCaps = async (capList) => {
           try {
-            return await dailyCapsReachedDurable(ctx, { caps: capList, dayKey });
+            const result = await claimDailyCapsDurable(ctx, {
+              caps: capList,
+              dayKey,
+              nowSeconds: nowSecondsFn(),
+            });
+            return { allowed: result.allowed, durable: true };
           } catch (err) {
-            console.warn(`Durable push-cap check unavailable: ${err.message}`);
-            return capList.some((c) =>
-              dailyLimitReached(pushDailyLimits, c.key, c.limit, dayKey)
-            );
+            console.warn(`Durable push-cap claim unavailable: ${err.message}`);
+            if (
+              capList.some((c) =>
+                dailyLimitReached(pushDailyLimits, c.key, c.limit, dayKey, c.amount || 1)
+              )
+            ) {
+              return { allowed: false, durable: false };
+            }
+            for (const cap of capList) {
+              recordDailyUse(pushDailyLimits, cap.key, dayKey, cap.amount || 1);
+            }
+            return { allowed: true, durable: false };
           }
         };
-        const recordCaps = async (capList) => {
-          for (const cap of capList) recordDailyUse(pushDailyLimits, cap.key, dayKey);
+        const releaseCaps = async (capList, claimInfo) => {
+          if (!claimInfo?.allowed) return;
+          if (!claimInfo.durable) {
+            for (const cap of capList) {
+              releaseDailyUse(pushDailyLimits, cap.key, dayKey, cap.amount || 1);
+            }
+            return;
+          }
           try {
-            await recordDailyCapsDurable(ctx, {
+            await releaseDailyCapsDurable(ctx, {
               caps: capList,
               dayKey,
               nowSeconds: nowSecondsFn(),
             });
           } catch (err) {
-            console.warn(`Durable push-cap record unavailable: ${err.message}`);
+            // Conservative: the count stays claimed rather than risk
+            // minting quota back on a release we cannot confirm.
+            console.warn(`Durable push-cap release unavailable: ${err.message}`);
           }
         };
         // Recipient block list + notification setting (server-side read).
@@ -3264,12 +3411,6 @@ export function createWorkerHandler({
         };
 
         if (isLiveFanout) {
-          if (await capsReached(activeCaps)) {
-            return jsonResponse(
-              { error: "Daily push limit reached.", code: "PUSH_DAILY_LIMIT" },
-              429
-            );
-          }
           const followers = event.fanoutFollowers || [];
           if (followers.length === 0) {
             return jsonResponse({ ok: true, sent: 0, skipped: "no_followers" }, 200);
@@ -3278,18 +3419,22 @@ export function createWorkerHandler({
           let failed = 0;
           let recipients = 0;
           let duplicates = 0;
+          let capped = 0;
           for (const followerUid of followers) {
+            // Sender + global caps claim once PER RECIPIENT (amount =
+            // recipients in total), together with that follower's pair +
+            // recipient caps, in one atomic claim before delivering.
             const followerCaps = [
+              ...activeCaps,
               {
                 key: `push-pair:${decoded.uid}->${followerUid}`,
                 limit: PUSH_DAILY_LIMIT_PER_PAIR,
               },
               {
                 key: `push-recipient:${followerUid}`,
-                limit: PUSH_DAILY_LIMIT_PER_RECIPIENT,
+                limit: caps[1].limit,
               },
             ];
-            if (await capsReached(followerCaps)) continue;
             if ((await recipientPushGate(ctx, followerUid, decoded.uid)) !== null) continue;
             const dedupeKey = `live:${req.targetId}:${followerUid}`;
             const claim = await claimEvent(dedupeKey);
@@ -3297,25 +3442,47 @@ export function createWorkerHandler({
               duplicates += 1;
               continue;
             }
-            const result = await deliverPushToRecipient(
-              ctx,
-              followerUid,
-              template,
-              { ...baseData, recipientId: followerUid },
-              req.type
-            );
-            if (result.devices === 0) {
+            const capClaim = await claimCaps(followerCaps);
+            if (!capClaim.allowed) {
+              capped += 1;
               await releaseEvent(dedupeKey, claim.path);
               continue;
             }
-            await recordCaps(followerCaps);
+            let result;
+            try {
+              result = await deliverPushToRecipient(
+                ctx,
+                followerUid,
+                template,
+                { ...baseData, recipientId: followerUid },
+                req.type
+              );
+            } catch (err) {
+              await releaseCaps(followerCaps, capClaim);
+              await releaseEvent(dedupeKey, claim.path);
+              failed += 1;
+              continue;
+            }
+            if (result.devices === 0 || result.sent === 0) {
+              // Nothing delivered: give the cap claim and the event claim
+              // back so a later retry is not lost.
+              await releaseCaps(followerCaps, capClaim);
+              await releaseEvent(dedupeKey, claim.path);
+              failed += result.failed;
+              continue;
+            }
             recipients += 1;
             sent += result.sent;
             failed += result.failed;
           }
-          if (recipients > 0) await recordCaps(activeCaps);
-          if (recipients === 0 && duplicates > 0) {
+          if (recipients === 0 && duplicates > 0 && capped === 0) {
             return jsonResponse({ ok: true, sent: 0, duplicate: true }, 200);
+          }
+          if (recipients === 0 && capped > 0 && duplicates === 0 && failed === 0) {
+            return jsonResponse(
+              { error: "Daily push limit reached.", code: "PUSH_DAILY_LIMIT" },
+              429
+            );
           }
           return jsonResponse({ ok: true, sent, failed, recipients }, 200);
         }
@@ -3324,31 +3491,42 @@ export function createWorkerHandler({
         if (!claim.claimed) {
           return jsonResponse({ ok: true, sent: 0, duplicate: true }, 200);
         }
-        // Cap check after the claim so a repeat of an already-sent event
-        // answers "duplicate" (idempotent) instead of 429; release the
-        // claim when the cap blocks this send.
-        if (await capsReached(activeCaps)) {
+        // Atomic cap claim after the event claim so a repeat of an
+        // already-sent event answers "duplicate" (idempotent) instead of
+        // 429; release the event claim when the cap blocks this send.
+        const capClaim = await claimCaps(activeCaps);
+        if (!capClaim.allowed) {
           await releaseEvent(event.dedupeKey, claim.path);
           return jsonResponse(
             { error: "Daily push limit reached.", code: "PUSH_DAILY_LIMIT" },
             429
           );
         }
-        const result = await deliverPushToRecipient(
-          ctx,
-          req.recipientUid,
-          template,
-          { ...baseData, recipientId: req.recipientUid },
-          req.type
-        );
-        if (result.devices === 0) {
-          // Nothing deliverable: release the claim so a later token
-          // registration does not lose this event's one push forever.
+        let result;
+        try {
+          result = await deliverPushToRecipient(
+            ctx,
+            req.recipientUid,
+            template,
+            { ...baseData, recipientId: req.recipientUid },
+            req.type
+          );
+        } catch (err) {
+          await releaseCaps(activeCaps, capClaim);
           await releaseEvent(event.dedupeKey, claim.path);
-          return jsonResponse({ ok: true, sent: 0, skipped: "no_tokens" }, 200);
+          throw err;
         }
-        // Count quota only once a real send has happened.
-        await recordCaps(activeCaps);
+        if (result.devices === 0 || result.sent === 0) {
+          // Nothing delivered: release both claims so a later token
+          // registration / retry does not lose this event's one push
+          // forever, and the undelivered push burns no daily quota.
+          await releaseCaps(activeCaps, capClaim);
+          await releaseEvent(event.dedupeKey, claim.path);
+          if (result.devices === 0) {
+            return jsonResponse({ ok: true, sent: 0, skipped: "no_tokens" }, 200);
+          }
+          return jsonResponse({ ok: true, sent: 0, failed: result.failed }, 200);
+        }
         return jsonResponse({ ok: true, sent: result.sent, failed: result.failed }, 200);
       } catch (err) {
         if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
@@ -3389,6 +3567,7 @@ export {
   activeProviderName,
   computeTtlSeconds,
   createJwksResolver,
+  readJsonBodySafe,
   fetchCloudflareTurnIceServers,
   isCloudinaryConfigured,
   signCloudinaryParams,

@@ -290,6 +290,25 @@ service cloud.firestore {
          exists(viewerPath) && !existsAfter(viewerPath));
     }
 
+    // Call status transitions are role-bound: only the callee can accept or
+    // decline a ringing call, only the caller can mark it missed (ring
+    // timeout) or cancel it (ended while ringing), and either party can end
+    // an accepted call. No backwards moves (accepted -> ringing/declined/
+    // missed) and terminal states stay terminal (checked by the caller).
+    function callStatusTransitionOk(before, after) {
+      return
+        (before.status == 'ringing' && after.status == 'accepted' &&
+         request.auth.uid == before.calleeId) ||
+        (before.status == 'ringing' && after.status == 'declined' &&
+         request.auth.uid == before.calleeId) ||
+        (before.status == 'ringing' && after.status == 'missed' &&
+         request.auth.uid == before.callerId) ||
+        (before.status == 'ringing' && after.status == 'ended' &&
+         request.auth.uid == before.callerId) ||
+        (before.status == 'accepted' && after.status == 'ended' &&
+         request.auth.uid in before.participantUids);
+    }
+
     // LIVE likesCount delta must equal this user's like-marker count delta
     // in the same batch (attributable per user, max 25 per batch).
     function liveLikesDeltaOk(before, after, markerPath) {
@@ -434,9 +453,17 @@ service cloud.firestore {
              data.visibility == 'public' &&
              data.verifiedBadge is bool &&
              data.onlineStatus in ['online', 'offline'] &&
-             data.friendsCount is int && data.friendsCount >= 0 &&
-             data.followersCount is int && data.followersCount >= 0 &&
-             data.followingCount is int && data.followingCount >= 0 &&
+             // Legacy stored counters: friends count is read via a server
+             // aggregate count() over friendships, followers/following are
+             // not displayed; the app no longer writes these fields. They
+             // stay allowed (optional, never negative) so existing profile
+             // docs and old APKs keep working, but nothing may raise them.
+             (!('friendsCount' in data) ||
+              (data.friendsCount is int && data.friendsCount >= 0)) &&
+             (!('followersCount' in data) ||
+              (data.followersCount is int && data.followersCount >= 0)) &&
+             (!('followingCount' in data) ||
+              (data.followingCount is int && data.followingCount >= 0)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -819,12 +846,15 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
                        incoming().verifiedBadge == false &&
-                       incoming().friendsCount == 0 &&
-                       incoming().followersCount == 0 &&
-                       incoming().followingCount == 0 &&
+                       // Legacy counters optional on create (new app omits
+                       // them); when an old APK still sends them they must
+                       // start at 0, never self-assigned.
+                       incoming().get('friendsCount', 0) == 0 &&
+                       incoming().get('followersCount', 0) == 0 &&
+                       incoming().get('followingCount', 0) == 0 &&
                        incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$') &&
                        incoming().createdAt == request.time &&
-                       incoming().keys().hasAll(['userId', 'displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'visibility', 'verifiedBadge', 'onlineStatus', 'friendsCount', 'followersCount', 'followingCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'visibility', 'verifiedBadge', 'onlineStatus', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'visibility', 'verifiedBadge', 'onlineStatus', 'friendsCount', 'followersCount', 'followingCount', 'createdAt', 'updatedAt']) &&
                        isValidAvatarSource(incoming().get('avatarUrl', '')) &&
                        noNewBase64(incoming(), 'avatarBase64') &&
@@ -1512,6 +1542,10 @@ service cloud.firestore {
                          incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioUrl', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'createdAt']) &&
                          noNewBase64(incoming(), 'photoBase64') &&
                          noNewBase64(incoming(), 'audioBase64') &&
+                         // seenBy starts with only the sender; nobody can
+                         // pre-mark a message as seen by someone else.
+                         (!('seenBy' in incoming()) ||
+                          incoming().seenBy == [request.auth.uid]) &&
                          ownIdentityMatches(incoming().senderName, '', '') &&
                          isValidMessage(incoming()) &&
                          incoming().participantUids == get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids &&
@@ -1532,8 +1566,16 @@ service cloud.firestore {
         allow update: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
                          request.auth.uid in existing().participantUids &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['seenBy']) &&
-                         (!('seenBy' in resource.data) || incoming().seenBy.hasAll(existing().seenBy)) &&
-                         request.auth.uid in incoming().seenBy;
+                         isValidStringList(incoming().seenBy, 50) &&
+                         // Only your own uid may be added: every old entry
+                         // stays, the list grows by exactly one (you, not
+                         // already present) or not at all (already seen).
+                         incoming().seenBy.hasAll(existing().get('seenBy', [])) &&
+                         request.auth.uid in incoming().seenBy &&
+                         ((request.auth.uid in existing().get('seenBy', []) &&
+                           incoming().seenBy.size() == existing().get('seenBy', []).size()) ||
+                          (!(request.auth.uid in existing().get('seenBy', [])) &&
+                           incoming().seenBy.size() == existing().get('seenBy', []).size() + 1));
 
         allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && existing().senderId == request.auth.uid;
       }
@@ -1566,12 +1608,14 @@ service cloud.firestore {
                        incoming().callType == existing().callType &&
                        incoming().createdAt == existing().createdAt &&
                        isValidCall(incoming()) && (
-                         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                          callStatusTransitionOk(existing(), incoming())) ||
                          (request.auth.uid == existing().callerId &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['offerSdp', 'updatedAt'])) ||
                          (request.auth.uid == existing().calleeId &&
                           (incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'updatedAt']) ||
-                           incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'status', 'updatedAt'])))
+                           (incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'status', 'updatedAt']) &&
+                            callStatusTransitionOk(existing(), incoming()))))
                        );
 
       allow delete: if isSignedIn() && isValidId(callId) && existing().callerId == request.auth.uid;
@@ -1809,14 +1853,36 @@ service cloud.firestore {
         );
         allow list: if isSignedIn() && (existing().userId == request.auth.uid || existing().streamVisibility == 'public');
 
-        allow create, update: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
+        // A viewer doc may only be created/refreshed while the stream is
+        // actually live (and the viewer is not kicked; the host is exempt
+        // from the kick check on their own stream), so presence cannot be
+        // forged into an ended or nonexistent stream.
+        allow create: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
                                  viewerId == request.auth.uid &&
                                  incoming().userId == request.auth.uid &&
                                  incoming().streamId == streamId &&
                                  incoming().keys().hasAll(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'joinedAt', 'lastActiveAt']) &&
                                  incoming().keys().hasOnly(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
                                  ownIdentityMatches(incoming().displayName, incoming().handle, incoming().get('avatarUrl', '')) &&
-                                 isValidLiveViewer(incoming());
+                                 isValidLiveViewer(incoming()) &&
+                                 exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+                                 get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
+                                 (request.auth.uid == get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId ||
+                                  !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds));
+
+        allow update: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
+                                 viewerId == request.auth.uid &&
+                                 incoming().userId == existing().userId &&
+                                 incoming().streamId == existing().streamId &&
+                                 incoming().joinedAt == existing().joinedAt &&
+                                 incoming().keys().hasAll(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'joinedAt', 'lastActiveAt']) &&
+                                 incoming().keys().hasOnly(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
+                                 ownIdentityMatches(incoming().displayName, incoming().handle, incoming().get('avatarUrl', '')) &&
+                                 isValidLiveViewer(incoming()) &&
+                                 exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+                                 get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
+                                 (request.auth.uid == get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId ||
+                                  !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds));
 
         allow delete: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) && (
           existing().userId == request.auth.uid ||

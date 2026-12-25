@@ -2,7 +2,7 @@
   "entities": {
     "PublicProfile": {
       "title": "PublicProfile",
-      "description": "Public social profile for TJ CHATT users (no PII).",
+      "description": "Public social profile for TJ CHATT users (no PII). No stored counters: friends count is a server aggregate count() over accepted friendships; legacy counter fields on old docs are ignored.",
       "type": "object",
       "properties": {
         "userId": { "type": "string", "description": "Firebase Auth UID of the profile owner." },
@@ -14,13 +14,10 @@
         "visibility": { "type": "string", "enum": ["public"], "description": "Visibility scope." },
         "verifiedBadge": { "type": "boolean", "description": "Immutable verified badge status." },
         "onlineStatus": { "type": "string", "enum": ["online", "offline"], "description": "Presence state." },
-        "friendsCount": { "type": "integer", "description": "Total friends count." },
-        "followersCount": { "type": "integer", "description": "Total followers count." },
-        "followingCount": { "type": "integer", "description": "Total following count." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
       },
-      "required": ["userId", "displayName", "handle", "bio", "visibility", "verifiedBadge", "onlineStatus", "friendsCount", "followersCount", "followingCount", "createdAt", "updatedAt"]
+      "required": ["userId", "displayName", "handle", "bio", "visibility", "verifiedBadge", "onlineStatus", "createdAt", "updatedAt"]
     },
     "PrivateAccount": {
       "title": "PrivateAccount",

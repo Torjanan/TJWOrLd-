@@ -1254,6 +1254,7 @@ const PUSH_DOCS = {
     calleeId: "recipient1",
     callType: "video",
     status: "ringing",
+    createdAt: PUSH_RECENT_ISO,
   },
 };
 
@@ -1621,6 +1622,7 @@ test("POST /push/send call without callId finds ringing call via query and dedup
             calleeId: "recipient1",
             callType: "voice",
             status: "ringing",
+            createdAt: PUSH_RECENT_ISO,
           },
         },
       ],
@@ -1713,7 +1715,7 @@ test("POST /push/send live fan-out notifies followers once per stream", async ()
       "users/recipient2/private/account": { blockedUserIds: ["sender1"], notificationsEnabled: true },
     },
     queryDocs: {
-      live_streams: [{ id: "stream_1", fields: { hostId: "sender1", status: "live" } }],
+      live_streams: [{ id: "stream_1", fields: { hostId: "sender1", status: "live", createdAt: PUSH_RECENT_ISO } }],
       follows: [
         { id: "recipient1_sender1", fields: { followerId: "recipient1", followingId: "sender1" } },
         { id: "recipient2_sender1", fields: { followerId: "recipient2", followingId: "sender1" } },
@@ -2088,7 +2090,7 @@ test("S8 follow / friend_accepted / single live repeat pushes dedupe durably", a
   const live = makePushHandler({
     docs: {
       ...PUSH_DOCS,
-      "live_streams/stream_9": { hostId: "sender1", status: "live" },
+      "live_streams/stream_9": { hostId: "sender1", status: "live", createdAt: PUSH_RECENT_ISO },
       "follows/recipient1_sender1": {
         followerId: "recipient1",
         followingId: "sender1",
@@ -2695,4 +2697,176 @@ test("Audit: AI chat caps are char-weighted units, global inside free quota", as
   assert.equal(second.status, 429);
   assert.equal((await second.json()).code, "AI_DAILY_LIMIT");
   assert.equal(upstream, 1);
+});
+
+// --- Audit low batch: push cap claim/release, call/live recency, JWKS/body/IP ---
+
+test("Audit: stale ringing call (>2min) and stale live stream (>1h) cannot push", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const staleCall = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "calls/call_123": {
+        ...PUSH_DOCS["calls/call_123"],
+        createdAt: "2026-12-25T23:57:00Z", // 3 minutes before PUSH_NOW
+      },
+    },
+  });
+  const callRes = await staleCall.handler(
+    pushRequest({ type: "call", recipientUid: "recipient1", callId: "call_123" }),
+    env
+  );
+  assert.equal(callRes.status, 403);
+  assert.equal(staleCall.captured.fcm.length, 0);
+
+  const staleLive = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "live_streams/stream_old": {
+        hostId: "sender1",
+        status: "live",
+        createdAt: "2026-12-25T22:00:00Z", // 2 hours before PUSH_NOW
+      },
+      "follows/recipient1_sender1": {
+        followerId: "recipient1",
+        followingId: "sender1",
+        createdAt: PUSH_RECENT_ISO,
+      },
+    },
+  });
+  const liveRes = await staleLive.handler(
+    pushRequest({ recipientUid: "recipient1", eventType: "live", targetId: "stream_old" }),
+    env
+  );
+  assert.equal(liveRes.status, 403);
+  assert.equal(staleLive.captured.fcm.length, 0);
+});
+
+test("Audit: push cap claim is released when nothing is deliverable", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const cappedEnv = { ...env, PUSH_DAILY_LIMIT_PER_SENDER: "1" };
+  let hasToken = false;
+  const { handler, captured } = makePushHandler({
+    docs: PUSH_DOCS,
+    tokenDocs: (uid) =>
+      hasToken
+        ? [{ userId: uid, token: "device-token-123456", platform: "android", updatedAt: PUSH_RECENT_ISO }]
+        : [],
+  });
+  const make = () =>
+    handler(
+      pushRequest({ type: "message", recipientUid: "recipient1", conversationId: "dm_sender1_recipient1" }),
+      cappedEnv
+    );
+  // No tokens: skipped, and neither the cap claim nor the event claim burns.
+  assert.deepEqual(await (await make()).json(), { ok: true, sent: 0, skipped: "no_tokens" });
+  hasToken = true;
+  const second = await make();
+  assert.equal(second.status, 200);
+  assert.equal((await second.json()).sent, 1);
+  assert.equal(captured.fcm.length, 1);
+});
+
+test("Audit: live fan-out sender/global caps count once per recipient", async () => {
+  const { env } = await makeServiceAccountEnv();
+  // Sender cap 1/day: a fan-out to 2 followers may only deliver to 1,
+  // because the claim amount is per recipient, not 1 for the whole fan-out.
+  const cappedEnv = { ...env, PUSH_DAILY_LIMIT_PER_SENDER: "1" };
+  const { handler, captured, store } = makePushHandler({
+    docs: {
+      "public_profiles/sender1": { displayName: "Real Sender" },
+      "users/recipient1/private/account": { blockedUserIds: [], notificationsEnabled: true },
+      "users/recipient2/private/account": { blockedUserIds: [], notificationsEnabled: true },
+    },
+    queryDocs: {
+      live_streams: [
+        { id: "stream_1", fields: { hostId: "sender1", status: "live", createdAt: PUSH_RECENT_ISO } },
+      ],
+      follows: [
+        { id: "recipient1_sender1", fields: { followerId: "recipient1", followingId: "sender1" } },
+        { id: "recipient2_sender1", fields: { followerId: "recipient2", followingId: "sender1" } },
+      ],
+    },
+    tokenDocs: (uid) => [
+      { userId: uid, token: `device-token-${uid}-123456`, platform: "android", updatedAt: PUSH_RECENT_ISO },
+    ],
+  });
+  const res = await handler(pushRequest({ recipientUid: "sender1", eventType: "live" }), cappedEnv);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.recipients, 1);
+  assert.equal(body.sent, 1);
+  assert.equal(captured.fcm.length, 1);
+  const senderCounter = [...store.docs.entries()]
+    .filter(([path]) => path.startsWith("worker_daily_counters/"))
+    .map(([, fields]) => decodeMockFields(fields))
+    .find((fields) => fields.scope === "push-sender:sender1");
+  assert.equal(senderCounter.count, 1);
+});
+
+test("Audit: JWKS kid-miss is negative-cached and concurrent refreshes dedupe", async () => {
+  const { createJwksResolver } = await import("../index.js");
+  let fetches = 0;
+  const getKeyForKid = createJwksResolver(async () => {
+    fetches += 1;
+    return new Response(JSON.stringify({ keys: [{ kid: "known_kid" }] }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=3600" },
+    });
+  });
+  // Concurrent bogus kids share one fetch; repeats hit the negative cache.
+  const results = await Promise.all([
+    getKeyForKid("bogus_1"),
+    getKeyForKid("bogus_2"),
+    getKeyForKid("bogus_1"),
+  ]);
+  assert.deepEqual(results, [null, null, null]);
+  assert.equal(fetches, 1);
+  assert.equal(await getKeyForKid("bogus_1"), null);
+  assert.equal(await getKeyForKid("bogus_3"), null);
+  assert.equal(fetches, 1);
+  // A known kid still resolves from cache without another fetch.
+  assert.equal((await getKeyForKid("known_kid")).kid, "known_kid");
+  assert.equal(fetches, 1);
+});
+
+test("Audit: JSON body cap is enforced while streaming, without Content-Length", async () => {
+  const { readJsonBodySafe } = await import("../index.js");
+  const chunked = (text) =>
+    new Request("https://worker.example/ai/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: new ReadableStream({
+        start(controller) {
+          const bytes = new TextEncoder().encode(text);
+          for (let i = 0; i < bytes.length; i += 512) {
+            controller.enqueue(bytes.slice(i, i + 512));
+          }
+          controller.close();
+        },
+      }),
+      duplex: "half",
+    });
+  await assert.rejects(
+    () => readJsonBodySafe(chunked(JSON.stringify({ x: "a".repeat(5000) })), 4096),
+    /too large/i
+  );
+  assert.deepEqual(await readJsonBodySafe(chunked('{"ok":true}'), 4096), { ok: true });
+});
+
+test("Audit: x-forwarded-for rotation does not evade the per-IP limit", async () => {
+  const handler = createWorkerHandler({ verifyToken: async () => ({ uid: "u1" }) });
+  let lastStatus = 0;
+  for (let i = 0; i < 61; i++) {
+    const res = await handler(
+      new Request("https://worker.example/turn-credentials", {
+        headers: { "x-forwarded-for": `203.0.113.${i}` },
+      }),
+      {}
+    );
+    lastStatus = res.status;
+    if (i < 60) assert.notEqual(res.status, 429);
+  }
+  // No cf-connecting-ip: one shared bucket, spoofed xff changes nothing.
+  assert.equal(lastStatus, 429);
 });

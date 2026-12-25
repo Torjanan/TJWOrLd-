@@ -2598,3 +2598,148 @@ test("Audit base64: new writes banned, legacy doc updates still work", async (t)
   await assertSucceeds(aliceDb.collection("posts").doc("post_legacy")
     .update({ content: "now text", photoBase64: "", updatedAt: serverTs() }));
 });
+
+// --- Audit low batch (2026-12-26): seenBy own-uid only, call status
+// --- transitions role-wise, LIVE viewer stream-live check, profile
+// --- counters optional legacy (aggregate count is the real source).
+test("Audit seenBy: only your own uid can be added", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("conversations").doc("dm_seen").set({
+      title: "", groupChat: false, participantUids: [ALICE_UID, BOB_UID],
+      createdBy: ALICE_UID, lastMessageText: "hi",
+      lastMessageSenderId: ALICE_UID, createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("conversations").doc("dm_seen")
+      .collection("messages").doc("msg_seen").set({
+        conversationId: "dm_seen", senderId: ALICE_UID, senderName: "Alice Khan",
+        text: "hi", messageType: "text", participantUids: [ALICE_UID, BOB_UID],
+        seenBy: [ALICE_UID], createdAt: new Date(),
+      });
+  });
+  const msg = (db) => db.collection("conversations").doc("dm_seen")
+    .collection("messages").doc("msg_seen");
+  // Bob cannot mark Charlie as seen too, only himself.
+  await assertFails(msg(bobDb).update({ seenBy: [ALICE_UID, BOB_UID, CHARLIE_UID] }));
+  await assertSucceeds(msg(bobDb).update({ seenBy: [ALICE_UID, BOB_UID] }));
+  // Already seen: adding someone else or erasing Bob both fail.
+  await assertFails(msg(bobDb).update({ seenBy: [ALICE_UID, BOB_UID, CHARLIE_UID] }));
+  await assertFails(msg(aliceDb).update({ seenBy: [ALICE_UID] }));
+  // Create cannot pre-mark the recipient as seen.
+  const newMsg = (seenBy) => ({
+    conversationId: "dm_seen", senderId: ALICE_UID, senderName: "Alice Khan",
+    text: "yo", messageType: "text", participantUids: [ALICE_UID, BOB_UID],
+    seenBy, createdAt: serverTs(),
+  });
+  await assertFails(aliceDb.collection("conversations").doc("dm_seen")
+    .collection("messages").doc("msg_pre").set(newMsg([ALICE_UID, BOB_UID])));
+  await assertSucceeds(aliceDb.collection("conversations").doc("dm_seen")
+    .collection("messages").doc("msg_pre").set(newMsg([ALICE_UID])));
+});
+
+test("Audit call: status transitions are role-bound", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const callDoc = () => ({
+    callerId: ALICE_UID, callerName: "Alice Khan",
+    calleeId: BOB_UID, calleeName: "Bob",
+    participantUids: [ALICE_UID, BOB_UID], callType: "voice",
+    status: "ringing", createdAt: new Date(), updatedAt: new Date(),
+  });
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("calls").doc("call_a").set(callDoc());
+    await db.collection("calls").doc("call_b").set(callDoc());
+    await db.collection("calls").doc("call_c").set(callDoc());
+  });
+  const call = (db, id) => db.collection("calls").doc(id);
+  // Caller cannot accept/decline own call; callee accepts.
+  await assertFails(call(aliceDb, "call_a").update({ status: "accepted", updatedAt: serverTs() }));
+  await assertFails(call(aliceDb, "call_a").update({ status: "declined", updatedAt: serverTs() }));
+  await assertSucceeds(call(bobDb, "call_a").update({ status: "accepted", updatedAt: serverTs() }));
+  // Accepted cannot go back to declined/ringing; either party can end it.
+  await assertFails(call(bobDb, "call_a").update({ status: "declined", updatedAt: serverTs() }));
+  await assertFails(call(bobDb, "call_a").update({ status: "ringing", updatedAt: serverTs() }));
+  await assertSucceeds(call(aliceDb, "call_a").update({ status: "ended", updatedAt: serverTs() }));
+  // Missed is the caller's ring timeout, not the callee's.
+  await assertFails(call(bobDb, "call_b").update({ status: "missed", updatedAt: serverTs() }));
+  await assertSucceeds(call(aliceDb, "call_b").update({ status: "missed", updatedAt: serverTs() }));
+  // Callee declines a ringing call.
+  await assertSucceeds(call(bobDb, "call_c").update({ status: "declined", updatedAt: serverTs() }));
+});
+
+test("Audit LIVE viewer: viewer doc only while stream is live", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const streamDoc = (status) => ({
+    hostId: ALICE_UID, hostName: "Alice Khan", hostHandle: "@alice",
+    title: "Live", category: "chat", filterPreset: "natural",
+    cameraEnabled: true, micEnabled: true, visibility: "public",
+    status, viewerCount: 0, peakViewerCount: 0,
+    likesCount: 0, giftsCount: 0, giftsCoins: 0,
+    slowModeSeconds: 0, bannedWordsEnabled: false, bannedWords: [],
+    pinnedCommentId: "", pinnedCommentText: "", pinnedCommentAuthor: "",
+    mutedUserIds: [], kickedUserIds: [], activeGuestIds: [],
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("live_streams").doc("stream_live").set(streamDoc("live"));
+    await db.collection("live_streams").doc("stream_ended").set(streamDoc("ended"));
+  });
+  const viewer = (streamId) => ({
+    streamId, streamVisibility: "public", userId: BOB_UID,
+    displayName: "Bob", handle: "@bob",
+    joinedAt: serverTs(), lastActiveAt: serverTs(),
+  });
+  const viewerRef = (streamId) => bobDb.collection("live_streams").doc(streamId)
+    .collection("viewers").doc(BOB_UID);
+  // Ended / nonexistent stream: no viewer presence can be forged.
+  await assertFails(viewerRef("stream_ended").set(viewer("stream_ended")));
+  await assertFails(viewerRef("stream_ghost").set(viewer("stream_ghost")));
+  await assertSucceeds(viewerRef("stream_live").set(viewer("stream_live")));
+  // Refresh while live works; after the stream ends it does not.
+  await assertSucceeds(viewerRef("stream_live").update({ lastActiveAt: serverTs() }));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("live_streams").doc("stream_live")
+      .update({ status: "ended" });
+  });
+  await assertFails(viewerRef("stream_live").update({ lastActiveAt: serverTs() }));
+});
+
+test("Audit profile counters: optional legacy, never self-assigned", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const daveDb = testEnv.authenticatedContext(DAVE_UID).firestore();
+  // New app shape: no stored counters at all, claim + profile atomic.
+  const payload = profilePayload(CHARLIE_UID, "Charlie", "@charlie");
+  delete payload.friendsCount;
+  delete payload.followersCount;
+  delete payload.followingCount;
+  const batch = charlieDb.batch();
+  batch.set(charlieDb.collection("handles").doc("@charlie"), {
+    uid: CHARLIE_UID, handle: "@charlie", createdAt: serverTs(),
+  });
+  batch.set(charlieDb.collection("public_profiles").doc(CHARLIE_UID), payload);
+  await assertSucceeds(batch.commit());
+  // Old shape with a forged counter still fails; legacy 0 shape is covered
+  // by the handle/profile tests above.
+  const forged = profilePayload(DAVE_UID, "Dave", "@dave");
+  forged.friendsCount = 99;
+  const forgedBatch = daveDb.batch();
+  forgedBatch.set(daveDb.collection("handles").doc("@dave"), {
+    uid: DAVE_UID, handle: "@dave", createdAt: serverTs(),
+  });
+  forgedBatch.set(daveDb.collection("public_profiles").doc(DAVE_UID), forged);
+  await assertFails(forgedBatch.commit());
+  // Counter cannot be raised later either.
+  await assertFails(charlieDb.collection("public_profiles").doc(CHARLIE_UID)
+    .update({ friendsCount: 5, updatedAt: serverTs() }));
+});

@@ -1725,8 +1725,10 @@ private fun AuthenticatedTjShell(
                                 ?: fetchedProfiles[targetUid]
                                 ?: searchResults.firstOrNull { it.userId == targetUid }
                             // Honest accepted-friends count from the server
-                            // aggregate; falls back to the stored field
-                            // only until the count loads (or if it fails).
+                            // aggregate; until it loads (or if it fails) the
+                            // fallback is 0, or 1 when this viewer is an
+                            // accepted friend (the legacy stored field is
+                            // always 0 and is not a real count).
                             val relForCount = friendships.firstOrNull {
                                 targetUid in it.participantUids
                             }

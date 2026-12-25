@@ -262,9 +262,11 @@ class SocialRepository(
                         "visibility" to "public",
                         "verifiedBadge" to false,
                         "onlineStatus" to "online",
-                        "friendsCount" to 0L,
-                        "followersCount" to 0L,
-                        "followingCount" to 0L,
+                        // No stored profile counters: friends count comes
+                        // from the aggregate count() over friendships;
+                        // followers/following counts are not displayed.
+                        // Rules keep the legacy fields optional so old
+                        // docs/APKs keep working.
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )

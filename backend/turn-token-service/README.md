@@ -4,7 +4,7 @@ This free-tier **Cloudflare Worker** serves authenticated endpoints for TJ CHATT
 1. **WebRTC TURN (`GET /turn-credentials`)**: Issues short-lived Cloudflare TURN ICE servers.
 2. **Cloudinary Signing (`POST /cloudinary/sign-upload` and `POST /cloudinary/delete`)**: Scopes assets strictly to the caller's UID — videos/thumbnails under `tj_chatt/videos/<uid>/<videoId>/...`, standalone images under `tj_chatt/images/<uid>/<imageId>` — generates a short-lived SHA-1 upload signature, and deletes owner assets without ever exposing `CLOUDINARY_API_SECRET` in the Android APK.
 3. **TJ AI (`POST /ai/chat`, `POST /ai/image`)**: xKiro free-tier chat and image generation with server-fixed models/prompts and daily caps (see below).
-4. **FCM Push (`POST /push/send`)**: Fixed server-side notification templates; recipient tokens and sender/recipient relationship are verified in Firestore with a service account (see below). Returns `501 PUSH_NOT_CONFIGURED` until Abdul adds the one secret — the app falls back silently.
+4. **FCM Push (`POST /push/send`)**: Fixed server-side notification templates; recipient tokens and sender/recipient relationship are verified in Firestore with a service account (see below). The `FIREBASE_SERVICE_ACCOUNT_JSON` secret was added on 2026-12-25, so push is configured; `501 PUSH_NOT_CONFIGURED` is returned only if that secret is missing/invalid, and the app then falls back silently.
 
 ## Deploy / Update from Mobile Browser (Cloudflare Dashboard — Beginner Guide)
 
@@ -70,7 +70,8 @@ is the video thumbnail (`tj_chatt/videos/<uid>/<videoId>/thumbnail`).
 
 ## Durable daily caps
 
-AI chat/image, image/video/thumbnail sign, and push daily caps are counter
+AI chat/image, image/video/thumbnail/voice sign, TURN credential, and
+push daily caps are counter
 documents in Firestore (`worker_daily_counters/<day>__<hash>`, plus
 `worker_sign_grants` for retry dedupe), incremented inside a Firestore
 transaction with the `FIREBASE_SERVICE_ACCOUNT_JSON` service account — a new
@@ -84,11 +85,14 @@ empty xKiro wallet remains the hard backstop against AI charges.
 ## TJ AI chat via xKiro (`POST /ai/chat`)
 
 Added 2026-12-22. The Android app sends the user's Firebase ID token plus the
-last messages; the Worker verifies login, applies a per-user daily limit
-(default 20/day, `AI_DAILY_LIMIT_PER_USER` text variable) and a global daily
-cap (default 500, `AI_DAILY_LIMIT_GLOBAL`), fixes the system prompt and model
-server-side, and calls xKiro's OpenAI-compatible API. The app falls back to
-Firebase Gemini if this route is unconfigured or unavailable.
+last messages; the Worker verifies login, applies char-weighted daily caps
+(estimated kilo-token units: a short request costs 1 unit, a max-size one 5;
+per-user default 20 units/day via `AI_DAILY_LIMIT_PER_USER`, global default
+350 units/day via `AI_DAILY_LIMIT_GLOBAL`, env values hard-capped in code at
+100/400 so config cannot reopen the free-quota drain), fixes the system
+prompt and model server-side, and calls xKiro's OpenAI-compatible API. The
+app falls back to Firebase Gemini if this route is unconfigured or
+unavailable.
 
 To enable (Abdul, phone browser, ~2 minutes):
 1. Cloudflare dashboard → Workers & Pages → `tj-chatt-turn-service` → **Edit code**,
@@ -157,22 +161,27 @@ The app calls this after writing the real event to Firestore. Body examples:
 - **Anti-spam by design:** title/body are fixed server-side templates; sender name comes
   from Firestore `public_profiles/<senderUid>` (fallback: verified token claim). ALL client
   text is ignored — `title`/`body`/`senderName`/`preview`/FCM token fields included. The
-  message preview shown is read from the verified conversation's `lastMessageText`.
+  message preview is derived from the verified real message document itself
+  (never the conversation's `lastMessageText`, which a participant could rewrite).
   Recipient device tokens are read from Firestore `users/<recipientUid>/fcm_tokens`
   (field `token`, up to 5 newest devices) — never from the request. The **real event**
   is verified in Firestore before sending: a message the sender actually sent in a
-  shared conversation within 15 minutes, a ringing call, a pending/accepted friendship,
-  a follow doc, a live stream, a recent `liked_*` reaction on the recipient's content,
+  shared conversation within 15 minutes, a ringing call created within the last
+  2 minutes, a pending/accepted friendship, a follow doc, a live stream started
+  within the last hour, a recent `liked_*` reaction on the recipient's content,
   or a recent comment (in-app notification cross-checked against the comment doc).
   One event produces at most one push per recipient — a durable dedupe claim in
-  `worker_push_dedupe` (released if the recipient has no device tokens). The
+  `worker_push_dedupe` (released if nothing was deliverable). The
   recipient's block list and `notificationsEnabled` setting are honoured, and
   self-push is rejected. Client `eventId` is accepted but not needed; dedupe keys are
   derived server-side from the verified event.
 - Caps: 20/minute per sender (per-isolate); daily caps are durable Firestore
   counters — 500/sender
   (`PUSH_DAILY_LIMIT_PER_SENDER`), 300/recipient (`PUSH_DAILY_LIMIT_PER_RECIPIENT`),
-  120 per sender→recipient pair, 10000 global → `429 PUSH_DAILY_LIMIT`.
+  120 per sender→recipient pair, 10000 global → `429 PUSH_DAILY_LIMIT`. Caps are
+  claimed atomically in one Firestore transaction BEFORE sending (concurrent
+  pushes cannot race past a cap) and released if nothing was delivered; a live
+  fan-out claims sender/global caps once per actual recipient.
   Relationship/blocked failure → `403 PUSH_NOT_ALLOWED`. No tokens or notifications
   off → `200 { sent: 0, skipped: ... }`. Stale (UNREGISTERED) tokens are deleted.
 - Data payload keys match `TjMessagingService`: `type, title, body, recipientId,
@@ -180,19 +189,20 @@ The app calls this after writing the real event to Firestore. Body examples:
   read from the call document, not the client). Calls/messages are HIGH priority;
   call TTL 60s.
 
-### The ONE step Abdul must do to enable push
+### Push secret (already configured)
 
-1. Firebase console → Project settings → **Service accounts** → **Generate new private key**
-   (downloads a JSON key file — keep it private, it is a master key for the project).
-2. Cloudflare dashboard → Workers & Pages → `tj-chatt-turn-service` → Settings →
-   **Variables and Secrets** → Add → type **Secret**, name `FIREBASE_SERVICE_ACCOUNT_JSON`,
-   value = the **entire contents** of that downloaded JSON file, pasted only there.
-   Save/Deploy.
+Abdul added the `FIREBASE_SERVICE_ACCOUNT_JSON` Worker secret on 2026-12-25,
+so `/push/send` is live; `501 PUSH_NOT_CONFIGURED` now only means the secret
+was removed or corrupted (the app then falls back silently and in-app
+realtime notifications keep working). To rotate/replace it: Firebase console
+→ Project settings → **Service accounts** → **Generate new private key**, then
+Cloudflare dashboard → Workers & Pages → `tj-chatt-turn-service` → Settings →
+**Variables and Secrets** → edit the `FIREBASE_SERVICE_ACCOUNT_JSON` secret
+with the **entire contents** of that JSON file, pasted only there, Save/Deploy,
+and delete the old key in Firebase console.
 
-Never paste that file's contents in chat, GitHub, or the app. Until this secret
-exists, `/push/send` returns `501 PUSH_NOT_CONFIGURED` and the app falls back
-silently (in-app realtime notifications keep working). If the key ever leaks,
-delete it in Firebase console → Service accounts and generate a new one.
+Never paste that file's contents in chat, GitHub, or the app — it is a master
+key for the project.
 
 ## Auto deploy (Workers Builds)
 
