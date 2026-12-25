@@ -94,8 +94,10 @@ class UiStabilityLogicUnitTest {
     fun modalAndGlassSurfaceOpacity_preventsDialogBleedThroughWhileKeepingCardGlass() {
         assertEquals(1.0f, DarkSurface.alpha, 0.0001f)
         assertEquals(1.0f, DarkSurfaceVariant.alpha, 0.0001f)
-        assertTrue(UniverseGlassDark.alpha < 0.9f)
-        assertTrue(UniverseGlassDark.alpha > 0.5f)
+        // Glass stays translucent but opaque enough for readable writing
+        // over any backdrop (Abdul contrast fix, 2026-12-25).
+        assertTrue(UniverseGlassDark.alpha < 0.95f)
+        assertTrue(UniverseGlassDark.alpha > 0.8f)
     }
 
     @Test
