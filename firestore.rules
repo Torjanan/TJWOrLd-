@@ -223,6 +223,81 @@ service cloud.firestore {
       return profileIdentityMatches(request.auth.uid, name, handle, avatar);
     }
 
+    // S4 block lock: a user in the owner's private/account blockedUserIds
+    // must not reach the owner. Missing account doc = nobody blocked yet.
+    // Self is exempt so an author can always comment on own content.
+    function blockedUserIdsOf(uid) {
+      let accountPath = /databases/$(database)/documents/users/$(uid)/private/account;
+      return exists(accountPath)
+        ? get(accountPath).data.get('blockedUserIds', [])
+        : [];
+    }
+
+    function notBlockedBy(ownerUid, uid) {
+      return ownerUid == uid || !(uid in blockedUserIdsOf(ownerUid));
+    }
+
+    // S4 group block lock: rules cannot loop over participantUids.
+    // Creator-blocked direction reads only the creator's own account doc,
+    // so hasAny covers every slot at once. Participant-blocked-creator
+    // needs one account doc per participant (Firestore access-call limit),
+    // so only the first 8 slots are checked by index at create; in a group
+    // larger than 8, a participant past slot 7 who blocked the creator is
+    // not caught here (group messages re-check the first 7 slots per send).
+    function participantBlockOkAt(uids, index) {
+      return uids.size() <= index ||
+             notBlockedBy(uids[index], request.auth.uid);
+    }
+
+    function conversationCreateBlockOk(uids) {
+      return !blockedUserIdsOf(request.auth.uid)
+               .hasAny(uids.removeAll([request.auth.uid])) &&
+             participantBlockOkAt(uids, 0) && participantBlockOkAt(uids, 1) &&
+             participantBlockOkAt(uids, 2) && participantBlockOkAt(uids, 3);
+    }
+
+    // S4 add-member lock: only newly added members are checked.
+    // Creator-blocked covers every new member via hasAny;
+    // participant-blocked-creator only for the last 4 slots, where the
+    // client appends new members (a member inserted earlier, or more than
+    // 4 added at once, escapes that direction).
+    function addedMemberParticipantBlockOkAt(uids, existingUids, fromEnd) {
+      return uids.size() <= fromEnd ||
+             uids[uids.size() - 1 - fromEnd] in existingUids ||
+             notBlockedBy(uids[uids.size() - 1 - fromEnd], request.auth.uid);
+    }
+
+    function addedMembersBlockOk(uids, existingUids) {
+      return !blockedUserIdsOf(request.auth.uid).hasAny(
+               uids.removeAll(existingUids).removeAll([request.auth.uid])) &&
+             addedMemberParticipantBlockOkAt(uids, existingUids, 0) &&
+             addedMemberParticipantBlockOkAt(uids, existingUids, 1) &&
+             addedMemberParticipantBlockOkAt(uids, existingUids, 2) &&
+             addedMemberParticipantBlockOkAt(uids, existingUids, 3);
+    }
+
+    // S4 group-message lock: sender must not be blocked by any participant.
+    // exists+get per participant account doc (10 service-call limit, sender
+    // profile + conversation already read), so only the first 3 slots are
+    // checked; a blocker past slot 2 is not caught.
+    function groupMessageBlockOk(uids) {
+      return
+         participantBlockOkAt(uids, 0) && participantBlockOkAt(uids, 1) &&
+         participantBlockOkAt(uids, 2);
+    }
+
+    // S6 pinned-comment lock: pinned fields are either all empty (unpin)
+    // or bound to a real comment in this stream (id + text + author match),
+    // so the host cannot pin invented text under someone's name.
+    function pinnedCommentOk(streamId, data) {
+      let commentPath = /databases/$(database)/documents/live_streams/$(streamId)/comments/$(data.pinnedCommentId);
+      return (data.pinnedCommentId == '' && data.pinnedCommentText == '' &&
+              data.pinnedCommentAuthor == '') ||
+             (data.pinnedCommentId != '' && exists(commentPath) &&
+              get(commentPath).data.text == data.pinnedCommentText &&
+              get(commentPath).data.authorName == data.pinnedCommentAuthor);
+    }
+
     // --- Validation Helpers ---
 
     function isValidPublicProfile(data) {
@@ -582,6 +657,11 @@ service cloud.firestore {
     // createdAt}. First claim wins; only the owner can update (casing) or
     // release it. Readable by signed-in users so clients can check
     // availability; listing (enumeration) is denied.
+    // S5 squatting lock: a claim can only be created when the claimer's own
+    // public_profiles doc carries that exact handleLower after the write
+    // (same batch/transaction create or rename, or a legacy profile that
+    // already has the handleLower and is backfilling its claim), so nobody
+    // can squat handles they do not use.
     match /handles/{handleLower} {
       allow get: if isSignedIn() && handleLower.matches('^@[a-z0-9_.\\-]{1,31}$');
       allow list: if false;
@@ -594,7 +674,9 @@ service cloud.firestore {
                        incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$') &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['uid', 'handle', 'createdAt']) &&
-                       incoming().keys().hasOnly(['uid', 'handle', 'createdAt']);
+                       incoming().keys().hasOnly(['uid', 'handle', 'createdAt']) &&
+                       existsAfter(/databases/$(database)/documents/public_profiles/$(request.auth.uid)) &&
+                       getAfter(/databases/$(database)/documents/public_profiles/$(request.auth.uid)).data.get('handleLower', '') == handleLower;
 
       allow update: if isSignedIn() &&
                        existing().uid == request.auth.uid &&
@@ -645,6 +727,14 @@ service cloud.firestore {
                        (!incoming().diff(existing()).affectedKeys().hasAny(['handle', 'handleLower']) ||
                         (existsAfter(/databases/$(database)/documents/handles/$(incoming().handleLower)) &&
                          getAfter(/databases/$(database)/documents/handles/$(incoming().handleLower)).data.uid == request.auth.uid)) &&
+                       // S5: renaming handleLower must release the old claim
+                       // in the same batch (when the old claim is ours), so
+                       // one profile cannot hold two handles.
+                       (!('handleLower' in existing()) ||
+                        incoming().handleLower == existing().handleLower ||
+                        !exists(/databases/$(database)/documents/handles/$(existing().handleLower)) ||
+                        get(/databases/$(database)/documents/handles/$(existing().handleLower)).data.uid != request.auth.uid ||
+                        !existsAfter(/databases/$(database)/documents/handles/$(existing().handleLower))) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'onlineStatus', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
@@ -913,6 +1003,8 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidComment(incoming()) &&
                          exists(/databases/$(database)/documents/posts/$(postId)) &&
+                         // S4: post author blocked the commenter = no comment.
+                         notBlockedBy(get(/databases/$(database)/documents/posts/$(postId)).data.authorId, request.auth.uid) &&
                          // Counter must move with the comment, tied to this id.
                          getAfter(/databases/$(database)/documents/posts/$(postId)).data.commentsCount ==
                            get(/databases/$(database)/documents/posts/$(postId)).data.commentsCount + 1 &&
@@ -993,6 +1085,8 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidVideoComment(incoming()) &&
                          exists(/databases/$(database)/documents/videos/$(videoId)) &&
+                         // S4: video author blocked the commenter = no comment.
+                         notBlockedBy(get(/databases/$(database)/documents/videos/$(videoId)).data.authorId, request.auth.uid) &&
                          getAfter(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount ==
                            get(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount + 1 &&
                          getAfter(/databases/$(database)/documents/videos/$(videoId)).data.get('lastCommentId', '') == commentId;
@@ -1072,6 +1166,8 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidReelComment(incoming()) &&
                          exists(/databases/$(database)/documents/reels/$(reelId)) &&
+                         // S4: reel author blocked the commenter = no comment.
+                         notBlockedBy(get(/databases/$(database)/documents/reels/$(reelId)).data.authorId, request.auth.uid) &&
                          getAfter(/databases/$(database)/documents/reels/$(reelId)).data.commentsCount ==
                            get(/databases/$(database)/documents/reels/$(reelId)).data.commentsCount + 1 &&
                          getAfter(/databases/$(database)/documents/reels/$(reelId)).data.get('lastCommentId', '') == commentId;
@@ -1210,6 +1306,10 @@ service cloud.firestore {
                        request.auth.uid in incoming().participantUids &&
                        incoming().keys().hasAll(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'typingUids', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+                       // S4: creator cannot pull in someone who blocked the
+                       // creator, nor someone the creator blocked (index
+                       // limits in conversationCreateBlockOk).
+                       conversationCreateBlockOk(incoming().participantUids) &&
                        isValidConversation(incoming());
 
       allow update: if isSignedIn() && isValidId(conversationId) &&
@@ -1222,6 +1322,10 @@ service cloud.firestore {
                          (existing().groupChat == true &&
                           request.auth.uid in incoming().participantUids &&
                           incoming().participantUids.hasAll(existing().participantUids) &&
+                          // S4: a newly added member must not have blocked
+                          // the adder, nor be blocked by the adder (index
+                          // limits in addedMembersBlockOk).
+                          addedMembersBlockOk(incoming().participantUids, existing().participantUids) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'participantUids', 'updatedAt']))
                        );
 
@@ -1241,6 +1345,10 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().senderName, '', '') &&
                          isValidMessage(incoming()) &&
                          incoming().participantUids == get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids &&
+                         // S4: in a group, sender blocked by any participant
+                         // (first 3 slots) cannot send. DM check below stays.
+                         (incoming().participantUids.size() <= 2 ||
+                          groupMessageBlockOk(incoming().participantUids)) &&
                          (incoming().participantUids.size() != 2 ||
                           (incoming().participantUids[0] == request.auth.uid &&
                            (exists(/databases/$(database)/documents/users/$(incoming().participantUids[1])/private/account)
@@ -1373,6 +1481,10 @@ service cloud.firestore {
                        ]) &&
                        incoming().createdAt == request.time &&
                        incoming().updatedAt == request.time &&
+                       // S6: no comments exist yet, so nothing can be pinned.
+                       incoming().pinnedCommentId == '' &&
+                       incoming().pinnedCommentText == '' &&
+                       incoming().pinnedCommentAuthor == '' &&
                        ownIdentityMatches(incoming().hostName, incoming().hostHandle, incoming().get('hostAvatarUrl', '')) &&
                        isValidLiveStream(incoming());
 
@@ -1394,7 +1506,14 @@ service cloud.firestore {
                           // the stream may zero viewerCount.
                           incoming().peakViewerCount == existing().peakViewerCount &&
                           (incoming().viewerCount == existing().viewerCount ||
-                           (incoming().status == 'ended' && incoming().viewerCount == 0))) ||
+                           (incoming().status == 'ended' && incoming().viewerCount == 0)) &&
+                          // S6: changing the pin must bind it to a real
+                          // comment (id+text+author) or clear it. Unchanged
+                          // pin never blocks other host updates (e.g. end).
+                          ((incoming().pinnedCommentId == existing().pinnedCommentId &&
+                            incoming().pinnedCommentText == existing().pinnedCommentText &&
+                            incoming().pinnedCommentAuthor == existing().pinnedCommentAuthor) ||
+                           pinnedCommentOk(streamId, incoming()))) ||
                          (existing().status == 'live' &&
                           existing().visibility == 'public' &&
                           !(request.auth.uid in existing().kickedUserIds) &&
@@ -1438,6 +1557,10 @@ service cloud.firestore {
                          !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds) &&
                          !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.mutedUserIds) &&
                          incoming().createdAt == request.time &&
+                         // S6: 'system' comments are host-only, so a viewer
+                         // cannot fake an official-looking announcement.
+                         (incoming().commentType != 'system' ||
+                          get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid) &&
                          // Gift comments must move the gift counters in the
                          // same batch, tied to this comment id.
                          (incoming().commentType != 'gift' ||

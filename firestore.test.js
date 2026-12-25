@@ -1676,11 +1676,21 @@ test("Handles: claim + profile create atomic, no stealing, rename releases", asy
     handle: "@alice2", handleLower: "@alice2", updatedAt: serverTs(),
   });
   await assertSucceeds(renameBatch.commit());
-  // Released handle can be claimed by someone else.
-  await assertSucceeds(
+  // Released handle can be claimed by someone else, but only together with
+  // their own profile carrying that handleLower (S5 squatting lock).
+  await assertFails(
     charlieDb.collection("handles").doc("@alice")
       .set({ uid: CHARLIE_UID, handle: "@alice", createdAt: serverTs() })
   );
+  const charlieBatch = charlieDb.batch();
+  charlieBatch.set(charlieDb.collection("handles").doc("@alice"), {
+    uid: CHARLIE_UID, handle: "@alice", createdAt: serverTs(),
+  });
+  charlieBatch.set(
+    charlieDb.collection("public_profiles").doc(CHARLIE_UID),
+    profilePayload(CHARLIE_UID, "Charlie", "@alice")
+  );
+  await assertSucceeds(charlieBatch.commit());
 });
 
 test("Friends count: accepted readable for count, pending private", async (t) => {
@@ -1935,4 +1945,272 @@ test("S3 notification lock: fake/repeat notification fails, real event succeeds 
     type: "call", title: "Incoming Voice Call", body: "Bob is calling you",
     targetId: BOB_UID, eventId: "call_fake",
   })));
+});
+
+// --- S4/S5/S6 (2026-12-25): block bypass, handle squatting, fake LIVE
+// --- system/pinned comment. Seed: alice blocked bob; bob blocked charlie.
+async function seedS456() {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const prof = (uid, name, handle) =>
+      db.collection("public_profiles").doc(uid).set({
+        ...profilePayload(uid, name, handle),
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+    await prof(ALICE_UID, "Alice Khan", "@alice");
+    await prof(BOB_UID, "Bob", "@bob");
+    await prof(CHARLIE_UID, "Charlie", "@charlie");
+    await prof(DAVE_UID, "Dave", "@dave");
+    const priv = (uid, blocked) =>
+      db.collection("users").doc(uid).collection("private").doc("account").set({
+        userId: uid, darkMode: false, notificationsEnabled: true,
+        language: "English", blockedUserIds: blocked,
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+    await priv(ALICE_UID, [BOB_UID]);
+    await priv(BOB_UID, [CHARLIE_UID]);
+    await priv(CHARLIE_UID, []);
+    await priv(DAVE_UID, []);
+  });
+}
+
+test("S4 block lock: comments, group create/add, group message", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedS456();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+
+  // (a) Post/video/reel comments: alice blocked bob, so bob cannot comment
+  // on alice's content; charlie can; alice can comment on her own post.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const base = {
+      authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+      visibility: "public", likesCount: 0, commentsCount: 0, sharesCount: 0,
+      createdAt: new Date(), updatedAt: new Date(),
+    };
+    await db.collection("posts").doc("post_s4").set({ ...base, content: "hi" });
+    await db.collection("videos").doc("video_s4").set({
+      ...base, caption: "v", description: "",
+      videoUrl: "https://example.com/v.mp4",
+      storagePath: `videos/${ALICE_UID}/v.mp4`, mimeType: "video/mp4",
+      fileSizeBytes: 10, durationMs: 1000,
+    });
+    await db.collection("reels").doc("reel_s4").set({
+      ...base, caption: "r", videoUrl: "https://example.com/r.mp4",
+      storagePath: `videos/${ALICE_UID}/r.mp4`, mimeType: "video/mp4",
+      fileSizeBytes: 10, durationMs: 1000,
+    });
+  });
+  const commentOn = async (db, coll, id, field, visField, uid, name, handle, cmtId, count) => {
+    const batch = db.batch();
+    batch.set(db.collection(coll).doc(id).collection("comments").doc(cmtId), {
+      [field]: id, [visField]: "public", authorId: uid, authorName: name,
+      authorHandle: handle, text: "hello", createdAt: serverTs(),
+    });
+    batch.update(db.collection(coll).doc(id), {
+      commentsCount: count, lastCommentId: cmtId, updatedAt: serverTs(),
+    });
+    return batch.commit();
+  };
+  await assertFails(commentOn(bobDb, "posts", "post_s4", "postId", "postVisibility", BOB_UID, "Bob", "@bob", "c_bob", 1));
+  await assertFails(commentOn(bobDb, "videos", "video_s4", "videoId", "videoVisibility", BOB_UID, "Bob", "@bob", "c_bob", 1));
+  await assertFails(commentOn(bobDb, "reels", "reel_s4", "reelId", "reelVisibility", BOB_UID, "Bob", "@bob", "c_bob", 1));
+  await assertSucceeds(commentOn(charlieDb, "posts", "post_s4", "postId", "postVisibility", CHARLIE_UID, "Charlie", "@charlie", "c_charlie", 1));
+  await assertSucceeds(commentOn(aliceDb, "posts", "post_s4", "postId", "postVisibility", ALICE_UID, "Alice Khan", "@alice", "c_alice", 2));
+
+  // (b) Group create: bob cannot pull in alice (alice blocked bob); alice
+  // cannot pull in bob (alice blocked bob); alice + charlie is fine.
+  const conv = (uid, members, groupChat = true) => ({
+    title: groupChat ? "Group" : "", groupChat, participantUids: members,
+    createdBy: uid, lastMessageText: "Group created",
+    lastMessageSenderId: uid, typingUids: [],
+    createdAt: serverTs(), updatedAt: serverTs(),
+  });
+  await assertFails(bobDb.collection("conversations").doc("grp_s4_a")
+    .set(conv(BOB_UID, [BOB_UID, ALICE_UID, CHARLIE_UID])));
+  await assertFails(aliceDb.collection("conversations").doc("grp_s4_b")
+    .set(conv(ALICE_UID, [ALICE_UID, BOB_UID, CHARLIE_UID])));
+  await assertSucceeds(aliceDb.collection("conversations").doc("grp_s4_ok")
+    .set(conv(ALICE_UID, [ALICE_UID, CHARLIE_UID])));
+  // DM create with a blocker also fails now.
+  await assertFails(bobDb.collection("conversations").doc("dm_s4")
+    .set(conv(BOB_UID, [BOB_UID, ALICE_UID], false)));
+
+  // Add member: alice adding bob fails (alice blocked bob); charlie adding
+  // bob fails (bob blocked charlie); charlie adding dave succeeds.
+  const grpRef = (db) => db.collection("conversations").doc("grp_s4_ok");
+  await assertFails(grpRef(aliceDb).update({
+    participantUids: [ALICE_UID, CHARLIE_UID, BOB_UID], updatedAt: serverTs(),
+  }));
+  await assertFails(grpRef(charlieDb).update({
+    participantUids: [ALICE_UID, CHARLIE_UID, BOB_UID], updatedAt: serverTs(),
+  }));
+  await assertSucceeds(grpRef(charlieDb).update({
+    participantUids: [ALICE_UID, CHARLIE_UID, DAVE_UID], updatedAt: serverTs(),
+  }));
+  // Title-only update still works for a member.
+  await assertSucceeds(grpRef(aliceDb).update({
+    title: "Renamed", updatedAt: serverTs(),
+  }));
+
+  // (c) Group message: seeded group alice+bob+charlie (pre-block state).
+  // Bob is blocked by alice, charlie is blocked by bob: both fail; alice ok.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("conversations").doc("grp_s4_msg").set({
+      title: "Old group", groupChat: true,
+      participantUids: [ALICE_UID, BOB_UID, CHARLIE_UID],
+      createdBy: ALICE_UID, lastMessageText: "", lastMessageSenderId: ALICE_UID,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("conversations").doc("dm_s4_msg").set({
+      title: "", groupChat: false, participantUids: [ALICE_UID, BOB_UID],
+      createdBy: ALICE_UID, lastMessageText: "", lastMessageSenderId: ALICE_UID,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+  });
+  const msg = (convId, uid, name, members) => ({
+    conversationId: convId, senderId: uid, senderName: name, text: "hi",
+    messageType: "text", participantUids: members, createdAt: serverTs(),
+  });
+  const grpMembers = [ALICE_UID, BOB_UID, CHARLIE_UID];
+  await assertFails(bobDb.collection("conversations").doc("grp_s4_msg")
+    .collection("messages").doc("m_bob").set(msg("grp_s4_msg", BOB_UID, "Bob", grpMembers)));
+  await assertFails(charlieDb.collection("conversations").doc("grp_s4_msg")
+    .collection("messages").doc("m_charlie").set(msg("grp_s4_msg", CHARLIE_UID, "Charlie", grpMembers)));
+  await assertSucceeds(aliceDb.collection("conversations").doc("grp_s4_msg")
+    .collection("messages").doc("m_alice").set(msg("grp_s4_msg", ALICE_UID, "Alice Khan", grpMembers)));
+  // Large group (10 members): create + message stay within rules limits.
+  // Creator-blocked direction covers every slot (hasAny): alice adding a
+  // group that includes bob at slot 9 still fails.
+  const many = [ALICE_UID, CHARLIE_UID, DAVE_UID, "u4", "u5", "u6", "u7",
+    "u8", "u9", "u10"];
+  await assertSucceeds(aliceDb.collection("conversations").doc("grp_s4_big")
+    .set(conv(ALICE_UID, many)));
+  await assertFails(aliceDb.collection("conversations").doc("grp_s4_big2")
+    .set(conv(ALICE_UID, [...many.slice(0, 9), BOB_UID])));
+  await assertSucceeds(aliceDb.collection("conversations").doc("grp_s4_big")
+    .collection("messages").doc("m_big")
+    .set(msg("grp_s4_big", ALICE_UID, "Alice Khan", many)));
+  // Known limit: participant-blocked-creator is index-checked only for the
+  // first 4 slots at create / first 3 on message (service-call limit), so
+  // alice (who blocked bob) placed past slot 3 is not caught. Documented
+  // in rules + report.
+  const bobBig = [BOB_UID, "u2", "u3", "u4", "u5", "u6", "u7",
+    "u8", ALICE_UID, "u10"];
+  await assertSucceeds(bobDb.collection("conversations").doc("grp_s4_limit")
+    .set(conv(BOB_UID, bobBig)));
+
+  // Existing DM block check still holds.
+  await assertFails(bobDb.collection("conversations").doc("dm_s4_msg")
+    .collection("messages").doc("m_dm_bob")
+    .set(msg("dm_s4_msg", BOB_UID, "Bob", [ALICE_UID, BOB_UID])));
+});
+
+test("S5 handle lock: no squatting, backfill ok, rename releases old", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedS456();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const daveDb = testEnv.authenticatedContext(DAVE_UID).firestore();
+  const claim = (uid, handle) => ({ uid, handle, createdAt: serverTs() });
+
+  // Squatting a handle the profile does not carry fails, even unused.
+  await assertFails(charlieDb.collection("handles").doc("@squat")
+    .set(claim(CHARLIE_UID, "@squat")));
+  // Migration/backfill: dave's profile already has handleLower @dave, so
+  // claiming it standalone succeeds.
+  await assertSucceeds(daveDb.collection("handles").doc("@dave")
+    .set(claim(DAVE_UID, "@dave")));
+  // Bob claiming a new handle without renaming the profile fails.
+  await assertFails(bobDb.collection("handles").doc("@bob2")
+    .set(claim(BOB_UID, "@bob2")));
+  // Seed bob's current claim, then rename without releasing it: fails.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("handles").doc("@bob")
+      .set({ uid: BOB_UID, handle: "@bob", createdAt: new Date() });
+  });
+  const renameNoRelease = bobDb.batch();
+  renameNoRelease.set(bobDb.collection("handles").doc("@bob2"), claim(BOB_UID, "@bob2"));
+  renameNoRelease.update(bobDb.collection("public_profiles").doc(BOB_UID), {
+    handle: "@bob2", handleLower: "@bob2", updatedAt: serverTs(),
+  });
+  await assertFails(renameNoRelease.commit());
+  // Rename with old claim deleted in the same batch succeeds.
+  const renameBatch = bobDb.batch();
+  renameBatch.set(bobDb.collection("handles").doc("@bob2"), claim(BOB_UID, "@bob2"));
+  renameBatch.delete(bobDb.collection("handles").doc("@bob"));
+  renameBatch.update(bobDb.collection("public_profiles").doc(BOB_UID), {
+    handle: "@bob2", handleLower: "@bob2", updatedAt: serverTs(),
+  });
+  await assertSucceeds(renameBatch.commit());
+});
+
+test("S6 LIVE lock: system comment host-only, pin bound to real comment", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedS456();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("live_streams").doc("stream_s6").set({
+      hostId: ALICE_UID, hostName: "Alice Khan", hostHandle: "@alice",
+      title: "Live", category: "chat", filterPreset: "natural",
+      cameraEnabled: true, micEnabled: true, visibility: "public",
+      status: "live", viewerCount: 0, peakViewerCount: 0,
+      likesCount: 0, giftsCount: 0, giftsCoins: 0,
+      slowModeSeconds: 0, bannedWordsEnabled: false, bannedWords: [],
+      pinnedCommentId: "", pinnedCommentText: "", pinnedCommentAuthor: "",
+      mutedUserIds: [], kickedUserIds: [], activeGuestIds: [],
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("live_streams").doc("stream_s6")
+      .collection("comments").doc("lc_1").set({
+        streamId: "stream_s6", streamVisibility: "public", authorId: BOB_UID,
+        authorName: "Bob", authorHandle: "@bob", text: "hello live",
+        commentType: "chat", createdAt: new Date(),
+      });
+  });
+  const liveComment = (uid, name, handle, type, text) => ({
+    streamId: "stream_s6", streamVisibility: "public", authorId: uid,
+    authorName: name, authorHandle: handle, text, commentType: type,
+    createdAt: serverTs(),
+  });
+  const comments = (db) =>
+    db.collection("live_streams").doc("stream_s6").collection("comments");
+  // Viewer faking a system announcement fails; host system + viewer chat ok.
+  // (Charlie, not bob: alice blocked bob, so bob cannot comment at all.)
+  await assertFails(comments(charlieDb).doc("lc_sys_fake")
+    .set(liveComment(CHARLIE_UID, "Charlie", "@charlie", "system", "You won a prize")));
+  await assertSucceeds(comments(aliceDb).doc("lc_sys_host")
+    .set(liveComment(ALICE_UID, "Alice Khan", "@alice", "system", "Welcome!")));
+  await assertSucceeds(comments(charlieDb).doc("lc_chat")
+    .set(liveComment(CHARLIE_UID, "Charlie", "@charlie", "chat", "nice stream")));
+
+  const streamRef = aliceDb.collection("live_streams").doc("stream_s6");
+  // Pinning invented text / wrong text / wrong author fails.
+  await assertFails(streamRef.update({
+    pinnedCommentId: "lc_fake", pinnedCommentText: "send money",
+    pinnedCommentAuthor: "Bob", updatedAt: serverTs(),
+  }));
+  await assertFails(streamRef.update({
+    pinnedCommentId: "lc_1", pinnedCommentText: "edited words",
+    pinnedCommentAuthor: "Bob", updatedAt: serverTs(),
+  }));
+  await assertFails(streamRef.update({
+    pinnedCommentId: "lc_1", pinnedCommentText: "hello live",
+    pinnedCommentAuthor: "Alice Khan", updatedAt: serverTs(),
+  }));
+  // Pinning the real comment succeeds; unpin succeeds.
+  await assertSucceeds(streamRef.update({
+    pinnedCommentId: "lc_1", pinnedCommentText: "hello live",
+    pinnedCommentAuthor: "Bob", updatedAt: serverTs(),
+  }));
+  await assertSucceeds(streamRef.update({
+    pinnedCommentId: "", pinnedCommentText: "", pinnedCommentAuthor: "",
+    updatedAt: serverTs(),
+  }));
 });
