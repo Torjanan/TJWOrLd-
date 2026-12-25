@@ -34,6 +34,19 @@ enum class LegacyMediaAction { USE_URL, REUPLOAD_BASE64, NONE }
 object ImageUtils {
     private const val MAX_DECODE_DIMENSION_PX = 1280
 
+    /**
+     * Legacy base64 display cap: ~3 MiB decoded (~4M base64 chars). Anything
+     * bigger is corrupt/hostile for a Firestore-stored photo; skip decode
+     * instead of allocating it on a phone. Pure + unit-tested.
+     */
+    const val MAX_BASE64_DECODE_CHARS = 4_194_304
+
+    fun isBase64WithinDecodeCap(base64: String?): Boolean {
+        if (base64.isNullOrBlank()) return false
+        val payloadChars = base64.length - (base64.indexOf("base64,").let { if (it >= 0) it + 7 else 0 })
+        return payloadChars in 1..MAX_BASE64_DECODE_CHARS
+    }
+
     /** Cloudinary photo cap mirrored by the Worker grant (10 MiB). */
     const val MAX_CLOUDINARY_IMAGE_BYTES = 10_485_760L
 
@@ -149,13 +162,17 @@ object ImageUtils {
         }
     }
 
+    /** Background decode for UI: never call [decodeBase64ToBitmap] on main. */
+    suspend fun decodeBase64ToBitmapAsync(base64: String?): Bitmap? =
+        withContext(Dispatchers.Default) { decodeBase64ToBitmap(base64) }
+
     fun decodeBase64ToBitmap(base64: String?): Bitmap? {
-        if (base64.isNullOrBlank()) return null
-        val cacheKey = "${base64.length}_${base64.hashCode()}"
+        val input = base64?.takeIf { isBase64WithinDecodeCap(it) } ?: return null
+        val cacheKey = "${input.length}_${input.hashCode()}"
         bitmapCache.get(cacheKey)?.takeIf { !it.isRecycled }?.let { return it }
 
         return try {
-            val clean = base64.substringAfter("base64,", base64)
+            val clean = input.substringAfter("base64,", input)
             val bytes = Base64.decode(clean, Base64.DEFAULT)
             if (bytes.isEmpty()) return null
 

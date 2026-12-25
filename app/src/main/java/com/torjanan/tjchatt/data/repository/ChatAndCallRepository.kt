@@ -79,6 +79,9 @@ class ChatAndCallRepository(
         emitAll(
             db.collection("conversations")
                 .whereArrayContains("participantUids", uid)
+                // Newest first server-side so limit(100) keeps recent chats,
+                // not an arbitrary 100. Needs participantUids+updatedAt index.
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
                 .limit(100)
                 .snapshots()
                 .map { snapshot ->

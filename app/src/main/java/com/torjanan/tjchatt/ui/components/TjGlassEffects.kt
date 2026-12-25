@@ -28,6 +28,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +37,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
@@ -50,6 +52,26 @@ import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.isDark
 
+/**
+ * Legacy base64 bitmap for display/fullscreen-click, decoded off the main
+ * thread. A real [photoUrl] wins and base64 is not decoded at all (no
+ * double decode next to TjPhotoImage's Coil load). Null while decoding.
+ */
+@Composable
+fun rememberBase64Bitmap(photoUrl: String?, photoBase64: String?): ImageBitmap? {
+    val source = remember(photoUrl, photoBase64) {
+        ImageUtils.resolveImageSource(photoUrl, photoBase64)
+    }
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, source) {
+        value = if (source.kind == ImageSourceKind.BASE64) {
+            ImageUtils.decodeBase64ToBitmapAsync(source.value)?.asImageBitmap()
+        } else {
+            null
+        }
+    }
+    return bitmap
+}
+
 @Composable
 fun Base64Image(
     base64: String,
@@ -57,9 +79,7 @@ fun Base64Image(
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop
 ) {
-    val bmp = remember(base64) {
-        ImageUtils.decodeBase64ToBitmap(base64)?.asImageBitmap()
-    }
+    val bmp = rememberBase64Bitmap(photoUrl = null, photoBase64 = base64)
     if (bmp != null) {
         Image(
             bitmap = bmp,

@@ -450,7 +450,8 @@ fun ReelsScreen(
                             .fillMaxSize()
                             .testTag("reels_vertical_pager")
                     ) { pageIndex ->
-                        val reel = reels[pageIndex]
+                        // List can shrink under the pager (delete/refresh): never index blind.
+                        val reel = reels.getOrNull(pageIndex) ?: return@VerticalPager
                         val activeSlot = currentPage % 2
                         val preloadSlot = (activeSlot + 1) % 2
                         val preloadPageIndex = (settledPage + 1).takeIf { it < reels.size && it != currentPage }

@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -119,7 +120,6 @@ import com.torjanan.tjchatt.core.AudioNotePlayer
 import com.torjanan.tjchatt.core.AudioNoteRecorder
 import com.torjanan.tjchatt.core.RecordedAudioNote
 import com.torjanan.tjchatt.core.ChatVideoPayload
-import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
@@ -163,38 +163,10 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
+import com.torjanan.tjchatt.ui.components.rememberBase64Bitmap
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun MessagesListScreen(
-    currentUserId: String,
-    isOffline: Boolean,
-    conversationsState: UiState<List<Conversation>>,
-    profiles: List<PublicProfile>,
-    onOpenSearch: () -> Unit,
-    onOpenConversation: (String) -> Unit,
-    onOpenSavedMessages: () -> Unit,
-    onStartDirectChat: (String) -> Unit,
-    onCreateGroup: (String, List<String>) -> Unit
-) {
-    InboxScreen(
-        currentUserId = currentUserId,
-        isOffline = isOffline,
-        conversationsState = conversationsState,
-        notificationsState = UiState.Success(emptyList()),
-        profiles = profiles,
-        onOpenSearch = onOpenSearch,
-        onOpenConversation = onOpenConversation,
-        onOpenSavedMessages = onOpenSavedMessages,
-        onStartDirectChat = onStartDirectChat,
-        onCreateGroup = onCreateGroup,
-        onMarkAllNotificationsRead = {},
-        onNotificationClick = {}
-    )
-}
 
 /**
  * TikTok-style unified Inbox merging Messages, Groups, and Activity Notifications.
@@ -2160,9 +2132,7 @@ private fun ChatMessageBubble(
     onVideoClick: (ChatVideoPayload) -> Unit,
     onLongClick: () -> Unit
 ) {
-    val photoBitmap = remember(message.photoBase64) {
-        ImageUtils.decodeBase64ToBitmap(message.photoBase64)?.asImageBitmap()
-    }
+    val photoBitmap = rememberBase64Bitmap(message.photoUrl, message.photoBase64)
     var showFullScreenUrlPhoto by remember { mutableStateOf(false) }
     val videoPayload = remember(message.text, message.messageType) {
         if (message.messageType == "text" || message.messageType.isBlank()) {
@@ -2198,6 +2168,10 @@ private fun ChatMessageBubble(
                     }
                 )
                 .combinedClickable(
+                    // Tap does nothing by design (long-press = actions);
+                    // no ripple so the bubble never looks like a dead button.
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
                     onClick = {},
                     onLongClick = onLongClick
                 )

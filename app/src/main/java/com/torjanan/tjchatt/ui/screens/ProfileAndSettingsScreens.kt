@@ -103,7 +103,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.R
-import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.core.LocalAppPreferences
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
@@ -150,6 +149,7 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
+import com.torjanan.tjchatt.ui.components.rememberBase64Bitmap
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
@@ -567,9 +567,7 @@ fun ProfileScreen(
                             }
                         } else {
                             itemsIndexed(photoPosts, key = { _, post -> "${post.id.ifBlank { "pp" }}" }) { _, post ->
-                                val bmp = remember(post.photoBase64) {
-                                    ImageUtils.decodeBase64ToBitmap(post.photoBase64)?.asImageBitmap()
-                                }
+                                val bmp = rememberBase64Bitmap(post.photoUrl, post.photoBase64)
                                 TjPhotoImage(
                                     photoUrl = post.photoUrl,
                                     photoBase64 = post.photoBase64,

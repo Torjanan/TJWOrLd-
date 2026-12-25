@@ -847,13 +847,7 @@ fun UserAvatar(
     val avatarSource = remember(avatarUrl, avatarBase64) {
         ImageUtils.resolveImageSource(avatarUrl, avatarBase64)
     }
-    val decodedBitmap = remember(avatarSource) {
-        if (avatarSource.kind == com.torjanan.tjchatt.core.ImageSourceKind.BASE64) {
-            ImageUtils.decodeBase64ToBitmap(avatarSource.value)?.asImageBitmap()
-        } else {
-            null
-        }
-    }
+    val decodedBitmap = rememberBase64Bitmap(avatarUrl, avatarBase64)
     Box(modifier = modifier.size(size)) {
         Box(
             modifier = Modifier
@@ -1165,9 +1159,8 @@ fun PostCard(
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
-    val photoBitmap = remember(post.photoBase64) {
-        ImageUtils.decodeBase64ToBitmap(post.photoBase64)?.asImageBitmap()
-    }
+    // URL wins: no base64 decode when Coil will load photoUrl.
+    val photoBitmap = rememberBase64Bitmap(post.photoUrl, post.photoBase64)
     // Cloudinary photoUrl preferred over legacy photoBase64 (Models contract).
     val photoSource = remember(post.photoUrl, post.photoBase64) {
         ImageUtils.resolveImageSource(post.photoUrl, post.photoBase64)

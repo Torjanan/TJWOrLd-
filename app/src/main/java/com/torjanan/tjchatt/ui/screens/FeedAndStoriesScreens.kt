@@ -132,7 +132,6 @@ import androidx.core.graphics.toColorInt
 import coil.compose.AsyncImage
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.AudioNotePlayer
-import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
@@ -2159,9 +2158,6 @@ private fun StoryViewerDialog(
             EmeraldDark
         }
     }
-    val photoBitmap = remember(story.photoBase64) {
-        ImageUtils.decodeBase64ToBitmap(story.photoBase64)?.asImageBitmap()
-    }
 
     var isMuted by remember { mutableStateOf(false) }
     var userPaused by remember { mutableStateOf(false) }
@@ -2379,7 +2375,7 @@ private fun StoryViewerDialog(
                         }
                     }
                 }
-            } else if (story.photoUrl.isNotBlank() || photoBitmap != null) {
+            } else if (story.photoUrl.isNotBlank() || story.photoBase64.isNotBlank()) {
                 TjPhotoImage(
                     photoUrl = story.photoUrl,
                     photoBase64 = story.photoBase64,

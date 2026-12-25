@@ -558,6 +558,9 @@ class SocialRepository(
         emitAll(
             db.collection("public_profiles")
                 .whereEqualTo("visibility", "public")
+                // Most-recently-active first so limit(100) is deterministic.
+                // Needs visibility+updatedAt index.
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
                 .limit(100)
                 .snapshots()
                 .map { snapshot ->
@@ -578,7 +581,8 @@ class SocialRepository(
         return try {
             val currentUser = auth.currentUser
             currentUser?.let { ensureUserProfileInitialized(it) }
-            val query = db.collection("public_profiles").whereEqualTo("visibility", "public").limit(100)
+            val query = db.collection("public_profiles").whereEqualTo("visibility", "public")
+                .orderBy("updatedAt", Query.Direction.DESCENDING).limit(100)
             val snap = withTimeoutOrNull(6000L) {
                 try {
                     query.get(Source.SERVER).await()

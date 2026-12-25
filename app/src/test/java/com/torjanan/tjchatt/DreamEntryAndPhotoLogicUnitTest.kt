@@ -6,6 +6,7 @@ import com.torjanan.tjchatt.data.repository.CloudinaryUploadClient
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.ui.components.DreamEntryPlanner
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -93,6 +94,16 @@ class DreamEntryAndPhotoLogicUnitTest {
         assertEquals(ImageSourceKind.NONE, ImageUtils.resolveImageSource("", "").kind)
         assertEquals(ImageSourceKind.NONE, ImageUtils.resolveImageSource(null, null).kind)
         assertEquals(ImageSourceKind.NONE, ImageUtils.resolveImageSource("  ", "  ").kind)
+    }
+
+    @Test
+    fun base64DecodeCap_rejectsOversizeAndBlank() {
+        assertTrue(ImageUtils.isBase64WithinDecodeCap("aGVsbG8="))
+        assertTrue(ImageUtils.isBase64WithinDecodeCap("data:image/jpeg;base64,aGVsbG8="))
+        assertFalse(ImageUtils.isBase64WithinDecodeCap(null))
+        assertFalse(ImageUtils.isBase64WithinDecodeCap(""))
+        assertFalse(ImageUtils.isBase64WithinDecodeCap("a".repeat(ImageUtils.MAX_BASE64_DECODE_CHARS + 1)))
+        assertTrue(ImageUtils.isBase64WithinDecodeCap("a".repeat(ImageUtils.MAX_BASE64_DECODE_CHARS)))
     }
 
     // ---- Cloudinary photo sign payload / push payload ----
