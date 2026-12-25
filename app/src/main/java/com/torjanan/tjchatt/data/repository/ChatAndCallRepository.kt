@@ -252,8 +252,6 @@ class ChatAndCallRepository(
         senderName: String,
         text: String,
         messageType: String = "text",
-        photoBase64: String? = null,
-        audioBase64: String? = null,
         durationSec: Long? = null,
         photoUrl: String? = null,
         audioUrl: String? = null
@@ -273,9 +271,7 @@ class ChatAndCallRepository(
                 throw IllegalArgumentException("Voice note URL must be a valid https link.")
             }
             require(
-                trimmedText.isNotEmpty() || validPhotoUrl != null ||
-                    validAudioUrl != null ||
-                    !photoBase64.isNullOrBlank() || !audioBase64.isNullOrBlank()
+                trimmedText.isNotEmpty() || validPhotoUrl != null || validAudioUrl != null
             ) {
                 "Message cannot be empty."
             }
@@ -293,20 +289,13 @@ class ChatAndCallRepository(
                 "seenBy" to listOf(uid),
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            // Prefer the CDN URL; base64 only when no URL was supplied.
+            // Media is Cloudinary URL only; legacy base64 is re-uploaded
+            // by the caller before it reaches here, never copied.
             if (validPhotoUrl != null) {
                 msgPayload["photoUrl"] = validPhotoUrl
-            } else if (!photoBase64.isNullOrBlank()) {
-                require(photoBase64.length <= 160_000) { "Photo is too large." }
-                msgPayload["photoBase64"] = photoBase64
             }
-            // Voice notes store the Cloudinary URL; base64 is written only
-            // when forwarding a legacy note that has no URL.
             if (validAudioUrl != null) {
                 msgPayload["audioUrl"] = validAudioUrl
-            } else if (!audioBase64.isNullOrBlank()) {
-                require(audioBase64.length <= 160_000) { "Voice note is too large." }
-                msgPayload["audioBase64"] = audioBase64
             }
             if (durationSec != null) {
                 msgPayload["durationSec"] = durationSec.coerceIn(0L, 600L)

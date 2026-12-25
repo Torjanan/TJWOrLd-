@@ -27,6 +27,9 @@ data class LiveStream(
     val hostAvatarUrl: String = "",
     val title: String = "",
     val category: String = "Chat",
+    // Cloudinary cover URL for new streams; coverBase64 is legacy-only
+    // (old streams) and is never written by new sends.
+    val coverUrl: String = "",
     val coverBase64: String = "",
     val filterPreset: String = "natural",
     val cameraEnabled: Boolean = true,

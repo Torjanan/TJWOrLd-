@@ -65,7 +65,7 @@ import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.LIVE_CATEGORIES
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.data.model.LiveStream
-import com.torjanan.tjchatt.ui.components.Base64Image
+import com.torjanan.tjchatt.ui.components.TjPhotoImage
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.ShimmerFeedSkeletonList
@@ -396,9 +396,10 @@ private fun FeaturedLiveCard(
             .testTag("featured_live_card_${stream.id}")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (stream.coverBase64.isNotBlank()) {
-                Base64Image(
-                    base64 = stream.coverBase64,
+            if (stream.coverUrl.isNotBlank() || stream.coverBase64.isNotBlank()) {
+                TjPhotoImage(
+                    photoUrl = stream.coverUrl,
+                    photoBase64 = stream.coverBase64,
                     contentDescription = stream.title,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -546,9 +547,10 @@ private fun LiveGridCard(
             .testTag("live_grid_card_${stream.id}")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (stream.coverBase64.isNotBlank()) {
-                Base64Image(
-                    base64 = stream.coverBase64,
+            if (stream.coverUrl.isNotBlank() || stream.coverBase64.isNotBlank()) {
+                TjPhotoImage(
+                    photoUrl = stream.coverUrl,
+                    photoBase64 = stream.coverBase64,
                     contentDescription = stream.title,
                     modifier = Modifier.fillMaxSize()
                 )

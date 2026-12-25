@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.data.repository
 
+import com.torjanan.tjchatt.core.ImageUtils
+import com.torjanan.tjchatt.core.LegacyMediaAction
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.core.OperationType
 import com.torjanan.tjchatt.core.handleFirestoreError
@@ -176,7 +178,7 @@ class LiveRepository(
         host: PublicProfile,
         title: String,
         category: String,
-        coverBase64: String?,
+        coverUrl: String?,
         filterPreset: LiveFilterPreset,
         cameraEnabled: Boolean,
         micEnabled: Boolean,
@@ -224,9 +226,11 @@ class LiveRepository(
             if (host.avatarUrl.isNotBlank()) {
                 payload["hostAvatarUrl"] = host.avatarUrl.take(1000)
             }
-            if (!coverBase64.isNullOrBlank()) {
-                require(coverBase64.length <= 160_000) { "Cover image is too large." }
-                payload["coverBase64"] = coverBase64
+            if (!coverUrl.isNullOrBlank()) {
+                require(ImageUtils.isCloudinaryImageUrl(coverUrl)) {
+                    "Cover photo upload theek nahi hua. Dobara try karo."
+                }
+                payload["coverUrl"] = coverUrl.trim()
             }
 
             db.collection("live_streams").document(streamId).set(payload).await()
@@ -946,8 +950,19 @@ class LiveRepository(
             if (author.avatarUrl.isNotBlank()) {
                 postPayload["authorAvatarUrl"] = author.avatarUrl.take(1000)
             }
-            if (stream.coverBase64.isNotBlank() && stream.coverBase64.length <= 160_000) {
-                postPayload["photoBase64"] = stream.coverBase64
+            // Replay cover: reuse the Cloudinary URL; a legacy base64 cover
+            // is re-uploaded once so the replay post never copies base64.
+            when (ImageUtils.legacyMediaAction(stream.coverUrl, stream.coverBase64)) {
+                LegacyMediaAction.USE_URL -> postPayload["photoUrl"] = stream.coverUrl.trim()
+                LegacyMediaAction.REUPLOAD_BASE64 -> {
+                    val bytes = ImageUtils.decodeBase64ToBytes(stream.coverBase64)
+                        ?: throw IllegalStateException(
+                            "Purani LIVE cover photo parhi nahi ja saki, replay baghair cover save karo."
+                        )
+                    postPayload["photoUrl"] =
+                        CloudinaryUploadClient().uploadImageBytesAuthed(bytes = bytes)
+                }
+                LegacyMediaAction.NONE -> Unit
             }
 
             val batch = db.batch()

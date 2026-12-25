@@ -19,21 +19,20 @@ data class ResolvedImageSource(val kind: ImageSourceKind, val value: String = ""
 data class PhotoEncodingProfile(
     val hd: Boolean,
     val maxDimensionPx: Int,
-    val startQuality: Int,
-    val minQuality: Int,
-    val qualityStep: Int,
-    val maxBase64Length: Int,
-    val useArgb8888: Boolean
+    val startQuality: Int
 )
 
+/** What a share/forward/replay of stored media must do with its photo. */
+enum class LegacyMediaAction { USE_URL, REUPLOAD_BASE64, NONE }
+
 /**
- * Compresses Photo Picker images into compact JPEG Base64 strings (< 156 KB)
- * supporting both Standard and HD quality profiles, and safely caches/downsamples
- * decoded Base64 bitmaps to prevent OutOfMemoryError crashes.
+ * Photo helpers for the Cloudinary migration: picked photos are compressed
+ * to JPEG bytes for signed upload (never Firestore base64), while legacy
+ * base64 already stored in Firestore still decodes for display and can be
+ * re-uploaded once when shared/forwarded so no new base64 copy is written.
  */
 object ImageUtils {
     private const val MAX_DECODE_DIMENSION_PX = 1280
-    private const val FIRESTORE_SAFE_BASE64_LIMIT = 156_000
 
     /** Cloudinary photo cap mirrored by the Worker grant (10 MiB). */
     const val MAX_CLOUDINARY_IMAGE_BYTES = 10_485_760L
@@ -57,25 +56,42 @@ object ImageUtils {
     }
 
     internal fun encodingProfile(hd: Boolean): PhotoEncodingProfile = if (hd) {
-        PhotoEncodingProfile(
-            hd = true,
-            maxDimensionPx = 1280,
-            startQuality = 92,
-            minQuality = 44,
-            qualityStep = 6,
-            maxBase64Length = FIRESTORE_SAFE_BASE64_LIMIT,
-            useArgb8888 = true
-        )
+        PhotoEncodingProfile(hd = true, maxDimensionPx = 1600, startQuality = 88)
     } else {
-        PhotoEncodingProfile(
-            hd = false,
-            maxDimensionPx = 720,
-            startQuality = 78,
-            minQuality = 30,
-            qualityStep = 12,
-            maxBase64Length = 88_000,
-            useArgb8888 = false
-        )
+        PhotoEncodingProfile(hd = false, maxDimensionPx = 1080, startQuality = 82)
+    }
+
+    /**
+     * Pure share/forward decision: an existing https URL is reused as-is;
+     * legacy base64 with no URL must be re-uploaded to Cloudinary first
+     * (never copied into a new Firestore doc); neither means no photo.
+     */
+    fun legacyMediaAction(url: String?, base64: String?): LegacyMediaAction {
+        val cleanUrl = url?.trim().orEmpty()
+        if (cleanUrl.startsWith("https://") && cleanUrl.none { it.isWhitespace() }) {
+            return LegacyMediaAction.USE_URL
+        }
+        if (!base64.isNullOrBlank()) return LegacyMediaAction.REUPLOAD_BASE64
+        return LegacyMediaAction.NONE
+    }
+
+    /** True only for our signed-upload Cloudinary image delivery shape. */
+    fun isCloudinaryImageUrl(url: String?): Boolean {
+        val clean = url?.trim().orEmpty()
+        return clean.length in 9..2048 && clean.none { it.isWhitespace() } &&
+            clean.startsWith("https://res.cloudinary.com/") &&
+            "/image/upload/" in clean && "tj_chatt/images/" in clean
+    }
+
+    /** Raw bytes behind a legacy base64 photo/voice note, or null if corrupt. */
+    fun decodeBase64ToBytes(base64: String?): ByteArray? {
+        if (base64.isNullOrBlank()) return null
+        return try {
+            val clean = base64.substringAfter("base64,", base64).trim()
+            Base64.decode(clean, Base64.DEFAULT)?.takeIf { it.isNotEmpty() }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private val bitmapCache: LruCache<String, Bitmap> by lazy {
@@ -88,72 +104,9 @@ object ImageUtils {
         }
     }
 
-    suspend fun encodeUriToCompactBase64(
-        context: Context,
-        uri: Uri,
-        hd: Boolean = false
-    ): String? = withContext(Dispatchers.IO) {
-        try {
-            val profile = encodingProfile(hd)
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            }
-            val largest = max(bounds.outWidth, bounds.outHeight)
-            var sampleSize = 1
-            while (largest / sampleSize > profile.maxDimensionPx * 2) {
-                sampleSize *= 2
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize.coerceAtLeast(1)
-                inPreferredConfig = if (profile.useArgb8888) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
-            }
-            val rawBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return@withContext null
-
-            var workingBitmap = scaleDownIfNeeded(rawBitmap, profile.maxDimensionPx)
-            if (workingBitmap !== rawBitmap && !rawBitmap.isRecycled) {
-                rawBitmap.recycle()
-            }
-
-            var encoded = compressWithinLimit(
-                bitmap = workingBitmap,
-                startQuality = profile.startQuality,
-                minQuality = profile.minQuality,
-                step = profile.qualityStep,
-                maxBase64Length = profile.maxBase64Length
-            )
-
-            // Safety fallback for very dense 1280px textures in HD mode: step down to 960px
-            if (encoded == null && hd && max(workingBitmap.width, workingBitmap.height) > 960) {
-                val fallbackBitmap = scaleDownIfNeeded(workingBitmap, 960)
-                if (fallbackBitmap !== workingBitmap && !workingBitmap.isRecycled) {
-                    workingBitmap.recycle()
-                }
-                workingBitmap = fallbackBitmap
-                encoded = compressWithinLimit(
-                    bitmap = workingBitmap,
-                    startQuality = 88,
-                    minQuality = 35,
-                    step = 7,
-                    maxBase64Length = FIRESTORE_SAFE_BASE64_LIMIT
-                )
-            }
-
-            if (!workingBitmap.isRecycled) {
-                workingBitmap.recycle()
-            }
-            encoded
-        } catch (_: Throwable) {
-            null
-        }
-    }
-
     /**
      * JPEG bytes for direct Cloudinary upload: no Firestore size ceiling, so
-     * keep more pixels/quality than the base64 profile (HD 1600px q88,
+     * keep more pixels/quality (HD 1600px q88,
      * standard 1080px q82), still capped at [MAX_CLOUDINARY_IMAGE_BYTES].
      * Returns null when the image cannot be decoded/compressed.
      */
@@ -163,8 +116,9 @@ object ImageUtils {
         hd: Boolean = false
     ): ByteArray? = withContext(Dispatchers.IO) {
         try {
-            val maxDim = if (hd) 1600 else 1080
-            var quality = if (hd) 88 else 82
+            val profile = encodingProfile(hd)
+            val maxDim = profile.maxDimensionPx
+            var quality = profile.startQuality
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
@@ -193,24 +147,6 @@ object ImageUtils {
         } catch (_: Throwable) {
             null
         }
-    }
-
-    private fun compressWithinLimit(
-        bitmap: Bitmap,
-        startQuality: Int,
-        minQuality: Int,
-        step: Int,
-        maxBase64Length: Int
-    ): String? {
-        var quality = startQuality
-        var encoded: String
-        do {
-            val out = ByteArrayOutputStream()
-            bitmap.compress(Bitmap.CompressFormat.JPEG, quality, out)
-            encoded = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-            quality -= step
-        } while (encoded.length > maxBase64Length && quality >= minQuality)
-        return if (encoded.length > maxBase64Length) null else encoded
     }
 
     fun decodeBase64ToBitmap(base64: String?): Bitmap? {

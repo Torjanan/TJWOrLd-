@@ -611,7 +611,6 @@ class SocialRepository(
         displayName: String,
         handle: String,
         bio: String,
-        avatarBase64: String? = null,
         avatarUrl: String? = null
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
@@ -632,7 +631,7 @@ class SocialRepository(
                 "bio" to bio.trim(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            // Prefer a CDN avatar URL over base64; clear stale base64 so
+            // Avatar is a CDN URL only; clear stale legacy base64 so
             // every client renders the same photo.
             val validAvatarUrl = MediaUrls.validHttpsUrlOrNull(avatarUrl)
             if (avatarUrl != null && validAvatarUrl == null) {
@@ -641,9 +640,6 @@ class SocialRepository(
             if (validAvatarUrl != null) {
                 updates["avatarUrl"] = validAvatarUrl
                 updates["avatarBase64"] = ""
-            } else if (!avatarBase64.isNullOrBlank()) {
-                require(avatarBase64.length <= 160_000) { "Selected photo is too large." }
-                updates["avatarBase64"] = avatarBase64
             }
             val profileRef = db.collection("public_profiles").document(uid)
             val oldHandle = try {
@@ -733,7 +729,6 @@ class SocialRepository(
     suspend fun createPost(
         author: PublicProfile,
         content: String,
-        photoBase64: String?,
         photoUrl: String? = null
     ): Result<Unit> {
         val docId = "post_${UUID.randomUUID().toString().replace("-", "").take(16)}"
@@ -745,7 +740,7 @@ class SocialRepository(
             if (photoUrl != null && validPhotoUrl == null) {
                 throw IllegalArgumentException("Post photo URL must be a valid https link.")
             }
-            require(trimmed.isNotEmpty() || validPhotoUrl != null || !photoBase64.isNullOrBlank()) {
+            require(trimmed.isNotEmpty() || validPhotoUrl != null) {
                 "Write something or attach a photo to post."
             }
             require(trimmed.length <= 2000) { "Post cannot exceed 2000 characters." }
@@ -766,12 +761,8 @@ class SocialRepository(
             if (author.avatarUrl.isNotBlank()) {
                 payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
             }
-            // Prefer the CDN URL; base64 only when no URL was supplied.
             if (validPhotoUrl != null) {
                 payload["photoUrl"] = validPhotoUrl
-            } else if (!photoBase64.isNullOrBlank()) {
-                require(photoBase64.length <= 160_000) { "Image is too large." }
-                payload["photoBase64"] = photoBase64
             }
             db.collection("posts").document(docId).set(payload).await()
             Result.success(Unit)
@@ -1046,7 +1037,6 @@ class SocialRepository(
         author: PublicProfile,
         caption: String,
         backgroundHex: String,
-        photoBase64: String?,
         photoUrl: String? = null
     ): Result<Unit> {
         val storyId = "story_${UUID.randomUUID().toString().replace("-", "").take(16)}"
@@ -1058,7 +1048,7 @@ class SocialRepository(
             if (photoUrl != null && validPhotoUrl == null) {
                 throw IllegalArgumentException("Story photo URL must be a valid https link.")
             }
-            require(trimmed.isNotEmpty() || validPhotoUrl != null || !photoBase64.isNullOrBlank()) {
+            require(trimmed.isNotEmpty() || validPhotoUrl != null) {
                 "Add text or a photo to share your story."
             }
             require(trimmed.length <= 300) { "Story caption cannot exceed 300 characters." }
@@ -1077,9 +1067,6 @@ class SocialRepository(
             }
             if (validPhotoUrl != null) {
                 payload["photoUrl"] = validPhotoUrl
-            } else if (!photoBase64.isNullOrBlank()) {
-                require(photoBase64.length <= 160_000) { "Story image is too large." }
-                payload["photoBase64"] = photoBase64
             }
             db.collection("stories").document(storyId).set(payload).await()
             Result.success(Unit)

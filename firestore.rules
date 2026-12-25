@@ -126,6 +126,18 @@ service cloud.firestore {
          data.audioUrl.matches('^https://res\\.cloudinary\\.com/\\S+/video/upload/\\S*tj_chatt/voice/\\S+$'));
     }
 
+    // LIVE cover lives on Cloudinary (signed purpose:"image" upload under
+    // tj_chatt/images/<uid>/...). Only that exact delivery shape is
+    // accepted, so a stream cannot point cover rendering at an arbitrary
+    // host. Legacy coverBase64 stays readable/updatable on old streams,
+    // but new clients never write it.
+    function isValidCoverUrl(data) {
+      return !('coverUrl' in data) ||
+        (data.coverUrl is string && data.coverUrl.size() >= 9 &&
+         data.coverUrl.size() <= 2048 &&
+         data.coverUrl.matches('^https://res\\.cloudinary\\.com/\\S+/image/upload/\\S*tj_chatt/images/\\S+$'));
+    }
+
     // sharesCount +1 only when this user's share marker doc is created in
     // the same batch/transaction (one counted share per user).
     function shareDeltaOk(before, after, sharePath) {
@@ -585,6 +597,7 @@ service cloud.firestore {
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
              data.category is string && data.category.size() >= 1 && data.category.size() <= 32 &&
              (!('coverBase64' in data) || (data.coverBase64 is string && data.coverBase64.size() <= 160000)) &&
+             isValidCoverUrl(data) &&
              data.filterPreset in ['natural', 'studio_glow', 'neon_cyber', 'warm_gold', 'cinema_noir'] &&
              data.cameraEnabled is bool &&
              data.micEnabled is bool &&
@@ -1485,7 +1498,7 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'hostId', 'hostName', 'hostHandle', 'hostAvatarUrl', 'title', 'category',
-                         'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled', 'visibility', 'status',
+                         'coverUrl', 'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled', 'visibility', 'status',
                          'viewerCount', 'peakViewerCount', 'likesCount', 'giftsCount', 'giftsCoins',
                          'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
                          'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
@@ -1509,7 +1522,7 @@ service cloud.firestore {
                          (existing().status == 'live' &&
                           existing().hostId == request.auth.uid &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
-                            'title', 'category', 'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled',
+                            'title', 'category', 'coverUrl', 'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled',
                             'status', 'endedAt', 'viewerCount', 'peakViewerCount',
                             'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
                             'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',

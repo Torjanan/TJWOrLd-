@@ -449,6 +449,19 @@ class CloudinaryUploadClient(
     ): String {
         val bytes = ImageUtils.encodeUriToJpegBytes(context, uri, hd = hd)
             ?: throw IllegalStateException("Could not read that photo. Try another one.")
+        return uploadImageBytesAuthed(bytes = bytes, imageId = imageId)
+    }
+
+    /**
+     * Uploads already-encoded JPEG bytes (creator-photo avatar, legacy
+     * base64 photo being shared/forwarded, legacy LIVE cover) for the
+     * signed-in user and returns the Cloudinary secure URL. Same honest
+     * failure contract as [uploadImageUri]: no Firestore base64 fallback.
+     */
+    suspend fun uploadImageBytesAuthed(
+        bytes: ByteArray,
+        imageId: String = UUID.randomUUID().toString()
+    ): String {
         val user = FirebaseAuth.getInstance().currentUser
             ?: throw IllegalStateException("Please sign in again before uploading a photo.")
         val token = user.getIdToken(false).await()?.token?.takeIf { it.isNotBlank() }

@@ -1322,6 +1322,29 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
     aliceDb.collection("live_streams").doc("live_bad_filter").set({ ...validStream, filterPreset: "invalid_fx" })
   );
 
+  // LIVE cover: only our Cloudinary image shape is accepted as coverUrl;
+  // arbitrary hosts / wrong folders fail (no tracking-pixel covers).
+  await assertSucceeds(
+    aliceDb.collection("live_streams").doc("live_cover").set({
+      ...validStream,
+      coverUrl:
+        "https://res.cloudinary.com/demo/image/upload/v1/tj_chatt/images/alice_123/cover1.jpg",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("live_streams").doc("live_cover_evil").set({
+      ...validStream,
+      coverUrl: "https://evil.example.com/tracker.jpg",
+    })
+  );
+  await assertFails(
+    aliceDb.collection("live_streams").doc("live_cover_wrong_folder").set({
+      ...validStream,
+      coverUrl:
+        "https://res.cloudinary.com/demo/image/upload/v1/someone_else/cover1.jpg",
+    })
+  );
+
   // Alice starts LIVE stream and sends live_started notification to Bob
   await assertSucceeds(aliceDb.collection("live_streams").doc("live_1").set(validStream));
   await assertSucceeds(

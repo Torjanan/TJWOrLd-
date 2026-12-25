@@ -265,6 +265,7 @@ fun LiveRoomScreen(
                             isPausedByOverlay = isPausedByCall,
                             hostName = stream.hostName,
                             hostAvatarUrl = stream.hostAvatarUrl,
+                            coverUrl = stream.coverUrl,
                             coverBase64 = stream.coverBase64
                         )
                     } else {
@@ -272,6 +273,7 @@ fun LiveRoomScreen(
                             LiveStageFallbackBackdrop(
                                 hostName = stream.hostName,
                                 hostAvatarUrl = stream.hostAvatarUrl,
+                                coverUrl = stream.coverUrl,
                                 coverBase64 = stream.coverBase64,
                                 cameraOffReason = if (stream.cameraEnabled) {
                                     "LIVE chat room • host video streaming coming soon"

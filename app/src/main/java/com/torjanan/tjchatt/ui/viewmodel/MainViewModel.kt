@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.torjanan.tjchatt.core.ImageUtils
+import com.torjanan.tjchatt.core.LegacyMediaAction
 import com.torjanan.tjchatt.core.RecordedAudioNote
 import com.torjanan.tjchatt.core.PreferencesManager
 import com.torjanan.tjchatt.core.UiState
@@ -34,6 +35,8 @@ import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.data.repository.ReelsRepository
 import com.torjanan.tjchatt.data.repository.SocialRepository
 import com.torjanan.tjchatt.data.repository.VideoFeedRepository
+import com.torjanan.tjchatt.ui.components.tjUploadPhotoBytes
+import com.torjanan.tjchatt.ui.components.tjUploadVoiceBytes
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -763,17 +766,15 @@ class MainViewModel(
 
     fun createPost(context: Context, content: String, imageUri: Uri?, hd: Boolean = false, photoUrl: String? = null) {
         viewModelScope.launch {
-            val base64 = if (photoUrl.isNullOrBlank()) {
-                imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
-            } else {
-                null
-            }
-            if (photoUrl.isNullOrBlank() && imageUri != null && base64 == null) {
-                _statusMessage.value = "Could not compress image under size limit. Try another photo."
+            // Screens upload the picked photo to Cloudinary first and pass
+            // photoUrl; a uri without a URL means that upload did not
+            // happen, so fail honestly instead of writing Firestore base64.
+            if (photoUrl.isNullOrBlank() && imageUri != null) {
+                _statusMessage.value = "Photo upload nahi hui. Dobara try karo."
                 return@launch
             }
             val result = socialRepository.createPost(
-                currentProfileOrDefault(), content, base64, photoUrl = photoUrl
+                currentProfileOrDefault(), content, photoUrl = photoUrl
             )
             _statusMessage.value = result.fold(
                 onSuccess = { if (hd && imageUri != null) "HD Post shared!" else "Post shared!" },
@@ -840,20 +841,14 @@ class MainViewModel(
         photoUrl: String? = null
     ) {
         viewModelScope.launch {
-            val base64 = if (photoUrl.isNullOrBlank()) {
-                imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
-            } else {
-                null
-            }
-            if (photoUrl.isNullOrBlank() && imageUri != null && base64 == null) {
-                _statusMessage.value = "Could not compress story photo under size limit. Try another photo."
+            if (photoUrl.isNullOrBlank() && imageUri != null) {
+                _statusMessage.value = "Story photo upload nahi hui. Dobara try karo."
                 return@launch
             }
             val result = socialRepository.createStory(
                 author = currentProfileOrDefault(),
                 caption = caption,
                 backgroundHex = backgroundHex,
-                photoBase64 = base64,
                 photoUrl = photoUrl
             )
             _statusMessage.value = result.fold(
@@ -1042,13 +1037,8 @@ class MainViewModel(
         photoUrl: String? = null
     ) {
         viewModelScope.launch {
-            val base64 = if (photoUrl.isNullOrBlank()) {
-                imageUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = hd) }
-            } else {
-                null
-            }
-            if (photoUrl.isNullOrBlank() && imageUri != null && base64 == null) {
-                _statusMessage.value = "Photo is too large to send."
+            if (photoUrl.isNullOrBlank() && imageUri != null) {
+                _statusMessage.value = "Photo upload nahi hui. Dobara try karo."
                 return@launch
             }
             val result = chatAndCallRepository.sendMessage(
@@ -1056,7 +1046,6 @@ class MainViewModel(
                 senderName = currentProfileOrDefault().displayName,
                 text = text,
                 messageType = messageType,
-                photoBase64 = base64,
                 durationSec = durationSec,
                 photoUrl = photoUrl
             )
@@ -1212,16 +1201,46 @@ class MainViewModel(
         }
     }
 
+    /**
+     * Photo URL to store when sharing/forwarding stored media: reuse the
+     * existing URL, or re-upload legacy base64 bytes to Cloudinary once so
+     * the new message never copies base64. Null + status message on failure.
+     */
+    private suspend fun resolveSharedPhotoUrl(photoUrl: String, photoBase64: String): String? =
+        when (ImageUtils.legacyMediaAction(photoUrl, photoBase64)) {
+            LegacyMediaAction.USE_URL -> photoUrl.trim()
+            LegacyMediaAction.NONE -> null
+            LegacyMediaAction.REUPLOAD_BASE64 -> {
+                val bytes = ImageUtils.decodeBase64ToBytes(photoBase64)
+                if (bytes == null) {
+                    _statusMessage.value = "Purani photo parhi nahi ja saki, share nahi hua."
+                    null
+                } else {
+                    tjUploadPhotoBytes(bytes).getOrElse { err ->
+                        _statusMessage.value = err.localizedMessage
+                            ?: "Photo upload nahi hui, share nahi hua. Dobara try karo."
+                        null
+                    }
+                }
+            }
+        }
+
     fun sharePostToConversation(post: Post, conversation: Conversation) {
         viewModelScope.launch {
             val summary = "Shared post by ${post.authorName}: ${post.content.ifBlank { "📷 Photo" }}".take(400)
+            val sharedPhotoUrl = resolveSharedPhotoUrl(post.photoUrl, post.photoBase64)
+            if (sharedPhotoUrl == null &&
+                ImageUtils.legacyMediaAction(post.photoUrl, post.photoBase64) ==
+                LegacyMediaAction.REUPLOAD_BASE64
+            ) {
+                return@launch
+            }
             val result = chatAndCallRepository.sendMessage(
                 conversation = conversation,
                 senderName = currentProfileOrDefault().displayName,
                 text = summary,
                 messageType = "text",
-                photoBase64 = post.photoBase64.takeIf { it.isNotBlank() && post.photoUrl.isBlank() },
-                photoUrl = post.photoUrl.takeIf { it.isNotBlank() }
+                photoUrl = sharedPhotoUrl
             )
             if (result.isSuccess) {
                 socialRepository.incrementPostShare(post.id)
@@ -1347,13 +1366,12 @@ class MainViewModel(
 
     fun updateProfile(context: Context, displayName: String, handle: String, bio: String, avatarUri: Uri?, avatarUrl: String? = null) {
         viewModelScope.launch {
-            val base64 = if (avatarUrl.isNullOrBlank()) {
-                avatarUri?.let { ImageUtils.encodeUriToCompactBase64(context, it) }
-            } else {
-                null
+            if (avatarUrl.isNullOrBlank() && avatarUri != null) {
+                _statusMessage.value = "Profile photo upload nahi hui. Dobara try karo."
+                return@launch
             }
             val result = socialRepository.updateMyProfile(
-                displayName, handle, bio, base64, avatarUrl = avatarUrl
+                displayName, handle, bio, avatarUrl = avatarUrl
             )
             _statusMessage.value = result.fold(
                 onSuccess = { "Profile updated!" },
@@ -1365,7 +1383,7 @@ class MainViewModel(
     fun updateProfileWithAvatarUrl(displayName: String, handle: String, bio: String, avatarUrl: String) {
         viewModelScope.launch {
             val result = socialRepository.updateMyProfile(
-                displayName, handle, bio, avatarBase64 = null, avatarUrl = avatarUrl
+                displayName, handle, bio, avatarUrl = avatarUrl
             )
             _statusMessage.value = result.fold(
                 onSuccess = { "Profile updated!" },
@@ -1383,8 +1401,21 @@ class MainViewModel(
     ) {
         viewModelScope.launch {
             val uri = Uri.parse("android.resource://${context.packageName}/$drawableResId")
-            val base64 = ImageUtils.encodeUriToCompactBase64(context, uri)
-            val result = socialRepository.updateMyProfile(displayName, handle, bio, base64)
+            // Creator photo also goes to Cloudinary (avatarUrl); failure is
+            // shown honestly, never stored as Firestore base64.
+            val bytes = ImageUtils.encodeUriToJpegBytes(context, uri)
+            if (bytes == null) {
+                _statusMessage.value = "TJ photo parhi nahi ja saki. Dobara try karo."
+                return@launch
+            }
+            val avatarUrl = tjUploadPhotoBytes(bytes).getOrElse { err ->
+                _statusMessage.value = err.localizedMessage
+                    ?: "TJ photo upload nahi hui. Dobara try karo."
+                return@launch
+            }
+            val result = socialRepository.updateMyProfile(
+                displayName, handle, bio, avatarUrl = avatarUrl
+            )
             _statusMessage.value = result.fold(
                 onSuccess = { "Profile updated with TJ photo!" },
                 onFailure = { it.localizedMessage ?: "Failed to update profile." }
@@ -1401,21 +1432,44 @@ class MainViewModel(
                 message.photoUrl.isNotBlank() || message.photoBase64.isNotBlank() -> "↪ Forwarded Photo"
                 else -> "↪ Forwarded Message"
             }
+            // Legacy base64 photo/voice is re-uploaded once and forwarded
+            // as a Cloudinary URL; failure stops the forward honestly
+            // instead of copying base64 into the target chat.
+            val forwardedPhotoUrl = if (isVoice) {
+                null
+            } else {
+                resolveSharedPhotoUrl(message.photoUrl, message.photoBase64)
+            }
+            if (!isVoice && forwardedPhotoUrl == null &&
+                ImageUtils.legacyMediaAction(message.photoUrl, message.photoBase64) ==
+                LegacyMediaAction.REUPLOAD_BASE64
+            ) {
+                return@launch
+            }
+            var forwardedAudioUrl = message.audioUrl.takeIf { isVoice && it.isNotBlank() }
+            if (isVoice && forwardedAudioUrl == null && message.audioBase64.isNotBlank()) {
+                val bytes = ImageUtils.decodeBase64ToBytes(message.audioBase64)
+                if (bytes == null) {
+                    _statusMessage.value = "Purana voice note parha nahi ja saka, forward nahi hua."
+                    return@launch
+                }
+                forwardedAudioUrl = tjUploadVoiceBytes(bytes).getOrElse { err ->
+                    _statusMessage.value = err.localizedMessage
+                        ?: "Voice note upload nahi hua, forward nahi hua. Dobara try karo."
+                    return@launch
+                }
+            }
             val result = chatAndCallRepository.sendMessage(
                 conversation = targetConversation,
                 senderName = currentProfileOrDefault().displayName,
                 text = forwardedText,
                 messageType = when {
                     isVoice -> "voice_note"
-                    message.photoUrl.isNotBlank() || message.photoBase64.isNotBlank() -> "image"
+                    forwardedPhotoUrl != null -> "image"
                     else -> "text"
                 },
-                photoBase64 = message.photoBase64.takeIf { it.isNotBlank() && message.photoUrl.isBlank() },
-                photoUrl = message.photoUrl.takeIf { it.isNotBlank() },
-                audioUrl = message.audioUrl.takeIf { isVoice && it.isNotBlank() },
-                audioBase64 = message.audioBase64.takeIf {
-                    isVoice && it.isNotBlank() && message.audioUrl.isBlank()
-                },
+                photoUrl = forwardedPhotoUrl,
+                audioUrl = forwardedAudioUrl,
                 durationSec = message.durationSec.takeIf { isVoice }
             )
             _statusMessage.value = result.fold(

@@ -68,6 +68,7 @@ fun CameraXPreviewBox(
     isPausedByOverlay: Boolean = false,
     hostName: String = "",
     hostAvatarUrl: String = "",
+    coverUrl: String = "",
     coverBase64: String = "",
     modifier: Modifier = Modifier
 ) {
@@ -139,6 +140,7 @@ fun CameraXPreviewBox(
             LiveStageFallbackBackdrop(
                 hostName = hostName,
                 hostAvatarUrl = hostAvatarUrl,
+                coverUrl = coverUrl,
                 coverBase64 = coverBase64,
                 cameraOffReason = when {
                     isPausedByOverlay -> "Camera paused for active call"
@@ -184,6 +186,7 @@ fun LiveFilterOverlay(preset: LiveFilterPreset) {
 fun LiveStageFallbackBackdrop(
     hostName: String,
     hostAvatarUrl: String,
+    coverUrl: String = "",
     coverBase64: String,
     cameraOffReason: String,
     modifier: Modifier = Modifier
@@ -204,9 +207,10 @@ fun LiveStageFallbackBackdrop(
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(UniverseVoid, UniverseMidnight, Color(0xFF1D071D))))
     ) {
-        if (coverBase64.isNotBlank()) {
-            Base64Image(
-                base64 = coverBase64,
+        if (coverUrl.isNotBlank() || coverBase64.isNotBlank()) {
+            TjPhotoImage(
+                photoUrl = coverUrl,
+                photoBase64 = coverBase64,
                 contentDescription = "LIVE cover backdrop",
                 modifier = Modifier.fillMaxSize()
             )

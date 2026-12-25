@@ -35,3 +35,35 @@ suspend fun tjUploadPhoto(
         )
     )
 }
+
+/**
+ * Uploads already-encoded photo bytes (creator-photo avatar, legacy base64
+ * photo being shared/forwarded) and returns the Cloudinary URL. Failure is
+ * a Result.failure with an honest message — never a base64 copy.
+ */
+suspend fun tjUploadPhotoBytes(bytes: ByteArray): Result<String> = try {
+    Result.success(tjPhotoUploadClient.uploadImageBytesAuthed(bytes = bytes))
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(
+        IllegalStateException(
+            e.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: "Photo upload failed. Check your connection and tap retry."
+        )
+    )
+}
+
+/** Same contract for forwarding a legacy base64 voice note as audioUrl. */
+suspend fun tjUploadVoiceBytes(bytes: ByteArray): Result<String> = try {
+    Result.success(tjPhotoUploadClient.uploadVoiceNote(bytes = bytes))
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    Result.failure(
+        IllegalStateException(
+            e.localizedMessage?.takeIf { it.isNotBlank() }
+                ?: "Voice note upload nahi hua. Dobara try karo."
+        )
+    )
+}

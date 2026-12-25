@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.LiveComment
@@ -15,6 +14,7 @@ import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.LiveViewer
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.repository.LiveRepository
+import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -177,12 +177,24 @@ class LiveViewModel(
         onStarted: (String) -> Unit
     ) {
         viewModelScope.launch {
-            val coverBase64 = coverUri?.let { ImageUtils.encodeUriToCompactBase64(context, it, hd = false) }
+            // Cover goes to Cloudinary first (coverUrl); if that upload
+            // fails the LIVE still starts without a cover and the host is
+            // told plainly — cover is decoration, never Firestore base64.
+            var coverUrl: String? = null
+            if (coverUri != null) {
+                tjUploadPhoto(context, coverUri).fold(
+                    onSuccess = { coverUrl = it },
+                    onFailure = {
+                        _statusMessage.value =
+                            "Cover photo upload nahi hui, LIVE baghair cover start ho raha hai."
+                    }
+                )
+            }
             val result = liveRepository.startLiveStream(
                 host = host,
                 title = title,
                 category = category,
-                coverBase64 = coverBase64,
+                coverUrl = coverUrl,
                 filterPreset = filterPreset,
                 cameraEnabled = cameraEnabled,
                 micEnabled = micEnabled,

@@ -14,18 +14,62 @@ import org.junit.Test
 class MediaHdAndInboxUnitTest {
 
     @Test
-    fun `hd photo encoding profile increases dimension quality and stays under firestore limit`() {
+    fun `hd photo encoding profile increases dimension and quality for cloudinary`() {
         val standard = ImageUtils.encodingProfile(hd = false)
         val hd = ImageUtils.encodingProfile(hd = true)
 
         assertFalse(standard.hd)
         assertTrue(hd.hd)
-        assertEquals(720, standard.maxDimensionPx)
-        assertEquals(1280, hd.maxDimensionPx)
+        assertEquals(1080, standard.maxDimensionPx)
+        assertEquals(1600, hd.maxDimensionPx)
         assertTrue(hd.startQuality > standard.startQuality)
-        assertTrue(hd.useArgb8888)
-        assertFalse(standard.useArgb8888)
-        assertTrue(hd.maxBase64Length <= 156_000)
+    }
+
+    @Test
+    fun `legacy media share reuses url reuploads base64 and skips empty`() {
+        val url = "https://res.cloudinary.com/demo/image/upload/v1/tj_chatt/images/u1/a.jpg"
+        assertEquals(
+            com.torjanan.tjchatt.core.LegacyMediaAction.USE_URL,
+            ImageUtils.legacyMediaAction(url, "aGVsbG8=")
+        )
+        assertEquals(
+            com.torjanan.tjchatt.core.LegacyMediaAction.REUPLOAD_BASE64,
+            ImageUtils.legacyMediaAction("", "aGVsbG8=")
+        )
+        assertEquals(
+            com.torjanan.tjchatt.core.LegacyMediaAction.REUPLOAD_BASE64,
+            ImageUtils.legacyMediaAction("not a url", "aGVsbG8=")
+        )
+        assertEquals(
+            com.torjanan.tjchatt.core.LegacyMediaAction.NONE,
+            ImageUtils.legacyMediaAction("", "")
+        )
+        assertEquals(
+            com.torjanan.tjchatt.core.LegacyMediaAction.NONE,
+            ImageUtils.legacyMediaAction(null, null)
+        )
+    }
+
+    @Test
+    fun `cloudinary image url lock accepts only tj chatt images shape`() {
+        assertTrue(
+            ImageUtils.isCloudinaryImageUrl(
+                "https://res.cloudinary.com/demo/image/upload/v1/tj_chatt/images/u1/a.jpg"
+            )
+        )
+        assertFalse(ImageUtils.isCloudinaryImageUrl("https://evil.example.com/a.jpg"))
+        assertFalse(
+            ImageUtils.isCloudinaryImageUrl(
+                "https://res.cloudinary.com/demo/image/upload/v1/other/a.jpg"
+            )
+        )
+        assertFalse(
+            ImageUtils.isCloudinaryImageUrl(
+                "https://res.cloudinary.com/demo/video/upload/v1/tj_chatt/images/u1/a.jpg"
+            )
+        )
+        assertFalse(ImageUtils.isCloudinaryImageUrl(""))
+        assertFalse(ImageUtils.isCloudinaryImageUrl(null))
     }
 
     @Test
