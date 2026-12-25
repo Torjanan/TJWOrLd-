@@ -46,10 +46,40 @@ client's shape `{ "imageId": "<id>", "resourceType": "image", "fileSizeBytes": <
   echo `allowed_formats` (response field `allowedFormats`) in the multipart upload**,
   together with `public_id`, `overwrite=true`, `timestamp`, `api_key`, `signature`,
   or Cloudinary rejects the signature.
-- Soft per-isolate daily sign caps: 60/user/day (`IMAGE_SIGN_DAILY_LIMIT_PER_USER`),
+- Daily sign caps: 60/user/day (`IMAGE_SIGN_DAILY_LIMIT_PER_USER`),
   1000/day global (`IMAGE_SIGN_DAILY_LIMIT_GLOBAL`) → `429 IMAGE_SIGN_DAILY_LIMIT`.
+  Counters are durable Firestore documents (see "Durable daily caps" below);
+  same-day retries of one `imageId` count once.
 - Delete own image: `POST /cloudinary/delete` with `{ "purpose": "image", "imageId": "<id>" }`.
-- No `purpose` (or `"video"`) keeps the exact legacy video/thumbnail behaviour.
+
+## Cloudinary video/thumbnail signing (default purpose)
+
+`POST /cloudinary/sign-upload` with `{ "videoId": "<id>", "resourceType": "video"|"image",
+"fileSizeBytes": <bytes>, "format": "mp4" }` (`format` optional). `resourceType:"image"`
+is the video thumbnail (`tj_chatt/videos/<uid>/<videoId>/thumbnail`).
+
+- `fileSizeBytes` is **required**: ≤ 100 MB video, ≤ 2 MB thumbnail (declared-size
+  pre-check only, same boundary as images).
+- Signed `allowed_formats`: video `mp4,mov,m4v,webm,mkv,3gp,avi,mpeg,mpg`,
+  thumbnail `jpg,jpeg,png,webp,gif,avif` — Cloudinary enforces server-side; the app
+  must echo `allowedFormats` in the multipart upload (current Android client does).
+- Daily sign caps (durable): video 10/user/day (`VIDEO_SIGN_DAILY_LIMIT_PER_USER`),
+  40/day global (`VIDEO_SIGN_DAILY_LIMIT_GLOBAL`) → `429 VIDEO_SIGN_DAILY_LIMIT`;
+  thumbnail 20/user/day, 120/day global (`THUMBNAIL_SIGN_DAILY_LIMIT_*`).
+  Same-day retries of one `videoId` count once (overwrite, no extra storage).
+
+## Durable daily caps
+
+AI chat/image, image/video/thumbnail sign, and push daily caps are counter
+documents in Firestore (`worker_daily_counters/<day>__<hash>`, plus
+`worker_sign_grants` for retry dedupe), incremented inside a Firestore
+transaction with the `FIREBASE_SERVICE_ACCOUNT_JSON` service account — a new
+Worker isolate/colo cannot reset them. Firestore rules deny all client access
+to these collections (catch-all deny), so users cannot reset their own
+counters. Docs carry `expireAt` (+3 days) so a Firestore TTL policy can clean
+them up later. If the service-account secret is missing/unreachable the Worker
+falls back to per-isolate in-memory counters (softer, never uncapped); the
+empty xKiro wallet remains the hard backstop against AI charges.
 
 ## TJ AI chat via xKiro (`POST /ai/chat`)
 
@@ -72,8 +102,8 @@ To enable (Abdul, phone browser, ~2 minutes):
 4. Also set a spending/quota cap on the xKiro key itself in xKiro's dashboard —
    that is the hard backstop if the Worker limits are ever bypassed.
 
-Note: daily counters are per-Worker-isolate best-effort (same as the existing
-minute rate limits); the xKiro key cap is the exact enforcement.
+Note: daily counters are durable in Firestore (see above); the xKiro key cap
+remains the hard backstop.
 
 ## TJ AI image via xKiro (`POST /ai/image`)
 
@@ -82,7 +112,7 @@ model server-side to SenseNova U1.5 Lite (`sensenova/sensenova-u1.5-lite`, the o
 xKiro image model with a free allowance: 20 free images/rolling 24h per account),
 submits the generation job to xKiro, polls it, and returns `{ imageUrl, model,
 remainingToday }`. Caps keep TJ CHATT inside the free allowance so the wallet is
-never charged: **5/user/day, 18/global/day** (soft per-isolate counters), 10/minute
+never charged: **5/user/day, 18/global/day** (durable Firestore counters), 10/minute
 per user. The hard backstop is an empty xKiro wallet — xKiro then refuses (402),
 which the Worker maps to a friendly `429 AI_IMAGE_DAILY_LIMIT`. Never switch this
 route to a paid image model. Uses the same `XKIRO_API_KEY` secret as `/ai/chat`;
@@ -109,19 +139,25 @@ The app calls this after writing the real event to Firestore. Body examples:
   Call pushes must be sent **after** the `calls/<id>` document exists with
   `status: "ringing"`, or verification fails with 403.
 - `live` with `recipientUid` = the host's own uid fans out to the host's followers
-  (max 12 per invocation, subrequest budget; once per stream per day). `live` with a
+  (max 12 per invocation, subrequest budget; once per stream per follower). `live` with a
   follower's uid notifies just that follower.
 - **Anti-spam by design:** title/body are fixed server-side templates; sender name comes
-  from Firestore `public_profiles/<senderUid>` (fallback: verified token claim). Client
-  `title`/`body`/`senderName`/FCM token fields are ignored. The only client text is
-  `preview` for `message`, capped at 120 chars. Recipient device tokens are read from
-  Firestore `users/<recipientUid>/fcm_tokens` (field `token`, up to 5 newest devices) —
-  never from the request. The relationship is verified in Firestore before sending
-  (conversation participants, ringing call caller→callee, pending/accepted friendship,
-  follow doc, live host + recipient-follows-host, content author = recipient), the
+  from Firestore `public_profiles/<senderUid>` (fallback: verified token claim). ALL client
+  text is ignored — `title`/`body`/`senderName`/`preview`/FCM token fields included. The
+  message preview shown is read from the verified conversation's `lastMessageText`.
+  Recipient device tokens are read from Firestore `users/<recipientUid>/fcm_tokens`
+  (field `token`, up to 5 newest devices) — never from the request. The **real event**
+  is verified in Firestore before sending: a message the sender actually sent in a
+  shared conversation within 15 minutes, a ringing call, a pending/accepted friendship,
+  a follow doc, a live stream, a recent `liked_*` reaction on the recipient's content,
+  or a recent comment (in-app notification cross-checked against the comment doc).
+  One event produces at most one push per recipient — a durable dedupe claim in
+  `worker_push_dedupe` (released if the recipient has no device tokens). The
   recipient's block list and `notificationsEnabled` setting are honoured, and
-  self-push is rejected. Send a unique `eventId` per event for dedupe.
-- Caps (soft, per-Worker-isolate): 20/minute per sender; daily 500/sender
+  self-push is rejected. Client `eventId` is accepted but not needed; dedupe keys are
+  derived server-side from the verified event.
+- Caps: 20/minute per sender (per-isolate); daily caps are durable Firestore
+  counters — 500/sender
   (`PUSH_DAILY_LIMIT_PER_SENDER`), 300/recipient (`PUSH_DAILY_LIMIT_PER_RECIPIENT`),
   120 per sender→recipient pair, 10000 global → `429 PUSH_DAILY_LIMIT`.
   Relationship/blocked failure → `403 PUSH_NOT_ALLOWED`. No tokens or notifications

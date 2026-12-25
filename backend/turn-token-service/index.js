@@ -11,19 +11,32 @@
  * - Signs short-lived, UID-scoped Cloudinary upload and delete requests using CLOUDINARY_API_SECRET
  *   (stored strictly as a Cloudflare Worker Secret) without ever exposing secrets in responses or errors.
  *   Video/thumbnail assets live under tj_chatt/videos/<uid>/...; standalone images
- *   (purpose:"image") live under tj_chatt/images/<uid>/... with a required declared-size
- *   cap, a signed allowed_formats restriction, and soft per-user/global daily sign caps.
+ *   (purpose:"image") live under tj_chatt/images/<uid>/.... Every sign route requires a
+ *   declared fileSizeBytes under its cap, signs an allowed_formats restriction that
+ *   Cloudinary enforces server-side, and counts against per-user + global daily sign
+ *   caps (retries of the same videoId/imageId on the same day count once, because the
+ *   signed public_id is overwritten, not duplicated).
+ * - Daily caps (AI chat/image, image/video/thumbnail sign, push) are durable: counter
+ *   documents in Firestore (worker_daily_counters), incremented inside a Firestore
+ *   transaction via the service account, so a new Worker isolate/colo cannot reset
+ *   them. Without a usable service-account secret (or if Firestore is unreachable) the
+ *   Worker falls back to per-isolate in-memory counters — softer, never uncapped; the
+ *   empty xKiro wallet remains the hard backstop against AI charges.
  * - Sends FCM push (POST /push/send) with fixed server-side templates. The recipient's
  *   FCM tokens are read from Firestore (users/<uid>/fcm_tokens) with a Google service
  *   account (FIREBASE_SERVICE_ACCOUNT_JSON Worker Secret only) — client-supplied tokens,
- *   titles, bodies, and sender names are never trusted. Sender/recipient relationship is
- *   verified against Firestore documents before sending; without the secret the route
- *   returns 501 and the app falls back silently.
+ *   titles, bodies, previews, and sender names are never trusted. The real event behind
+ *   every push type is verified against Firestore (recent message/reaction/comment,
+ *   ringing call, pending/accepted friendship, follow doc, live stream) and one event
+ *   produces at most one push per recipient via a durable dedupe claim
+ *   (worker_push_dedupe). Without the secret the route returns 501 and the app falls
+ *   back silently.
  * - Upload size boundary: Direct media uploads go straight from the Android client to api.cloudinary.com,
  *   and Cloudinary's Upload API signature does not enforce a byte-size cap. Therefore, this Worker does NOT
- *   enforce actual uploaded file sizes (100 MB video / 10 MB image). If the client passes an optional
- *   declared `fileSizeBytes` to POST /cloudinary/sign-upload, the Worker pre-checks only that declared value;
- *   actual server-side byte enforcement occurs on Cloudinary's servers (and pre-upload checks run in the app).
+ *   enforce actual uploaded file sizes (100 MB video / 10 MB image / 2 MB thumbnail). The required declared
+ *   `fileSizeBytes` is pre-checked only; actual server-side byte enforcement occurs on Cloudinary's servers
+ *   (and pre-upload checks run in the app). The daily sign caps bound how many max-size uploads one account
+ *   (or all accounts together) can start per day even if a declared size lies.
  */
 
 const DEFAULT_FIREBASE_PROJECT_ID = "gen-lang-client-0220970957";
@@ -43,9 +56,9 @@ const XKIRO_IMAGE_GENERATIONS_URL = "https://api.xkiro.com/v1/images/generations
 // 20 free images per rolling 24 hours per account (xKiro docs, verified
 // 2026-12-24). The Worker caps below (5/user/day, 18/global/day) keep TJ
 // CHATT inside that free allowance so Abdul's wallet is never charged.
-// In-memory counters are per-isolate best-effort (same caveat as /ai/chat);
-// the hard backstop is an empty xKiro wallet, where xKiro refuses with 402
-// instead of charging. Never switch this to a paid image model.
+// Counters are durable in Firestore (see enforceDailyCaps); the hard
+// backstop is an empty xKiro wallet, where xKiro refuses with 402 instead
+// of charging. Never switch this to a paid image model.
 const XKIRO_IMAGE_MODEL = "sensenova/sensenova-u1.5-lite";
 const AI_IMAGE_MAX_PROMPT_CHARS = 1000;
 const AI_IMAGE_DAILY_LIMIT_PER_USER = 5;
@@ -68,18 +81,41 @@ const AI_MAX_OUTPUT_TOKENS = 800;
 const AI_UPSTREAM_TIMEOUT_MS = 30000;
 const MAX_AUTH_HEADER_CHARS = 8192;
 const UPSTREAM_FETCH_TIMEOUT_MS = 5000;
-// Per-isolate in-memory rate limits (best-effort; a KV/Durable Object binding
-// can replace checkRateLimit's store later for cross-isolate enforcement).
+// Per-isolate in-memory minute rate limits (best-effort burst control; the
+// daily caps below are the durable ones).
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_PER_UID_PER_MINUTE = 30;
 const RATE_LIMIT_PER_IP_PER_MINUTE = 60;
 
-// Standalone image signing (purpose:"image"). Daily caps are per-isolate
-// best-effort like the AI counters: they slow abuse, they are not exact
-// cross-isolate enforcement. Cloudinary account limits are the hard backstop.
+// Cloudinary sign daily caps (durable Firestore counters; env-overridable).
+// One account must not be able to fill Abdul's free Cloudinary storage /
+// bandwidth with repeated max-size uploads, and all accounts together stay
+// bounded too. Same-day retries of one videoId/imageId count once (grant
+// dedupe), so flaky-network retries do not burn a real user's quota.
 const IMAGE_SIGN_DAILY_LIMIT_PER_USER = 60;
 const IMAGE_SIGN_DAILY_LIMIT_GLOBAL = 1000;
 const IMAGE_ALLOWED_FORMATS = ["jpg", "jpeg", "png", "webp", "gif", "avif"];
+const VIDEO_SIGN_DAILY_LIMIT_PER_USER = 10;
+const VIDEO_SIGN_DAILY_LIMIT_GLOBAL = 40;
+const VIDEO_ALLOWED_FORMATS = [
+  "mp4",
+  "mov",
+  "m4v",
+  "webm",
+  "mkv",
+  "3gp",
+  "avi",
+  "mpeg",
+  "mpg",
+];
+const THUMBNAIL_SIGN_DAILY_LIMIT_PER_USER = 20;
+const THUMBNAIL_SIGN_DAILY_LIMIT_GLOBAL = 120;
+// Worker-only collections (Firestore rules deny all client access by
+// default; only the service account touches these). expireAt lets Abdul
+// enable a Firestore TTL policy later so old docs clean themselves up.
+const WORKER_COUNTERS_COLLECTION = "worker_daily_counters";
+const WORKER_SIGN_GRANTS_COLLECTION = "worker_sign_grants";
+const WORKER_PUSH_DEDUPE_COLLECTION = "worker_push_dedupe";
 
 // FCM push (POST /push/send). TJ CHATT uses a named Firestore database (see
 // app/src/main/res/values/firebase_applet_config.xml); override with the
@@ -101,7 +137,13 @@ const PUSH_TYPES = new Set([
 ]);
 const PUSH_PREVIEW_MAX_CHARS = 120;
 const PUSH_PER_MINUTE_PER_SENDER = 20;
-// Soft per-isolate daily caps (same caveat as above).
+// How fresh the real Firestore event behind a push must be. The Android
+// client fires /push/send at tap time, often before its own Firestore write
+// lands, so verification retries with short waits (see pushVerifyDelaysMs).
+const PUSH_MESSAGE_EVENT_MAX_AGE_SECONDS = 15 * 60;
+const PUSH_SOCIAL_EVENT_MAX_AGE_SECONDS = 10 * 60;
+const PUSH_RELATIONSHIP_EVENT_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
+// Durable daily caps (Firestore counters, same store as AI/upload caps).
 const PUSH_DAILY_LIMIT_PER_SENDER = 500;
 const PUSH_DAILY_LIMIT_PER_RECIPIENT = 300;
 const PUSH_DAILY_LIMIT_PER_PAIR = 120;
@@ -346,6 +388,7 @@ async function verifyFirebaseIdToken(
 // Actual upload byte-size enforcement is handled by Cloudinary (and client-side checks), not this Worker.
 const CLOUDINARY_FREE_ADVISORY_MAX_VIDEO_BYTES = 104_857_600; // 100 MB
 const CLOUDINARY_FREE_ADVISORY_MAX_IMAGE_BYTES = 10_485_760; // 10 MB
+const MAX_THUMBNAIL_BYTES = 2_097_152; // 2 MB, matches the Android client cap
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
 
 function computeTtlSeconds(env = {}) {
@@ -529,20 +572,10 @@ function parsePositiveIntEnv(value, fallback, max) {
   return Math.min(parsed, max);
 }
 
-// Best-effort per-isolate daily counters (same caveat as the minute limiter:
-// a KV/Durable Object binding can replace this store for exact enforcement).
-// The hard backstop is the spending/quota cap on Abdul's xKiro key itself.
-function checkDailyLimit(store, key, limit, dayKey) {
-  const entry = store.get(key);
-  if (!entry || entry.dayKey !== dayKey) {
-    store.set(key, { dayKey, count: 1 });
-    return { allowed: true, remaining: Math.max(0, limit - 1) };
-  }
-  if (entry.count >= limit) return { allowed: false, remaining: 0 };
-  entry.count += 1;
-  return { allowed: true, remaining: Math.max(0, limit - entry.count) };
-}
-
+// Per-isolate in-memory daily counters: fallback only, used when the
+// Firestore service account is unavailable/unreachable. The durable path is
+// enforceDailyCaps below; the hard backstop is the spending/quota cap on
+// Abdul's xKiro key itself (empty wallet).
 // Non-incrementing daily-limit check + explicit record, so a request that
 // must pass several caps (or later validation) does not burn quota on failure.
 function dailyLimitReached(store, key, limit, dayKey) {
@@ -558,6 +591,345 @@ function recordDailyUse(store, key, dayKey) {
   }
   entry.count += 1;
   return entry.count;
+}
+
+// --- Durable daily caps + push dedupe (Firestore, service account) --------
+// Counter/grant/dedupe documents live in Worker-only collections. Firestore
+// rules deny every client read/write there (catch-all deny); only this
+// Worker's service account can touch them, so users cannot reset their own
+// counters. Doc ids are hashes so uids/keys never need path escaping.
+
+async function sha256Hex(input) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  const arr = new Uint8Array(digest);
+  let hex = "";
+  for (let i = 0; i < arr.length; i++) hex += arr[i].toString(16).padStart(2, "0");
+  return hex;
+}
+
+function firestoreDatabaseRoot(ctx) {
+  return `projects/${ctx.projectId}/databases/${ctx.databaseId}/documents`;
+}
+
+function encodeFirestoreFields(obj) {
+  const fields = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (typeof value === "string") fields[key] = { stringValue: value };
+    else if (typeof value === "boolean") fields[key] = { booleanValue: value };
+    else if (typeof value === "number" && Number.isInteger(value)) {
+      fields[key] = { integerValue: String(value) };
+    } else if (value instanceof Date) {
+      fields[key] = { timestampValue: value.toISOString() };
+    }
+  }
+  return fields;
+}
+
+async function firestoreCommit(ctx, writes, transaction = null) {
+  const url = `${FIRESTORE_API_BASE}/${firestoreDatabaseRoot(ctx)}:commit`;
+  const body = { writes };
+  if (transaction) body.transaction = transaction;
+  const res = await fetchWithTimeout(ctx.fetchFn, url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${ctx.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = new Error(`Firestore commit failed (HTTP ${res.status})`);
+    err.status = res.status;
+    // Google API error mapping: ABORTED -> 409, but a failed
+    // currentDocument precondition is FAILED_PRECONDITION -> 400. Keep the
+    // gRPC status string so callers can tell "already exists / conflict"
+    // apart from a genuinely malformed request.
+    const body = await res.json().catch(() => null);
+    err.grpcStatus = String(body?.error?.status || "");
+    throw err;
+  }
+  return res.json().catch(() => null);
+}
+
+async function firestoreBeginTransaction(ctx) {
+  const url = `${FIRESTORE_API_BASE}/${firestoreDatabaseRoot(ctx)}:beginTransaction`;
+  const res = await fetchWithTimeout(ctx.fetchFn, url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${ctx.accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ options: { readWrite: {} } }),
+  });
+  if (!res.ok) throw new Error(`Firestore beginTransaction failed (HTTP ${res.status})`);
+  const data = await res.json().catch(() => null);
+  if (!data?.transaction) throw new Error("Firestore beginTransaction returned no transaction");
+  return data.transaction;
+}
+
+async function firestoreRollbackBestEffort(ctx, transaction) {
+  try {
+    await fetchWithTimeout(
+      ctx.fetchFn,
+      `${FIRESTORE_API_BASE}/${firestoreDatabaseRoot(ctx)}:rollback`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${ctx.accessToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ transaction }),
+      }
+    );
+  } catch {
+    // Transaction expires on its own; rollback is cleanup only.
+  }
+}
+
+// Transactional read (404 -> null). Reads inside the transaction make the
+// commit fail with 409 if a concurrent writer changed a counter, so two
+// isolates racing the last slot cannot both pass.
+async function firestoreGetDocInTransaction(ctx, path, transaction) {
+  const url = `${firestoreDocUrl(ctx, path)}?transaction=${encodeURIComponent(transaction)}`;
+  const res = await fetchWithTimeout(ctx.fetchFn, url, {
+    method: "GET",
+    headers: { Authorization: `Bearer ${ctx.accessToken}`, Accept: "application/json" },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore transactional read failed (HTTP ${res.status})`);
+  const data = await res.json().catch(() => null);
+  return data ? decodeFirestoreFields(data.fields || {}) : null;
+}
+
+function counterDocPath(dayKey, key, hashedKey) {
+  return `${WORKER_COUNTERS_COLLECTION}/${dayKey}__${hashedKey}`;
+}
+
+// Atomically checks every cap and increments them all, or none. With a
+// grantKey, the first sign for that grant on that day counts; same-day
+// retries of the same grant are allowed without counting again (the signed
+// public_id is overwritten, so no extra storage is created).
+// caps: [{ key, limit, amount? }] — returns { allowed, remaining, alreadyCounted }
+// where remaining is for caps[0]. Throws on Firestore infra errors so the
+// caller can fall back to in-memory counters.
+async function claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey = null }) {
+  const hashedCaps = [];
+  for (const cap of caps) {
+    hashedCaps.push({ ...cap, amount: cap.amount || 1, hash: await sha256Hex(cap.key) });
+  }
+  const grantHash = grantKey ? await sha256Hex(grantKey) : null;
+  const grantPath = grantHash
+    ? `${WORKER_SIGN_GRANTS_COLLECTION}/${dayKey}__${grantHash}`
+    : null;
+  const expireAt = new Date((nowSeconds + 3 * 24 * 60 * 60) * 1000);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const transaction = await firestoreBeginTransaction(ctx);
+    try {
+      if (grantPath) {
+        const grant = await firestoreGetDocInTransaction(ctx, grantPath, transaction);
+        if (grant) {
+          await firestoreRollbackBestEffort(ctx, transaction);
+          return { allowed: true, remaining: null, alreadyCounted: true };
+        }
+      }
+      const counts = [];
+      for (const cap of hashedCaps) {
+        const doc = await firestoreGetDocInTransaction(
+          ctx,
+          counterDocPath(dayKey, cap.key, cap.hash),
+          transaction
+        );
+        counts.push(Number(doc?.count) || 0);
+      }
+      const blockedIndex = hashedCaps.findIndex(
+        (cap, i) => counts[i] + cap.amount > cap.limit
+      );
+      if (blockedIndex >= 0) {
+        await firestoreRollbackBestEffort(ctx, transaction);
+        return { allowed: false, remaining: 0, alreadyCounted: false };
+      }
+      const writes = hashedCaps.map((cap, i) => ({
+        update: {
+          name: `${firestoreDatabaseRoot(ctx)}/${counterDocPath(dayKey, cap.key, cap.hash)}`,
+          fields: encodeFirestoreFields({
+            count: counts[i] + cap.amount,
+            dayKey,
+            scope: cap.key.slice(0, 200),
+            updatedAt: new Date(nowSeconds * 1000),
+            expireAt,
+          }),
+        },
+        updateMask: { fieldPaths: ["count", "dayKey", "scope", "updatedAt", "expireAt"] },
+      }));
+      if (grantPath) {
+        writes.push({
+          update: {
+            name: `${firestoreDatabaseRoot(ctx)}/${grantPath}`,
+            fields: encodeFirestoreFields({
+              dayKey,
+              scope: String(grantKey).slice(0, 200),
+              createdAt: new Date(nowSeconds * 1000),
+              expireAt,
+            }),
+          },
+          currentDocument: { exists: false },
+        });
+      }
+      await firestoreCommit(ctx, writes, transaction);
+      return {
+        allowed: true,
+        remaining: Math.max(0, hashedCaps[0].limit - (counts[0] + hashedCaps[0].amount)),
+        alreadyCounted: false,
+      };
+    } catch (err) {
+      await firestoreRollbackBestEffort(ctx, transaction);
+      // ABORTED (409) = concurrent writer won; re-read and retry. Anything
+      // else is an infra failure for the caller to handle.
+      if ((err?.status === 409 || err?.grpcStatus === "ABORTED") && attempt < 2) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("Firestore counter transaction kept conflicting");
+}
+
+// Read-only cap check (push pre-check; the count is recorded after a real
+// send so no-token recipients do not burn quota). Returns true if any cap
+// is already reached. Throws on infra errors.
+async function dailyCapsReachedDurable(ctx, { caps, dayKey }) {
+  for (const cap of caps) {
+    const hash = await sha256Hex(cap.key);
+    const doc = await firestoreGetDoc(ctx, counterDocPath(dayKey, cap.key, hash));
+    if ((Number(doc?.count) || 0) + (cap.amount || 1) > cap.limit) return true;
+  }
+  return false;
+}
+
+// Records use after the fact (push send). Increments even past the limit so
+// the stored count stays truthful; admission was pre-checked.
+async function recordDailyCapsDurable(ctx, { caps, dayKey, nowSeconds }) {
+  const claim = await claimDailyCapsDurable(ctx, {
+    caps: caps.map((cap) => ({ ...cap, limit: Number.MAX_SAFE_INTEGER })),
+    dayKey,
+    nowSeconds,
+  });
+  return claim;
+}
+
+// Builds a Firestore ctx from the service-account secret, or null when the
+// secret is absent/malformed/unreachable. Never logs secret material.
+async function getFirestoreCtxOrNull(env, fetchFn, cache, nowSeconds) {
+  let serviceAccount = null;
+  try {
+    serviceAccount = parseServiceAccount(env);
+  } catch {
+    return null;
+  }
+  if (!serviceAccount) return null;
+  try {
+    const accessToken = await getGoogleAccessToken(
+      serviceAccount,
+      fetchFn,
+      cache,
+      nowSeconds
+    );
+    return {
+      fetchFn,
+      accessToken,
+      projectId: serviceAccount.projectId,
+      databaseId:
+        String(env.FIRESTORE_DATABASE_ID || DEFAULT_FIRESTORE_DATABASE_ID).trim() ||
+        DEFAULT_FIRESTORE_DATABASE_ID,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// One entry point for every daily cap: durable Firestore counters when the
+// service account is usable, per-isolate memory otherwise (still capped,
+// just softer). memoryStore/memoryGrants are handler-scoped Maps/Sets.
+async function enforceDailyCaps({
+  env,
+  fetchFn,
+  googleOAuthCache,
+  nowSeconds,
+  dayKey,
+  caps,
+  grantKey = null,
+  memoryStore,
+  memoryGrants,
+}) {
+  const ctx = await getFirestoreCtxOrNull(env, fetchFn, googleOAuthCache, nowSeconds);
+  if (ctx) {
+    try {
+      const result = await claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey });
+      return { ...result, durable: true };
+    } catch (err) {
+      console.warn(`Durable daily-cap store unavailable, using memory caps: ${err.message}`);
+    }
+  }
+  if (grantKey && memoryGrants.has(`${dayKey}:${grantKey}`)) {
+    return { allowed: true, remaining: null, alreadyCounted: true, durable: false };
+  }
+  if (caps.some((cap) => dailyLimitReached(memoryStore, cap.key, cap.limit, dayKey))) {
+    return { allowed: false, remaining: 0, alreadyCounted: false, durable: false };
+  }
+  let remaining = null;
+  caps.forEach((cap, i) => {
+    const used = recordDailyUse(memoryStore, cap.key, dayKey);
+    if (i === 0) remaining = Math.max(0, cap.limit - used);
+  });
+  if (grantKey) {
+    if (memoryGrants.size > 10000) memoryGrants.clear();
+    memoryGrants.add(`${dayKey}:${grantKey}`);
+  }
+  return { allowed: true, remaining, alreadyCounted: false, durable: false };
+}
+
+// Durable one-push-per-event claim: create-if-absent. Returns true when this
+// caller claimed the event, false when it was already claimed. Throws on
+// infra errors (caller falls back to the in-memory dedupe set).
+async function claimPushEventDurable(ctx, dedupeKey, nowSeconds) {
+  const hash = await sha256Hex(dedupeKey);
+  const path = `${WORKER_PUSH_DEDUPE_COLLECTION}/${hash}`;
+  try {
+    await firestoreCommit(ctx, [
+      {
+        update: {
+          name: `${firestoreDatabaseRoot(ctx)}/${path}`,
+          fields: encodeFirestoreFields({
+            scope: dedupeKey.slice(0, 300),
+            createdAt: new Date(nowSeconds * 1000),
+            expireAt: new Date((nowSeconds + 30 * 24 * 60 * 60) * 1000),
+          }),
+        },
+        currentDocument: { exists: false },
+      },
+    ]);
+    return { claimed: true, path };
+  } catch (err) {
+    // Already claimed: FAILED_PRECONDITION (HTTP 400) for the exists:false
+    // precondition, or ALREADY_EXISTS (HTTP 409).
+    if (
+      err?.status === 409 ||
+      err?.grpcStatus === "FAILED_PRECONDITION" ||
+      err?.grpcStatus === "ALREADY_EXISTS"
+    ) {
+      return { claimed: false, path };
+    }
+    throw err;
+  }
+}
+
+async function releasePushEventClaim(ctx, path) {
+  if (!path) return;
+  await firestoreDeleteDocBestEffort(
+    ctx,
+    `${firestoreDatabaseRoot(ctx)}/${path}`
+  );
 }
 
 function validateAiMessages(body) {
@@ -814,15 +1186,15 @@ function validatePushRequest(body, senderUid) {
 
   // Identifiers are optional: the Android client sends only
   // {recipientUid, eventType, preview?}. When an id is absent the Worker
-  // derives the relationship server-side (deterministic DM id, ringing-call
-  // query, live-stream query, friendship/follow check). Sending the exact
-  // ids is still preferred — it enables group-chat messages and exact
-  // content-author verification for reactions/comments.
-
-  // Only message events may carry client text, capped and sanitized.
-  const preview =
-    type === "message" ? sanitizePushText(body.preview, PUSH_PREVIEW_MAX_CHARS) : "";
-
+  // finds the real event server-side (latest message in a shared
+  // conversation, ringing call, recent reaction/comment, live stream,
+  // friendship/follow doc). Sending exact ids is still preferred.
+  //
+  // Client text is NEVER used: body.preview/title/body are dropped for
+  // every type, message included. The message preview shown in the
+  // notification is read from the verified Firestore conversation
+  // (lastMessageText), so a sender cannot put invented text into someone
+  // else's notification without it existing in the chat itself.
   return {
     type,
     recipientUid,
@@ -831,7 +1203,7 @@ function validatePushRequest(body, senderUid) {
     conversationId: conversation.value,
     callId: call.value,
     eventId: event.value,
-    preview,
+    preview: "",
   };
 }
 
@@ -987,10 +1359,12 @@ async function firestoreGetDoc(ctx, path) {
   return data ? decodeFirestoreFields(data.fields || {}) : null;
 }
 
-async function firestoreListDocs(ctx, path, pageSize = 20) {
+async function firestoreListDocs(ctx, path, pageSize = 20, orderBy = null) {
+  const params = new URLSearchParams({ pageSize: String(pageSize) });
+  if (orderBy) params.set("orderBy", orderBy);
   const res = await fetchWithTimeout(
     ctx.fetchFn,
-    `${firestoreDocUrl(ctx, path)}?pageSize=${pageSize}`,
+    `${firestoreDocUrl(ctx, path)}?${params.toString()}`,
     {
       method: "GET",
       headers: { Authorization: `Bearer ${ctx.accessToken}`, Accept: "application/json" },
@@ -1001,12 +1375,14 @@ async function firestoreListDocs(ctx, path, pageSize = 20) {
   const data = await res.json().catch(() => null);
   return (data?.documents || []).map((doc) => ({
     name: String(doc.name || ""),
+    id: String(doc.name || "").split("/").pop() || "",
     fields: decodeFirestoreFields(doc.fields || {}),
   }));
 }
 
-// Equality-only structured query (no composite index needed for equality
-// filters). filters: [[fieldPath, stringValue], ...]. Returns decoded docs.
+// Structured query with equality / array-contains filters (single-field
+// indexes only, no composite index needed).
+// filters: [[fieldPath, stringValue] | [fieldPath, stringValue, "ARRAY_CONTAINS"], ...]
 async function firestoreRunQuery(ctx, collectionId, filters, limit = 5) {
   const url = `${FIRESTORE_API_BASE}/projects/${encodeURIComponent(ctx.projectId)}/databases/${encodeURIComponent(ctx.databaseId)}/documents:runQuery`;
   const res = await fetchWithTimeout(ctx.fetchFn, url, {
@@ -1021,10 +1397,10 @@ async function firestoreRunQuery(ctx, collectionId, filters, limit = 5) {
         where: {
           compositeFilter: {
             op: "AND",
-            filters: filters.map(([fieldPath, value]) => ({
+            filters: filters.map(([fieldPath, value, op]) => ({
               fieldFilter: {
                 field: { fieldPath },
-                op: "EQUAL",
+                op: op === "ARRAY_CONTAINS" ? "ARRAY_CONTAINS" : "EQUAL",
                 value: { stringValue: value },
               },
             })),
@@ -1057,34 +1433,95 @@ async function firestoreDeleteDocBestEffort(ctx, documentName) {
   }
 }
 
-// Verifies the real relationship behind the event. Mutates req to fill in
-// derived ids (conversationId/callId/targetId) when the client omitted them.
-// Returns { allowed, callType, fanoutFollowers? }.
-async function verifyPushRelationship(ctx, req, senderUid) {
+// Parses a Firestore timestampValue (ISO string after decoding) to epoch
+// seconds, or null. Client-written timestamps are serverTimestamp() in the
+// app, so they are trustworthy for recency checks.
+function firestoreTimestampSeconds(value) {
+  if (typeof value !== "string" || !value) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+}
+
+function isRecentEvent(value, nowSeconds, maxAgeSeconds) {
+  const ts = firestoreTimestampSeconds(value);
+  if (ts === null) return false;
+  // Small future allowance for clock skew between Firestore and the Worker.
+  return ts <= nowSeconds + 120 && nowSeconds - ts <= maxAgeSeconds;
+}
+
+// Verifies the REAL event behind a push against Firestore and derives the
+// server-side dedupe key (one event -> one push per recipient). Client ids
+// are hints only; every branch re-reads the event document. Mutates req to
+// fill derived ids. Returns { allowed, callType?, preview?, dedupeKey?,
+// fanoutFollowers? }.
+async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
   const { type, recipientUid } = req;
+
   if (type === "message") {
-    const candidateIds = req.conversationId
-      ? [req.conversationId]
-      : [`dm_${senderUid}_${recipientUid}`, `dm_${recipientUid}_${senderUid}`];
+    // Candidates: the exact conversation (client id or deterministic DM ids)
+    // plus any shared conversation where the sender spoke last (group chats,
+    // where the client sends no conversationId). The verified candidate with
+    // the newest lastMessageAt is the real event; its lastMessageText — text
+    // that exists in the chat itself — becomes the notification preview.
+    const candidateIds = new Set(
+      req.conversationId
+        ? [req.conversationId]
+        : [`dm_${senderUid}_${recipientUid}`, `dm_${recipientUid}_${senderUid}`]
+    );
+    const candidates = [];
     for (const id of candidateIds) {
       const convo = await firestoreGetDoc(ctx, `conversations/${id}`);
-      const participants = Array.isArray(convo?.participantUids) ? convo.participantUids : [];
-      if (participants.includes(senderUid) && participants.includes(recipientUid)) {
-        req.conversationId = id;
-        return { allowed: true };
+      if (convo) candidates.push({ id, fields: convo });
+    }
+    if (!req.conversationId) {
+      const shared = await firestoreRunQuery(
+        ctx,
+        "conversations",
+        [["participantUids", senderUid, "ARRAY_CONTAINS"]],
+        20
+      );
+      for (const doc of shared) {
+        if (!candidateIds.has(doc.id)) candidates.push(doc);
       }
     }
-    return { allowed: false };
+    let best = null;
+    for (const candidate of candidates) {
+      const fields = candidate.fields;
+      const participants = Array.isArray(fields.participantUids)
+        ? fields.participantUids
+        : [];
+      if (!participants.includes(senderUid) || !participants.includes(recipientUid)) {
+        continue;
+      }
+      if (fields.lastMessageSenderId !== senderUid) continue;
+      if (
+        !isRecentEvent(fields.lastMessageAt, nowSeconds, PUSH_MESSAGE_EVENT_MAX_AGE_SECONDS)
+      ) {
+        continue;
+      }
+      const ts = firestoreTimestampSeconds(fields.lastMessageAt);
+      if (!best || ts > best.ts) best = { ...candidate, ts };
+    }
+    if (!best) return { allowed: false };
+    req.conversationId = best.id;
+    return {
+      allowed: true,
+      preview: sanitizePushText(best.fields.lastMessageText, PUSH_PREVIEW_MAX_CHARS),
+      dedupeKey: `message:${best.id}:${recipientUid}:${best.fields.lastMessageAt}`,
+    };
   }
+
   if (type === "call") {
     if (req.callId) {
       const call = await firestoreGetDoc(ctx, `calls/${req.callId}`);
+      const allowed =
+        call?.callerId === senderUid &&
+        call?.calleeId === recipientUid &&
+        call?.status === "ringing";
       return {
-        allowed:
-          call?.callerId === senderUid &&
-          call?.calleeId === recipientUid &&
-          call?.status === "ringing",
+        allowed,
         callType: call?.callType === "video" ? "video" : "voice",
+        dedupeKey: allowed ? `call:${req.callId}:${recipientUid}` : null,
       };
     }
     // No callId from client: find the currently ringing call sender->recipient.
@@ -1103,34 +1540,58 @@ async function verifyPushRelationship(ctx, req, senderUid) {
     return {
       allowed: true,
       callType: ringing[0].fields.callType === "video" ? "video" : "voice",
+      dedupeKey: `call:${req.callId}:${recipientUid}`,
     };
   }
+
   if (type === "friend_request" || type === "friend_accepted") {
     // friendshipId is participantUids[0] + "_" + participantUids[1]; order varies.
     for (const id of [`${senderUid}_${recipientUid}`, `${recipientUid}_${senderUid}`]) {
       const doc = await firestoreGetDoc(ctx, `friendships/${id}`);
       if (!doc) continue;
+      const eventAt = doc.updatedAt || doc.createdAt;
+      const recent =
+        !eventAt ||
+        isRecentEvent(eventAt, nowSeconds, PUSH_RELATIONSHIP_EVENT_MAX_AGE_SECONDS);
       if (type === "friend_request") {
+        const allowed =
+          doc.requesterId === senderUid &&
+          doc.recipientId === recipientUid &&
+          doc.status === "pending" &&
+          recent;
         return {
-          allowed:
-            doc.requesterId === senderUid &&
-            doc.recipientId === recipientUid &&
-            doc.status === "pending",
+          allowed,
+          dedupeKey: allowed ? `friend_request:${id}:${eventAt || "pending"}` : null,
         };
       }
+      const allowed =
+        doc.recipientId === senderUid &&
+        doc.requesterId === recipientUid &&
+        doc.status === "accepted" &&
+        recent;
       return {
-        allowed:
-          doc.recipientId === senderUid &&
-          doc.requesterId === recipientUid &&
-          doc.status === "accepted",
+        allowed,
+        dedupeKey: allowed ? `friend_accepted:${id}:${eventAt || "accepted"}` : null,
       };
     }
     return { allowed: false };
   }
+
   if (type === "follow") {
     const doc = await firestoreGetDoc(ctx, `follows/${senderUid}_${recipientUid}`);
-    return { allowed: doc?.followerId === senderUid && doc?.followingId === recipientUid };
+    const allowed =
+      doc?.followerId === senderUid &&
+      doc?.followingId === recipientUid &&
+      (!doc.createdAt ||
+        isRecentEvent(doc.createdAt, nowSeconds, PUSH_RELATIONSHIP_EVENT_MAX_AGE_SECONDS));
+    return {
+      allowed,
+      dedupeKey: allowed
+        ? `follow:${senderUid}:${recipientUid}:${doc.createdAt || "follow"}`
+        : null,
+    };
   }
+
   if (type === "live") {
     // Resolve the host's currently-live stream (exact id if client sent one).
     let streamId = req.targetId;
@@ -1156,7 +1617,8 @@ async function verifyPushRelationship(ctx, req, senderUid) {
     if (recipientUid === senderUid) {
       // Fan-out mode: notify the host's followers (bounded; Workers free
       // tier allows ~50 subrequests per invocation and each follower costs
-      // a private-doc read + token list + FCM send).
+      // a private-doc read + token list + FCM send). Dedupe is claimed per
+      // follower in the route: live:<streamId>:<followerUid>.
       const followers = await firestoreRunQuery(
         ctx,
         "follows",
@@ -1169,33 +1631,113 @@ async function verifyPushRelationship(ctx, req, senderUid) {
       return { allowed: true, fanoutFollowers: followerUids };
     }
     const follow = await firestoreGetDoc(ctx, `follows/${recipientUid}_${senderUid}`);
+    const allowed =
+      follow?.followerId === recipientUid && follow?.followingId === senderUid;
     return {
-      allowed: follow?.followerId === recipientUid && follow?.followingId === senderUid,
+      allowed,
+      dedupeKey: allowed ? `live:${streamId}:${recipientUid}` : null,
     };
   }
-  // reaction / comment
-  if (req.targetId) {
-    // Recipient must own the target content.
-    const collections = req.targetKind
-      ? [{ post: "posts", video: "videos", reel: "reels" }[req.targetKind]]
-      : ["posts", "videos", "reels"];
-    for (const collection of collections) {
-      const doc = await firestoreGetDoc(ctx, `${collection}/${req.targetId}`);
-      if (doc?.authorId === recipientUid) return { allowed: true };
+
+  if (type === "reaction") {
+    // Real reaction = the sender's liked_* doc, recently written, on content
+    // the recipient owns. The client sends no targetId, so scan the newest
+    // liked docs per kind; an exact targetId narrows the scan.
+    const kinds = req.targetKind
+      ? [req.targetKind]
+      : ["post", "video", "reel"];
+    const likedCollection = { post: "liked_posts", video: "liked_videos", reel: "liked_reels" };
+    const contentCollection = { post: "posts", video: "videos", reel: "reels" };
+    let best = null;
+    for (const kind of kinds) {
+      const likedDocs = req.targetId
+        ? [
+            {
+              id: req.targetId,
+              fields: await firestoreGetDoc(
+                ctx,
+                `users/${senderUid}/${likedCollection[kind]}/${req.targetId}`
+              ),
+            },
+          ].filter((doc) => doc.fields)
+        : await firestoreListDocs(
+            ctx,
+            `users/${senderUid}/${likedCollection[kind]}`,
+            5,
+            "updatedAt desc"
+          );
+      for (const liked of likedDocs) {
+        const eventAt = liked.fields.updatedAt || liked.fields.createdAt;
+        if (!isRecentEvent(eventAt, nowSeconds, PUSH_SOCIAL_EVENT_MAX_AGE_SECONDS)) {
+          continue;
+        }
+        const item = await firestoreGetDoc(
+          ctx,
+          `${contentCollection[kind]}/${liked.id}`
+        );
+        if (item?.authorId !== recipientUid) continue;
+        const ts = firestoreTimestampSeconds(eventAt);
+        if (!best || ts > best.ts) {
+          best = { kind, itemId: liked.id, eventAt, ts };
+        }
+      }
+    }
+    if (!best) return { allowed: false };
+    req.targetId = best.itemId;
+    req.targetKind = best.kind;
+    return {
+      allowed: true,
+      dedupeKey: `reaction:${senderUid}:${recipientUid}:${best.kind}:${best.itemId}:${best.eventAt}`,
+    };
+  }
+
+  if (type === "comment") {
+    // The app writes a deterministic in-app notification per comment
+    // (users/<author>/notifications/n_<type>_<commentId>) right after the
+    // comment itself. Use the newest matching notification as the finder,
+    // then cross-check the actual comment doc — a forged notification alone
+    // (visible in-app, and rules-tied to a real comment) is not enough.
+    const commentKinds = {
+      comment: "posts",
+      video_comment: "videos",
+      reel_comment: "reels",
+    };
+    const notifications = await firestoreListDocs(
+      ctx,
+      `users/${recipientUid}/notifications`,
+      20,
+      "createdAt desc"
+    );
+    for (const notif of notifications) {
+      const fields = notif.fields;
+      if (fields.senderId !== senderUid) continue;
+      const collection = commentKinds[fields.type];
+      if (!collection) continue;
+      if (req.targetId && fields.targetId !== req.targetId) continue;
+      if (
+        !isRecentEvent(fields.createdAt, nowSeconds, PUSH_SOCIAL_EVENT_MAX_AGE_SECONDS)
+      ) {
+        continue;
+      }
+      const parentId = String(fields.targetId || "");
+      const commentId = String(fields.eventId || "");
+      if (!SAFE_TARGET_ID_PATTERN.test(parentId) || !SAFE_TARGET_ID_PATTERN.test(commentId)) {
+        continue;
+      }
+      const comment = await firestoreGetDoc(
+        ctx,
+        `${collection}/${parentId}/comments/${commentId}`
+      );
+      if (comment?.authorId !== senderUid) continue;
+      req.targetId = parentId;
+      return {
+        allowed: true,
+        dedupeKey: `comment:${senderUid}:${recipientUid}:${commentId}`,
+      };
     }
     return { allowed: false };
   }
-  // No target from client: require an existing friendship or follow either
-  // way, so strangers cannot template-spam arbitrary users. (Sending
-  // targetId+targetKind enables exact author checks for public content.)
-  for (const id of [`${senderUid}_${recipientUid}`, `${recipientUid}_${senderUid}`]) {
-    const friendship = await firestoreGetDoc(ctx, `friendships/${id}`);
-    if (friendship?.status === "accepted") return { allowed: true };
-  }
-  for (const id of [`${senderUid}_${recipientUid}`, `${recipientUid}_${senderUid}`]) {
-    const follow = await firestoreGetDoc(ctx, `follows/${id}`);
-    if (follow?.followerId && follow?.followingId) return { allowed: true };
-  }
+
   return { allowed: false };
 }
 
@@ -1288,15 +1830,21 @@ export function createWorkerHandler({
   nowSecondsFn = () => Math.floor(Date.now() / 1000),
   imagePollIntervalMs = AI_IMAGE_POLL_INTERVAL_MS,
   imagePollDeadlineMs = AI_IMAGE_POLL_DEADLINE_MS,
+  // The Android client fires /push/send at tap time, often before its own
+  // Firestore write lands; verification retries after these waits.
+  pushVerifyDelaysMs = [2000, 3000],
 } = {}) {
   const getKeyForKid = createJwksResolver(fetchFn);
   const uidRateLimits = new Map();
   const ipRateLimits = new Map();
+  // In-memory fallbacks for the durable Firestore counters/dedupe.
   const aiDailyLimits = new Map();
   const aiImageDailyLimits = new Map();
   const imageSignDailyLimits = new Map();
+  const videoSignDailyLimits = new Map();
   const pushDailyLimits = new Map();
-  const pushEventIds = new Map(); // eventId dedupe key -> dayKey (soft, per-isolate)
+  const signGrantsMemory = new Set();
+  const pushEventIds = new Set(); // dedupe keys claimed in this isolate
   const googleOAuthCache = { accessToken: null, clientEmail: null, expiresAtSeconds: 0 };
 
   return async function fetchHandler(request, env = {}) {
@@ -1458,7 +2006,8 @@ export function createWorkerHandler({
             );
           }
 
-          const dayKey = new Date(nowSecondsFn() * 1000).toISOString().slice(0, 10);
+          const nowSeconds = nowSecondsFn();
+          const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
           const perUserLimit = parsePositiveIntEnv(
             env.IMAGE_SIGN_DAILY_LIMIT_PER_USER,
             IMAGE_SIGN_DAILY_LIMIT_PER_USER,
@@ -1469,10 +2018,23 @@ export function createWorkerHandler({
             IMAGE_SIGN_DAILY_LIMIT_GLOBAL,
             1000000
           );
-          if (
-            dailyLimitReached(imageSignDailyLimits, `user:${decoded.uid}`, perUserLimit, dayKey) ||
-            dailyLimitReached(imageSignDailyLimits, "global", globalLimit, dayKey)
-          ) {
+          const capResult = await enforceDailyCaps({
+            env,
+            fetchFn,
+            googleOAuthCache,
+            nowSeconds,
+            dayKey,
+            caps: [
+              { key: `image-sign-user:${decoded.uid}`, limit: perUserLimit },
+              { key: "image-sign-global", limit: globalLimit },
+            ],
+            // Same-day retry of one imageId overwrites the same public_id:
+            // count it once so flaky-network retries stay free.
+            grantKey: `image-sign:${decoded.uid}:${imageId}`,
+            memoryStore: imageSignDailyLimits,
+            memoryGrants: signGrantsMemory,
+          });
+          if (!capResult.allowed) {
             return jsonResponse(
               {
                 error: "Daily image upload limit reached. Please try again tomorrow.",
@@ -1481,8 +2043,6 @@ export function createWorkerHandler({
               429
             );
           }
-          const usedToday = recordDailyUse(imageSignDailyLimits, `user:${decoded.uid}`, dayKey);
-          recordDailyUse(imageSignDailyLimits, "global", dayKey);
 
           const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
           const publicId = `tj_chatt/images/${safeUid}/${imageId}`;
@@ -1517,7 +2077,7 @@ export function createWorkerHandler({
                 creds.cloudName
               )}/image/upload`,
               maxImageBytes: CLOUDINARY_FREE_ADVISORY_MAX_IMAGE_BYTES,
-              remainingToday: Math.max(0, perUserLimit - usedToday),
+              remainingToday: capResult.remaining,
               sizeLimitEnforcedByWorker: false,
             },
             200
@@ -1536,42 +2096,112 @@ export function createWorkerHandler({
           );
         }
 
-        const advisoryLimitBytes =
-          resourceType === "image"
-            ? CLOUDINARY_FREE_ADVISORY_MAX_IMAGE_BYTES
-            : CLOUDINARY_FREE_ADVISORY_MAX_VIDEO_BYTES;
+        const isThumbnail = resourceType === "image";
+        const advisoryLimitBytes = isThumbnail
+          ? MAX_THUMBNAIL_BYTES
+          : CLOUDINARY_FREE_ADVISORY_MAX_VIDEO_BYTES;
+        const formatAllowlist = isThumbnail ? IMAGE_ALLOWED_FORMATS : VIDEO_ALLOWED_FORMATS;
 
-        // Optional pre-sign validation of client-declared fileSizeBytes.
-        // Note: Direct uploads go straight to api.cloudinary.com, so this does not enforce actual transferred bytes.
-        if (body.fileSizeBytes !== undefined && body.fileSizeBytes !== null) {
-          if (
-            typeof body.fileSizeBytes !== "number" ||
-            !Number.isSafeInteger(body.fileSizeBytes) ||
-            body.fileSizeBytes <= 0
-          ) {
+        // Declared format, when sent, must be on the allowlist; the signed
+        // allowed_formats below makes Cloudinary enforce it server-side
+        // either way (a video grant can no longer upload arbitrary files).
+        let format = null;
+        if (body.format !== undefined && body.format !== null && body.format !== "") {
+          format = String(body.format).trim().toLowerCase().replace(/^\./, "");
+          if (!formatAllowlist.includes(format)) {
             return jsonResponse(
-              { error: "fileSizeBytes must be a positive integer when provided." },
+              { error: `format must be one of: ${formatAllowlist.join(", ")}.` },
               400
-            );
-          }
-          if (body.fileSizeBytes > advisoryLimitBytes) {
-            const limitLabel = resourceType === "image" ? "10 MB" : "100 MB";
-            return jsonResponse(
-              {
-                error: `Declared fileSizeBytes exceeds Cloudinary Free's ${limitLabel} ${resourceType} limit.`,
-              },
-              413
             );
           }
         }
 
-        const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
-        const leaf = resourceType === "image" ? "thumbnail" : "video";
-        const publicId = `tj_chatt/videos/${safeUid}/${videoId}/${leaf}`;
-        const timestamp = nowSecondsFn();
+        // Declared size is REQUIRED (every Android caller sends it) and
+        // capped. Direct uploads bypass the Worker, so this pre-checks the
+        // declared value only; the daily sign caps below bound how many
+        // max-size uploads can start even if a declared size lies.
+        if (
+          typeof body.fileSizeBytes !== "number" ||
+          !Number.isSafeInteger(body.fileSizeBytes) ||
+          body.fileSizeBytes <= 0
+        ) {
+          return jsonResponse(
+            { error: "fileSizeBytes (positive integer) is required for video uploads." },
+            400
+          );
+        }
+        if (body.fileSizeBytes > advisoryLimitBytes) {
+          const limitLabel = isThumbnail ? "2 MB" : "100 MB";
+          const kindLabel = isThumbnail ? "thumbnail" : "video";
+          return jsonResponse(
+            {
+              error: `Declared fileSizeBytes exceeds the ${limitLabel} ${kindLabel} limit.`,
+            },
+            413
+          );
+        }
 
+        // Per-user + global daily sign caps (durable Firestore counters).
+        // Without this, one account could start a fresh 100 MB upload every
+        // few seconds and fill the free Cloudinary account for everyone.
+        const nowSeconds = nowSecondsFn();
+        const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
+        const perUserLimit = parsePositiveIntEnv(
+          isThumbnail
+            ? env.THUMBNAIL_SIGN_DAILY_LIMIT_PER_USER
+            : env.VIDEO_SIGN_DAILY_LIMIT_PER_USER,
+          isThumbnail
+            ? THUMBNAIL_SIGN_DAILY_LIMIT_PER_USER
+            : VIDEO_SIGN_DAILY_LIMIT_PER_USER,
+          10000
+        );
+        const globalLimit = parsePositiveIntEnv(
+          isThumbnail
+            ? env.THUMBNAIL_SIGN_DAILY_LIMIT_GLOBAL
+            : env.VIDEO_SIGN_DAILY_LIMIT_GLOBAL,
+          isThumbnail
+            ? THUMBNAIL_SIGN_DAILY_LIMIT_GLOBAL
+            : VIDEO_SIGN_DAILY_LIMIT_GLOBAL,
+          1000000
+        );
+        const leaf = isThumbnail ? "thumbnail" : "video";
+        const capResult = await enforceDailyCaps({
+          env,
+          fetchFn,
+          googleOAuthCache,
+          nowSeconds,
+          dayKey,
+          caps: [
+            { key: `${leaf}-sign-user:${decoded.uid}`, limit: perUserLimit },
+            { key: `${leaf}-sign-global`, limit: globalLimit },
+          ],
+          // Same-day retry of one videoId+leaf overwrites the same
+          // public_id: count once, so upload retries stay free.
+          grantKey: `${leaf}-sign:${decoded.uid}:${videoId}`,
+          memoryStore: videoSignDailyLimits,
+          memoryGrants: signGrantsMemory,
+        });
+        if (!capResult.allowed) {
+          return jsonResponse(
+            {
+              error: isThumbnail
+                ? "Daily thumbnail upload limit reached. Please try again tomorrow."
+                : "Daily video upload limit reached. Please try again tomorrow.",
+              code: isThumbnail
+                ? "THUMBNAIL_SIGN_DAILY_LIMIT"
+                : "VIDEO_SIGN_DAILY_LIMIT",
+            },
+            429
+          );
+        }
+
+        const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
+        const publicId = `tj_chatt/videos/${safeUid}/${videoId}/${leaf}`;
+        const timestamp = nowSeconds;
+        const allowedFormats = formatAllowlist.join(",");
         const signature = await signCloudinaryParams(
           {
+            allowed_formats: allowedFormats,
             overwrite: "true",
             public_id: publicId,
             timestamp: String(timestamp),
@@ -1588,11 +2218,17 @@ export function createWorkerHandler({
             publicId,
             resourceType,
             overwrite: true,
+            // Client MUST echo allowed_formats in the multipart upload or
+            // Cloudinary rejects the signature (current Android client does).
+            allowedFormats,
+            format,
             uploadUrl: `https://api.cloudinary.com/v1_1/${encodeURIComponent(
               creds.cloudName
             )}/${resourceType}/upload`,
             maxVideoBytes: CLOUDINARY_FREE_ADVISORY_MAX_VIDEO_BYTES,
             maxImageBytes: CLOUDINARY_FREE_ADVISORY_MAX_IMAGE_BYTES,
+            maxThumbnailBytes: MAX_THUMBNAIL_BYTES,
+            remainingToday: capResult.remaining,
             sizeLimitEnforcedByWorker: false,
           },
           200
@@ -1757,20 +2393,28 @@ export function createWorkerHandler({
           return jsonResponse({ error: "Invalid messages.", code: "AI_BAD_REQUEST" }, 400);
         }
 
-        const dayKey = new Date(nowSecondsFn() * 1000).toISOString().slice(0, 10);
+        const nowSeconds = nowSecondsFn();
+        const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
         const perUserLimit = parsePositiveIntEnv(env.AI_DAILY_LIMIT_PER_USER, 20, 1000);
         const globalLimit = parsePositiveIntEnv(env.AI_DAILY_LIMIT_GLOBAL, 500, 100000);
-        const userCheck = checkDailyLimit(aiDailyLimits, `user:${decoded.uid}`, perUserLimit, dayKey);
+        // Atomic durable caps: both counters move together or neither does,
+        // and a new isolate cannot reset them.
+        const userCheck = await enforceDailyCaps({
+          env,
+          fetchFn,
+          googleOAuthCache,
+          nowSeconds,
+          dayKey,
+          caps: [
+            { key: `ai-user:${decoded.uid}`, limit: perUserLimit },
+            { key: "ai-global", limit: globalLimit },
+          ],
+          memoryStore: aiDailyLimits,
+          memoryGrants: signGrantsMemory,
+        });
         if (!userCheck.allowed) {
           return jsonResponse(
             { error: "Daily AI limit reached. Please try again tomorrow.", code: "AI_DAILY_LIMIT" },
-            429
-          );
-        }
-        const globalCheck = checkDailyLimit(aiDailyLimits, "global", globalLimit, dayKey);
-        if (!globalCheck.allowed) {
-          return jsonResponse(
-            { error: "TJ AI is busy today. Please try again tomorrow.", code: "AI_DAILY_LIMIT" },
             429
           );
         }
@@ -1838,29 +2482,24 @@ export function createWorkerHandler({
           );
         }
 
-        const dayKey = new Date(nowSecondsFn() * 1000).toISOString().slice(0, 10);
-        const userCheck = checkDailyLimit(
-          aiImageDailyLimits,
-          `image-user:${decoded.uid}`,
-          AI_IMAGE_DAILY_LIMIT_PER_USER,
-          dayKey
-        );
+        const nowSeconds = nowSecondsFn();
+        const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
+        // Atomic durable caps: the global 18/day stays inside xKiro's 20
+        // free images/day across ALL isolates, not per isolate.
+        const userCheck = await enforceDailyCaps({
+          env,
+          fetchFn,
+          googleOAuthCache,
+          nowSeconds,
+          dayKey,
+          caps: [
+            { key: `ai-image-user:${decoded.uid}`, limit: AI_IMAGE_DAILY_LIMIT_PER_USER },
+            { key: "ai-image-global", limit: AI_IMAGE_DAILY_LIMIT_GLOBAL },
+          ],
+          memoryStore: aiImageDailyLimits,
+          memoryGrants: signGrantsMemory,
+        });
         if (!userCheck.allowed) {
-          return jsonResponse(
-            {
-              error: "Aaj ki free image limit khatam ho gayi hai. Kal dobara try karo.",
-              code: "AI_IMAGE_DAILY_LIMIT",
-            },
-            429
-          );
-        }
-        const globalCheck = checkDailyLimit(
-          aiImageDailyLimits,
-          "image-global",
-          AI_IMAGE_DAILY_LIMIT_GLOBAL,
-          dayKey
-        );
-        if (!globalCheck.allowed) {
           return jsonResponse(
             {
               error: "Aaj ki free images khatam ho gayi hain. Kal dobara try karo.",
@@ -1947,17 +2586,15 @@ export function createWorkerHandler({
           );
         }
 
-        const dayKey = new Date(nowSecondsFn() * 1000).toISOString().slice(0, 10);
-        const dedupeKey = req.eventId
-          ? `${decoded.uid}:${req.type}:${req.recipientUid}:${req.eventId}`
-          : null;
-        if (dedupeKey && pushEventIds.get(dedupeKey) === dayKey) {
-          return jsonResponse({ ok: true, sent: 0, duplicate: true }, 200);
-        }
+        const nowSeconds = nowSecondsFn();
+        const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
+        const isLiveFanout = req.type === "live" && req.recipientUid === decoded.uid;
 
+        // Durable daily caps, namespaced so they never collide with the
+        // AI/upload counters in the same collection.
         const caps = [
           {
-            key: `sender:${decoded.uid}`,
+            key: `push-sender:${decoded.uid}`,
             limit: parsePositiveIntEnv(
               env.PUSH_DAILY_LIMIT_PER_SENDER,
               PUSH_DAILY_LIMIT_PER_SENDER,
@@ -1965,7 +2602,7 @@ export function createWorkerHandler({
             ),
           },
           {
-            key: `recipient:${req.recipientUid}`,
+            key: `push-recipient:${req.recipientUid}`,
             limit: parsePositiveIntEnv(
               env.PUSH_DAILY_LIMIT_PER_RECIPIENT,
               PUSH_DAILY_LIMIT_PER_RECIPIENT,
@@ -1973,27 +2610,22 @@ export function createWorkerHandler({
             ),
           },
           {
-            key: `pair:${decoded.uid}->${req.recipientUid}`,
+            key: `push-pair:${decoded.uid}->${req.recipientUid}`,
             limit: PUSH_DAILY_LIMIT_PER_PAIR,
           },
-          { key: "global", limit: PUSH_DAILY_LIMIT_GLOBAL },
+          { key: "push-global", limit: PUSH_DAILY_LIMIT_GLOBAL },
         ];
-        const isLiveFanout = req.type === "live" && req.recipientUid === decoded.uid;
         const activeCaps = isLiveFanout
-          ? caps.filter((c) => c.key.startsWith("sender:") || c.key === "global")
+          ? caps.filter(
+              (c) => c.key.startsWith("push-sender:") || c.key === "push-global"
+            )
           : caps;
-        if (activeCaps.some((c) => dailyLimitReached(pushDailyLimits, c.key, c.limit, dayKey))) {
-          return jsonResponse(
-            { error: "Daily push limit reached.", code: "PUSH_DAILY_LIMIT" },
-            429
-          );
-        }
 
         const accessToken = await getGoogleAccessToken(
           serviceAccount,
           fetchFn,
           googleOAuthCache,
-          nowSecondsFn()
+          nowSeconds
         );
         const ctx = {
           fetchFn,
@@ -2004,6 +2636,31 @@ export function createWorkerHandler({
             DEFAULT_FIRESTORE_DATABASE_ID,
         };
 
+        // Cap pre-check (durable read; memory fallback if Firestore errors).
+        // Counts are recorded only after a real send, so a recipient with no
+        // device tokens does not burn the sender's quota.
+        const capsReached = async (capList) => {
+          try {
+            return await dailyCapsReachedDurable(ctx, { caps: capList, dayKey });
+          } catch (err) {
+            console.warn(`Durable push-cap check unavailable: ${err.message}`);
+            return capList.some((c) =>
+              dailyLimitReached(pushDailyLimits, c.key, c.limit, dayKey)
+            );
+          }
+        };
+        const recordCaps = async (capList) => {
+          for (const cap of capList) recordDailyUse(pushDailyLimits, cap.key, dayKey);
+          try {
+            await recordDailyCapsDurable(ctx, {
+              caps: capList,
+              dayKey,
+              nowSeconds: nowSecondsFn(),
+            });
+          } catch (err) {
+            console.warn(`Durable push-cap record unavailable: ${err.message}`);
+          }
+        };
         // Recipient block list + notification setting (server-side read).
         // Live fan-out checks each follower individually below.
         if (!isLiveFanout) {
@@ -2022,29 +2679,46 @@ export function createWorkerHandler({
           }
         }
 
-        const relationship = await verifyPushRelationship(ctx, req, decoded.uid);
-        if (!relationship.allowed) {
+        // Verify the real event. The client fires at tap time, often before
+        // its Firestore write lands, so retry with short waits before
+        // denying. A fake/repeat push finds no fresh event and is denied.
+        let event = await verifyPushEvent(ctx, req, decoded.uid, nowSecondsFn());
+        for (const delayMs of pushVerifyDelaysMs) {
+          if (event.allowed) break;
+          if (delayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+          }
+          event = await verifyPushEvent(ctx, req, decoded.uid, nowSecondsFn());
+        }
+        if (!event.allowed) {
           return jsonResponse(
             { error: "Push not allowed for this recipient.", code: "PUSH_NOT_ALLOWED" },
             403
           );
         }
 
-        // Implicit dedupe when the client sent no eventId: one push per
-        // ringing call, one live fan-out per stream per day.
-        const implicitDedupeKey =
-          req.type === "call" && req.callId
-            ? `${decoded.uid}:call:${req.recipientUid}:${req.callId}`
-            : isLiveFanout && req.targetId
-              ? `${decoded.uid}:live:${req.targetId}`
-              : null;
-        if (implicitDedupeKey && pushEventIds.get(implicitDedupeKey) === dayKey) {
-          return jsonResponse({ ok: true, sent: 0, duplicate: true }, 200);
-        }
-        const rememberEvent = () => {
-          if (pushEventIds.size > 10000) pushEventIds.clear();
-          if (dedupeKey) pushEventIds.set(dedupeKey, dayKey);
-          if (implicitDedupeKey) pushEventIds.set(implicitDedupeKey, dayKey);
+        // One event -> one push per recipient, claimed durably before
+        // sending (create-if-absent), released if nothing was deliverable.
+        // In-memory set is the fast path + fallback if Firestore errors.
+        const claimEvent = async (dedupeKey) => {
+          if (pushEventIds.has(dedupeKey)) return { claimed: false, path: null };
+          try {
+            const result = await claimPushEventDurable(ctx, dedupeKey, nowSecondsFn());
+            if (result.claimed) {
+              if (pushEventIds.size > 10000) pushEventIds.clear();
+              pushEventIds.add(dedupeKey);
+            }
+            return result;
+          } catch (err) {
+            console.warn(`Durable push dedupe unavailable: ${err.message}`);
+            if (pushEventIds.size > 10000) pushEventIds.clear();
+            pushEventIds.add(dedupeKey);
+            return { claimed: true, path: null };
+          }
+        };
+        const releaseEvent = async (dedupeKey, path) => {
+          pushEventIds.delete(dedupeKey);
+          await releasePushEventClaim(ctx, path);
         };
 
         // Sender display name: public profile (server-side), else token claim.
@@ -2052,8 +2726,9 @@ export function createWorkerHandler({
         const senderName =
           sanitizePushText(senderProfile?.displayName, 60) || decoded.name || "TJ CHATT";
         const template = buildPushTemplate(req.type, senderName, {
-          preview: req.preview,
-          callType: relationship.callType,
+          // Preview comes from the verified Firestore event, never the client.
+          preview: event.preview || "",
+          callType: event.callType,
         });
         const baseData = {
           type: req.type,
@@ -2064,34 +2739,43 @@ export function createWorkerHandler({
           targetId: req.targetId || req.conversationId || req.callId || decoded.uid,
           conversationId: req.conversationId || "",
           callId: req.callId || "",
-          callType: relationship.callType || "",
+          callType: event.callType || "",
         };
 
         if (isLiveFanout) {
-          const followers = relationship.fanoutFollowers || [];
+          if (await capsReached(activeCaps)) {
+            return jsonResponse(
+              { error: "Daily push limit reached.", code: "PUSH_DAILY_LIMIT" },
+              429
+            );
+          }
+          const followers = event.fanoutFollowers || [];
           if (followers.length === 0) {
             return jsonResponse({ ok: true, sent: 0, skipped: "no_followers" }, 200);
           }
-          for (const cap of activeCaps) recordDailyUse(pushDailyLimits, cap.key, dayKey);
-          rememberEvent();
           let sent = 0;
           let failed = 0;
           let recipients = 0;
+          let duplicates = 0;
           for (const followerUid of followers) {
-            const pairKey = `pair:${decoded.uid}->${followerUid}`;
-            const recipientKey = `recipient:${followerUid}`;
-            if (
-              dailyLimitReached(pushDailyLimits, pairKey, PUSH_DAILY_LIMIT_PER_PAIR, dayKey) ||
-              dailyLimitReached(
-                pushDailyLimits,
-                recipientKey,
-                PUSH_DAILY_LIMIT_PER_RECIPIENT,
-                dayKey
-              )
-            ) {
+            const followerCaps = [
+              {
+                key: `push-pair:${decoded.uid}->${followerUid}`,
+                limit: PUSH_DAILY_LIMIT_PER_PAIR,
+              },
+              {
+                key: `push-recipient:${followerUid}`,
+                limit: PUSH_DAILY_LIMIT_PER_RECIPIENT,
+              },
+            ];
+            if (await capsReached(followerCaps)) continue;
+            if ((await recipientPushGate(ctx, followerUid, decoded.uid)) !== null) continue;
+            const dedupeKey = `live:${req.targetId}:${followerUid}`;
+            const claim = await claimEvent(dedupeKey);
+            if (!claim.claimed) {
+              duplicates += 1;
               continue;
             }
-            if ((await recipientPushGate(ctx, followerUid, decoded.uid)) !== null) continue;
             const result = await deliverPushToRecipient(
               ctx,
               followerUid,
@@ -2099,16 +2783,36 @@ export function createWorkerHandler({
               { ...baseData, recipientId: followerUid },
               req.type
             );
-            if (result.devices === 0) continue;
-            recordDailyUse(pushDailyLimits, pairKey, dayKey);
-            recordDailyUse(pushDailyLimits, recipientKey, dayKey);
+            if (result.devices === 0) {
+              await releaseEvent(dedupeKey, claim.path);
+              continue;
+            }
+            await recordCaps(followerCaps);
             recipients += 1;
             sent += result.sent;
             failed += result.failed;
           }
+          if (recipients > 0) await recordCaps(activeCaps);
+          if (recipients === 0 && duplicates > 0) {
+            return jsonResponse({ ok: true, sent: 0, duplicate: true }, 200);
+          }
           return jsonResponse({ ok: true, sent, failed, recipients }, 200);
         }
 
+        const claim = await claimEvent(event.dedupeKey);
+        if (!claim.claimed) {
+          return jsonResponse({ ok: true, sent: 0, duplicate: true }, 200);
+        }
+        // Cap check after the claim so a repeat of an already-sent event
+        // answers "duplicate" (idempotent) instead of 429; release the
+        // claim when the cap blocks this send.
+        if (await capsReached(activeCaps)) {
+          await releaseEvent(event.dedupeKey, claim.path);
+          return jsonResponse(
+            { error: "Daily push limit reached.", code: "PUSH_DAILY_LIMIT" },
+            429
+          );
+        }
         const result = await deliverPushToRecipient(
           ctx,
           req.recipientUid,
@@ -2117,11 +2821,13 @@ export function createWorkerHandler({
           req.type
         );
         if (result.devices === 0) {
+          // Nothing deliverable: release the claim so a later token
+          // registration does not lose this event's one push forever.
+          await releaseEvent(event.dedupeKey, claim.path);
           return jsonResponse({ ok: true, sent: 0, skipped: "no_tokens" }, 200);
         }
         // Count quota only once a real send has happened.
-        for (const cap of activeCaps) recordDailyUse(pushDailyLimits, cap.key, dayKey);
-        rememberEvent();
+        await recordCaps(activeCaps);
         return jsonResponse({ ok: true, sent: result.sent, failed: result.failed }, 200);
       } catch (err) {
         if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
@@ -2171,6 +2877,7 @@ export {
   validatePushRequest,
   buildPushTemplate,
   IMAGE_ALLOWED_FORMATS,
+  VIDEO_ALLOWED_FORMATS,
   DEFAULT_XKIRO_MODEL,
   XKIRO_IMAGE_MODEL,
 };

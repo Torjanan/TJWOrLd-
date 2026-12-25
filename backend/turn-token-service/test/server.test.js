@@ -391,7 +391,7 @@ test("POST /cloudinary/sign-upload verifies Firebase JWT, rejects invalid inputs
     new Request("https://worker.example.workers.dev/cloudinary/sign-upload", {
       method: "POST",
       headers: { Authorization: `Bearer ${validJwt}` },
-      body: JSON.stringify({ videoId: "vid_alpha123", resourceType: "video" }),
+      body: JSON.stringify({ videoId: "vid_alpha123", resourceType: "video", fileSizeBytes: 5_000_000 }),
     }),
     env
   );
@@ -472,7 +472,7 @@ test("POST /cloudinary/sign-upload pre-validates optional declared fileSizeBytes
   );
   assert.equal(oversizedVideoRes.status, 413);
 
-  // Declared thumbnail > 10 MB returns 413
+  // Declared thumbnail > 2 MB returns 413
   const oversizedThumbRes = await handler(
     new Request("https://worker.example.workers.dev/cloudinary/sign-upload", {
       method: "POST",
@@ -480,14 +480,14 @@ test("POST /cloudinary/sign-upload pre-validates optional declared fileSizeBytes
       body: JSON.stringify({
         videoId: "vid_size3",
         resourceType: "image",
-        fileSizeBytes: 10_485_761,
+        fileSizeBytes: 2_097_153,
       }),
     }),
     env
   );
   assert.equal(oversizedThumbRes.status, 413);
 
-  // Declared thumbnail <= 10 MB succeeds and marks sizeLimitEnforcedByWorker: false
+  // Declared thumbnail <= 2 MB succeeds and marks sizeLimitEnforcedByWorker: false
   const validThumbRes = await handler(
     new Request("https://worker.example.workers.dev/cloudinary/sign-upload", {
       method: "POST",
@@ -495,7 +495,7 @@ test("POST /cloudinary/sign-upload pre-validates optional declared fileSizeBytes
       body: JSON.stringify({
         videoId: "vid_size4",
         resourceType: "image",
-        fileSizeBytes: 10_485_760,
+        fileSizeBytes: 2_097_152,
       }),
     }),
     env
@@ -890,7 +890,7 @@ test("POST /cloudinary/sign-upload purpose=image scopes to caller uid, validates
 
   // Legacy default (no purpose) is unchanged: video path under videos/<uid>/.
   const legacy = await handler(
-    imageSignRequest({ videoId: "vid_legacy1", resourceType: "video" }),
+    imageSignRequest({ videoId: "vid_legacy1", resourceType: "video", fileSizeBytes: 5_000_000 }),
     CLOUD_ENV
   );
   assert.equal(legacy.status, 200);
@@ -987,6 +987,7 @@ function encodeFirestoreFields(obj) {
   for (const [key, value] of Object.entries(obj)) {
     if (typeof value === "string") fields[key] = { stringValue: value };
     else if (typeof value === "boolean") fields[key] = { booleanValue: value };
+    else if (typeof value === "number") fields[key] = { integerValue: String(value) };
     else if (Array.isArray(value)) {
       fields[key] = { arrayValue: { values: value.map((v) => ({ stringValue: v })) } };
     }
@@ -994,12 +995,192 @@ function encodeFirestoreFields(obj) {
   return fields;
 }
 
+function decodeMockFields(fields = {}) {
+  const out = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if ("stringValue" in value) out[key] = value.stringValue;
+    else if ("booleanValue" in value) out[key] = value.booleanValue;
+    else if ("integerValue" in value) out[key] = Number(value.integerValue);
+    else if ("timestampValue" in value) out[key] = value.timestampValue;
+    else if ("arrayValue" in value) {
+      out[key] = (value.arrayValue?.values || []).map((v) => v.stringValue);
+    }
+  }
+  return out;
+}
+
+// Fixed clock for push tests so event-recency windows are deterministic.
+const PUSH_NOW_SECONDS = Math.floor(Date.parse("2026-12-26T00:00:00Z") / 1000);
+const PUSH_RECENT_ISO = "2026-12-25T23:59:00Z";
+
+// In-memory Firestore REST mock: document get/list (orderBy), runQuery
+// (equality + array-contains), commit (create-if-absent precondition +
+// updateMask merge), beginTransaction/rollback, delete. Sharing one store
+// between two handlers simulates two Worker isolates over one Firestore.
+function makeFirestoreStore({ docs = {}, queryDocs = {} } = {}) {
+  const store = { docs: new Map() };
+  for (const [path, fields] of Object.entries(docs)) {
+    store.docs.set(path, encodeFirestoreFields(fields));
+  }
+  for (const [collection, list] of Object.entries(queryDocs)) {
+    for (const doc of list) {
+      store.docs.set(`${collection}/${doc.id}`, encodeFirestoreFields(doc.fields));
+    }
+  }
+  return store;
+}
+
+function mockFirestoreFetch(store, captured, tokenDocs) {
+  const docName = (path) =>
+    `projects/gen-lang-client-0220970957/databases/db/documents/${path}`;
+  return async (url, opts = {}) => {
+    const method = opts.method || "GET";
+    if (url.includes("documents:beginTransaction")) {
+      return new Response(JSON.stringify({ transaction: "dGVzdA==" }), { status: 200 });
+    }
+    if (url.includes("documents:rollback")) {
+      return new Response("{}", { status: 200 });
+    }
+    if (url.includes("documents:commit")) {
+      const { writes } = JSON.parse(opts.body);
+      captured.commits.push(writes);
+      for (const write of writes) {
+        const path = write.update.name.split("/documents/")[1];
+        if (write.currentDocument?.exists === false && store.docs.has(path)) {
+          // Real Firestore: FAILED_PRECONDITION maps to HTTP 400, not 409.
+          return new Response(
+            JSON.stringify({ error: { status: "FAILED_PRECONDITION" } }),
+            { status: 400 }
+          );
+        }
+      }
+      for (const write of writes) {
+        const path = write.update.name.split("/documents/")[1];
+        if (write.updateMask?.fieldPaths) {
+          const existing = store.docs.get(path) || {};
+          for (const field of write.updateMask.fieldPaths) {
+            if (write.update.fields[field]) existing[field] = write.update.fields[field];
+          }
+          store.docs.set(path, existing);
+        } else {
+          store.docs.set(path, write.update.fields);
+        }
+      }
+      return new Response(JSON.stringify({ writeResults: writes.map(() => ({})) }), {
+        status: 200,
+      });
+    }
+    if (url.includes("documents:runQuery")) {
+      const query = JSON.parse(opts.body).structuredQuery;
+      const collection = query.from[0].collectionId;
+      const filters = query.where.compositeFilter.filters.map((f) => ({
+        field: f.fieldFilter.field.fieldPath,
+        op: f.fieldFilter.op,
+        value: f.fieldFilter.value.stringValue,
+      }));
+      captured.firestorePaths.push(`query:${collection}`);
+      const matched = [...store.docs.entries()]
+        .filter(([path]) => {
+          const parts = path.split("/");
+          return parts.length === 2 && parts[0] === collection;
+        })
+        .map(([path, fields]) => ({
+          id: path.split("/")[1],
+          name: docName(path),
+          plain: decodeMockFields(fields),
+          fields,
+        }))
+        .filter((doc) =>
+          filters.every(({ field, op, value }) =>
+            op === "ARRAY_CONTAINS"
+              ? Array.isArray(doc.plain[field]) && doc.plain[field].includes(value)
+              : doc.plain[field] === value
+          )
+        )
+        .slice(0, query.limit || 5)
+        .map((doc) => ({ document: { name: doc.name, fields: doc.fields } }));
+      return new Response(JSON.stringify(matched), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const path = decodeURIComponent(url.split("/documents/")[1].split("?")[0]);
+    if (method === "DELETE") {
+      captured.deletes.push(url);
+      store.docs.delete(path);
+      return new Response("{}", { status: 200 });
+    }
+    captured.firestorePaths.push(path);
+    if (path.endsWith("/fcm_tokens") && tokenDocs !== undefined) {
+      const recipientUid = path.split("/")[1];
+      const documents = ((typeof tokenDocs === "function"
+        ? tokenDocs(recipientUid)
+        : tokenDocs) ?? [
+        {
+          userId: recipientUid,
+          token: "device-token-from-firestore-123",
+          platform: "android",
+          updatedAt: "2026-12-24T00:00:00Z",
+        },
+      ]).map((fields, i) => ({
+        name: docName(`users/${recipientUid}/fcm_tokens/tok_${i}`),
+        fields: encodeFirestoreFields(fields),
+      }));
+      return new Response(JSON.stringify({ documents }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    const params = new URL(url).searchParams;
+    if (params.has("pageSize")) {
+      // Collection list: direct children only, optional orderBy.
+      const orderBy = params.get("orderBy");
+      let children = [...store.docs.entries()]
+        .filter(([p]) => p.startsWith(`${path}/`) && !p.slice(path.length + 1).includes("/"))
+        .map(([p, fields]) => ({ name: docName(p), fields, plain: decodeMockFields(fields) }));
+      if (orderBy) {
+        const [field, direction] = orderBy.split(" ");
+        children.sort((a, b) => {
+          const av = String(a.plain[field] ?? "");
+          const bv = String(b.plain[field] ?? "");
+          return direction === "desc" ? bv.localeCompare(av) : av.localeCompare(bv);
+        });
+      }
+      children = children.slice(0, Number(params.get("pageSize")) || 20);
+      return new Response(
+        JSON.stringify({
+          documents: children.map(({ name, fields }) => ({ name, fields })),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      );
+    }
+    const fields = store.docs.get(path);
+    if (!fields) {
+      return new Response(JSON.stringify({ error: { status: "NOT_FOUND" } }), { status: 404 });
+    }
+    return new Response(JSON.stringify({ name: docName(path), fields }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  };
+}
+
 // docs: map of Firestore path -> plain fields object (null/absent = 404).
 // tokenDocs: array of plain fields for users/<recipient>/fcm_tokens list.
-function makePushHandler({ docs = {}, tokenDocs = null, queryDocs = {}, sender = { uid: "sender1", name: "Token Name" } } = {}) {
-  const captured = { oauth: [], fcm: [], firestorePaths: [], deletes: [] };
+function makePushHandler({
+  docs = {},
+  tokenDocs = null,
+  queryDocs = {},
+  sender = { uid: "sender1", name: "Token Name" },
+  store = null,
+} = {}) {
+  const captured = { oauth: [], fcm: [], firestorePaths: [], deletes: [], commits: [] };
+  const firestoreStore = store || makeFirestoreStore({ docs, queryDocs });
+  const firestoreFetch = mockFirestoreFetch(firestoreStore, captured, tokenDocs);
   const handler = createWorkerHandler({
     verifyToken: async () => sender,
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    pushVerifyDelaysMs: [0, 0],
     fetchFn: async (url, opts = {}) => {
       if (url === "https://oauth2.googleapis.com/token") {
         captured.oauth.push(String(opts.body || ""));
@@ -1016,67 +1197,12 @@ function makePushHandler({ docs = {}, tokenDocs = null, queryDocs = {}, sender =
         });
       }
       if (url.startsWith("https://firestore.googleapis.com/")) {
-        if ((opts.method || "GET") === "DELETE") {
-          captured.deletes.push(url);
-          return new Response("{}", { status: 200 });
-        }
-        if (url.includes("documents:runQuery")) {
-          const query = JSON.parse(opts.body).structuredQuery;
-          const collection = query.from[0].collectionId;
-          const filters = query.where.compositeFilter.filters.map((f) => [
-            f.fieldFilter.field.fieldPath,
-            f.fieldFilter.value.stringValue,
-          ]);
-          captured.firestorePaths.push(`query:${collection}`);
-          const matched = (queryDocs[collection] || [])
-            .filter((doc) => filters.every(([field, value]) => doc.fields[field] === value))
-            .slice(0, query.limit || 5)
-            .map((doc) => ({
-              document: {
-                name: `projects/x/databases/db/documents/${collection}/${doc.id}`,
-                fields: encodeFirestoreFields(doc.fields),
-              },
-            }));
-          return new Response(JSON.stringify(matched), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
-        const path = decodeURIComponent(url.split("/documents/")[1].split("?")[0]);
-        captured.firestorePaths.push(path);
-        if (path.endsWith("/fcm_tokens")) {
-          const recipientUid = path.split("/")[1];
-          const documents = ((typeof tokenDocs === "function"
-            ? tokenDocs(recipientUid)
-            : tokenDocs) ?? [
-            {
-              userId: recipientUid,
-              token: "device-token-from-firestore-123",
-              platform: "android",
-              updatedAt: "2026-12-24T00:00:00Z",
-            },
-          ]).map((fields, i) => ({
-            name: `projects/gen-lang-client-0220970957/databases/db/documents/users/recipient1/fcm_tokens/tok_${i}`,
-            fields: encodeFirestoreFields(fields),
-          }));
-          return new Response(JSON.stringify({ documents }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
-        }
-        const doc = docs[path];
-        if (!doc) {
-          return new Response(JSON.stringify({ error: { status: "NOT_FOUND" } }), { status: 404 });
-        }
-        return new Response(JSON.stringify({ fields: encodeFirestoreFields(doc) }), {
-          status: 200,
-          headers: { "Content-Type": "application/json" },
-        });
+        return firestoreFetch(url, opts);
       }
       throw new Error(`Unexpected fetch to ${url}`);
     },
   });
-  return { handler, captured };
+  return { handler, captured, store: firestoreStore };
 }
 
 function pushRequest(body) {
@@ -1090,7 +1216,12 @@ function pushRequest(body) {
 const PUSH_DOCS = {
   "users/recipient1/private/account": { blockedUserIds: [], notificationsEnabled: true },
   "public_profiles/sender1": { displayName: "Real Sender" },
-  "conversations/dm_sender1_recipient1": { participantUids: ["sender1", "recipient1"] },
+  "conversations/dm_sender1_recipient1": {
+    participantUids: ["sender1", "recipient1"],
+    lastMessageSenderId: "sender1",
+    lastMessageText: "Asal message Firestore se",
+    lastMessageAt: PUSH_RECENT_ISO,
+  },
   "calls/call_123": {
     callerId: "sender1",
     calleeId: "recipient1",
@@ -1099,7 +1230,7 @@ const PUSH_DOCS = {
   },
 };
 
-test("validatePushRequest drops client text/tokens; preview only for message, capped", () => {
+test("validatePushRequest drops all client text/tokens, preview included", () => {
   const req = validatePushRequest(
     {
       type: "message",
@@ -1113,7 +1244,9 @@ test("validatePushRequest drops client text/tokens; preview only for message, ca
     },
     "sender1"
   );
-  assert.equal(req.preview.length, 120);
+  // Client preview is dropped even for message: the notification text is
+  // read from the verified Firestore conversation, never from the client.
+  assert.equal(req.preview, "");
   assert.equal("title" in req, false);
   assert.equal("fcmToken" in req, false);
   const follow = validatePushRequest(
@@ -1177,7 +1310,7 @@ test("POST /push/send sends fixed template to Firestore token, ignores client ti
       type: "message",
       recipientUid: "recipient1",
       conversationId: "dm_sender1_recipient1",
-      preview: "Salam, kya haal hai?",
+      preview: "MAN-GHARAT PREVIEW",
       eventId: "msg_1",
       title: "FREE MONEY",
       body: "click evil link",
@@ -1196,7 +1329,8 @@ test("POST /push/send sends fixed template to Firestore token, ignores client ti
   const sent = captured.fcm[0].body.message;
   assert.equal(sent.token, "device-token-from-firestore-123");
   assert.equal(sent.notification.title, "Real Sender");
-  assert.equal(sent.notification.body, "Salam, kya haal hai?");
+  assert.equal(sent.notification.body, "Asal message Firestore se");
+  assert.equal(JSON.stringify(sent).includes("MAN-GHARAT PREVIEW"), false);
   assert.equal(sent.data.senderId, "sender1");
   assert.equal(sent.data.recipientId, "recipient1");
   assert.equal(sent.data.conversationId, "dm_sender1_recipient1");
@@ -1253,7 +1387,12 @@ test("POST /push/send denies non-participant, blocked sender, and ended call wit
   const stranger = makePushHandler({
     docs: {
       ...PUSH_DOCS,
-      "conversations/dm_sender1_recipient1": { participantUids: ["sender1", "someoneelse"] },
+      "conversations/dm_sender1_recipient1": {
+        participantUids: ["sender1", "someoneelse"],
+        lastMessageSenderId: "sender1",
+        lastMessageText: "hi",
+        lastMessageAt: PUSH_RECENT_ISO,
+      },
     },
   });
   const denied = await stranger.handler(
@@ -1306,26 +1445,37 @@ test("POST /push/send denies non-participant, blocked sender, and ended call wit
   assert.equal(ended.captured.fcm.length, 0);
 });
 
-test("POST /push/send dedupes eventId and enforces per-sender daily cap", async () => {
-  const { handler, captured } = makePushHandler({ docs: PUSH_DOCS });
+test("POST /push/send dedupes one real message event and enforces per-sender daily cap", async () => {
+  const { handler, captured, store } = makePushHandler({ docs: PUSH_DOCS });
   const { env } = await makeServiceAccountEnv();
   const cappedEnv = { ...env, PUSH_DAILY_LIMIT_PER_SENDER: "1" };
-  const make = (eventId) =>
+  const make = () =>
     handler(
       pushRequest({
         type: "message",
         recipientUid: "recipient1",
         conversationId: "dm_sender1_recipient1",
-        preview: "hi",
-        eventId,
+        preview: "client text is ignored",
+        eventId: "whatever-the-client-says",
       }),
       cappedEnv
     );
-  assert.equal((await make("msg_a")).status, 200);
-  const duplicate = await make("msg_a");
+  assert.equal((await make()).status, 200);
+  // Same real message again: duplicate, even with a different client eventId.
+  const duplicate = await make();
   assert.equal(duplicate.status, 200);
   assert.equal((await duplicate.json()).duplicate, true);
-  const capped = await make("msg_b");
+  // A genuinely new message is a new event, but the sender cap (1/day) bites.
+  store.docs.set(
+    "conversations/dm_sender1_recipient1",
+    encodeFirestoreFields({
+      participantUids: ["sender1", "recipient1"],
+      lastMessageSenderId: "sender1",
+      lastMessageText: "Doosra asal message",
+      lastMessageAt: "2026-12-25T23:59:30Z",
+    })
+  );
+  const capped = await make();
   assert.equal(capped.status, 429);
   assert.equal((await capped.json()).code, "PUSH_DAILY_LIMIT");
   assert.equal(captured.fcm.length, 1);
@@ -1393,7 +1543,12 @@ test("POST /push/send accepts minimal Android payload and derives DM conversatio
       "users/recipient1/private/account": { blockedUserIds: [], notificationsEnabled: true },
       "public_profiles/sender1": { displayName: "Real Sender" },
       // Reverse-order DM id only: Worker must try both.
-      "conversations/dm_recipient1_sender1": { participantUids: ["recipient1", "sender1"] },
+      "conversations/dm_recipient1_sender1": {
+        participantUids: ["recipient1", "sender1"],
+        lastMessageSenderId: "sender1",
+        lastMessageText: "Salam",
+        lastMessageAt: PUSH_RECENT_ISO,
+      },
     },
   });
   const { env } = await makeServiceAccountEnv();
@@ -1434,29 +1589,72 @@ test("POST /push/send call without callId finds ringing call via query and dedup
   assert.equal(captured.fcm.length, 1);
 });
 
-test("POST /push/send reaction without target needs friendship/follow relationship", async () => {
+test("POST /push/send reaction needs a real recent reaction on recipient content, once", async () => {
   const { env } = await makeServiceAccountEnv();
-  const stranger = makePushHandler({ docs: PUSH_DOCS });
-  const denied = await stranger.handler(
-    pushRequest({ recipientUid: "recipient1", eventType: "reaction", preview: "❤️ on your post" }),
-    env
-  );
-  assert.equal(denied.status, 403);
-  assert.equal(stranger.captured.fcm.length, 0);
-
-  const follower = makePushHandler({
+  // Friendship/follow alone is no longer enough: no liked doc = fake push.
+  const followerOnly = makePushHandler({
     docs: {
       ...PUSH_DOCS,
       "follows/sender1_recipient1": { followerId: "sender1", followingId: "recipient1" },
     },
   });
-  const ok = await follower.handler(
+  const denied = await followerOnly.handler(
     pushRequest({ recipientUid: "recipient1", eventType: "reaction", preview: "❤️ on your post" }),
     env
   );
-  assert.equal(ok.status, 200);
+  assert.equal(denied.status, 403);
+  assert.equal(followerOnly.captured.fcm.length, 0);
+
+  // Real recent reaction on the recipient's post: allowed once, repeat is a
+  // duplicate (same liked doc updatedAt = same event).
+  const real = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "users/sender1/liked_posts/post_1": {
+        postId: "post_1",
+        reaction: "pink",
+        createdAt: PUSH_RECENT_ISO,
+        updatedAt: PUSH_RECENT_ISO,
+      },
+      "posts/post_1": { authorId: "recipient1" },
+    },
+  });
+  const make = () =>
+    real.handler(
+      pushRequest({ recipientUid: "recipient1", eventType: "reaction", preview: "❤️ on your post" }),
+      env
+    );
+  assert.equal((await make()).status, 200);
   // Fixed template wins; client preview text is not used for reactions.
-  assert.equal(follower.captured.fcm[0].body.message.notification.body, "Reacted to your post");
+  assert.equal(real.captured.fcm[0].body.message.notification.body, "Reacted to your post");
+  assert.equal(real.captured.fcm[0].body.message.data.targetId, "post_1");
+  const repeat = await make();
+  assert.equal((await repeat.json()).duplicate, true);
+  assert.equal(real.captured.fcm.length, 1);
+
+  // Stale reaction (liked long ago) cannot be replayed as a fresh push.
+  const stale = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "users/sender1/liked_posts/post_1": {
+        postId: "post_1",
+        reaction: "pink",
+        createdAt: "2026-12-20T00:00:00Z",
+        updatedAt: "2026-12-20T00:00:00Z",
+      },
+      "posts/post_1": { authorId: "recipient1" },
+    },
+  });
+  assert.equal(
+    (
+      await stale.handler(
+        pushRequest({ recipientUid: "recipient1", eventType: "reaction" }),
+        env
+      )
+    ).status,
+    403
+  );
+  assert.equal(stale.captured.fcm.length, 0);
 });
 
 test("POST /push/send live fan-out notifies followers once per stream", async () => {
@@ -1490,4 +1688,372 @@ test("POST /push/send live fan-out notifies followers once per stream", async ()
   const repeat = await make();
   assert.equal((await repeat.json()).duplicate, true);
   assert.equal(captured.fcm.length, 1);
+});
+
+// --- S7/S8/S9: video sign caps, real-event push, durable counters ---------
+
+// Handler wired to the in-memory Firestore store + service account, so
+// durable counters/dedupe run exactly as in production. Two handlers over
+// one store = two Worker isolates sharing Firestore.
+function makeDurableHandler({ uid, store, upstream = null }) {
+  const captured = { oauth: [], fcm: [], firestorePaths: [], deletes: [], commits: [] };
+  const firestoreFetch = mockFirestoreFetch(store, captured, null);
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid }),
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    pushVerifyDelaysMs: [0, 0],
+    imagePollIntervalMs: 1,
+    imagePollDeadlineMs: 5000,
+    fetchFn: async (url, opts = {}) => {
+      if (url === "https://oauth2.googleapis.com/token") {
+        return new Response(
+          JSON.stringify({ access_token: "ya29.test-access-token", expires_in: 3600 }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      if (url.startsWith("https://firestore.googleapis.com/")) {
+        return firestoreFetch(url, opts);
+      }
+      if (upstream) return upstream(url, opts);
+      throw new Error(`Unexpected fetch to ${url}`);
+    },
+  });
+  return { handler, captured };
+}
+
+test("S7 video sign: declared size required, format locked in signature, daily cap, retry counts once", async () => {
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "uid_video_heavy" }),
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    fetchFn: async () => {
+      throw new Error("upstream must not be called for signing");
+    },
+  });
+  const env = { ...CLOUD_ENV, VIDEO_SIGN_DAILY_LIMIT_PER_USER: "2" };
+  const sign = (body) => handler(imageSignRequest(body), env);
+
+  // No declared size -> 400 (was optional before S7).
+  assert.equal(
+    (await sign({ videoId: "vid_nosize1", resourceType: "video" })).status,
+    400
+  );
+  // Declared format outside the allowlist -> 400.
+  assert.equal(
+    (
+      await sign({
+        videoId: "vid_badfmt1",
+        resourceType: "video",
+        fileSizeBytes: 1000,
+        format: "exe",
+      })
+    ).status,
+    400
+  );
+  // Oversized declared video -> 413.
+  assert.equal(
+    (
+      await sign({
+        videoId: "vid_toobig1",
+        resourceType: "video",
+        fileSizeBytes: 104_857_601,
+      })
+    ).status,
+    413
+  );
+
+  const first = await sign({
+    videoId: "vid_cap_1",
+    resourceType: "video",
+    fileSizeBytes: 90_000_000,
+    format: "mp4",
+  });
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  assert.equal(firstBody.allowedFormats, "mp4,mov,m4v,webm,mkv,3gp,avi,mpeg,mpg");
+  assert.equal(firstBody.remainingToday, 1);
+  // Signature really covers allowed_formats (Cloudinary enforces it).
+  const expectedSignature = await signCloudinaryParams(
+    {
+      allowed_formats: "mp4,mov,m4v,webm,mkv,3gp,avi,mpeg,mpg",
+      overwrite: "true",
+      public_id: "tj_chatt/videos/uid_video_heavy/vid_cap_1/video",
+      timestamp: String(PUSH_NOW_SECONDS),
+    },
+    CLOUD_ENV.CLOUDINARY_API_SECRET
+  );
+  assert.equal(firstBody.signature, expectedSignature);
+
+  // Same videoId retry (flaky network, fresh grant) does not burn quota.
+  const retry = await sign({
+    videoId: "vid_cap_1",
+    resourceType: "video",
+    fileSizeBytes: 90_000_000,
+  });
+  assert.equal(retry.status, 200);
+
+  assert.equal(
+    (await sign({ videoId: "vid_cap_2", resourceType: "video", fileSizeBytes: 1000 }))
+      .status,
+    200
+  );
+  // Third distinct video hits the per-user daily cap.
+  const third = await sign({
+    videoId: "vid_cap_3",
+    resourceType: "video",
+    fileSizeBytes: 1000,
+  });
+  assert.equal(third.status, 429);
+  assert.equal((await third.json()).code, "VIDEO_SIGN_DAILY_LIMIT");
+  // ...but retrying an already-counted video still works at the cap.
+  assert.equal(
+    (await sign({ videoId: "vid_cap_2", resourceType: "video", fileSizeBytes: 1000 }))
+      .status,
+    200
+  );
+
+  // Thumbnail signs carry the image format lock and their own cap.
+  const thumb = await sign({
+    videoId: "vid_cap_3",
+    resourceType: "image",
+    fileSizeBytes: 500_000,
+  });
+  assert.equal(thumb.status, 200);
+  assert.equal((await thumb.json()).allowedFormats, "jpg,jpeg,png,webp,gif,avif");
+});
+
+test("S9 durable caps survive a new isolate: video sign + AI image global", async () => {
+  const { env: saEnv } = await makeServiceAccountEnv();
+  const store = makeFirestoreStore({});
+  const env = { ...CLOUD_ENV, ...saEnv, VIDEO_SIGN_DAILY_LIMIT_PER_USER: "1" };
+
+  const isolateA = makeDurableHandler({ uid: "uid_durable", store });
+  const sign = (h, videoId) =>
+    h.handler(
+      imageSignRequest({ videoId, resourceType: "video", fileSizeBytes: 1000 }),
+      env
+    );
+  assert.equal((await sign(isolateA, "vid_durable_1")).status, 200);
+  // Counter + grant docs really landed in Firestore.
+  const counterPaths = [...store.docs.keys()].filter((p) =>
+    p.startsWith("worker_daily_counters/")
+  );
+  assert.equal(counterPaths.length, 2); // per-user + global
+  assert.equal(
+    [...store.docs.keys()].some((p) => p.startsWith("worker_sign_grants/")),
+    true
+  );
+
+  // A brand-new isolate (fresh memory) over the same Firestore is still capped.
+  const isolateB = makeDurableHandler({ uid: "uid_durable", store });
+  const capped = await sign(isolateB, "vid_durable_2");
+  assert.equal(capped.status, 429);
+  assert.equal((await capped.json()).code, "VIDEO_SIGN_DAILY_LIMIT");
+  // Retry of the counted video is still free on the new isolate.
+  assert.equal((await sign(isolateB, "vid_durable_1")).status, 200);
+
+  // AI image: per-user cap 5 is durable across isolates too, so the global
+  // 18/day cannot be multiplied by isolate churn.
+  let upstreamCalls = 0;
+  const upstream = async (url, opts) => {
+    upstreamCalls += 1;
+    if (opts.method === "POST") {
+      return new Response(JSON.stringify({ id: `job_${upstreamCalls}`, status: "processing" }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    return new Response(
+      JSON.stringify({ status: "succeeded", data: [{ url: "https://cdn.example/i.png" }] }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+  const aiEnv = { ...saEnv, XKIRO_API_KEY: "sk-test-secret" };
+  const aiRequest = () =>
+    new Request("https://worker.example/ai/image", {
+      method: "POST",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: "ghar" }),
+    });
+  for (let i = 0; i < 5; i++) {
+    // Alternate isolates every request: memory counters would never trip.
+    const iso = makeDurableHandler({ uid: "uid_ai_durable", store, upstream });
+    assert.equal((await iso.handler(aiRequest(), aiEnv)).status, 200);
+  }
+  const sixthIso = makeDurableHandler({ uid: "uid_ai_durable", store, upstream });
+  const sixth = await sixthIso.handler(aiRequest(), aiEnv);
+  assert.equal(sixth.status, 429);
+  assert.equal((await sixth.json()).code, "AI_IMAGE_DAILY_LIMIT");
+  assert.equal(upstreamCalls, 10); // 5 submits + 5 polls, capped one never sent
+});
+
+test("S8 fake message push denied: no recent real message, invented preview never sent", async () => {
+  const { env } = await makeServiceAccountEnv();
+  // Conversation exists but the sender never wrote (recipient wrote last).
+  const noMessage = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "conversations/dm_sender1_recipient1": {
+        participantUids: ["sender1", "recipient1"],
+        lastMessageSenderId: "recipient1",
+        lastMessageText: "recipient ki baat",
+        lastMessageAt: PUSH_RECENT_ISO,
+      },
+    },
+  });
+  const denied = await noMessage.handler(
+    pushRequest({
+      recipientUid: "recipient1",
+      eventType: "message",
+      preview: "FREE MONEY click karo",
+    }),
+    env
+  );
+  assert.equal(denied.status, 403);
+  assert.equal(noMessage.captured.fcm.length, 0);
+
+  // Sender's message is stale (an hour old): cannot replay it as fresh push.
+  const stale = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "conversations/dm_sender1_recipient1": {
+        participantUids: ["sender1", "recipient1"],
+        lastMessageSenderId: "sender1",
+        lastMessageText: "purana message",
+        lastMessageAt: "2026-12-25T23:00:00Z",
+      },
+    },
+  });
+  assert.equal(
+    (
+      await stale.handler(
+        pushRequest({ recipientUid: "recipient1", eventType: "message", preview: "x" }),
+        env
+      )
+    ).status,
+    403
+  );
+  assert.equal(stale.captured.fcm.length, 0);
+});
+
+test("S8 comment push needs real comment doc behind the notification, once", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const notifDoc = {
+    recipientId: "recipient1",
+    senderId: "sender1",
+    senderName: "Real Sender",
+    type: "comment",
+    title: "New Comment",
+    body: "Real Sender commented: zabardast",
+    targetId: "post_1",
+    eventId: "cmt_abc123",
+    read: false,
+    createdAt: PUSH_RECENT_ISO,
+  };
+  // Notification without the actual comment = forged, denied.
+  const forged = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "users/recipient1/notifications/n_comment_cmt_abc123": notifDoc,
+    },
+  });
+  assert.equal(
+    (
+      await forged.handler(
+        pushRequest({ recipientUid: "recipient1", eventType: "comment", preview: "spam" }),
+        env
+      )
+    ).status,
+    403
+  );
+  assert.equal(forged.captured.fcm.length, 0);
+
+  const real = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "users/recipient1/notifications/n_comment_cmt_abc123": notifDoc,
+      "posts/post_1/comments/cmt_abc123": {
+        postId: "post_1",
+        authorId: "sender1",
+        text: "zabardast",
+        createdAt: PUSH_RECENT_ISO,
+      },
+    },
+  });
+  const make = () =>
+    real.handler(
+      pushRequest({ recipientUid: "recipient1", eventType: "comment", preview: "spam text" }),
+      env
+    );
+  assert.equal((await make()).status, 200);
+  assert.equal(real.captured.fcm[0].body.message.notification.body, "Commented on your post");
+  const repeat = await make();
+  assert.equal((await repeat.json()).duplicate, true);
+  assert.equal(real.captured.fcm.length, 1);
+});
+
+test("S8 follow / friend_accepted / single live repeat pushes dedupe durably", async () => {
+  const { env } = await makeServiceAccountEnv();
+
+  const follow = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "follows/sender1_recipient1": {
+        followerId: "sender1",
+        followingId: "recipient1",
+        createdAt: PUSH_RECENT_ISO,
+      },
+    },
+  });
+  const followMake = () =>
+    follow.handler(pushRequest({ recipientUid: "recipient1", eventType: "follow" }), env);
+  assert.equal((await followMake()).status, 200);
+  assert.equal((await (await followMake()).json()).duplicate, true);
+  assert.equal(follow.captured.fcm.length, 1);
+  // Dedupe claim is a Firestore doc, not just isolate memory.
+  assert.equal(
+    [...follow.store.docs.keys()].some((p) => p.startsWith("worker_push_dedupe/")),
+    true
+  );
+
+  const accepted = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "friendships/recipient1_sender1": {
+        participantUids: ["recipient1", "sender1"],
+        requesterId: "recipient1",
+        recipientId: "sender1",
+        status: "accepted",
+        createdAt: PUSH_RECENT_ISO,
+        updatedAt: PUSH_RECENT_ISO,
+      },
+    },
+  });
+  const acceptedMake = () =>
+    accepted.handler(
+      pushRequest({ recipientUid: "recipient1", eventType: "friend_accepted" }),
+      env
+    );
+  assert.equal((await acceptedMake()).status, 200);
+  assert.equal((await (await acceptedMake()).json()).duplicate, true);
+  assert.equal(accepted.captured.fcm.length, 1);
+
+  const live = makePushHandler({
+    docs: {
+      ...PUSH_DOCS,
+      "live_streams/stream_9": { hostId: "sender1", status: "live" },
+      "follows/recipient1_sender1": {
+        followerId: "recipient1",
+        followingId: "sender1",
+        createdAt: PUSH_RECENT_ISO,
+      },
+    },
+  });
+  const liveMake = () =>
+    live.handler(
+      pushRequest({ recipientUid: "recipient1", eventType: "live", targetId: "stream_9" }),
+      env
+    );
+  assert.equal((await liveMake()).status, 200);
+  assert.equal((await (await liveMake()).json()).duplicate, true);
+  assert.equal(live.captured.fcm.length, 1);
 });
