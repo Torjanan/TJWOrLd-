@@ -22,9 +22,10 @@ jobs:
             # One multiline annotation (GitHub caps annotations per step, so
             # many ::error:: lines would crowd out the real failure).
             {
-              grep -E "^e: |error:|FAILED|What went wrong|Execution failed|Lint found|tests? (completed|failed)|^> Task" gradle-ci.log | head -40
+              grep -E "^e: |error:|FAILED|What went wrong|Execution failed|Lint found|tests? (completed|failed)" gradle-ci.log | head -15
               grep -h -A6 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -20
               grep -B2 -A4 "Error:" app/build/reports/lint-results-debug.txt 2>/dev/null | head -40
+              grep -A8 "What went wrong" gradle-ci.log | head -12
             } > ci-errors.txt
             if [ ! -s ci-errors.txt ]; then tail -40 gradle-ci.log > ci-errors.txt; fi
             msg=$(sed -e 's/%/%25/g' -e 's/\r/%0D/g' ci-errors.txt | awk '{printf "%s%%0A", $0}')

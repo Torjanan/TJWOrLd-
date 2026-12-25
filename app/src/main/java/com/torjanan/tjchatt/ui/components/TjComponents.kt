@@ -84,8 +84,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -618,10 +616,12 @@ fun TjSegmentedTabs(
 }
 
 /**
- * Drawn flower for a [HeartReaction] (Abdul's flower like): five petals in
- * the reaction colour around a creamy centre. Drawn instead of an emoji so
- * the black flower exists and every colour stays exact on any backdrop.
- * [muted] renders the unselected outline-style flower.
+ * Abdul's rose for a [HeartReaction]: the dew-covered pink rose from his
+ * photo, background removed, recoloured per reaction (black / pink /
+ * yellow / bandaged with cream stripe / broken wilting maroon). Real
+ * photo asset (512px WebP) so the beauty, petal layers and dew drops stay
+ * sharp from picker size down to the small like button. [muted] is the
+ * pale unselected rose.
  */
 @Composable
 fun FlowerReactionIcon(
@@ -629,47 +629,20 @@ fun FlowerReactionIcon(
     modifier: Modifier = Modifier,
     muted: Boolean = false
 ) {
-    val petal = if (muted) Color(0xFF9A94B8) else Color(reaction.petalColorHex)
-    val centre = if (muted) Color(0xFFCFC9E6) else Color(reaction.centerColorHex)
-    Canvas(modifier = modifier.semantics { contentDescription = reaction.label }) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val petalW = size.width * 0.42f
-        val petalH = size.height * 0.52f
-        for (i in 0 until 5) {
-            rotate(degrees = i * 72f, pivot = Offset(cx, cy)) {
-                // Broken flower: two petals droop darker, like a wilting bloom.
-                val shade = if (!muted && reaction == HeartReaction.BROKEN && i >= 3) {
-                    petal.copy(alpha = 0.55f)
-                } else {
-                    petal
-                }
-                drawOval(
-                    color = shade,
-                    topLeft = Offset(cx - petalW / 2f, cy - petalH),
-                    size = Size(petalW, petalH)
-                )
-                drawOval(
-                    color = Color.White.copy(alpha = if (muted) 0.25f else 0.35f),
-                    topLeft = Offset(cx - petalW / 2f, cy - petalH),
-                    size = Size(petalW, petalH),
-                    style = Stroke(width = size.width * 0.03f)
-                )
-            }
-        }
-        drawCircle(color = centre, radius = size.width * 0.20f, center = Offset(cx, cy))
-        if (!muted && reaction == HeartReaction.BANDAGED) {
-            // Creamy bandage stripe across the centre.
-            rotate(degrees = -35f, pivot = Offset(cx, cy)) {
-                drawRoundRect(
-                    color = Color(0xFFFFE8C9),
-                    topLeft = Offset(cx - size.width * 0.20f, cy - size.height * 0.07f),
-                    size = Size(size.width * 0.40f, size.height * 0.14f),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.07f)
-                )
-            }
-        }
+    val resId = when {
+        muted -> R.drawable.rose_muted
+        reaction == HeartReaction.BLACK -> R.drawable.rose_black
+        reaction == HeartReaction.RED -> R.drawable.rose_pink
+        reaction == HeartReaction.YELLOW -> R.drawable.rose_yellow
+        reaction == HeartReaction.BANDAGED -> R.drawable.rose_bandaged
+        else -> R.drawable.rose_broken
     }
+    Image(
+        painter = painterResource(resId),
+        contentDescription = reaction.label,
+        contentScale = ContentScale.Fit,
+        modifier = modifier
+    )
 }
 
 /**
@@ -718,7 +691,7 @@ fun HeartReactionButton(
                     FlowerReactionIcon(
                         reaction = current ?: HeartReaction.RED,
                         muted = current == null,
-                        modifier = Modifier.size(28.dp).scale(scale)
+                        modifier = Modifier.size(34.dp).scale(scale)
                     )
                 }
                 Text(
@@ -737,7 +710,7 @@ fun HeartReactionButton(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         breakdown.take(3).forEach { (reaction, n) ->
-                            FlowerReactionIcon(reaction, Modifier.size(13.dp))
+                            FlowerReactionIcon(reaction, Modifier.size(16.dp))
                             Text(
                                 text = "$n",
                                 style = MaterialTheme.typography.labelSmall,
@@ -781,7 +754,7 @@ fun HeartReactionButton(
                     FlowerReactionIcon(
                         reaction = current ?: HeartReaction.RED,
                         muted = current == null,
-                        modifier = Modifier.size(20.dp).scale(scale)
+                        modifier = Modifier.size(24.dp).scale(scale)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -798,7 +771,7 @@ fun HeartReactionButton(
                     if (breakdown.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         breakdown.take(3).forEach { (reaction, n) ->
-                            FlowerReactionIcon(reaction, Modifier.size(14.dp))
+                            FlowerReactionIcon(reaction, Modifier.size(17.dp))
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = "$n",
@@ -841,7 +814,7 @@ fun HeartReactionButton(
                             .testTag("heart_option_${reaction.key}")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            FlowerReactionIcon(reaction, Modifier.size(32.dp))
+                            FlowerReactionIcon(reaction, Modifier.size(38.dp))
                         }
                     }
                 }
