@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Pink rose foreground, kept inside the 66dp adaptive-icon safe zone
+     so circle/squircle masks never crop the petals. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/tj_brand_icon"
+        android:width="64dp"
+        android:height="50dp"
+        android:drawable="@drawable/rose_pink"
         android:gravity="center" />
 </layer-list>
