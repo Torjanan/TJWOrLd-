@@ -15,6 +15,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -185,8 +186,9 @@ class CloudinaryUploadClient(
             call.execute().use { response ->
                 val bodyText = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    throw IllegalStateException(
-                        mapHttpFailure(response.code, bodyText, stage = "upload")
+                    throw CloudinaryHttpException(
+                        statusCode = response.code,
+                        message = mapHttpFailure(response.code, bodyText, stage = "upload")
                     )
                 }
                 parseCloudinaryUploadResponse(bodyText)
@@ -267,8 +269,9 @@ class CloudinaryUploadClient(
             call.execute().use { response ->
                 val bodyText = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
-                    throw IllegalStateException(
-                        mapHttpFailure(response.code, bodyText, stage = "upload")
+                    throw CloudinaryHttpException(
+                        statusCode = response.code,
+                        message = mapHttpFailure(response.code, bodyText, stage = "upload")
                     )
                 }
                 parseCloudinaryUploadResponse(bodyText)
@@ -276,6 +279,73 @@ class CloudinaryUploadClient(
         } finally {
             onCallCreated(null)
         }
+    }
+
+
+    /**
+     * Upload with retry on transient network failure (SSL handshake timeout,
+     * connection reset, socket timeout — seen on Abdul's phone 2026-12-25).
+     * Security: every attempt fetches a FRESH signed grant from the Worker;
+     * a signature is never reused across retries. Backoff 1.5s then 4s,
+     * max 3 attempts. Final network failure becomes a friendly Roman Urdu
+     * message instead of the raw SSL error.
+     */
+    suspend fun uploadContentUriWithFreshGrant(
+        context: Context,
+        signGrant: suspend () -> CloudinaryUploadGrant,
+        contentUri: Uri,
+        fileName: String,
+        mimeType: String,
+        expectedSizeBytes: Long,
+        onCallCreated: (Call?) -> Unit = {},
+        onProgress: (VideoUploadState.Uploading) -> Unit = {}
+    ): CloudinaryUploadedAsset = retryUpload {
+        uploadContentUri(
+            context = context,
+            grant = signGrant(),
+            contentUri = contentUri,
+            fileName = fileName,
+            mimeType = mimeType,
+            expectedSizeBytes = expectedSizeBytes,
+            onCallCreated = onCallCreated,
+            onProgress = onProgress
+        )
+    }
+
+    suspend fun uploadBytesWithFreshGrant(
+        signGrant: suspend () -> CloudinaryUploadGrant,
+        bytes: ByteArray,
+        fileName: String,
+        mimeType: String,
+        onCallCreated: (Call?) -> Unit = {}
+    ): CloudinaryUploadedAsset = retryUpload {
+        uploadBytes(
+            grant = signGrant(),
+            bytes = bytes,
+            fileName = fileName,
+            mimeType = mimeType,
+            onCallCreated = onCallCreated
+        )
+    }
+
+    private suspend fun <T> retryUpload(block: suspend () -> T): T {
+        var lastError: Throwable? = null
+        for (attempt in 0 until MAX_UPLOAD_ATTEMPTS) {
+            try {
+                return block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                lastError = e
+                if (!isRetryableUploadError(e) || attempt == MAX_UPLOAD_ATTEMPTS - 1) break
+                delay(UPLOAD_RETRY_DELAYS_MS[attempt])
+            }
+        }
+        val err = lastError ?: IllegalStateException("Upload failed.")
+        if (err is IOException) {
+            throw IllegalStateException(friendlyNetworkErrorMessage(err), err)
+        }
+        throw err
     }
 
     /**
@@ -347,8 +417,14 @@ class CloudinaryUploadClient(
             "Photo exceeds the ${maxAllowed / (1024 * 1024)} MB upload limit."
         }
         val extension = if (mimeType.contains("png", ignoreCase = true)) "png" else "jpg"
-        return uploadBytes(
-            grant = grant,
+        return uploadBytesWithFreshGrant(
+            signGrant = {
+                requestImageUploadSignature(
+                    firebaseIdToken = firebaseIdToken,
+                    imageId = imageId,
+                    fileSizeBytes = bytes.size.toLong()
+                )
+            },
             bytes = bytes,
             fileName = "$imageId.$extension",
             mimeType = mimeType
@@ -461,6 +537,20 @@ class CloudinaryUploadClient(
 
     companion object {
         private const val TAG = "CloudinaryUploadClient"
+        internal const val MAX_UPLOAD_ATTEMPTS = 3
+        internal val UPLOAD_RETRY_DELAYS_MS = listOf(1_500L, 4_000L)
+
+        /** Transient network/server failures worth one more attempt. */
+        internal fun isRetryableUploadError(error: Throwable): Boolean = when (error) {
+            is CancellationException -> false
+            is CloudinaryHttpException -> error.statusCode == 408 || error.statusCode in 500..599
+            is IOException -> true
+            else -> false
+        }
+
+        internal fun friendlyNetworkErrorMessage(error: Throwable): String =
+            "Internet connection toot gaya, upload nahi ho saka. " +
+                "Net check kar ke dobara try karo."
 
         internal fun deriveWorkerBaseUrl(rawTurnEndpoint: String): String {
             val trimmed = rawTurnEndpoint.trim()

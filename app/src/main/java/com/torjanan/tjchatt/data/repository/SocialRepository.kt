@@ -837,7 +837,8 @@ class SocialRepository(
                     type = "like",
                     title = "New Like",
                     body = "$actorName reacted ${target!!.emoji} to your post",
-                    targetId = itemId
+                    targetId = itemId,
+                    eventId = itemId
                 )
             }
             Result.success(Unit)
@@ -962,7 +963,8 @@ class SocialRepository(
                     type = "comment",
                     title = "New Comment",
                     body = "${author.displayName} commented: ${trimmed.take(80)}",
-                    targetId = post.id
+                    targetId = post.id,
+                    eventId = commentId
                 )
             }
             Result.success(Unit)
@@ -1125,18 +1127,6 @@ class SocialRepository(
                     stageLabel = if (hd) "Authorizing HD Story..." else "Authorizing Story upload..."
                 )
             )
-            val videoGrant = withRefreshedTokenOn401(
-                initialToken = cachedIdToken,
-                onTokenResolved = { cachedIdToken = it }
-            ) { activeToken ->
-                cloudinaryClient.requestUploadSignature(
-                    firebaseIdToken = activeToken,
-                    videoId = storyId,
-                    resourceType = "video",
-                    fileSizeBytes = metadata.fileSizeBytes
-                )
-            }
-
             onProgress(
                 VideoUploadState.Uploading(
                     progress = 0.08f,
@@ -1145,9 +1135,21 @@ class SocialRepository(
                     stageLabel = if (hd) "Uploading HD Story video..." else "Uploading Story video..."
                 )
             )
-            val videoAsset = cloudinaryClient.uploadContentUri(
+            val videoAsset = cloudinaryClient.uploadContentUriWithFreshGrant(
                 context = context.applicationContext,
-                grant = videoGrant,
+                signGrant = {
+                    withRefreshedTokenOn401(
+                        initialToken = cachedIdToken,
+                        onTokenResolved = { cachedIdToken = it }
+                    ) { activeToken ->
+                        cloudinaryClient.requestUploadSignature(
+                            firebaseIdToken = activeToken,
+                            videoId = storyId,
+                            resourceType = "video",
+                            fileSizeBytes = metadata.fileSizeBytes
+                        )
+                    }
+                },
                 contentUri = videoUri,
                 fileName = "video.${metadata.fileExtension}",
                 mimeType = metadata.mimeType,
@@ -1391,7 +1393,8 @@ class SocialRepository(
                 type = "friend_request",
                 title = "Friend Request",
                 body = "${me.displayName} sent you a friend request",
-                targetId = uid
+                targetId = uid,
+                eventId = friendshipId
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1419,7 +1422,8 @@ class SocialRepository(
                 type = "friend_accepted",
                 title = "Request Accepted",
                 body = "$myName accepted your friend request",
-                targetId = uid
+                targetId = uid,
+                eventId = listOf(uid, friendship.requesterId).sorted().joinToString("_")
             )
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1494,9 +1498,13 @@ class SocialRepository(
         type: String,
         title: String,
         body: String,
-        targetId: String = ""
+        targetId: String = "",
+        eventId: String = ""
     ): Result<Unit> {
-        val notifId = "notif_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        // S3: deterministic id per real event — one notification per event,
+        // rules verify the event doc exists and matches sender/recipient.
+        val notifId = if (eventId.isNotBlank()) "n_${type}_$eventId".take(128)
+            else "notif_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "users/$recipientId/notifications/$notifId"
         return try {
             val uid = requireUserId()
@@ -1513,6 +1521,9 @@ class SocialRepository(
             )
             if (targetId.isNotBlank()) {
                 payload["targetId"] = targetId.take(128)
+            }
+            if (eventId.isNotBlank()) {
+                payload["eventId"] = eventId.take(128)
             }
             db.collection("users").document(recipientId)
                 .collection("notifications").document(notifId)

@@ -213,20 +213,21 @@ class VideoFeedRepository(
             val videoAsset = coroutineScope {
                 val customThumbDeferred = if (customThumbnailBytes != null && customThumbnailBytes.isNotEmpty()) {
                     async {
-                        val thumbGrant = withRefreshedTokenOn401(
-                            initialToken = cachedIdToken,
-                            onTokenResolved = { cachedIdToken = it }
-                        ) { activeToken ->
-                            cloudinaryClient.requestUploadSignature(
-                                firebaseIdToken = activeToken,
-                                videoId = videoId,
-                                resourceType = "image",
-                                fileSizeBytes = customThumbnailBytes.size.toLong()
-                            )
-                        }
                         var registeredThumbCall: Call? = null
-                        cloudinaryClient.uploadBytes(
-                            grant = thumbGrant,
+                        cloudinaryClient.uploadBytesWithFreshGrant(
+                            signGrant = {
+                                withRefreshedTokenOn401(
+                                    initialToken = cachedIdToken,
+                                    onTokenResolved = { cachedIdToken = it }
+                                ) { activeToken ->
+                                    cloudinaryClient.requestUploadSignature(
+                                        firebaseIdToken = activeToken,
+                                        videoId = videoId,
+                                        resourceType = "image",
+                                        fileSizeBytes = customThumbnailBytes.size.toLong()
+                                    )
+                                }
+                            },
                             bytes = customThumbnailBytes,
                             fileName = "thumbnail.jpg",
                             mimeType = "image/jpeg",
@@ -244,18 +245,6 @@ class VideoFeedRepository(
                     null
                 }
 
-                val videoGrant = withRefreshedTokenOn401(
-                    initialToken = cachedIdToken,
-                    onTokenResolved = { cachedIdToken = it }
-                ) { activeToken ->
-                    cloudinaryClient.requestUploadSignature(
-                        firebaseIdToken = activeToken,
-                        videoId = videoId,
-                        resourceType = "video",
-                        fileSizeBytes = metadata.fileSizeBytes
-                    )
-                }
-
                 onProgress(
                     VideoUploadState.Uploading(
                         progress = 0.08f,
@@ -265,9 +254,21 @@ class VideoFeedRepository(
                     )
                 )
                 var registeredVideoCall: Call? = null
-                val uploadedVideo = cloudinaryClient.uploadContentUri(
+                val uploadedVideo = cloudinaryClient.uploadContentUriWithFreshGrant(
                     context = context.applicationContext,
-                    grant = videoGrant,
+                    signGrant = {
+                        withRefreshedTokenOn401(
+                            initialToken = cachedIdToken,
+                            onTokenResolved = { cachedIdToken = it }
+                        ) { activeToken ->
+                            cloudinaryClient.requestUploadSignature(
+                                firebaseIdToken = activeToken,
+                                videoId = videoId,
+                                resourceType = "video",
+                                fileSizeBytes = metadata.fileSizeBytes
+                            )
+                        }
+                    },
                     contentUri = videoUri,
                     fileName = "video.${metadata.fileExtension}",
                     mimeType = metadata.mimeType,
@@ -428,7 +429,8 @@ class VideoFeedRepository(
                     type = "video_like",
                     title = "Video Liked",
                     body = "$actorName reacted ${target!!.emoji} to your video \"${item.caption.take(40)}\"",
-                    targetId = itemId
+                    targetId = itemId,
+                    eventId = itemId
                 )
             }
             Result.success(Unit)
@@ -485,7 +487,8 @@ class VideoFeedRepository(
                     type = "video_comment",
                     title = "New Video Comment",
                     body = "${author.displayName} commented on your video: ${trimmed.take(70)}",
-                    targetId = video.id
+                    targetId = video.id,
+                    eventId = commentId
                 )
             }
             Result.success(Unit)

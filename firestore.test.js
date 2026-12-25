@@ -1869,3 +1869,70 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
       .update({ viewerCount: 99, peakViewerCount: 99, updatedAt: serverTs() })
   );
 });
+
+test("S2 identity lock: copied name/handle/avatar on create fails", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("public_profiles").doc(ALICE_UID)
+      .set({ ...profilePayload(ALICE_UID, "Alice Khan", "@alice"), createdAt: new Date(), updatedAt: new Date() });
+    await db.collection("public_profiles").doc(BOB_UID)
+      .set({ ...profilePayload(BOB_UID, "Bob", "@bob"), createdAt: new Date(), updatedAt: new Date() });
+  });
+  const post = (name, handle, extra = {}) => ({
+    authorId: BOB_UID, authorName: name, authorHandle: handle, content: "hi",
+    visibility: "public", likesCount: 0, commentsCount: 0, sharesCount: 0,
+    createdAt: serverTs(), updatedAt: serverTs(), ...extra,
+  });
+  // Bob posting as Alice (copied name+handle) fails; own identity succeeds.
+  await assertFails(bobDb.collection("posts").doc("post_fake").set(post("Alice Khan", "@alice")));
+  await assertFails(bobDb.collection("posts").doc("post_fake2")
+    .set(post("Bob", "@bob", { authorAvatarUrl: "https://example.com/alice.jpg" })));
+  await assertSucceeds(bobDb.collection("posts").doc("post_real").set(post("Bob", "@bob")));
+  // No profile at all: create fails.
+  await assertFails(charlieDb.collection("posts").doc("post_noprofile").set({
+    ...post("Charlie", "@charlie"), authorId: CHARLIE_UID,
+  }));
+});
+
+test("S3 notification lock: fake/repeat notification fails, real event succeeds once", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("public_profiles").doc(ALICE_UID)
+      .set({ ...profilePayload(ALICE_UID, "Alice Khan", "@alice"), createdAt: new Date(), updatedAt: new Date() });
+    await db.collection("public_profiles").doc(BOB_UID)
+      .set({ ...profilePayload(BOB_UID, "Bob", "@bob"), createdAt: new Date(), updatedAt: new Date() });
+    await db.collection("posts").doc("post_s3").set({
+      authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+      content: "hi", visibility: "public", likesCount: 1, commentsCount: 0,
+      sharesCount: 0, createdAt: new Date(), updatedAt: new Date(),
+    });
+  });
+  const notif = (extra = {}) => ({
+    recipientId: ALICE_UID, senderId: BOB_UID, senderName: "Bob", type: "like",
+    title: "New Like", body: "Bob reacted to your post", targetId: "post_s3",
+    eventId: "post_s3", read: false, createdAt: serverTs(), ...extra,
+  });
+  const ref = bobDb.collection("users").doc(ALICE_UID).collection("notifications");
+  // No liked doc yet: fake like notification fails.
+  await assertFails(ref.doc("n_like_post_s3").set(notif()));
+  // Wrong deterministic id fails even with event fields.
+  await assertFails(ref.doc("notif_random").set(notif()));
+  // Real like, then notification succeeds exactly once.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(BOB_UID)
+      .collection("liked_posts").doc("post_s3")
+      .set({ postId: "post_s3", reaction: "red", createdAt: new Date() });
+  });
+  await assertSucceeds(ref.doc("n_like_post_s3").set(notif()));
+  await assertFails(ref.doc("n_like_post_s3").set(notif()));
+  // Fake incoming-call notification (no ringing call doc) fails.
+  await assertFails(ref.doc("n_call_call_fake").set(notif({
+    type: "call", title: "Incoming Voice Call", body: "Bob is calling you",
+    targetId: BOB_UID, eventId: "call_fake",
+  })));
+});

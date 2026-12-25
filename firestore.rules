@@ -206,6 +206,23 @@ service cloud.firestore {
              list.join(',').size() <= maxSize * 129;
     }
 
+
+    // S2 impersonation lock: any denormalized name/handle/avatar written on
+    // create must equal that user's real public_profiles doc. Empty handle/
+    // avatar means the field is absent on this doc type. No profile = no
+    // create, so nobody can post/comment/message as someone else.
+    function profileIdentityMatches(uid, name, handle, avatar) {
+      let profilePath = /databases/$(database)/documents/public_profiles/$(uid);
+      return exists(profilePath) &&
+             get(profilePath).data.displayName == name &&
+             (handle == '' || get(profilePath).data.handle == handle) &&
+             (avatar == '' || get(profilePath).data.get('avatarUrl', '') == avatar);
+    }
+
+    function ownIdentityMatches(name, handle, avatar) {
+      return profileIdentityMatches(request.auth.uid, name, handle, avatar);
+    }
+
     // --- Validation Helpers ---
 
     function isValidPublicProfile(data) {
@@ -379,6 +396,7 @@ service cloud.firestore {
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 240 &&
              (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+             (!('eventId' in data) || (data.eventId is string && data.eventId.size() >= 1 && data.eventId.size() <= 128)) &&
              data.read is bool &&
              isValidTimestamp(data.createdAt);
     }
@@ -752,44 +770,73 @@ service cloud.firestore {
                         (incoming().type == 'call' && incoming().title in ['Incoming Voice Call', 'Incoming Video Call']) ||
                         (incoming().type == 'live_started' && incoming().title.matches('^.{1,80} is LIVE now$')) ||
                         (incoming().type == 'live_cohost' && incoming().title == "You're co-hosting LIVE!")) &&
-                       ((((incoming().type in ['like', 'comment']) && 'targetId' in incoming() &&
+                       // S3: notification tied to a real event doc, one
+                       // deterministic doc id per event (no fake/repeat).
+                       ('eventId' in incoming() && 'targetId' in incoming() &&
+                        notificationId == 'n_' + incoming().type + '_' + incoming().eventId &&
+                        ((incoming().type == 'like' && incoming().eventId == incoming().targetId &&
                           exists(/databases/$(database)/documents/posts/$(incoming().targetId)) &&
-                          get(/databases/$(database)/documents/posts/$(incoming().targetId)).data.authorId == incoming().recipientId) ||
-                         ((incoming().type in ['video_like', 'video_comment']) && 'targetId' in incoming() &&
+                          get(/databases/$(database)/documents/posts/$(incoming().targetId)).data.authorId == incoming().recipientId &&
+                          exists(/databases/$(database)/documents/users/$(incoming().senderId)/liked_posts/$(incoming().targetId))) ||
+                         (incoming().type == 'comment' &&
+                          exists(/databases/$(database)/documents/posts/$(incoming().targetId)) &&
+                          get(/databases/$(database)/documents/posts/$(incoming().targetId)).data.authorId == incoming().recipientId &&
+                          exists(/databases/$(database)/documents/posts/$(incoming().targetId)/comments/$(incoming().eventId)) &&
+                          get(/databases/$(database)/documents/posts/$(incoming().targetId)/comments/$(incoming().eventId)).data.authorId == incoming().senderId) ||
+                         (incoming().type == 'video_like' && incoming().eventId == incoming().targetId &&
                           exists(/databases/$(database)/documents/videos/$(incoming().targetId)) &&
-                          get(/databases/$(database)/documents/videos/$(incoming().targetId)).data.authorId == incoming().recipientId) ||
-                         ((incoming().type in ['reel_like', 'reel_comment']) && 'targetId' in incoming() &&
+                          get(/databases/$(database)/documents/videos/$(incoming().targetId)).data.authorId == incoming().recipientId &&
+                          exists(/databases/$(database)/documents/users/$(incoming().senderId)/liked_videos/$(incoming().targetId))) ||
+                         (incoming().type == 'video_comment' &&
+                          exists(/databases/$(database)/documents/videos/$(incoming().targetId)) &&
+                          get(/databases/$(database)/documents/videos/$(incoming().targetId)).data.authorId == incoming().recipientId &&
+                          exists(/databases/$(database)/documents/videos/$(incoming().targetId)/comments/$(incoming().eventId)) &&
+                          get(/databases/$(database)/documents/videos/$(incoming().targetId)/comments/$(incoming().eventId)).data.authorId == incoming().senderId) ||
+                         (incoming().type == 'reel_like' && incoming().eventId == incoming().targetId &&
                           exists(/databases/$(database)/documents/reels/$(incoming().targetId)) &&
-                          get(/databases/$(database)/documents/reels/$(incoming().targetId)).data.authorId == incoming().recipientId) ||
-                         (incoming().type == 'message' && 'targetId' in incoming() &&
-                          exists(/databases/$(database)/documents/conversations/$(incoming().targetId)) &&
-                          incoming().senderId in get(/databases/$(database)/documents/conversations/$(incoming().targetId)).data.participantUids &&
-                          incoming().recipientId in get(/databases/$(database)/documents/conversations/$(incoming().targetId)).data.participantUids) ||
+                          get(/databases/$(database)/documents/reels/$(incoming().targetId)).data.authorId == incoming().recipientId &&
+                          exists(/databases/$(database)/documents/users/$(incoming().senderId)/liked_reels/$(incoming().targetId))) ||
+                         (incoming().type == 'reel_comment' &&
+                          exists(/databases/$(database)/documents/reels/$(incoming().targetId)) &&
+                          get(/databases/$(database)/documents/reels/$(incoming().targetId)).data.authorId == incoming().recipientId &&
+                          exists(/databases/$(database)/documents/reels/$(incoming().targetId)/comments/$(incoming().eventId)) &&
+                          get(/databases/$(database)/documents/reels/$(incoming().targetId)/comments/$(incoming().eventId)).data.authorId == incoming().senderId) ||
+                         (incoming().type == 'message' &&
+                          exists(/databases/$(database)/documents/conversations/$(incoming().targetId)/messages/$(incoming().eventId)) &&
+                          get(/databases/$(database)/documents/conversations/$(incoming().targetId)/messages/$(incoming().eventId)).data.senderId == incoming().senderId &&
+                          incoming().recipientId in get(/databases/$(database)/documents/conversations/$(incoming().targetId)/messages/$(incoming().eventId)).data.participantUids) ||
+                         (incoming().type == 'call' && incoming().targetId == incoming().senderId &&
+                          exists(/databases/$(database)/documents/calls/$(incoming().eventId)) &&
+                          get(/databases/$(database)/documents/calls/$(incoming().eventId)).data.callerId == incoming().senderId &&
+                          get(/databases/$(database)/documents/calls/$(incoming().eventId)).data.calleeId == incoming().recipientId &&
+                          get(/databases/$(database)/documents/calls/$(incoming().eventId)).data.status == 'ringing') ||
                          (incoming().type == 'friend_request' && incoming().targetId == incoming().senderId &&
-                          ((exists(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)) &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.requesterId == incoming().senderId &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.recipientId == incoming().recipientId &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.status == 'pending') ||
-                           (exists(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)) &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.requesterId == incoming().senderId &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.recipientId == incoming().recipientId &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.status == 'pending'))) ||
+                          exists(/databases/$(database)/documents/friendships/$(incoming().eventId)) &&
+                          get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.requesterId == incoming().senderId &&
+                          get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.recipientId == incoming().recipientId &&
+                          get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.status == 'pending') ||
                          (incoming().type == 'friend_accepted' && incoming().targetId == incoming().senderId &&
-                          ((exists(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)) &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.requesterId == incoming().recipientId &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.recipientId == incoming().senderId &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.status == 'accepted') ||
-                           (exists(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)) &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.requesterId == incoming().recipientId &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.recipientId == incoming().senderId &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.status == 'accepted'))) ||
-                         (incoming().type == 'call' && incoming().targetId == incoming().senderId) ||
-                         (incoming().type in ['live_started', 'live_cohost'] && 'targetId' in incoming() &&
+                          exists(/databases/$(database)/documents/friendships/$(incoming().eventId)) &&
+                          get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.requesterId == incoming().recipientId &&
+                          get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.recipientId == incoming().senderId &&
+                          get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.status == 'accepted') ||
+                         (incoming().type == 'live_started' && incoming().eventId == incoming().targetId &&
                           exists(/databases/$(database)/documents/live_streams/$(incoming().targetId)) &&
                           get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.hostId == incoming().senderId &&
-                          get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.status == 'live'))) &&
+                          get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.status == 'live' &&
+                          (exists(/databases/$(database)/documents/follows/$(incoming().recipientId + '_' + incoming().senderId)) ||
+                           (exists(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)) &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.status == 'accepted') ||
+                           (exists(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)) &&
+                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.status == 'accepted'))) ||
+                         (incoming().type == 'live_cohost' && incoming().eventId == incoming().targetId &&
+                          exists(/databases/$(database)/documents/live_streams/$(incoming().targetId)) &&
+                          get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.hostId == incoming().senderId &&
+                          existsAfter(/databases/$(database)/documents/live_streams/$(incoming().targetId)/guest_requests/$(incoming().recipientId)) &&
+                          getAfter(/databases/$(database)/documents/live_streams/$(incoming().targetId)/guest_requests/$(incoming().recipientId)).data.status == 'accepted'))) &&
                        incoming().keys().hasAll(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'read', 'createdAt']) &&
-                       incoming().keys().hasOnly(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'targetId', 'read', 'createdAt']) &&
+                       incoming().keys().hasOnly(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'targetId', 'eventId', 'read', 'createdAt']) &&
+                       ownIdentityMatches(incoming().senderName, '', '') &&
                        isValidNotification(incoming());
 
       allow update: if isSignedIn() && isValidId(notificationId) &&
@@ -831,6 +878,7 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'content', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoUrl', 'photoBase64', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
+                       ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidPost(incoming());
 
       allow update: if isSignedIn() && isValidId(postId) &&
@@ -862,6 +910,7 @@ service cloud.firestore {
                          incoming().keys().hasAll(['postId', 'postVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          incoming().createdAt == request.time &&
                          incoming().keys().hasOnly(['postId', 'postVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidComment(incoming()) &&
                          exists(/databases/$(database)/documents/posts/$(postId)) &&
                          // Counter must move with the comment, tied to this id.
@@ -905,6 +954,7 @@ service cloud.firestore {
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'description', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
+                       ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidVideoPost(incoming());
 
       allow update: if isSignedIn() && isValidId(videoId) &&
@@ -940,6 +990,7 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['videoId', 'videoVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          incoming().keys().hasOnly(['videoId', 'videoVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidVideoComment(incoming()) &&
                          exists(/databases/$(database)/documents/videos/$(videoId)) &&
                          getAfter(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount ==
@@ -982,6 +1033,7 @@ service cloud.firestore {
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
+                       ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidReel(incoming());
 
       allow update: if isSignedIn() && isValidId(reelId) &&
@@ -1017,6 +1069,7 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['reelId', 'reelVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          incoming().keys().hasOnly(['reelId', 'reelVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidReelComment(incoming()) &&
                          exists(/databases/$(database)/documents/reels/$(reelId)) &&
                          getAfter(/databases/$(database)/documents/reels/$(reelId)).data.commentsCount ==
@@ -1060,6 +1113,7 @@ service cloud.firestore {
                          'photoUrl', 'photoBase64', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath',
                          'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'viewersCount', 'createdAt'
                        ]) &&
+                       ownIdentityMatches(incoming().authorName, '', incoming().get('authorAvatarUrl', '')) &&
                        isValidStory(incoming());
 
       // viewersCount +1 only for a non-author viewer of an unexpired
@@ -1124,6 +1178,8 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['participantUids', 'requesterId', 'requesterName', 'requesterHandle', 'recipientId', 'recipientName', 'recipientHandle', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['participantUids', 'requesterId', 'requesterName', 'requesterHandle', 'recipientId', 'recipientName', 'recipientHandle', 'status', 'createdAt', 'updatedAt']) &&
+                       ownIdentityMatches(incoming().requesterName, incoming().requesterHandle, '') &&
+                       profileIdentityMatches(incoming().recipientId, incoming().recipientName, incoming().recipientHandle, '') &&
                        isValidFriendship(incoming());
 
       allow update: if isSignedIn() && isValidId(friendshipId) &&
@@ -1182,6 +1238,7 @@ service cloud.firestore {
                          request.auth.uid in incoming().participantUids &&
                          incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'participantUids', 'createdAt']) &&
                          incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'createdAt']) &&
+                         ownIdentityMatches(incoming().senderName, '', '') &&
                          isValidMessage(incoming()) &&
                          incoming().participantUids == get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids &&
                          (incoming().participantUids.size() != 2 ||
@@ -1219,6 +1276,8 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['callerId', 'callerName', 'calleeId', 'calleeName', 'participantUids', 'callType', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['callerId', 'callerName', 'calleeId', 'calleeName', 'participantUids', 'callType', 'status', 'offerSdp', 'answerSdp', 'createdAt', 'updatedAt']) &&
+                       ownIdentityMatches(incoming().callerName, '', '') &&
+                       profileIdentityMatches(incoming().calleeId, incoming().calleeName, '', '') &&
                        isValidCall(incoming());
 
       allow update: if isSignedIn() && isValidId(callId) &&
@@ -1272,6 +1331,8 @@ service cloud.firestore {
                        !(exists(/databases/$(database)/documents/users/$(incoming().followingId)/private/account)
                          ? request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().followingId)/private/account).data.get('blockedUserIds', [])
                          : false) &&
+                       ownIdentityMatches(incoming().followerName, '', '') &&
+                       profileIdentityMatches(incoming().followingId, incoming().followingName, '', '') &&
                        isValidFollow(incoming());
 
       allow delete: if isSignedIn() && isValidId(followId) && existing().followerId == request.auth.uid;
@@ -1312,6 +1373,7 @@ service cloud.firestore {
                        ]) &&
                        incoming().createdAt == request.time &&
                        incoming().updatedAt == request.time &&
+                       ownIdentityMatches(incoming().hostName, incoming().hostHandle, incoming().get('hostAvatarUrl', '')) &&
                        isValidLiveStream(incoming());
 
       allow update: if isSignedIn() && isValidId(streamId) &&
@@ -1369,6 +1431,7 @@ service cloud.firestore {
                          incoming().streamId == streamId &&
                          incoming().keys().hasAll(['streamId', 'streamVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'commentType', 'createdAt']) &&
                          incoming().keys().hasOnly(['streamId', 'streamVisibility', 'authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'text', 'commentType', 'giftName', 'giftCoins', 'createdAt']) &&
+                         ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                          isValidLiveComment(incoming()) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
                          get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
@@ -1409,6 +1472,7 @@ service cloud.firestore {
                          incoming().status == 'pending' &&
                          incoming().keys().hasAll(['streamId', 'streamVisibility', 'hostId', 'requesterId', 'requesterName', 'requesterHandle', 'status', 'micMuted', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['streamId', 'streamVisibility', 'hostId', 'requesterId', 'requesterName', 'requesterHandle', 'requesterAvatarUrl', 'status', 'micMuted', 'offerSdp', 'answerSdp', 'createdAt', 'updatedAt']) &&
+                         ownIdentityMatches(incoming().requesterName, incoming().requesterHandle, incoming().get('requesterAvatarUrl', '')) &&
                          isValidLiveGuestRequest(incoming()) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
                          get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
@@ -1448,6 +1512,7 @@ service cloud.firestore {
                                  incoming().streamId == streamId &&
                                  incoming().keys().hasAll(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'joinedAt', 'lastActiveAt']) &&
                                  incoming().keys().hasOnly(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
+                                 ownIdentityMatches(incoming().displayName, incoming().handle, incoming().get('avatarUrl', '')) &&
                                  isValidLiveViewer(incoming());
 
         allow delete: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) && (

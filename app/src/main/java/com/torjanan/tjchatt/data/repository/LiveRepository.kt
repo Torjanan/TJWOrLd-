@@ -300,7 +300,7 @@ class LiveRepository(
 
             val batch = db.batch()
             targets.forEach { recipientId ->
-                val notifId = "live_${streamId}_${recipientId.take(16)}"
+                val notifId = "n_live_started_$streamId"
                 val ref = db.collection("users").document(recipientId)
                     .collection("notifications").document(notifId)
                 batch.set(
@@ -313,6 +313,7 @@ class LiveRepository(
                         "title" to "$hostName is LIVE now".take(100),
                         "body" to streamTitle.take(240),
                         "targetId" to streamId,
+                        "eventId" to streamId,
                         "read" to false,
                         "createdAt" to FieldValue.serverTimestamp()
                     )
@@ -770,7 +771,7 @@ class LiveRepository(
                 )
             )
             if (accept) {
-                val notifId = "cohost_${stream.id.take(16)}_${request.requesterId.take(16)}"
+                val notifId = "n_live_cohost_${stream.id}"
                 batch.set(
                     db.collection("users").document(request.requesterId)
                         .collection("notifications").document(notifId),
@@ -782,6 +783,7 @@ class LiveRepository(
                         "title" to "You're co-hosting LIVE!".take(100),
                         "body" to "${stream.hostName} accepted your guest request".take(240),
                         "targetId" to stream.id,
+                        "eventId" to stream.id,
                         "read" to false,
                         "createdAt" to FieldValue.serverTimestamp()
                     )

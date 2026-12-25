@@ -336,7 +336,8 @@ class ChatAndCallRepository(
                         type = "message",
                         title = "New Message",
                         body = "$senderName: ${preview.take(80)}",
-                        targetId = convId
+                        targetId = convId,
+                        eventId = msgId
                     )
                 }
             }
@@ -384,27 +385,6 @@ class ChatAndCallRepository(
                 )
             )
 
-            val videoGrant = try {
-                cloudinaryClient.requestUploadSignature(
-                    firebaseIdToken = activeToken,
-                    videoId = mediaId,
-                    resourceType = "video",
-                    fileSizeBytes = metadata.fileSizeBytes
-                )
-            } catch (err: CloudinaryHttpException) {
-                if (err.statusCode != 401) throw err
-                activeToken = user.getIdToken(true).await()?.token
-                    ?.takeIf { it.isNotBlank() }
-                    ?: throw err
-                cachedToken = activeToken
-                cloudinaryClient.requestUploadSignature(
-                    firebaseIdToken = activeToken,
-                    videoId = mediaId,
-                    resourceType = "video",
-                    fileSizeBytes = metadata.fileSizeBytes
-                )
-            }
-
             onProgress(
                 VideoUploadState.Uploading(
                     progress = 0.1f,
@@ -414,9 +394,31 @@ class ChatAndCallRepository(
                 )
             )
 
-            val uploadedAsset = cloudinaryClient.uploadContentUri(
+
+            val uploadedAsset = cloudinaryClient.uploadContentUriWithFreshGrant(
                 context = context.applicationContext,
-                grant = videoGrant,
+                signGrant = {
+                    try {
+                        cloudinaryClient.requestUploadSignature(
+                            firebaseIdToken = activeToken,
+                            videoId = mediaId,
+                            resourceType = "video",
+                            fileSizeBytes = metadata.fileSizeBytes
+                        )
+                    } catch (err: CloudinaryHttpException) {
+                        if (err.statusCode != 401) throw err
+                        activeToken = user.getIdToken(true).await()?.token
+                            ?.takeIf { it.isNotBlank() }
+                            ?: throw err
+                        cachedToken = activeToken
+                        cloudinaryClient.requestUploadSignature(
+                            firebaseIdToken = activeToken,
+                            videoId = mediaId,
+                            resourceType = "video",
+                            fileSizeBytes = metadata.fileSizeBytes
+                        )
+                    }
+                },
                 contentUri = videoUri,
                 fileName = "video.${metadata.fileExtension}",
                 mimeType = metadata.mimeType,
@@ -618,7 +620,8 @@ class ChatAndCallRepository(
                 type = "call",
                 title = if (callType == "video") "Incoming Video Call" else "Incoming Voice Call",
                 body = "$callerName is calling you",
-                targetId = uid
+                targetId = uid,
+                eventId = callId
             )
             Result.success(callId)
         } catch (e: CancellationException) {
