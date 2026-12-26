@@ -18,6 +18,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -182,18 +186,18 @@ fun PrivacyChoiceSection(
  * someone else's content. Tightening takes effect immediately,
  * including for existing comments (rules read the live parent).
  */
-@androidx.compose.runtime.Composable
+@Composable
 fun ChangePrivacyDialog(
     initialVisibility: String,
     initialAllowShare: Boolean,
     onDismiss: () -> Unit,
     onSave: (visibility: String, allowShare: Boolean) -> Unit
 ) {
-    var visibility by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf(ContentVisibility.normalize(initialVisibility))
+    var visibility by remember {
+        mutableStateOf(ContentVisibility.normalize(initialVisibility))
     }
-    var allowShare by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf(initialAllowShare)
+    var allowShare by remember {
+        mutableStateOf(initialAllowShare)
     }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
