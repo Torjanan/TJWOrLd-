@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.navigation
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -86,6 +87,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -242,11 +247,11 @@ private data class BottomNavTab(
 )
 
 private val primaryTabs = listOf(
-    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.Home, Icons.Outlined.Home, RoyalPurple, "nav_feed"),
-    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, RoyalPurple, "nav_inbox"),
+    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.Home, Icons.Outlined.Home, RoseDeep, "nav_feed"),
+    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, RoseDeep, "nav_inbox"),
     BottomNavTab(TjRoutes.LIVE_FEED, { it.tabLive }, Icons.Filled.Sensors, Icons.Outlined.Sensors, LiveCrimson, "nav_live"),
-    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.Movie, Icons.Outlined.Movie, RoyalPurple, "nav_reels"),
-    BottomNavTab(TjRoutes.EXPLORE, { it.tabExplore }, Icons.Filled.Explore, Icons.Outlined.Explore, RoyalPurple, "nav_explore")
+    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.Movie, Icons.Outlined.Movie, RoseDeep, "nav_reels"),
+    BottomNavTab(TjRoutes.EXPLORE, { it.tabExplore }, Icons.Filled.Explore, Icons.Outlined.Explore, RoseDeep, "nav_explore")
 )
 
 /**
@@ -994,6 +999,19 @@ private fun AuthenticatedTjShell(
 
     CompositionLocalProvider(LocalAppStrings provides stringsForLanguage(accountPrefs.language)) {
         TJChattTheme(darkTheme = accountPrefs.darkMode) {
+            // System bars follow the chosen theme: creamy by default, warm
+            // plum-brown (never a cream strip) when the user picks dark.
+            val shellView = LocalView.current
+            val shellDark = accountPrefs.darkMode
+            SideEffect {
+                val window = (shellView.context as? Activity)?.window ?: return@SideEffect
+                val barColor = if (shellDark) Color(0xFF211417) else Color(0xFFFFF6E8)
+                window.statusBarColor = barColor.toArgb()
+                window.navigationBarColor = barColor.toArgb()
+                val controller = WindowCompat.getInsetsController(window, shellView)
+                controller.isAppearanceLightStatusBars = !shellDark
+                controller.isAppearanceLightNavigationBars = !shellDark
+            }
             val strings = LocalAppStrings.current
             SpatialBackdrop(isDark = accountPrefs.darkMode) {
             Box(modifier = Modifier.fillMaxSize()) {

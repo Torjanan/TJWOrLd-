@@ -108,25 +108,50 @@ class PreferencesManager(private val context: Context) {
         return nowSaved
     }
 
+    /**
+     * Returns true when the creamy reset overrode a server-side dark=true,
+     * so the caller can push darkMode=false back to the server. The reset
+     * flag is deliberately NOT set here: it is only set when the user
+     * personally toggles dark mode on this device (setDarkMode). Setting
+     * it during sync (the old behaviour) meant the still-dark server value
+     * was applied on the next cold start and the app went dark again
+     * after exactly one creamy launch.
+     */
     suspend fun syncFromPrivateAccount(
         uid: String,
         darkMode: Boolean,
         notificationsEnabled: Boolean,
         language: String
-    ) {
+    ): Boolean {
+        var resetApplied = false
         context.tjDataStore.edit { prefs ->
-            // Server may still hold the old dark default; do not let it
-            // override the creamy reset until the user chooses dark here.
-            if (prefs[creamyDefaultKey(uid)] == true) {
-                prefs[darkModeKey(uid)] = darkMode
-            } else {
-                prefs[darkModeKey(uid)] = false
-                prefs[creamyDefaultKey(uid)] = true
-            }
+            val resolved = resolveSyncedDarkMode(
+                serverDarkMode = darkMode,
+                userChoseThemeOnDevice = prefs[creamyDefaultKey(uid)] == true
+            )
+            prefs[darkModeKey(uid)] = resolved.darkMode
+            resetApplied = resolved.resetApplied
             prefs[notificationsKey(uid)] = notificationsEnabled
             if (language.isNotBlank()) {
                 prefs[languageKey(uid)] = language
             }
         }
+        return resetApplied
     }
 }
+
+data class SyncedDarkMode(val darkMode: Boolean, val resetApplied: Boolean)
+
+/**
+ * Creamy-reset rule for server sync: until the user personally chooses a
+ * theme on this device, the app opens creamy and a stale server-side
+ * dark=true (old-build default) is overridden and reported for push-back.
+ * Once the user has chosen, the server value (which their toggle wrote)
+ * is honoured as-is, warm dark included.
+ */
+fun resolveSyncedDarkMode(serverDarkMode: Boolean, userChoseThemeOnDevice: Boolean): SyncedDarkMode =
+    if (userChoseThemeOnDevice) {
+        SyncedDarkMode(darkMode = serverDarkMode, resetApplied = false)
+    } else {
+        SyncedDarkMode(darkMode = false, resetApplied = serverDarkMode)
+    }

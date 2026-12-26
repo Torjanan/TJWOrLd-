@@ -2,6 +2,7 @@ package com.torjanan.tjchatt
 
 import androidx.compose.ui.graphics.luminance
 import com.torjanan.tjchatt.core.LocalAppPreferences
+import com.torjanan.tjchatt.core.resolveSyncedDarkMode
 import com.torjanan.tjchatt.data.model.PrivateAccount
 import com.torjanan.tjchatt.ui.theme.DarkBackground
 import com.torjanan.tjchatt.ui.theme.LightBackground
@@ -20,6 +21,27 @@ class ThemeDefaultsUnitTest {
         // otherwise startup flashes dark then flips creamy (or vice versa).
         assertFalse(LocalAppPreferences().darkMode)
         assertEquals(PrivateAccount().darkMode, LocalAppPreferences().darkMode)
+    }
+
+    @Test
+    fun creamyReset_survivesEverySyncUntilUserChoosesDark() {
+        // Stale server dark=true (old-build default), user never toggled on
+        // this device: creamy wins and the reset is reported for push-back,
+        // on every sync — not just the first launch.
+        val first = resolveSyncedDarkMode(serverDarkMode = true, userChoseThemeOnDevice = false)
+        assertFalse(first.darkMode)
+        assertTrue(first.resetApplied)
+        val second = resolveSyncedDarkMode(serverDarkMode = true, userChoseThemeOnDevice = false)
+        assertFalse(second.darkMode)
+        assertTrue(second.resetApplied)
+        // Server already creamy: nothing to push back.
+        val clean = resolveSyncedDarkMode(serverDarkMode = false, userChoseThemeOnDevice = false)
+        assertFalse(clean.darkMode)
+        assertFalse(clean.resetApplied)
+        // User personally chose dark on this device: honoured as-is.
+        val chosen = resolveSyncedDarkMode(serverDarkMode = true, userChoseThemeOnDevice = true)
+        assertTrue(chosen.darkMode)
+        assertFalse(chosen.resetApplied)
     }
 
     @Test

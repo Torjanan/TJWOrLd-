@@ -233,9 +233,10 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                 .scale(dream.portalStartScale + (1f - dream.portalStartScale) * portal)
         ) {
             IlluminatedPersonalMedallion(
-                size = 128.dp,
+                size = 148.dp,
                 pulseScale = pulse,
                 showSuspensionRing = false,
+                showFlower = true,
                 modifier = Modifier.testTag("splash_personal_logo")
             )
             Spacer(modifier = Modifier.height(22.dp))
@@ -653,6 +654,7 @@ private fun IlluminatedPersonalMedallion(
     size: Dp,
     pulseScale: Float = 1f,
     showSuspensionRing: Boolean = true,
+    showFlower: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -716,15 +718,27 @@ private fun IlluminatedPersonalMedallion(
             }
         }
 
-        Image(
-            painter = painterResource(id = R.drawable.tj_creator_photo),
-            contentDescription = "TJWOrLd Personal Creator Logo",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(size * 0.80f)
-                .clip(CircleShape)
-                .border(1.2.dp, SoftWhite.copy(alpha = 0.85f), CircleShape)
-        )
+        if (showFlower) {
+            // Startup flower: the whole dewy pink rose, never circle-cropped,
+            // on the creamy dream-entry wash (same rose as the launcher icon
+            // and the system splash, so startup is one continuous entry).
+            Image(
+                painter = painterResource(id = R.drawable.rose_pink),
+                contentDescription = "TJ CHATT pink rose",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(size * 0.96f)
+            )
+        } else {
+            Image(
+                painter = painterResource(id = R.drawable.tj_creator_photo),
+                contentDescription = "TJWOrLd Personal Creator Logo",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(size * 0.80f)
+                    .clip(CircleShape)
+                    .border(1.2.dp, SoftWhite.copy(alpha = 0.85f), CircleShape)
+            )
+        }
 
         // Subtle optical crystal top-left specular gleam
         Canvas(modifier = Modifier.size(size * 0.80f)) {

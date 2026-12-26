@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pink rose foreground, kept inside the 66dp adaptive-icon safe zone
-     so circle/squircle masks never crop the petals. -->
+<!-- Pink rose foreground on a full 108dp adaptive-icon canvas: 23dp insets
+     keep the whole rose inside the 66dp safe zone so circle/squircle/
+     rounded masks never crop the petals. (The launcher and Android 12
+     splash use the @mipmap/ic_launcher_foreground bitmaps of the same
+     artwork; this stays as the density-independent equivalent.) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:width="64dp"
-        android:height="50dp"
         android:drawable="@drawable/rose_pink"
-        android:gravity="center" />
+        android:left="23dp"
+        android:top="23dp"
+        android:right="23dp"
+        android:bottom="23dp" />
 </layer-list>

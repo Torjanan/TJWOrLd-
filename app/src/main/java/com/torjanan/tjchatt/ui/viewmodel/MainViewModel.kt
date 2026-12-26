@@ -2095,12 +2095,17 @@ class MainViewModel(
 
     fun syncPreferencesFromAccount(account: PrivateAccount) {
         viewModelScope.launch {
-            preferencesManager.syncFromPrivateAccount(
+            val creamyResetApplied = preferencesManager.syncFromPrivateAccount(
                 uid = currentUserId,
                 darkMode = account.darkMode,
                 notificationsEnabled = account.notificationsEnabled,
                 language = account.language
             )
+            if (creamyResetApplied) {
+                // Server still held the old dark default: write the creamy
+                // choice back so every device/install opens creamy too.
+                socialRepository.updatePrivateSettings(darkMode = false)
+            }
         }
     }
 
