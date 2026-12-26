@@ -193,26 +193,27 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
             .testTag("splash_dream_entry"),
         contentAlignment = Alignment.Center
     ) {
-        // 3D Photorealistic Enchanted Fantasy Tree Backdrop
+        // Creamy rose dream background (Abdul 2026-12-27): soft pink roses
+        // frame the edges, bright cream centre stays clean so the whole
+        // rose and the writing stay perfectly readable.
         Image(
-            painter = painterResource(id = R.drawable.img_enchanted_tree_bg),
+            painter = painterResource(id = R.drawable.img_rose_dream_bg),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alpha = 0.55f,
             modifier = Modifier.fillMaxSize()
         )
 
-        // Creamy wash: dream entry stays, blue/dark cast goes.
+        // Very light creamy wash top/bottom only, for writing contrast.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            CreamWashTop,
-                            CreamWashMid,
-                            CreamWashMid,
-                            CreamWashBottom
+                            CreamWashTop.copy(alpha = 0.35f),
+                            Color.Transparent,
+                            Color.Transparent,
+                            CreamWashBottom.copy(alpha = 0.55f)
                         )
                     )
                 )
@@ -241,8 +242,8 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                 contentDescription = "TJ CHATT pink rose",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .width(212.dp)
-                    .height(352.dp)
+                    .width(228.dp)
+                    .height(378.dp)
                     .scale(pulse)
                     .testTag("splash_personal_logo")
             )
