@@ -1160,6 +1160,7 @@ fun PostCard(
     canDownloadMedia: Boolean = true
 ) {
     val downloadMedia = rememberTjMediaDownloader()
+    val canSharePost = post.allowShare || isOwnPost
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
