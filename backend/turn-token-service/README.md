@@ -80,8 +80,14 @@ documents in Firestore (`worker_daily_counters/<day>__<hash>`, plus
 transaction with the `FIREBASE_SERVICE_ACCOUNT_JSON` service account — a new
 Worker isolate/colo cannot reset them. Firestore rules deny all client access
 to these collections (catch-all deny), so users cannot reset their own
-counters. Docs carry `expireAt` (+3 days) so a Firestore TTL policy can clean
-them up later. If the service-account secret is missing/unreachable the Worker
+counters. Docs carry `expireAt` (+3 days; push dedupe +30 days, LIVE sessions
++24 hours) and the Worker deletes expired ones itself — a Firestore TTL
+policy would need billing/a card, so instead ~1 in 25 durable caps claims
+schedules a best-effort background sweep (`waitUntil`, never blocking a
+route) that batch-deletes up to 50 docs with `expireAt < now` from one
+rotating collection (`worker_daily_counters`, `worker_sign_grants`,
+`worker_push_dedupe`, `worker_live_sessions`), oldest first. Without the
+service-account secret the sweep is silently skipped. If the service-account secret is missing/unreachable the Worker
 falls back to per-isolate in-memory counters (softer, never uncapped); the
 empty xKiro wallet remains the hard backstop against AI charges.
 

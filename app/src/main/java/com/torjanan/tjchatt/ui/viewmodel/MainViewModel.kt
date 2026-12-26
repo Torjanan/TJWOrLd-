@@ -27,6 +27,7 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.ReelComment
 import com.torjanan.tjchatt.data.model.ReelItem
 import com.torjanan.tjchatt.data.model.Story
+import com.torjanan.tjchatt.data.model.StoryExpiry
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.data.repository.ChatAndCallRepository
@@ -312,13 +313,31 @@ class MainViewModel(
     private val reelCommentsPager = CursorPager<ReelComment>(
         ascending = true, idOf = { it.id }, createdAtOf = { it.createdAt }
     ) { reelId, after -> reelsRepository.loadOlderReelComments(currentUserId, reelId, after) }
+    // Directory/conversations/friendships page on updatedAt (their query
+    // order): an item that updates bumps into the live page and the
+    // pager's dedupe drops its stale older copy.
+    private val profilesPager = CursorPager<PublicProfile>(
+        ascending = false, idOf = { it.userId }, createdAtOf = { it.updatedAt }
+    ) { _, after -> socialRepository.loadOlderPublicProfiles(currentUserId, after) }
+    private val storiesPager = CursorPager<Story>(
+        ascending = false, idOf = { it.id }, createdAtOf = { it.createdAt }
+    ) { _, after -> socialRepository.loadOlderStories(currentUserId, after) }
+    private val friendshipsPager = CursorPager<Friendship>(
+        ascending = false, idOf = { it.id }, createdAtOf = { it.updatedAt }
+    ) { _, after -> socialRepository.loadOlderFriendships(currentUserId, after) }
+    private val conversationsPager = CursorPager<Conversation>(
+        ascending = false, idOf = { it.id }, createdAtOf = { it.updatedAt }
+    ) { _, after -> chatAndCallRepository.loadOlderConversations(currentUserId, after) }
 
     val myProfileState: StateFlow<UiState<PublicProfile?>> =
         socialRepository.observeMyProfile(currentUserId)
             .toUiStateFlow(TAG, "Failed to load your profile")
 
     val publicProfilesState: StateFlow<UiState<List<PublicProfile>>> =
-        socialRepository.observePublicProfiles(currentUserId)
+        socialRepository.observePublicProfiles(currentUserId).paged(profilesPager)
+            // Directory has always been shown A-Z, whatever page a
+            // profile arrived on.
+            .map { profiles -> profiles.sortedBy { it.displayName.lowercase() } }
             .toUiStateFlow(TAG, "Failed to load people directory")
 
     val postsState: StateFlow<UiState<List<Post>>> =
@@ -330,15 +349,29 @@ class MainViewModel(
             .toUiStateFlow(TAG, "Failed to load liked posts")
 
     val storiesState: StateFlow<UiState<List<Story>>> =
-        socialRepository.observeStories(currentUserId)
+        socialRepository.observeStories(currentUserId).paged(storiesPager)
+            // Older pages are snapshots: drop anything that has crossed
+            // the 24h expiry since it was fetched.
+            .map { stories ->
+                val nowMs = System.currentTimeMillis()
+                stories.filter { !StoryExpiry.isExpired(it, nowMs) }
+            }
             .toUiStateFlow(TAG, "Failed to load stories")
 
     val friendshipsState: StateFlow<UiState<List<Friendship>>> =
-        socialRepository.observeFriendships(currentUserId)
+        socialRepository.observeFriendships(currentUserId).paged(friendshipsPager)
             .toUiStateFlow(TAG, "Failed to load friendships")
 
     val conversationsState: StateFlow<UiState<List<Conversation>>> =
-        chatAndCallRepository.observeConversations(currentUserId)
+        chatAndCallRepository.observeConversations(currentUserId).paged(conversationsPager)
+            // Inbox order has always been last-message first; paging
+            // itself runs on updatedAt (the query order).
+            .map { conversations ->
+                conversations.sortedByDescending {
+                    it.lastMessageAt ?: it.updatedAt ?: it.createdAt
+                        ?: com.google.firebase.Timestamp(0, 0)
+                }
+            }
             .toUiStateFlow(TAG, "Failed to load conversations")
 
     val notificationsState: StateFlow<UiState<List<AppNotification>>> =
@@ -469,6 +502,22 @@ class MainViewModel(
     val reelCommentsHasMore: StateFlow<Boolean> = reelCommentsPager.hasMore
     val reelCommentsLoadingMore: StateFlow<Boolean> = reelCommentsPager.loadingMore
     fun loadMoreReelComments() = reelCommentsPager.loadMore(viewModelScope)
+
+    val profilesHasMore: StateFlow<Boolean> = profilesPager.hasMore
+    val profilesLoadingMore: StateFlow<Boolean> = profilesPager.loadingMore
+    fun loadMoreProfiles() = profilesPager.loadMore(viewModelScope)
+
+    val storiesHasMore: StateFlow<Boolean> = storiesPager.hasMore
+    val storiesLoadingMore: StateFlow<Boolean> = storiesPager.loadingMore
+    fun loadMoreStories() = storiesPager.loadMore(viewModelScope)
+
+    val friendshipsHasMore: StateFlow<Boolean> = friendshipsPager.hasMore
+    val friendshipsLoadingMore: StateFlow<Boolean> = friendshipsPager.loadingMore
+    fun loadMoreFriendships() = friendshipsPager.loadMore(viewModelScope)
+
+    val conversationsHasMore: StateFlow<Boolean> = conversationsPager.hasMore
+    val conversationsLoadingMore: StateFlow<Boolean> = conversationsPager.loadingMore
+    fun loadMoreConversations() = conversationsPager.loadMore(viewModelScope)
 
     fun clearStatusMessage() {
         _statusMessage.value = null

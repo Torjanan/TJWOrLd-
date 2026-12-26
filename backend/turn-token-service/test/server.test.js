@@ -6,6 +6,8 @@ import worker, {
   signCloudinaryParams,
   validatePushRequest,
   buildPushTemplate,
+  cleanupExpiredWorkerDocs,
+  EXPIRED_CLEANUP_BATCH_SIZE,
 } from "../index.js";
 
 function toBase64Url(input) {
@@ -1003,7 +1005,9 @@ async function makeServiceAccountEnv() {
 function encodeFirestoreFields(obj) {
   const fields = {};
   for (const [key, value] of Object.entries(obj)) {
-    if (typeof value === "string") fields[key] = { stringValue: value };
+    if (key === "expireAt" && typeof value === "string") {
+      fields[key] = { timestampValue: value };
+    } else if (typeof value === "string") fields[key] = { stringValue: value };
     else if (typeof value === "boolean") fields[key] = { booleanValue: value };
     else if (typeof value === "number") fields[key] = { integerValue: String(value) };
     else if (Array.isArray(value)) {
@@ -1063,7 +1067,7 @@ function mockFirestoreFetch(store, captured, tokenDocs) {
       const { writes } = JSON.parse(opts.body);
       captured.commits.push(writes);
       for (const write of writes) {
-        const path = write.update.name.split("/documents/")[1];
+        const path = (write.delete || write.update.name).split("/documents/")[1];
         if (write.currentDocument?.exists === false && store.docs.has(path)) {
           // Real Firestore: FAILED_PRECONDITION maps to HTTP 400, not 409.
           return new Response(
@@ -1073,8 +1077,10 @@ function mockFirestoreFetch(store, captured, tokenDocs) {
         }
       }
       for (const write of writes) {
-        const path = write.update.name.split("/documents/")[1];
-        if (write.updateMask?.fieldPaths) {
+        const path = (write.delete || write.update.name).split("/documents/")[1];
+        if (write.delete) {
+          store.docs.delete(path);
+        } else if (write.updateMask?.fieldPaths) {
           const existing = store.docs.get(path) || {};
           for (const field of write.updateMask.fieldPaths) {
             if (write.update.fields[field]) existing[field] = write.update.fields[field];
@@ -1094,9 +1100,10 @@ function mockFirestoreFetch(store, captured, tokenDocs) {
       const filters = query.where.compositeFilter.filters.map((f) => ({
         field: f.fieldFilter.field.fieldPath,
         op: f.fieldFilter.op,
-        value: f.fieldFilter.value.stringValue,
+        value: f.fieldFilter.value.stringValue ?? f.fieldFilter.value.timestampValue,
       }));
       captured.firestorePaths.push(`query:${collection}`);
+      captured.queries?.push(query);
       const matched = [...store.docs.entries()]
         .filter(([path]) => {
           const parts = path.split("/");
@@ -1109,12 +1116,28 @@ function mockFirestoreFetch(store, captured, tokenDocs) {
           fields,
         }))
         .filter((doc) =>
-          filters.every(({ field, op, value }) =>
-            op === "ARRAY_CONTAINS"
-              ? Array.isArray(doc.plain[field]) && doc.plain[field].includes(value)
-              : doc.plain[field] === value
-          )
+          filters.every(({ field, op, value }) => {
+            const actual = doc.plain[field];
+            if (op === "ARRAY_CONTAINS") {
+              return Array.isArray(actual) && actual.includes(value);
+            }
+            if (actual === undefined) return false;
+            if (op === "LESS_THAN") return actual < value;
+            if (op === "LESS_THAN_OR_EQUAL") return actual <= value;
+            if (op === "GREATER_THAN") return actual > value;
+            if (op === "GREATER_THAN_OR_EQUAL") return actual >= value;
+            return actual === value;
+          })
         )
+        .sort((a, b) => {
+          const orderField = query.orderBy?.[0]?.field?.fieldPath;
+          if (!orderField) return 0;
+          const av = String(a.plain[orderField] ?? "");
+          const bv = String(b.plain[orderField] ?? "");
+          return query.orderBy[0].direction === "DESCENDING"
+            ? bv.localeCompare(av)
+            : av.localeCompare(bv);
+        })
         .slice(0, query.limit || 5)
         .map((doc) => ({ document: { name: doc.name, fields: doc.fields } }));
       return new Response(JSON.stringify(matched), {
@@ -1745,12 +1768,23 @@ test("POST /push/send live fan-out notifies followers once per stream", async ()
 // Handler wired to the in-memory Firestore store + service account, so
 // durable counters/dedupe run exactly as in production. Two handlers over
 // one store = two Worker isolates sharing Firestore.
-function makeDurableHandler({ uid, store, upstream = null }) {
-  const captured = { oauth: [], fcm: [], firestorePaths: [], deletes: [], commits: [] };
-  const firestoreFetch = mockFirestoreFetch(store, captured, null);
+function makeDurableHandler({
+  uid,
+  store,
+  upstream = null,
+  cleanupRandomFn = undefined,
+  nowSecondsFn = null,
+  wrapFirestoreFetch = null,
+}) {
+  const captured = { oauth: [], fcm: [], firestorePaths: [], deletes: [], commits: [], queries: [] };
+  const baseFirestoreFetch = mockFirestoreFetch(store, captured, null);
+  const firestoreFetch = wrapFirestoreFetch
+    ? wrapFirestoreFetch(baseFirestoreFetch)
+    : baseFirestoreFetch;
   const handler = createWorkerHandler({
     verifyToken: async () => ({ uid, emailVerified: true, signInProvider: "google.com" }),
-    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    nowSecondsFn: nowSecondsFn || (() => PUSH_NOW_SECONDS),
+    expiredCleanupRandomFn: cleanupRandomFn,
     pushVerifyDelaysMs: [0, 0],
     imagePollIntervalMs: 1,
     imagePollDeadlineMs: 5000,
@@ -3678,4 +3712,240 @@ test("LIVE publish per-track errorCode: all tracks failed -> 502 LIVE_TRACK_ERRO
   failTracks = false;
   const retry = await handler(liveRequest("/live/publish", "host1", publishBody), env);
   assert.equal(retry.status, 200);
+});
+
+// --- Expired Worker-doc self-cleanup (free TTL replacement) ----------------
+
+test("expired-doc sweep deletes only expireAt < now, bounded batch, one collection", async () => {
+  const store = makeFirestoreStore({
+    docs: {
+      "worker_daily_counters/old_1": { count: 1, expireAt: "2026-12-20T00:00:00.000Z" },
+      "worker_daily_counters/old_2": { count: 1, expireAt: "2026-12-25T23:59:59.000Z" },
+      // Exactly now is not yet past: kept until a later sweep.
+      "worker_daily_counters/at_now": { count: 1, expireAt: "2026-12-26T00:00:00.000Z" },
+      "worker_daily_counters/fresh": { count: 1, expireAt: "2026-12-29T00:00:00.000Z" },
+      "worker_daily_counters/no_expire": { count: 1 },
+      "worker_push_dedupe/old_other": { expireAt: "2026-12-20T00:00:00.000Z" },
+    },
+  });
+  const captured = { firestorePaths: [], deletes: [], commits: [], queries: [] };
+  const ctx = {
+    fetchFn: mockFirestoreFetch(store, captured, null),
+    accessToken: "test-token",
+    projectId: "gen-lang-client-0220970957",
+    databaseId: "db",
+  };
+
+  const deleted = await cleanupExpiredWorkerDocs(
+    ctx,
+    PUSH_NOW_SECONDS,
+    "worker_daily_counters"
+  );
+  assert.equal(deleted, 2);
+  assert.deepEqual(
+    [...store.docs.keys()].sort(),
+    [
+      "worker_daily_counters/at_now",
+      "worker_daily_counters/fresh",
+      "worker_daily_counters/no_expire",
+      "worker_push_dedupe/old_other",
+    ]
+  );
+  // Query really is expireAt < now (timestamp), oldest first, batch-limited.
+  assert.equal(captured.queries.length, 1);
+  const query = captured.queries[0];
+  assert.equal(query.from[0].collectionId, "worker_daily_counters");
+  assert.equal(query.limit, EXPIRED_CLEANUP_BATCH_SIZE);
+  assert.deepEqual(query.orderBy, [
+    { field: { fieldPath: "expireAt" }, direction: "ASCENDING" },
+  ]);
+  const filter = query.where.compositeFilter.filters[0].fieldFilter;
+  assert.equal(filter.field.fieldPath, "expireAt");
+  assert.equal(filter.op, "LESS_THAN");
+  assert.equal(
+    filter.value.timestampValue,
+    new Date(PUSH_NOW_SECONDS * 1000).toISOString()
+  );
+  // Deletes went out as one batch commit, not one request per doc.
+  assert.equal(captured.commits.length, 1);
+  assert.equal(captured.commits[0].length, 2);
+  assert.equal(captured.commits[0].every((w) => typeof w.delete === "string"), true);
+
+  // Unknown collection / missing ctx (no service account): silent no-op.
+  assert.equal(await cleanupExpiredWorkerDocs(ctx, PUSH_NOW_SECONDS, "users"), 0);
+  assert.equal(
+    await cleanupExpiredWorkerDocs(null, PUSH_NOW_SECONDS, "worker_daily_counters"),
+    0
+  );
+  assert.equal(captured.queries.length, 1);
+
+  // Batch bound: 60 expired grants drain 50 + 10 over two sweeps.
+  const grants = {};
+  for (let i = 0; i < 60; i++) {
+    grants[`worker_sign_grants/old_${i}`] = { expireAt: "2026-12-20T00:00:00.000Z" };
+  }
+  const grantStore = makeFirestoreStore({ docs: grants });
+  const grantCtx = {
+    ...ctx,
+    fetchFn: mockFirestoreFetch(
+      grantStore,
+      { firestorePaths: [], deletes: [], commits: [], queries: [] },
+      null
+    ),
+  };
+  assert.equal(
+    await cleanupExpiredWorkerDocs(grantCtx, PUSH_NOW_SECONDS, "worker_sign_grants"),
+    EXPIRED_CLEANUP_BATCH_SIZE
+  );
+  assert.equal(grantStore.docs.size, 10);
+  assert.equal(
+    await cleanupExpiredWorkerDocs(grantCtx, PUSH_NOW_SECONDS, "worker_sign_grants"),
+    10
+  );
+  assert.equal(grantStore.docs.size, 0);
+});
+
+test("durable caps claim schedules background sweep rotating all 4 collections, throttled", async () => {
+  const { env: saEnv } = await makeServiceAccountEnv();
+  const expiredAt = "2026-12-20T00:00:00.000Z";
+  const store = makeFirestoreStore({
+    docs: {
+      "worker_daily_counters/expired": { count: 1, expireAt: expiredAt },
+      "worker_daily_counters/fresh": { count: 1, expireAt: "2027-01-20T00:00:00.000Z" },
+      "worker_sign_grants/expired": { expireAt: expiredAt },
+      "worker_push_dedupe/expired": { expireAt: expiredAt },
+      "worker_live_sessions/expired": { expireAt: expiredAt },
+    },
+  });
+  let now = PUSH_NOW_SECONDS;
+  const { handler } = makeDurableHandler({
+    uid: "uid_cleanup",
+    store,
+    cleanupRandomFn: () => 0, // probability always hits
+    nowSecondsFn: () => now,
+  });
+  const env = { ...CLOUD_ENV, ...saEnv };
+  const background = [];
+  const executionCtx = { waitUntil: (p) => background.push(p) };
+
+  // One collection per sweep, rotating counters -> grants -> dedupe -> live.
+  for (let i = 0; i < 4; i++) {
+    const res = await handler(
+      imageSignRequest({
+        videoId: `vid_cleanup_${i}`,
+        resourceType: "video",
+        fileSizeBytes: 1000,
+      }),
+      env,
+      executionCtx
+    );
+    assert.equal(res.status, 200);
+    assert.equal(background.length, i + 1);
+    await background[i];
+    if (i < 3) now += 61; // past the per-isolate min interval
+  }
+  for (const collection of [
+    "worker_daily_counters",
+    "worker_sign_grants",
+    "worker_push_dedupe",
+    "worker_live_sessions",
+  ]) {
+    assert.equal(store.docs.has(`${collection}/expired`), false, collection);
+  }
+  assert.equal(store.docs.has("worker_daily_counters/fresh"), true);
+
+  // Same instant again: min-interval throttle, no new sweep, route fine.
+  const res = await handler(
+    imageSignRequest({
+      videoId: "vid_cleanup_4",
+      resourceType: "video",
+      fileSizeBytes: 1000,
+    }),
+    env,
+    executionCtx
+  );
+  assert.equal(res.status, 200);
+  assert.equal(background.length, 4);
+});
+
+test("sweep skipped silently without service account / on probability miss; failure never breaks route", async () => {
+  const { env: saEnv } = await makeServiceAccountEnv();
+  const seed = () =>
+    makeFirestoreStore({
+      docs: {
+        "worker_daily_counters/expired": {
+          count: 1,
+          expireAt: "2026-12-20T00:00:00.000Z",
+        },
+      },
+    });
+  const sign = (handler, env, executionCtx) =>
+    handler(
+      imageSignRequest({
+        videoId: "vid_cleanup_skip",
+        resourceType: "video",
+        fileSizeBytes: 1000,
+      }),
+      env,
+      executionCtx
+    );
+
+  // No service-account secret: memory caps, route works, nothing scheduled.
+  {
+    const store = seed();
+    const { handler } = makeDurableHandler({
+      uid: "uid_cleanup_nosa",
+      store,
+      cleanupRandomFn: () => 0,
+    });
+    const background = [];
+    const res = await sign(handler, CLOUD_ENV, {
+      waitUntil: (p) => background.push(p),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(background.length, 0);
+    assert.equal(store.docs.has("worker_daily_counters/expired"), true);
+  }
+
+  // Probability miss: nothing scheduled.
+  {
+    const store = seed();
+    const { handler } = makeDurableHandler({
+      uid: "uid_cleanup_miss",
+      store,
+      cleanupRandomFn: () => 0.99,
+    });
+    const background = [];
+    const res = await sign(handler, { ...CLOUD_ENV, ...saEnv }, {
+      waitUntil: (p) => background.push(p),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(background.length, 0);
+    assert.equal(store.docs.has("worker_daily_counters/expired"), true);
+  }
+
+  // Sweep query fails (Firestore 500): route still 200, background promise
+  // resolves (best-effort), doc left for the next sweep.
+  {
+    const store = seed();
+    const { handler } = makeDurableHandler({
+      uid: "uid_cleanup_fail",
+      store,
+      cleanupRandomFn: () => 0,
+      wrapFirestoreFetch: (base) => async (url, opts) => {
+        if (String(url).includes("documents:runQuery")) {
+          return new Response("{}", { status: 500 });
+        }
+        return base(url, opts);
+      },
+    });
+    const background = [];
+    const res = await sign(handler, { ...CLOUD_ENV, ...saEnv }, {
+      waitUntil: (p) => background.push(p),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(background.length, 1);
+    await background[0]; // must not reject
+    assert.equal(store.docs.has("worker_daily_counters/expired"), true);
+  }
 });

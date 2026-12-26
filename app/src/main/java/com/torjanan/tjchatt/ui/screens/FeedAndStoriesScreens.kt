@@ -261,7 +261,8 @@ fun HomeFeedScreen(
     onLoadMorePosts: () -> Unit = {},
     onLoadMoreVideos: () -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
-    onLoadMoreVideoComments: () -> Unit = {}
+    onLoadMoreVideoComments: () -> Unit = {},
+    onLoadMoreStories: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -469,7 +470,8 @@ fun HomeFeedScreen(
                             onStoryClick = { story ->
                                 activeStory = story
                                 onMarkStoryViewed(story.id)
-                            }
+                            },
+                            onLoadMoreStories = onLoadMoreStories
                         )
                     }
 
@@ -1416,7 +1418,8 @@ private fun StoriesStrip(
     activeLiveStreams: List<LiveStream> = emptyList(),
     onWatchLive: (String) -> Unit = {},
     onAddStoryClick: () -> Unit,
-    onStoryClick: (Story) -> Unit
+    onStoryClick: (Story) -> Unit,
+    onLoadMoreStories: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val stories = (storiesState as? UiState.Success)?.data.orEmpty()
@@ -1426,7 +1429,13 @@ private fun StoriesStrip(
     val liveRingBrush = remember {
         Brush.linearGradient(listOf(LiveCrimson, LiveRose, YellowHeartGold))
     }
+    val storiesListState = rememberLazyListState()
+    // Older (still unexpired) stories page in near the end of the strip.
+    com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(storiesListState) {
+        onLoadMoreStories()
+    }
     LazyRow(
+        state = storiesListState,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {

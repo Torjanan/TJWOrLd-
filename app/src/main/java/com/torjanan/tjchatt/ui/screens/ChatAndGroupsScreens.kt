@@ -188,7 +188,8 @@ fun InboxScreen(
     onCreateGroup: (String, List<String>) -> Unit,
     onMarkAllNotificationsRead: (List<AppNotification>) -> Unit,
     onNotificationClick: (AppNotification) -> Unit,
-    onRefresh: () -> Unit = {}
+    onRefresh: () -> Unit = {},
+    onLoadMoreConversations: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -210,6 +211,12 @@ fun InboxScreen(
     }
     val activeSection = if (selectedTab == 2) TjUniverseSection.NOTIFICATIONS else TjUniverseSection.CHATS
     val activeAccent = if (selectedTab == 2) SunsetOrange else ElectricBlue
+    val conversationsListState = rememberLazyListState()
+    // Older chats page in near the end of the inbox list. Not while
+    // filtering: a short filtered list would chain-load every page.
+    com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(conversationsListState) {
+        if (selectedTab != 2 && chatFilterQuery.isBlank()) onLoadMoreConversations()
+    }
 
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
@@ -466,6 +473,7 @@ fun InboxScreen(
                                 !it.groupChat && it.participantUids.size == 1 && it.participantUids.first() == currentUserId
                             }
                             LazyColumn(
+                                state = conversationsListState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(
                                     start = 12.dp,

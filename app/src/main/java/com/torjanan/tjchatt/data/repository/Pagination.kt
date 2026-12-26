@@ -37,6 +37,14 @@ object PageSizes {
     const val MESSAGES_OLDER = 100
     const val COMMENTS_FIRST = 200
     const val COMMENTS_OLDER = 100
+    const val PROFILES_FIRST = 100
+    const val PROFILES_OLDER = 100
+    const val CONVERSATIONS_FIRST = 100
+    const val CONVERSATIONS_OLDER = 100
+    const val STORIES_FIRST = 50
+    const val STORIES_OLDER = 50
+    const val FRIENDSHIPS_FIRST = 500
+    const val FRIENDSHIPS_OLDER = 500
 
     /** Memory guard: stop paging once this many older items are held. */
     const val MAX_OLDER_ITEMS = 1000
@@ -100,6 +108,18 @@ fun gapRemainsAfterFetch(
     if (byTime != 0) return byTime > 0
     return (fetchedOldestId ?: "") > (previousOlderNewestId ?: "")
 }
+
+/**
+ * For time-windowed streams (stories expire after 24h, query is
+ * createdAt DESC): an older page can only contain in-window items while
+ * this page's oldest document is still inside the window. Once the
+ * oldest document is older than [windowStartMs], everything after the
+ * cursor is older still, so paging further would only fetch expired
+ * docs. A null timestamp (pending server-timestamp estimate) counts as
+ * fresh, matching how unexpired it is treated for display.
+ */
+fun olderWithinWindow(rawHasMore: Boolean, oldestAt: Timestamp?, windowStartMs: Long): Boolean =
+    rawHasMore && (oldestAt == null || oldestAt.toDate().time >= windowStartMs)
 
 /**
  * Holds pagination state for one stream: older items, cursor, flags.

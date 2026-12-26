@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
@@ -154,7 +155,8 @@ fun SearchScreen(
     onToggleSavePost: ((String) -> Unit)? = null,
     onQueryChange: (String) -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
-    onLoadMoreVideoComments: () -> Unit = {}
+    onLoadMoreVideoComments: () -> Unit = {},
+    onLoadMoreProfiles: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -169,6 +171,13 @@ fun SearchScreen(
     var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
     val tabs = listOf("Users", "Posts", "Videos", "Groups")
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
+    val searchListState = rememberLazyListState()
+    // Older directory profiles page in near the end of the Users tab.
+    // Not while searching: server prefix search covers people beyond
+    // the directory, and a short filtered list would chain-load pages.
+    com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(searchListState) {
+        if (selectedTab == 0 && query.isBlank()) onLoadMoreProfiles()
+    }
 
     LaunchedEffect(Unit) {
         onRefreshDirectory()
@@ -289,6 +298,7 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 LazyColumn(
+                    state = searchListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = 8.dp, horizontal = 12.dp)
                 ) {
@@ -624,7 +634,9 @@ fun FriendsScreen(
     onAuthorClick: (String) -> Unit,
     onBlockUser: (String) -> Unit,
     showBack: Boolean = false,
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    onLoadMoreFriendships: () -> Unit = {},
+    onLoadMoreProfiles: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -632,6 +644,15 @@ fun FriendsScreen(
     var filterQuery by rememberSaveable { mutableStateOf("") }
     var onlineOnly by remember { mutableStateOf(false) }
     val tabs = listOf(strings.myFriends, strings.requests, strings.suggestions)
+    val friendsListState = rememberLazyListState()
+    // Older friendships (friends/requests tabs) or directory profiles
+    // (suggestions tab) page in near the end. Not while filtering: a
+    // short filtered list would chain-load every page.
+    com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(friendsListState) {
+        if (filterQuery.isBlank()) {
+            if (selectedTab == 2) onLoadMoreProfiles() else onLoadMoreFriendships()
+        }
+    }
 
     val allProfiles = (profilesState as? UiState.Success)?.data.orEmpty()
     val friendships = (friendshipsState as? UiState.Success)?.data.orEmpty()
@@ -798,6 +819,7 @@ fun FriendsScreen(
                 modifier = Modifier.fillMaxSize()
             ) {
                 LazyColumn(
+                    state = friendsListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)

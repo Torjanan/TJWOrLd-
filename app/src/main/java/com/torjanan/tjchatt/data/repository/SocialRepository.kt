@@ -555,27 +555,65 @@ class SocialRepository(
         }
     }
 
-    fun observePublicProfiles(uid: String): Flow<List<PublicProfile>> = flow {
+    fun observePublicProfiles(uid: String): Flow<PagedPage<PublicProfile>> = flow {
         val path = "public_profiles"
         emitAll(
             db.collection("public_profiles")
                 .whereEqualTo("visibility", "public")
-                // Most-recently-active first so limit(100) is deterministic.
-                // Needs visibility+updatedAt index.
+                // Most-recently-active first so the first page is
+                // deterministic; older directory pages page past it with
+                // startAfter. Needs visibility+updatedAt index.
                 .orderBy("updatedAt", Query.Direction.DESCENDING)
-                .limit(100)
+                .limit(PageSizes.PROFILES_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(PublicProfile::class.java)
-                        .mapNotNull { p ->
-                            val resolvedUid = p.userId.ifBlank { p.id }
-                            if (resolvedUid.isBlank()) null else p.copy(userId = resolvedUid)
-                        }
-                        .distinctBy { it.userId }
-                        .sortedBy { it.displayName.lowercase() }
+                    snapshot.toPagedPage(PageSizes.PROFILES_FIRST) { doc ->
+                        profileFromDoc(doc)
+                    }.let { page ->
+                        page.copy(items = page.items.distinctBy { it.userId })
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older directory page after [after] (no listener). */
+    suspend fun loadOlderPublicProfiles(
+        uid: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<PublicProfile>> {
+        val path = "public_profiles"
+        return try {
+            val snapshot = db.collection("public_profiles")
+                .whereEqualTo("visibility", "public")
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.PROFILES_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.PROFILES_OLDER) { doc ->
+                    profileFromDoc(doc)
+                }.let { page ->
+                    page.copy(items = page.items.distinctBy { it.userId })
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    /** Profile doc with userId resolved from the document id; null if unusable. */
+    private fun profileFromDoc(doc: DocumentSnapshot): PublicProfile? {
+        val profile = try {
+            doc.toObject(PublicProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val resolvedUid = profile.userId.ifBlank { profile.id }
+        return if (resolvedUid.isBlank()) null else profile.copy(userId = resolvedUid)
     }
 
     suspend fun refreshPublicProfiles(): Result<List<PublicProfile>> {
@@ -584,7 +622,8 @@ class SocialRepository(
             val currentUser = auth.currentUser
             currentUser?.let { ensureUserProfileInitialized(it) }
             val query = db.collection("public_profiles").whereEqualTo("visibility", "public")
-                .orderBy("updatedAt", Query.Direction.DESCENDING).limit(100)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.PROFILES_FIRST.toLong())
             val snap = withTimeoutOrNull(6000L) {
                 try {
                     query.get(Source.SERVER).await()
@@ -1074,23 +1113,77 @@ class SocialRepository(
         }
     }
 
-    fun observeStories(uid: String): Flow<List<Story>> = flow {
+    fun observeStories(uid: String): Flow<PagedPage<Story>> = flow {
         val path = "stories"
         emitAll(
             db.collection("stories")
                 .whereEqualTo("visibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING).limit(50)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.STORIES_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
                     val nowMs = System.currentTimeMillis()
-                    val all = snapshot.toObjectsSafe(Story::class.java)
+                    val page = snapshot.toPagedPage(PageSizes.STORIES_FIRST) { doc ->
+                        try {
+                            doc.toObject(Story::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
                     // Stories expire after 24h: never show expired ones, and
                     // clean up our own expired story docs in the background.
-                    cleanupOwnExpiredStories(uid, all, nowMs)
-                    all.filter { !StoryExpiry.isExpired(it, nowMs) }
-                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    cleanupOwnExpiredStories(uid, page.items, nowMs)
+                    storyPageWithinWindow(page, nowMs)
                 }
                 .logAndRethrow(uid, path)
+        )
+    }
+
+    /** One-shot older stories page after [after] (no listener). */
+    suspend fun loadOlderStories(
+        uid: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<Story>> {
+        val path = "stories"
+        return try {
+            val snapshot = db.collection("stories")
+                .whereEqualTo("visibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.STORIES_OLDER.toLong())
+                .get().await()
+            val page = snapshot.toPagedPage(PageSizes.STORIES_OLDER) { doc ->
+                try {
+                    doc.toObject(Story::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                } catch (_: Throwable) {
+                    null
+                }
+            }
+            Result.success(storyPageWithinWindow(page, System.currentTimeMillis()))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Drop expired stories from a raw page and stop paging once the
+     * page's oldest story is expired: createdAt DESC means every older
+     * story is expired too, so further pages would only fetch dead docs.
+     */
+    private fun storyPageWithinWindow(page: PagedPage<Story>, nowMs: Long): PagedPage<Story> {
+        val oldestAt = page.items.mapNotNull { it.createdAt }.minOrNull()
+        return page.copy(
+            items = page.items
+                .filter { !StoryExpiry.isExpired(it, nowMs) }
+                .sortedByDescending { it.createdAt ?: Timestamp(0, 0) },
+            hasMore = olderWithinWindow(
+                rawHasMore = page.hasMore,
+                oldestAt = oldestAt,
+                windowStartMs = nowMs - StoryExpiry.STORY_TTL_MS
+            )
         )
     }
 
@@ -1414,19 +1507,64 @@ class SocialRepository(
         }
     }
 
-    fun observeFriendships(uid: String): Flow<List<Friendship>> = flow {
+    fun observeFriendships(uid: String): Flow<PagedPage<Friendship>> = flow {
         val path = "friendships"
         emitAll(
             db.collection("friendships")
                 .whereArrayContains("participantUids", uid)
-                .limit(500)
+                // Most-recently-updated first so the first page keeps the
+                // newest friendships/requests; older ones page past it
+                // with startAfter. Rules require updatedAt on every
+                // friendship doc. Needs participantUids+updatedAt index.
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.FRIENDSHIPS_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(Friendship::class.java)
-                        .sortedByDescending { it.updatedAt ?: Timestamp(0, 0) }
+                    snapshot.toPagedPage(PageSizes.FRIENDSHIPS_FIRST) { doc ->
+                        try {
+                            doc.toObject(Friendship::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }.let { page ->
+                        page.copy(
+                            items = page.items
+                                .sortedByDescending { it.updatedAt ?: Timestamp(0, 0) }
+                        )
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older friendships page after [after] (no listener). */
+    suspend fun loadOlderFriendships(
+        uid: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<Friendship>> {
+        val path = "friendships"
+        return try {
+            val snapshot = db.collection("friendships")
+                .whereArrayContains("participantUids", uid)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.FRIENDSHIPS_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.FRIENDSHIPS_OLDER) { doc ->
+                    try {
+                        doc.toObject(Friendship::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun sendFriendRequest(

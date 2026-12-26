@@ -5,6 +5,7 @@ import com.torjanan.tjchatt.data.repository.CursorPager
 import com.torjanan.tjchatt.data.repository.PagedPage
 import com.torjanan.tjchatt.data.repository.gapRemainsAfterFetch
 import com.torjanan.tjchatt.data.repository.mergePagedItems
+import com.torjanan.tjchatt.data.repository.olderWithinWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -99,6 +100,34 @@ class PaginationUnitTest {
                 previousOlderNewestAt = Timestamp(10, 0), previousOlderNewestId = "a"
             )
         )
+    }
+
+    @Test
+    fun merge_updatedItemBumpedIntoLivePage_staleOlderCopyDropped() {
+        // Conversations/profiles/friendships page on updatedAt: when an
+        // older item updates it re-enters the live page at the top and
+        // its stale older copy must not duplicate or keep the old spot.
+        val live = listOf(Item("b", 100, "live"), Item("c", 30))
+        val older = listOf(Item("a", 20), Item("b", 10, "stale"))
+        val merged = merge(live, older, ascending = false)
+        assertEquals(listOf("b", "c", "a"), merged.map { it.id })
+        assertEquals("live", merged.first { it.id == "b" }.label)
+    }
+
+    @Test
+    fun olderWithinWindow_storiesStopPagingOnceOldestExpired() {
+        val windowStartMs = 1_000_000L
+        // Full page whose oldest story is still inside the 24h window:
+        // older unexpired stories may exist.
+        assertTrue(olderWithinWindow(true, Timestamp(2_000, 0), windowStartMs))
+        // Oldest exactly at the window start is not expired yet.
+        assertTrue(olderWithinWindow(true, Timestamp(1_000, 0), windowStartMs))
+        // Oldest already expired: everything older is expired too.
+        assertFalse(olderWithinWindow(true, Timestamp(999, 0), windowStartMs))
+        // Short page: nothing older exists regardless of the window.
+        assertFalse(olderWithinWindow(false, Timestamp(2_000, 0), windowStartMs))
+        // Pending server timestamp counts as fresh.
+        assertTrue(olderWithinWindow(true, null, windowStartMs))
     }
 
     @Test

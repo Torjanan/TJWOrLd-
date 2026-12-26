@@ -38,6 +38,13 @@
  *   them. Without a usable service-account secret (or if Firestore is unreachable) the
  *   Worker falls back to per-isolate in-memory counters — softer, never uncapped; the
  *   empty xKiro wallet remains the hard backstop against AI charges.
+ * - Expired Worker-only docs (worker_daily_counters, worker_sign_grants,
+ *   worker_push_dedupe, worker_live_sessions) clean themselves up without a
+ *   Firestore TTL policy (TTL needs billing/card): on ~1 in 25 durable caps
+ *   claims the Worker schedules a best-effort background sweep (waitUntil,
+ *   never blocking the route) that deletes one rotating collection's docs
+ *   whose expireAt has passed, oldest first, in a bounded batch. Without a
+ *   usable service account the sweep is silently skipped.
  * - Sends FCM push (POST /push/send) with fixed server-side templates. The recipient's
  *   FCM tokens are read from Firestore (users/<uid>/fcm_tokens) with a Google service
  *   account (FIREBASE_SERVICE_ACCOUNT_JSON Worker Secret only) — client-supplied tokens,
@@ -176,8 +183,9 @@ const SIGN_GRANT_MAX_ATTEMPTS_PER_DAY = 3;
 const AI_DAILY_LIMIT_GLOBAL_UNITS = 350;
 const AI_DAILY_LIMIT_PER_USER_UNITS = 20;
 // Worker-only collections (Firestore rules deny all client access by
-// default; only the service account touches these). expireAt lets Abdul
-// enable a Firestore TTL policy later so old docs clean themselves up.
+// default; only the service account touches these). expireAt drives the
+// Worker's own expired-doc sweep (cleanupExpiredWorkerDocs) — no Firestore
+// TTL policy, which would need billing/a card.
 const WORKER_COUNTERS_COLLECTION = "worker_daily_counters";
 const WORKER_SIGN_GRANTS_COLLECTION = "worker_sign_grants";
 const WORKER_PUSH_DEDUPE_COLLECTION = "worker_push_dedupe";
@@ -242,9 +250,28 @@ const LIVE_MONTHLY_VIEWER_JOIN_CAP_HARD_MAX = 800;
 const LIVE_HOST_SESSION_DAILY_LIMIT = 10;
 const LIVE_VIEWER_SESSION_DAILY_LIMIT = 50;
 // Ownership docs (worker_live_sessions) outlive any real stream; expireAt
-// lets a future Firestore TTL policy clean them up.
+// lets the Worker's own sweep delete them once stale.
 const LIVE_SESSION_DOC_TTL_SECONDS = 24 * 60 * 60;
 const WORKER_LIVE_SESSIONS_COLLECTION = "worker_live_sessions";
+// Expired-doc self-cleanup (free replacement for a Firestore TTL policy,
+// which needs billing/a card). Every doc in these Worker-only collections
+// carries expireAt; a throttled background sweep deletes the ones whose
+// expireAt has passed. One collection per sweep, rotating, oldest first,
+// bounded batch: a sweep costs 2 subrequests (1 query + 1 batch-delete
+// commit) no matter the batch size, well inside the free-tier budget.
+const EXPIRED_WORKER_DOC_COLLECTIONS = [
+  WORKER_COUNTERS_COLLECTION,
+  WORKER_SIGN_GRANTS_COLLECTION,
+  WORKER_PUSH_DEDUPE_COLLECTION,
+  WORKER_LIVE_SESSIONS_COLLECTION,
+];
+const EXPIRED_CLEANUP_BATCH_SIZE = 50;
+// ~1 in 25 durable caps claims schedules a sweep. Probability (not a
+// per-isolate request counter) so isolate churn / low traffic still cleans
+// up in expectation; the min interval + in-flight guard below stop a busy
+// isolate sweeping back-to-back.
+const EXPIRED_CLEANUP_PROBABILITY = 0.04;
+const EXPIRED_CLEANUP_MIN_INTERVAL_SECONDS = 60;
 const LIVE_TRACK_NAMES = new Set(["video", "audio"]);
 const SAFE_SFU_SESSION_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const SAFE_MID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -883,9 +910,9 @@ function counterDocPath(dayKey, key, hashedKey) {
   return `${WORKER_COUNTERS_COLLECTION}/${dayKey}__${hashedKey}`;
 }
 
-// Counter docs carry expireAt for a future Firestore TTL policy. Daily
-// counters expire 3 days after last use; a monthly counter (dayKey
-// "YYYY-MM", the LIVE budget) must survive its whole month or a TTL policy
+// Counter docs carry expireAt for the Worker's own expired-doc sweep.
+// Daily counters expire 3 days after last use; a monthly counter (dayKey
+// "YYYY-MM", the LIVE budget) must survive its whole month or the sweep
 // would reset the budget mid-month, so it expires 3 days into next month.
 function counterExpireAt(dayKey, nowSeconds) {
   const monthMatch = /^(\d{4})-(\d{2})$/.exec(String(dayKey || ""));
@@ -1112,11 +1139,20 @@ async function enforceDailyCaps({
   grantKey = null,
   memoryStore,
   memoryGrants,
+  onDurableClaim = null,
 }) {
   const ctx = await getFirestoreCtxOrNull(env, fetchFn, googleOAuthCache, nowSeconds);
   if (ctx) {
     try {
       const result = await claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey });
+      // Durable store is reachable: opportune moment for the throttled
+      // expired-doc sweep. The hook only schedules background work
+      // (waitUntil) and must never slow or fail this claim.
+      try {
+        onDurableClaim?.(ctx);
+      } catch {
+        // Cleanup scheduling is best-effort only.
+      }
       return { ...result, durable: true };
     } catch (err) {
       console.warn(`Durable daily-cap store unavailable, using memory caps: ${err.message}`);
@@ -1755,35 +1791,53 @@ async function firestoreListDocs(ctx, path, pageSize = 20, orderBy = null) {
   }));
 }
 
-// Structured query with equality / array-contains filters (single-field
-// indexes only, no composite index needed).
-// filters: [[fieldPath, stringValue] | [fieldPath, stringValue, "ARRAY_CONTAINS"], ...]
-async function firestoreRunQuery(ctx, collectionId, filters, limit = 5) {
+// Structured query with equality / array-contains / comparison filters
+// (single-field indexes only, no composite index needed).
+// filters: [[fieldPath, stringValue] | [fieldPath, value, op], ...] where
+// op is ARRAY_CONTAINS or a comparison (LESS_THAN etc.) and a Date value is
+// sent as a Firestore timestampValue. orderByField sorts ascending on that
+// single field (same single-field index as a comparison filter on it).
+const FIRESTORE_QUERY_OPS = new Set([
+  "EQUAL",
+  "ARRAY_CONTAINS",
+  "LESS_THAN",
+  "LESS_THAN_OR_EQUAL",
+  "GREATER_THAN",
+  "GREATER_THAN_OR_EQUAL",
+]);
+async function firestoreRunQuery(ctx, collectionId, filters, limit = 5, orderByField = null) {
   const url = `${FIRESTORE_API_BASE}/projects/${encodeURIComponent(ctx.projectId)}/databases/${encodeURIComponent(ctx.databaseId)}/documents:runQuery`;
+  const structuredQuery = {
+    from: [{ collectionId }],
+    where: {
+      compositeFilter: {
+        op: "AND",
+        filters: filters.map(([fieldPath, value, op]) => ({
+          fieldFilter: {
+            field: { fieldPath },
+            op: FIRESTORE_QUERY_OPS.has(op) ? op : "EQUAL",
+            value:
+              value instanceof Date
+                ? { timestampValue: value.toISOString() }
+                : { stringValue: value },
+          },
+        })),
+      },
+    },
+    limit,
+  };
+  if (orderByField) {
+    structuredQuery.orderBy = [
+      { field: { fieldPath: orderByField }, direction: "ASCENDING" },
+    ];
+  }
   const res = await fetchWithTimeout(ctx.fetchFn, url, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${ctx.accessToken}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      structuredQuery: {
-        from: [{ collectionId }],
-        where: {
-          compositeFilter: {
-            op: "AND",
-            filters: filters.map(([fieldPath, value, op]) => ({
-              fieldFilter: {
-                field: { fieldPath },
-                op: op === "ARRAY_CONTAINS" ? "ARRAY_CONTAINS" : "EQUAL",
-                value: { stringValue: value },
-              },
-            })),
-          },
-        },
-        limit,
-      },
-    }),
+    body: JSON.stringify({ structuredQuery }),
   });
   if (!res.ok) throw new Error(`Firestore query failed (HTTP ${res.status})`);
   const data = await res.json().catch(() => null);
@@ -1806,6 +1860,50 @@ async function firestoreDeleteDocBestEffort(ctx, documentName) {
   } catch {
     // Stale-token cleanup is best-effort only.
   }
+}
+
+// Deletes up to batchSize docs of ONE Worker-only collection whose expireAt
+// is in the past (expireAt < now), oldest first, in a single batch-delete
+// commit. Free stand-in for a Firestore TTL policy (TTL needs billing/a
+// card): the Worker sweeps its own counter/grant/dedupe/live-session docs.
+// Safe against refreshing writers: these doc ids are day-/event-/session-
+// scoped and expireAt is only ever set at creation or pushed days ahead on
+// same-day writes, so an already-expired doc is never written again (a
+// monthly LIVE-budget counter's expireAt sits 3 days into next month, so
+// the sweep cannot reset the budget mid-month). Docs without expireAt are
+// never matched by the comparison query and are left alone. Returns the
+// number deleted; throws on Firestore infra errors (caller is best-effort).
+async function cleanupExpiredWorkerDocs(
+  ctx,
+  nowSeconds,
+  collectionId,
+  batchSize = EXPIRED_CLEANUP_BATCH_SIZE
+) {
+  if (!ctx || !EXPIRED_WORKER_DOC_COLLECTIONS.includes(collectionId)) return 0;
+  const limit = Math.max(1, Math.min(Math.floor(batchSize) || 1, 100));
+  const expired = await firestoreRunQuery(
+    ctx,
+    collectionId,
+    [["expireAt", new Date(nowSeconds * 1000), "LESS_THAN"]],
+    limit,
+    "expireAt"
+  );
+  // Delete only names the query returned from this exact collection
+  // (defence in depth: a malformed/unexpected name is skipped, never
+  // deleted), and only direct children of it.
+  const marker = `/documents/${collectionId}/`;
+  const names = expired
+    .map((doc) => doc.name)
+    .filter((name) => {
+      const at = name.indexOf(marker);
+      return at >= 0 && !name.slice(at + marker.length).includes("/");
+    });
+  if (names.length === 0) return 0;
+  await firestoreCommit(
+    ctx,
+    names.map((name) => ({ delete: name }))
+  );
+  return names.length;
 }
 
 // Parses a Firestore timestampValue (ISO string after decoding) to epoch
@@ -2399,6 +2497,9 @@ export function createWorkerHandler({
   // The Android client fires /push/send at tap time, often before its own
   // Firestore write lands; verification retries after these waits.
   pushVerifyDelaysMs = [2000, 3000],
+  // Injectable for tests; production uses Math.random (see
+  // EXPIRED_CLEANUP_PROBABILITY).
+  expiredCleanupRandomFn = Math.random,
 } = {}) {
   const getKeyForKid = createJwksResolver(fetchFn);
   const uidRateLimits = new Map();
@@ -2416,8 +2517,51 @@ export function createWorkerHandler({
   const liveDailyLimits = new Map(); // LIVE session/budget cap fallback
   const accountTrustCache = new Map(); // uid -> trusted-until epoch seconds
   const googleOAuthCache = { accessToken: null, clientEmail: null, expiresAtSeconds: 0 };
+  // Expired-doc sweep throttle state (per isolate).
+  let expiredCleanupInFlight = false;
+  let expiredCleanupLastAttemptSeconds = 0;
+  let expiredCleanupCollectionIndex = 0;
 
-  return async function fetchHandler(request, env = {}) {
+  // Best-effort background sweep of expired Worker-only docs, scheduled
+  // from durable caps claims (the moment a usable service-account ctx is
+  // already in hand — no extra OAuth fetch, and no ctx means no service
+  // account, so it silently skips). Throttled by probability + min interval
+  // + one-in-flight, one rotating collection per sweep, and run under
+  // waitUntil so no route waits on it. Failures only log; the next sweep
+  // retries whatever is left.
+  const maybeScheduleExpiredCleanup = (ctx, nowSeconds, executionCtx) => {
+    if (!ctx || expiredCleanupInFlight) return;
+    if (nowSeconds - expiredCleanupLastAttemptSeconds < EXPIRED_CLEANUP_MIN_INTERVAL_SECONDS) {
+      return;
+    }
+    if (expiredCleanupRandomFn() >= EXPIRED_CLEANUP_PROBABILITY) return;
+    expiredCleanupLastAttemptSeconds = nowSeconds;
+    expiredCleanupInFlight = true;
+    const collectionId =
+      EXPIRED_WORKER_DOC_COLLECTIONS[
+        expiredCleanupCollectionIndex % EXPIRED_WORKER_DOC_COLLECTIONS.length
+      ];
+    expiredCleanupCollectionIndex += 1;
+    const sweep = (async () => {
+      try {
+        await cleanupExpiredWorkerDocs(ctx, nowSeconds, collectionId);
+      } catch (err) {
+        console.warn(`Expired-doc cleanup (${collectionId}) skipped: ${err?.message || err}`);
+      } finally {
+        expiredCleanupInFlight = false;
+      }
+    })();
+    try {
+      // Cloudflare keeps the isolate alive for waitUntil work after the
+      // response; without it (tests / older runtime) the sweep still runs
+      // fire-and-forget and simply may not finish — next sweep retries.
+      executionCtx?.waitUntil?.(sweep);
+    } catch {
+      // waitUntil unavailable/closed: sweep above is already running.
+    }
+  };
+
+  return async function fetchHandler(request, env = {}, executionCtx = null) {
     const url = new URL(request.url);
     const path = url.pathname;
     const method = request.method.toUpperCase();
@@ -2459,6 +2603,15 @@ export function createWorkerHandler({
         Date.now()
       );
 
+    // Every durable caps claim is a chance to schedule the expired-doc
+    // sweep in the background (see maybeScheduleExpiredCleanup).
+    const enforceCaps = (args) =>
+      enforceDailyCaps({
+        ...args,
+        onDurableClaim: (ctx) =>
+          maybeScheduleExpiredCleanup(ctx, args.nowSeconds, executionCtx),
+      });
+
     // S10: quota routes only. Returns a 403 response, or null when trusted.
     const requireTrustedAccount = async (decoded) => {
       const trusted = await accountIsTrusted({
@@ -2499,7 +2652,7 @@ export function createWorkerHandler({
 
         const nowSeconds = nowSecondsFn();
         const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
-        const capResult = await enforceDailyCaps({
+        const capResult = await enforceCaps({
           env,
           fetchFn,
           googleOAuthCache,
@@ -2666,7 +2819,7 @@ export function createWorkerHandler({
 
           const nowSeconds = nowSecondsFn();
           const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
-          const capResult = await enforceDailyCaps({
+          const capResult = await enforceCaps({
             env,
             fetchFn,
             googleOAuthCache,
@@ -2801,7 +2954,7 @@ export function createWorkerHandler({
             IMAGE_SIGN_DAILY_LIMIT_GLOBAL,
             1000000
           );
-          const capResult = await enforceDailyCaps({
+          const capResult = await enforceCaps({
             env,
             fetchFn,
             googleOAuthCache,
@@ -2948,7 +3101,7 @@ export function createWorkerHandler({
           1000000
         );
         const leaf = isThumbnail ? "thumbnail" : "video";
-        const capResult = await enforceDailyCaps({
+        const capResult = await enforceCaps({
           env,
           fetchFn,
           googleOAuthCache,
@@ -3221,7 +3374,7 @@ export function createWorkerHandler({
         const weight = aiChatWeightUnits(messages);
         // Atomic durable caps: both counters move together or neither does,
         // and a new isolate cannot reset them.
-        const userCheck = await enforceDailyCaps({
+        const userCheck = await enforceCaps({
           env,
           fetchFn,
           googleOAuthCache,
@@ -3312,7 +3465,7 @@ export function createWorkerHandler({
         const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
         // Atomic durable caps: the global 18/day stays inside xKiro's 20
         // free images/day across ALL isolates, not per isolate.
-        const userCheck = await enforceDailyCaps({
+        const userCheck = await enforceCaps({
           env,
           fetchFn,
           googleOAuthCache,
@@ -3477,6 +3630,7 @@ export function createWorkerHandler({
               dayKey,
               nowSeconds: nowSecondsFn(),
             });
+            maybeScheduleExpiredCleanup(ctx, nowSecondsFn(), executionCtx);
             return { allowed: result.allowed, durable: true };
           } catch (err) {
             console.warn(`Durable push-cap claim unavailable: ${err.message}`);
@@ -3956,7 +4110,7 @@ export function createWorkerHandler({
         const monthKey = isoNow.slice(0, 7);
         const claimedCaps = [];
         const claimLiveCaps = async (caps, capDayKey) => {
-          const result = await enforceDailyCaps({
+          const result = await enforceCaps({
             env,
             fetchFn,
             googleOAuthCache,
@@ -4376,8 +4530,8 @@ export function createWorkerHandler({
 const defaultHandler = createWorkerHandler();
 
 export default {
-  async fetch(request, env, _ctx) {
-    return defaultHandler(request, env);
+  async fetch(request, env, ctx) {
+    return defaultHandler(request, env, ctx);
   },
 };
 
@@ -4409,4 +4563,7 @@ export {
   aiChatWeightUnits,
   messageDocPreview,
   SIGN_GRANT_MAX_ATTEMPTS_PER_DAY,
+  cleanupExpiredWorkerDocs,
+  EXPIRED_WORKER_DOC_COLLECTIONS,
+  EXPIRED_CLEANUP_BATCH_SIZE,
 };

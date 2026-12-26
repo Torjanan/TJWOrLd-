@@ -74,22 +74,58 @@ class ChatAndCallRepository(
             }
         }
 
-    fun observeConversations(uid: String): Flow<List<Conversation>> = flow {
+    fun observeConversations(uid: String): Flow<PagedPage<Conversation>> = flow {
         val path = "conversations"
         emitAll(
             db.collection("conversations")
                 .whereArrayContains("participantUids", uid)
-                // Newest first server-side so limit(100) keeps recent chats,
-                // not an arbitrary 100. Needs participantUids+updatedAt index.
+                // Newest first server-side so the first page keeps recent
+                // chats, not an arbitrary 100; older chats page past it
+                // with startAfter. Needs participantUids+updatedAt index.
                 .orderBy("updatedAt", Query.Direction.DESCENDING)
-                .limit(100)
+                .limit(PageSizes.CONVERSATIONS_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(Conversation::class.java)
-                        .sortedByDescending { it.lastMessageAt ?: it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                    snapshot.toPagedPage(PageSizes.CONVERSATIONS_FIRST) { doc ->
+                        try {
+                            doc.toObject(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older conversations page after [after] (no listener). */
+    suspend fun loadOlderConversations(
+        uid: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<Conversation>> {
+        val path = "conversations"
+        return try {
+            val snapshot = db.collection("conversations")
+                .whereArrayContains("participantUids", uid)
+                .orderBy("updatedAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.CONVERSATIONS_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.CONVERSATIONS_OLDER) { doc ->
+                    try {
+                        doc.toObject(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun getOrCreateDirectConversation(partnerUid: String): Result<String> {

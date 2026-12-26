@@ -1161,6 +1161,7 @@ private fun AuthenticatedTjShell(
                                 onLoadMoreVideos = { mainViewModel.loadMoreVideos() },
                                 onLoadMoreComments = { mainViewModel.loadMoreComments() },
                                 onLoadMoreVideoComments = { mainViewModel.loadMoreVideoComments() },
+                                onLoadMoreStories = { mainViewModel.loadMoreStories() },
                                 currentUserId = currentUserId,
                                 isOffline = isOffline,
                                 myProfile = effectiveMyProfile,
@@ -1367,7 +1368,8 @@ private fun AuthenticatedTjShell(
                                 },
                                 onMarkAllNotificationsRead = { mainViewModel.markAllNotificationsRead(it) },
                                 onNotificationClick = handleNotificationClick,
-                                onRefresh = { mainViewModel.refreshDirectory() }
+                                onRefresh = { mainViewModel.refreshDirectory() },
+                                onLoadMoreConversations = { mainViewModel.loadMoreConversations() }
                             )
                         }
 
@@ -1393,7 +1395,8 @@ private fun AuthenticatedTjShell(
                                 },
                                 onMarkAllNotificationsRead = { mainViewModel.markAllNotificationsRead(it) },
                                 onNotificationClick = handleNotificationClick,
-                                onRefresh = { mainViewModel.refreshDirectory() }
+                                onRefresh = { mainViewModel.refreshDirectory() },
+                                onLoadMoreConversations = { mainViewModel.loadMoreConversations() }
                             )
                         }
 
@@ -1420,7 +1423,9 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
                                 },
                                 showBack = true,
-                                onBack = { navController.popBackStack() }
+                                onBack = { navController.popBackStack() },
+                                onLoadMoreFriendships = { mainViewModel.loadMoreFriendships() },
+                                onLoadMoreProfiles = { mainViewModel.loadMoreProfiles() }
                             )
                         }
 
@@ -1539,6 +1544,7 @@ private fun AuthenticatedTjShell(
 
                         composable(TjRoutes.SEARCH) {
                             SearchScreen(
+                                onLoadMoreProfiles = { mainViewModel.loadMoreProfiles() },
                                 onLoadMoreComments = { mainViewModel.loadMoreComments() },
                                 onLoadMoreVideoComments = { mainViewModel.loadMoreVideoComments() },
                                 currentUserId = currentUserId,
