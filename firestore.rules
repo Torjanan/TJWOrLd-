@@ -28,6 +28,101 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    // --- Privacy system (public / friends / private + don't-share) ---
+    // Every account (public_profiles.visibility, also the default for new
+    // content) and every post/video/reel/story/live stream carries a
+    // visibility. Legacy docs missing the field read as 'public'.
+    // Friendship docs are keyed by the sorted uid pair
+    // (friendships/{minUid}_{maxUid}, participantUids sorted by the app),
+    // so one exists()+get() settles the friends check. A friendship doc
+    // created with an unsorted pair simply never counts here (fail
+    // closed); pending requests never grant content access.
+    function isValidVisibility(value) {
+      return value in ['public', 'friends', 'private'];
+    }
+
+    function visibilityOf(data) {
+      return data.get('visibility', 'public');
+    }
+
+    function friendshipDocPath(ownerUid, uid) {
+      return /databases/$(database)/documents/friendships/$(ownerUid < uid
+        ? ownerUid + '_' + uid
+        : uid + '_' + ownerUid);
+    }
+
+    function hasFriendshipWith(ownerUid) {
+      let path = friendshipDocPath(ownerUid, request.auth.uid);
+      return ownerUid != request.auth.uid && exists(path);
+    }
+
+    function isAcceptedFriendOf(ownerUid) {
+      let path = friendshipDocPath(ownerUid, request.auth.uid);
+      return ownerUid != request.auth.uid && exists(path) &&
+             get(path).data.status == 'accepted';
+    }
+
+    // The read lock for all content: owner always, public for any
+    // signed-in user, friends only with an accepted friendship,
+    // private for nobody else. List queries must constrain authorId /
+    // visibility so this is provable from the query (rules are not
+    // filters): public feed = visibility=='public', friends feed =
+    // authorId in [accepted friend ids] + visibility=='friends',
+    // own content = authorId==uid, profile = authorId==X +
+    // visibility in the set the viewer may see.
+    function canViewContent(ownerUid, visibility) {
+      return ownerUid == request.auth.uid ||
+             visibility == 'public' ||
+             (visibility == 'friends' && isAcceptedFriendOf(ownerUid));
+    }
+
+    function canViewDoc(data, ownerUid) {
+      return canViewContent(ownerUid, visibilityOf(data));
+    }
+
+    // Don't-share lock: allowShare=false blocks share markers,
+    // sharesCount and shared-content chat forwards for non-owners.
+    // Legacy docs without the field are shareable.
+    function shareAllowed(data, ownerUid) {
+      return ownerUid == request.auth.uid ||
+             data.get('allowShare', true) == true;
+    }
+
+    function isValidAllowShare(data) {
+      return !('allowShare' in data) || data.allowShare is bool;
+    }
+
+    // Parent-doc helpers bind the parent once with let: repeating
+    // get(parent).data for every field blew Firestore's 1000-expression
+    // evaluation limit on comment/share batches. Callers check
+    // exists(path) first (AND short-circuits before these run).
+    function canViewParentOk(path) {
+      let parent = get(path).data;
+      return canViewDoc(parent, parent.get('authorId', parent.get('hostId', '')));
+    }
+
+    function shareParentOk(path) {
+      let parent = get(path).data;
+      return canViewDoc(parent, parent.authorId) &&
+             shareAllowed(parent, parent.authorId);
+    }
+
+    // live_started notification audience: private stream notifies
+    // nobody; friends stream only accepted friends (sorted-pair
+    // friendship with the host/sender); public stream may also notify
+    // followers. Body is bound to the real stream title here.
+    function liveStartedNotificationOk(data) {
+      let stream = get(/databases/$(database)/documents/live_streams/$(data.targetId)).data;
+      return data.eventId == data.targetId &&
+             stream.hostId == data.senderId &&
+             stream.status == 'live' &&
+             visibilityOf(stream) != 'private' &&
+             stream.title == data.body &&
+             ((visibilityOf(stream) == 'public' &&
+               exists(/databases/$(database)/documents/follows/$(data.recipientId + '_' + data.senderId))) ||
+              isAcceptedFriendOf(data.recipientId));
+    }
+
     // Heart reactions (🖤 ❤️ 💛 ❤️‍🩹 💔): per-user choice lives in the owner's
     // liked_* doc; reactionCounts on the content is only a breakdown mirror.
     function isValidHeartReaction(value) {
@@ -72,8 +167,8 @@ service cloud.firestore {
     }
 
     function heartDeltaOk(before, after, key, likedBefore, likedAfter, reactionBefore, reactionAfter) {
-      let b = reactionCount(before, key);
-      let a = reactionCount(after, key);
+      let b = reactionCount(before.get('reactionCounts', {}), key);
+      let a = reactionCount(after.get('reactionCounts', {}), key);
       return
         (!likedBefore && !likedAfter && a == b) ||
         (!likedBefore && likedAfter &&
@@ -237,7 +332,10 @@ service cloud.firestore {
       return
         (after.sharesCount == before.sharesCount &&
          exists(sharePath) == existsAfter(sharePath)) ||
+        // Don't-share: sharesCount may only grow when the author left
+        // sharing on (or the author shares their own content).
         (after.sharesCount == before.sharesCount + 1 &&
+         shareAllowed(before, before.get('authorId', '')) &&
          !exists(sharePath) && existsAfter(sharePath));
     }
 
@@ -422,6 +520,26 @@ service cloud.firestore {
          participantBlockOkAt(uids, 2);
     }
 
+    // Don't-share forward lock: a chat message that forwards a
+    // post/video/reel carries sharedContentType/sharedContentId; the
+    // sender must be able to view that content and the author must
+    // have left sharing on. (A viewer can still copy text/screenshot
+    // manually -- no rules system can stop that; this blocks the
+    // in-app forward path and the share counter.)
+    function sharedContentForwardOk(data) {
+      return !('sharedContentType' in data) ||
+             data.sharedContentType == '' ||
+             (data.sharedContentType == 'post' &&
+              exists(/databases/$(database)/documents/posts/$(data.sharedContentId)) &&
+              shareParentOk(/databases/$(database)/documents/posts/$(data.sharedContentId))) ||
+             (data.sharedContentType == 'video' &&
+              exists(/databases/$(database)/documents/videos/$(data.sharedContentId)) &&
+              shareParentOk(/databases/$(database)/documents/videos/$(data.sharedContentId))) ||
+             (data.sharedContentType == 'reel' &&
+              exists(/databases/$(database)/documents/reels/$(data.sharedContentId)) &&
+              shareParentOk(/databases/$(database)/documents/reels/$(data.sharedContentId)));
+    }
+
     // S6 pinned-comment lock: pinned fields are either all empty (unpin)
     // or bound to a real comment in this stream (id + text + author match),
     // so the host cannot pin invented text under someone's name.
@@ -450,7 +568,7 @@ service cloud.firestore {
              data.bio is string && data.bio.size() <= 220 &&
              isValidAvatarCopy(data, 'avatarUrl') &&
              (!('avatarBase64' in data) || (data.avatarBase64 is string && data.avatarBase64.size() <= 160000)) &&
-             data.visibility == 'public' &&
+             isValidVisibility(visibilityOf(data)) &&
              data.verifiedBadge is bool &&
              data.onlineStatus in ['online', 'offline'] &&
              // Legacy stored counters: friends count is read via a server
@@ -492,7 +610,7 @@ service cloud.firestore {
              (data.content.size() > 0 ||
               ('photoUrl' in data && data.photoUrl.size() > 0) ||
               ('photoBase64' in data && data.photoBase64.size() > 0)) &&
-             data.visibility == 'public' &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
              data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.sharesCount is int && data.sharesCount >= 0 &&
@@ -502,7 +620,9 @@ service cloud.firestore {
 
     function isValidComment(data) {
       return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
-             data.postVisibility == 'public' &&
+             isValidVisibility(data.postVisibility) &&
+             (!('postAuthorId' in data) ||
+              (data.postAuthorId is string && data.postAuthorId.size() <= 128)) &&
              data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
              data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
@@ -531,7 +651,7 @@ service cloud.firestore {
                ('photoBase64' in data && data.photoBase64.size() > 0) ||
                ('videoUrl' in data && data.videoUrl.size() > 0)
              ) &&
-             data.visibility == 'public' &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
              data.viewersCount is int && data.viewersCount >= 0 &&
              isValidTimestamp(data.createdAt);
     }
@@ -578,6 +698,10 @@ service cloud.firestore {
              (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 600)) &&
              isValidStringList(data.participantUids, 50) && data.participantUids.size() >= 1 &&
              (!('seenBy' in data) || isValidStringList(data.seenBy, 50)) &&
+             (!('sharedContentType' in data) ||
+              data.sharedContentType in ['', 'post', 'video', 'reel']) &&
+             (!('sharedContentId' in data) ||
+              (data.sharedContentId is string && data.sharedContentId.size() <= 128)) &&
              isValidTimestamp(data.createdAt);
     }
 
@@ -635,7 +759,7 @@ service cloud.firestore {
              data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64 && data.mimeType.matches('^video/.*') &&
              data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
              data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000 &&
-             data.visibility == 'public' &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
              data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.sharesCount is int && data.sharesCount >= 0 &&
@@ -647,7 +771,9 @@ service cloud.firestore {
 
     function isValidVideoComment(data) {
       return data.videoId is string && data.videoId.size() >= 1 && data.videoId.size() <= 128 &&
-             data.videoVisibility == 'public' &&
+             isValidVisibility(data.videoVisibility) &&
+             (!('videoAuthorId' in data) ||
+              (data.videoAuthorId is string && data.videoAuthorId.size() <= 128)) &&
              data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
              data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
@@ -670,7 +796,7 @@ service cloud.firestore {
              data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64 && data.mimeType.matches('^video/.*') &&
              data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
              data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 180000 &&
-             data.visibility == 'public' &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
              data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.sharesCount is int && data.sharesCount >= 0 &&
@@ -682,7 +808,9 @@ service cloud.firestore {
 
     function isValidReelComment(data) {
       return data.reelId is string && data.reelId.size() >= 1 && data.reelId.size() <= 128 &&
-             data.reelVisibility == 'public' &&
+             isValidVisibility(data.reelVisibility) &&
+             (!('reelAuthorId' in data) ||
+              (data.reelAuthorId is string && data.reelAuthorId.size() <= 128)) &&
              data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
              data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
@@ -721,7 +849,7 @@ service cloud.firestore {
              data.filterPreset in ['natural', 'studio_glow', 'neon_cyber', 'warm_gold', 'cinema_noir'] &&
              data.cameraEnabled is bool &&
              data.micEnabled is bool &&
-             data.visibility == 'public' &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
              data.status in ['live', 'ended'] &&
              data.viewerCount is int && data.viewerCount >= 0 &&
              data.peakViewerCount is int && data.peakViewerCount >= 0 &&
@@ -747,7 +875,9 @@ service cloud.firestore {
 
     function isValidLiveComment(data) {
       return data.streamId is string && data.streamId.size() >= 1 && data.streamId.size() <= 128 &&
-             data.streamVisibility == 'public' &&
+             isValidVisibility(data.streamVisibility) &&
+             (!('streamHostId' in data) ||
+              (data.streamHostId is string && data.streamHostId.size() <= 128)) &&
              data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
              data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60 &&
              data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
@@ -763,7 +893,9 @@ service cloud.firestore {
 
     function isValidLiveGuestRequest(data) {
       return data.streamId is string && data.streamId.size() >= 1 && data.streamId.size() <= 128 &&
-             data.streamVisibility == 'public' &&
+             isValidVisibility(data.streamVisibility) &&
+             (!('streamHostId' in data) ||
+              (data.streamHostId is string && data.streamHostId.size() <= 128)) &&
              data.hostId is string && data.hostId.size() >= 1 && data.hostId.size() <= 128 &&
              data.requesterId is string && data.requesterId.size() >= 1 && data.requesterId.size() <= 128 &&
              data.hostId != data.requesterId &&
@@ -780,7 +912,9 @@ service cloud.firestore {
 
     function isValidLiveViewer(data) {
       return data.streamId is string && data.streamId.size() >= 1 && data.streamId.size() <= 128 &&
-             data.streamVisibility == 'public' &&
+             isValidVisibility(data.streamVisibility) &&
+             (!('streamHostId' in data) ||
+              (data.streamHostId is string && data.streamHostId.size() <= 128)) &&
              data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
              data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 32 &&
@@ -798,6 +932,341 @@ service cloud.firestore {
              isValidTimestamp(data.createdAt);
     }
 
+
+    // --- Update helpers (expression-limit safe) ---
+    // Full-document validators only run on author/host edits, after the
+    // cheap affected-keys check. Counter updates validate only the
+    // counter fields they may touch (everything else is pinned by
+    // affectedKeys().hasOnly) and only run the delta helper for the
+    // counter family that actually changed: running the full validator
+    // plus reaction/comment/share helpers on every counter batch
+    // exceeded Firestore's 1000-expression limit and denied legit
+    // comment/share/like batches.
+    function contentCounterUpdateOk(likedPath, commentPath, deletedPath, sharePath) {
+      let before = existing();
+      let after = incoming();
+      let keys = after.diff(before).affectedKeys();
+      return canViewDoc(before, before.authorId) &&
+             keys.hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'updatedAt']) &&
+             after.likesCount is int && after.likesCount >= 0 &&
+             after.likesCount >= before.likesCount - 1 &&
+             after.likesCount <= before.likesCount + 1 &&
+             after.commentsCount is int && after.commentsCount >= 0 &&
+             after.sharesCount is int && after.sharesCount >= 0 &&
+             (!keys.hasAny(['reactionCounts']) ||
+              (after.reactionCounts is map &&
+               after.reactionCounts.keys().hasOnly(['black', 'red', 'yellow', 'bandaged', 'broken']))) &&
+             (!keys.hasAny(['lastCommentId']) ||
+              (after.get('lastCommentId', '') is string &&
+               after.get('lastCommentId', '').size() <= 128)) &&
+             (!keys.hasAny(['lastDeletedCommentId']) ||
+              (after.get('lastDeletedCommentId', '') is string &&
+               after.get('lastDeletedCommentId', '').size() <= 128)) &&
+             isValidTimestamp(after.updatedAt) &&
+             (!keys.hasAny(['likesCount', 'reactionCounts']) ||
+              reactionTransitionOk(before, after, likedPath)) &&
+             (!keys.hasAny(['commentsCount', 'lastCommentId', 'lastDeletedCommentId']) ||
+              commentDeltaOk(before, after, commentPath, deletedPath)) &&
+             (!keys.hasAny(['sharesCount']) ||
+              shareDeltaOk(before, after, sharePath));
+    }
+
+    function postAuthorUpdateOk() {
+      let keys = incoming().diff(existing()).affectedKeys();
+      return existing().authorId == request.auth.uid &&
+             keys.hasOnly(['content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'updatedAt']) &&
+             (!keys.hasAny(['photoBase64']) || incoming().get('photoBase64', '') == '') &&
+             isValidPost(incoming());
+    }
+
+    function videoAuthorUpdateOk() {
+      let keys = incoming().diff(existing()).affectedKeys();
+      return existing().authorId == request.auth.uid &&
+             keys.hasOnly(['caption', 'description', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'updatedAt']) &&
+             (!keys.hasAny(['thumbnailUrl']) || isValidOwnThumbnailUrl(incoming())) &&
+             isValidVideoPost(incoming());
+    }
+
+    function reelAuthorUpdateOk() {
+      let keys = incoming().diff(existing()).affectedKeys();
+      return existing().authorId == request.auth.uid &&
+             keys.hasOnly(['caption', 'musicTitle', 'musicArtist', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'updatedAt']) &&
+             (!keys.hasAny(['thumbnailUrl']) || isValidOwnThumbnailUrl(incoming())) &&
+             isValidReel(incoming());
+    }
+
+    function storyAuthorUpdateOk() {
+      let keys = incoming().diff(existing()).affectedKeys();
+      return existing().authorId == request.auth.uid &&
+             keys.hasOnly(['visibility', 'allowShare']) &&
+             isValidStory(incoming());
+    }
+
+    function storyViewerUpdateOk(storyId) {
+      let before = existing();
+      let after = incoming();
+      let keys = after.diff(before).affectedKeys();
+      let viewerPath = /databases/$(database)/documents/stories/$(storyId)/viewers/$(request.auth.uid);
+      return canViewDoc(before, before.authorId) &&
+             request.auth.uid != before.authorId &&
+             before.createdAt > request.time - duration.value(24, 'h') &&
+             keys.hasOnly(['viewersCount']) &&
+             after.viewersCount is int &&
+             after.viewersCount == before.viewersCount + 1 &&
+             !exists(viewerPath) && existsAfter(viewerPath);
+    }
+
+    function liveHostUpdateOk(streamId) {
+      let before = existing();
+      let after = incoming();
+      let keys = after.diff(before).affectedKeys();
+      return before.status == 'live' &&
+             before.hostId == request.auth.uid &&
+             keys.hasOnly([
+               'title', 'category', 'coverUrl', 'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled', 'allowShare',
+               'status', 'endedAt', 'viewerCount', 'peakViewerCount',
+               'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
+               'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
+               'mutedUserIds', 'kickedUserIds', 'activeGuestIds', 'replayPostId', 'updatedAt'
+             ]) &&
+             // Host cannot forge viewer/peak counts; ending the stream
+             // may zero viewerCount. Checked before the full validator
+             // so a host viewer-join falls through to the counter branch
+             // without paying for isValidLiveStream.
+             after.peakViewerCount == before.peakViewerCount &&
+             (after.viewerCount == before.viewerCount ||
+              (after.status == 'ended' && after.viewerCount == 0)) &&
+             (!keys.hasAny(['coverBase64']) || after.get('coverBase64', '') == '') &&
+             isValidLiveStream(after) &&
+             // S6: changing the pin must bind it to a real comment
+             // (id+text+author) or clear it. Unchanged pin never blocks
+             // other host updates (e.g. end).
+             ((after.pinnedCommentId == before.pinnedCommentId &&
+               after.pinnedCommentText == before.pinnedCommentText &&
+               after.pinnedCommentAuthor == before.pinnedCommentAuthor) ||
+              pinnedCommentOk(streamId, after));
+    }
+
+    function liveCounterUpdateOk(streamId) {
+      let before = existing();
+      let after = incoming();
+      let keys = after.diff(before).affectedKeys();
+      return before.status == 'live' &&
+             canViewDoc(before, before.hostId) &&
+             !(request.auth.uid in before.kickedUserIds) &&
+             after.status == 'live' &&
+             keys.hasOnly(['viewerCount', 'peakViewerCount', 'likesCount', 'giftsCount', 'giftsCoins', 'lastGiftCommentId', 'updatedAt']) &&
+             after.viewerCount is int && after.viewerCount >= 0 &&
+             after.peakViewerCount is int &&
+             after.peakViewerCount >= after.viewerCount &&
+             after.likesCount is int && after.likesCount >= 0 &&
+             after.giftsCount is int && after.giftsCount >= 0 &&
+             after.giftsCoins is int && after.giftsCoins >= 0 &&
+             (!keys.hasAny(['lastGiftCommentId']) ||
+              (after.get('lastGiftCommentId', '') is string &&
+               after.get('lastGiftCommentId', '').size() <= 128)) &&
+             isValidTimestamp(after.updatedAt) &&
+             (!keys.hasAny(['viewerCount', 'peakViewerCount']) ||
+              liveViewerDeltaOk(before, after,
+                /databases/$(database)/documents/live_streams/$(streamId)/viewers/$(request.auth.uid))) &&
+             (!keys.hasAny(['likesCount']) ||
+              liveLikesDeltaOk(before, after,
+                /databases/$(database)/documents/live_streams/$(streamId)/like_marks/$(request.auth.uid))) &&
+             (!keys.hasAny(['giftsCount', 'giftsCoins', 'lastGiftCommentId']) ||
+              liveGiftDeltaOk(before, after,
+                /databases/$(database)/documents/live_streams/$(streamId)/comments/$(after.get('lastGiftCommentId', 'none'))));
+    }
+
+    function liveKickedViewerUpdateOk(streamId) {
+      let before = existing();
+      let after = incoming();
+      let keys = after.diff(before).affectedKeys();
+      let viewerPath = /databases/$(database)/documents/live_streams/$(streamId)/viewers/$(request.auth.uid);
+      return before.status == 'live' &&
+             canViewDoc(before, before.hostId) &&
+             request.auth.uid in before.kickedUserIds &&
+             after.status == 'live' &&
+             keys.hasOnly(['viewerCount', 'updatedAt']) &&
+             after.viewerCount is int &&
+             after.viewerCount == before.viewerCount - 1 &&
+             isValidTimestamp(after.updatedAt) &&
+             exists(viewerPath) && !existsAfter(viewerPath);
+    }
+
+    function liveEndedHostUpdateOk() {
+      let before = existing();
+      let after = incoming();
+      let keys = after.diff(before).affectedKeys();
+      return before.status == 'ended' &&
+             before.hostId == request.auth.uid &&
+             after.status == 'ended' &&
+             keys.hasOnly(['replayPostId', 'updatedAt']) &&
+             (!keys.hasAny(['replayPostId']) ||
+              (after.get('replayPostId', '') is string &&
+               after.get('replayPostId', '').size() <= 128)) &&
+             isValidTimestamp(after.updatedAt);
+    }
+
+    // Dispatch by affected keys so exactly one update branch runs.
+    // A counter-family key means a counter batch (like/comment/share,
+    // including the author's own); anything else is an author edit.
+    // An updatedAt-only bump by a non-author now fails the author
+    // branch instead of slipping through the counter branch.
+    function postUpdateOk(postId) {
+      let keys = incoming().diff(existing()).affectedKeys();
+      return keys.hasAny(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId'])
+        ? contentCounterUpdateOk(
+            /databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId),
+            /databases/$(database)/documents/posts/$(postId)/comments/$(incoming().get('lastCommentId', 'none')),
+            /databases/$(database)/documents/posts/$(postId)/comments/$(incoming().get('lastDeletedCommentId', 'none')),
+            /databases/$(database)/documents/posts/$(postId)/shares/$(request.auth.uid))
+        : postAuthorUpdateOk();
+    }
+
+    function videoUpdateOk(videoId) {
+      let keys = incoming().diff(existing()).affectedKeys();
+      return keys.hasAny(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId'])
+        ? contentCounterUpdateOk(
+            /databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId),
+            /databases/$(database)/documents/videos/$(videoId)/comments/$(incoming().get('lastCommentId', 'none')),
+            /databases/$(database)/documents/videos/$(videoId)/comments/$(incoming().get('lastDeletedCommentId', 'none')),
+            /databases/$(database)/documents/videos/$(videoId)/shares/$(request.auth.uid))
+        : videoAuthorUpdateOk();
+    }
+
+    function reelUpdateOk(reelId) {
+      let keys = incoming().diff(existing()).affectedKeys();
+      return keys.hasAny(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId'])
+        ? contentCounterUpdateOk(
+            /databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId),
+            /databases/$(database)/documents/reels/$(reelId)/comments/$(incoming().get('lastCommentId', 'none')),
+            /databases/$(database)/documents/reels/$(reelId)/comments/$(incoming().get('lastDeletedCommentId', 'none')),
+            /databases/$(database)/documents/reels/$(reelId)/shares/$(request.auth.uid))
+        : reelAuthorUpdateOk();
+    }
+
+    function storyUpdateOk(storyId) {
+      let keys = incoming().diff(existing()).affectedKeys();
+      return keys.hasAny(['viewersCount'])
+        ? storyViewerUpdateOk(storyId)
+        : storyAuthorUpdateOk();
+    }
+
+    function liveUpdateOk(streamId) {
+      let before = existing();
+      let after = incoming();
+      let keys = after.diff(before).affectedKeys();
+      return before.status == 'ended'
+        ? liveEndedHostUpdateOk()
+        : ((before.hostId == request.auth.uid &&
+            (after.status == 'ended' ||
+             !keys.hasAny(['viewerCount', 'peakViewerCount', 'likesCount', 'giftsCount', 'giftsCoins', 'lastGiftCommentId'])))
+           ? liveHostUpdateOk(streamId)
+           : ((request.auth.uid in before.kickedUserIds &&
+               keys.hasOnly(['viewerCount', 'updatedAt']))
+              ? liveKickedViewerUpdateOk(streamId)
+              : liveCounterUpdateOk(streamId)));
+    }
+
+    // Comment-create parent lock, parent bound once: only viewers of
+    // the parent may comment, denormalized visibility/author copies
+    // must match the real parent, author block applies, and the
+    // comments counter must move tied to this comment id.
+    function postCommentParentOk(postId, commentId) {
+      let parentPath = /databases/$(database)/documents/posts/$(postId);
+      let parent = get(parentPath).data;
+      let after = getAfter(parentPath).data;
+      return canViewDoc(parent, parent.authorId) &&
+             incoming().postVisibility == visibilityOf(parent) &&
+             (!('postAuthorId' in incoming()) ||
+              incoming().postAuthorId == parent.authorId) &&
+             notBlockedBy(parent.authorId, request.auth.uid) &&
+             after.commentsCount == parent.commentsCount + 1 &&
+             after.get('lastCommentId', '') == commentId;
+    }
+
+    function videoCommentParentOk(videoId, commentId) {
+      let parentPath = /databases/$(database)/documents/videos/$(videoId);
+      let parent = get(parentPath).data;
+      let after = getAfter(parentPath).data;
+      return canViewDoc(parent, parent.authorId) &&
+             incoming().videoVisibility == visibilityOf(parent) &&
+             (!('videoAuthorId' in incoming()) ||
+              incoming().videoAuthorId == parent.authorId) &&
+             notBlockedBy(parent.authorId, request.auth.uid) &&
+             after.commentsCount == parent.commentsCount + 1 &&
+             after.get('lastCommentId', '') == commentId;
+    }
+
+    function reelCommentParentOk(reelId, commentId) {
+      let parentPath = /databases/$(database)/documents/reels/$(reelId);
+      let parent = get(parentPath).data;
+      let after = getAfter(parentPath).data;
+      return canViewDoc(parent, parent.authorId) &&
+             incoming().reelVisibility == visibilityOf(parent) &&
+             (!('reelAuthorId' in incoming()) ||
+              incoming().reelAuthorId == parent.authorId) &&
+             notBlockedBy(parent.authorId, request.auth.uid) &&
+             after.commentsCount == parent.commentsCount + 1 &&
+             after.get('lastCommentId', '') == commentId;
+    }
+
+    function liveCommentParentOk(streamId, commentId) {
+      let streamPath = /databases/$(database)/documents/live_streams/$(streamId);
+      let stream = get(streamPath).data;
+      let after = getAfter(streamPath).data;
+      return canViewDoc(stream, stream.hostId) &&
+             incoming().streamVisibility == visibilityOf(stream) &&
+             (!('streamHostId' in incoming()) ||
+              incoming().streamHostId == stream.hostId) &&
+             stream.status == 'live' &&
+             !(request.auth.uid in stream.kickedUserIds) &&
+             !(request.auth.uid in stream.mutedUserIds) &&
+             // S6: 'system' comments are host-only.
+             (incoming().commentType != 'system' ||
+              stream.hostId == request.auth.uid) &&
+             // Gift comments must move the gift counters in the same
+             // batch, tied to this comment id.
+             (incoming().commentType != 'gift' ||
+              (after.giftsCount == stream.giftsCount + 1 &&
+               after.giftsCoins == stream.giftsCoins + incoming().giftCoins &&
+               after.get('lastGiftCommentId', '') == commentId)) &&
+             notBlockedBy(stream.hostId, request.auth.uid);
+    }
+
+    function storyViewerParentOk(storyId) {
+      let parent = get(/databases/$(database)/documents/stories/$(storyId)).data;
+      return canViewDoc(parent, parent.authorId) &&
+             parent.authorId != request.auth.uid &&
+             parent.createdAt > request.time - duration.value(24, 'h');
+    }
+
+    function liveGuestParentOk(streamId) {
+      let stream = get(/databases/$(database)/documents/live_streams/$(streamId)).data;
+      return canViewDoc(stream, stream.hostId) &&
+             incoming().streamVisibility == visibilityOf(stream) &&
+             stream.status == 'live' &&
+             stream.hostId == incoming().hostId &&
+             !(request.auth.uid in stream.kickedUserIds);
+    }
+
+    function liveViewerParentOk(streamId) {
+      let stream = get(/databases/$(database)/documents/live_streams/$(streamId)).data;
+      return canViewDoc(stream, stream.hostId) &&
+             incoming().streamVisibility == visibilityOf(stream) &&
+             (!('streamHostId' in incoming()) ||
+              incoming().streamHostId == stream.hostId) &&
+             stream.status == 'live' &&
+             (request.auth.uid == stream.hostId ||
+              !(request.auth.uid in stream.kickedUserIds));
+    }
+
+    function liveLikeParentOk(streamId) {
+      let stream = get(/databases/$(database)/documents/live_streams/$(streamId)).data;
+      return canViewDoc(stream, stream.hostId) &&
+             stream.status == 'live' &&
+             !(request.auth.uid in stream.kickedUserIds);
+    }
 
     // Handle uniqueness claims: handles/{handleLower} -> {uid, handle,
     // createdAt}. First claim wins; only the owner can update (casing) or
@@ -836,11 +1305,21 @@ service cloud.firestore {
     }
 
     match /public_profiles/{userId} {
+      // Account privacy: public profile for any signed-in user;
+      // friends-only profile for accepted friends (a pending request
+      // either way also sees the basic profile, so the request can be
+      // reviewed/accepted); private profile for the owner only.
+      // Directory/search listing stays public-only, so friends/private
+      // accounts are not discoverable by browsing or search.
       allow get: if isSignedIn() && isValidId(userId) && (
         request.auth.uid == userId ||
-        (resource != null && (existing().userId == request.auth.uid || existing().visibility == 'public'))
+        (resource != null && (
+          existing().userId == request.auth.uid ||
+          visibilityOf(existing()) == 'public' ||
+          (visibilityOf(existing()) == 'friends' && hasFriendshipWith(userId))
+        ))
       );
-      allow list: if isSignedIn() && existing().visibility == 'public';
+      allow list: if isSignedIn() && visibilityOf(existing()) == 'public';
 
       allow create: if isSignedIn() && isValidId(userId) &&
                        request.auth.uid == userId &&
@@ -869,7 +1348,6 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().verifiedBadge == existing().verifiedBadge &&
-                       incoming().visibility == existing().visibility &&
                        isValidPublicProfile(incoming()) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['handle']) ||
                         incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$')) &&
@@ -890,7 +1368,7 @@ service cloud.firestore {
                         isValidAvatarSource(incoming().get('avatarUrl', ''))) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['avatarBase64']) ||
                         incoming().get('avatarBase64', '') == '') &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'onlineStatus', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'visibility', 'onlineStatus', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
     }
@@ -933,7 +1411,8 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                        incoming().keys().hasOnly(['postId', 'reaction', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
-                       exists(/databases/$(database)/documents/posts/$(postId));
+                       exists(/databases/$(database)/documents/posts/$(postId)) &&
+                       canViewParentOk(/databases/$(database)/documents/posts/$(postId));
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
                        incoming().postId == existing().postId &&
@@ -961,7 +1440,8 @@ service cloud.firestore {
                        (!('reaction' in incoming()) || isValidHeartReaction(incoming().reaction)) &&
                        incoming().keys().hasOnly(['videoId', 'reaction', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
-                       exists(/databases/$(database)/documents/videos/$(videoId));
+                       exists(/databases/$(database)/documents/videos/$(videoId)) &&
+                       canViewParentOk(/databases/$(database)/documents/videos/$(videoId));
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
                        incoming().videoId == existing().videoId &&
@@ -989,7 +1469,8 @@ service cloud.firestore {
                        (!('reaction' in incoming()) || isValidHeartReaction(incoming().reaction)) &&
                        incoming().keys().hasOnly(['reelId', 'reaction', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
-                       exists(/databases/$(database)/documents/reels/$(reelId));
+                       exists(/databases/$(database)/documents/reels/$(reelId)) &&
+                       canViewParentOk(/databases/$(database)/documents/reels/$(reelId));
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
                        incoming().reelId == existing().reelId &&
@@ -1080,23 +1561,15 @@ service cloud.firestore {
                           get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.requesterId == incoming().recipientId &&
                           get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.recipientId == incoming().senderId &&
                           get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.status == 'accepted') ||
-                         (incoming().type == 'live_started' && incoming().eventId == incoming().targetId &&
+                         (incoming().type == 'live_started' &&
                           exists(/databases/$(database)/documents/live_streams/$(incoming().targetId)) &&
-                          get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.hostId == incoming().senderId &&
-                          get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.status == 'live' &&
-                          (exists(/databases/$(database)/documents/follows/$(incoming().recipientId + '_' + incoming().senderId)) ||
-                           (exists(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)) &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().senderId + '_' + incoming().recipientId)).data.status == 'accepted') ||
-                           (exists(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)) &&
-                            get(/databases/$(database)/documents/friendships/$(incoming().recipientId + '_' + incoming().senderId)).data.status == 'accepted'))) ||
+                          liveStartedNotificationOk(incoming())) ||
                          (incoming().type == 'live_cohost' && incoming().eventId == incoming().targetId &&
                           exists(/databases/$(database)/documents/live_streams/$(incoming().targetId)) &&
                           get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.hostId == incoming().senderId &&
                           existsAfter(/databases/$(database)/documents/live_streams/$(incoming().targetId)/guest_requests/$(incoming().recipientId)) &&
                           getAfter(/databases/$(database)/documents/live_streams/$(incoming().targetId)/guest_requests/$(incoming().recipientId)).data.status == 'accepted'))) &&
                        isValidNotificationBody(incoming()) &&
-                       (incoming().type != 'live_started' ||
-                        get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.title == incoming().body) &&
                        incoming().keys().hasAll(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'read', 'createdAt']) &&
                        incoming().keys().hasOnly(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'targetId', 'eventId', 'read', 'createdAt']) &&
                        ownIdentityMatches(incoming().senderName, '', '') &&
@@ -1128,8 +1601,8 @@ service cloud.firestore {
     }
 
     match /posts/{postId} {
-      allow get: if isSignedIn() && isValidId(postId) && (resource == null || existing().authorId == request.auth.uid || existing().visibility == 'public');
-      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'public');
+      allow get: if isSignedIn() && isValidId(postId) && (resource == null || canViewDoc(existing(), existing().authorId));
+      allow list: if isSignedIn() && canViewDoc(existing(), existing().authorId);
 
       allow create: if isSignedIn() && isValidId(postId) &&
                        incoming().authorId == request.auth.uid &&
@@ -1140,51 +1613,32 @@ service cloud.firestore {
                        !('lastDeletedCommentId' in incoming()) &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'content', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoUrl', 'photoBase64', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        noNewBase64(incoming(), 'photoBase64') &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidPost(incoming());
 
       allow update: if isSignedIn() && isValidId(postId) &&
-                       isValidPost(incoming()) &&
                        incoming().authorId == existing().authorId &&
-                       incoming().createdAt == existing().createdAt && (
-                         (existing().authorId == request.auth.uid &&
-                          (!incoming().diff(existing()).affectedKeys().hasAny(['photoBase64']) ||
-                           incoming().get('photoBase64', '') == '') &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['content', 'photoUrl', 'photoBase64', 'visibility', 'updatedAt'])) ||
-                         (existing().visibility == 'public' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'updatedAt']) &&
-                          reactionTransitionOk(existing(), incoming(),
-                            /databases/$(database)/documents/users/$(request.auth.uid)/liked_posts/$(postId)) &&
-                          commentDeltaOk(existing(), incoming(),
-                            /databases/$(database)/documents/posts/$(postId)/comments/$(incoming().get('lastCommentId', 'none')),
-                            /databases/$(database)/documents/posts/$(postId)/comments/$(incoming().get('lastDeletedCommentId', 'none'))) &&
-                          shareDeltaOk(existing(), incoming(),
-                            /databases/$(database)/documents/posts/$(postId)/shares/$(request.auth.uid)))
-                       );
+                       incoming().createdAt == existing().createdAt &&
+                       postUpdateOk(postId);
 
       allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
 
       match /comments/{commentId} {
-        allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId) && (existing().authorId == request.auth.uid || existing().postVisibility == 'public');
-        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().postVisibility == 'public');
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId) && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/posts/$(postId)));
+        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/posts/$(postId)));
 
         allow create: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().postId == postId &&
                          incoming().keys().hasAll(['postId', 'postVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          incoming().createdAt == request.time &&
-                         incoming().keys().hasOnly(['postId', 'postVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'postVisibility', 'postAuthorId', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidComment(incoming()) &&
                          exists(/databases/$(database)/documents/posts/$(postId)) &&
-                         // S4: post author blocked the commenter = no comment.
-                         notBlockedBy(get(/databases/$(database)/documents/posts/$(postId)).data.authorId, request.auth.uid) &&
-                         // Counter must move with the comment, tied to this id.
-                         getAfter(/databases/$(database)/documents/posts/$(postId)).data.commentsCount ==
-                           get(/databases/$(database)/documents/posts/$(postId)).data.commentsCount + 1 &&
-                         getAfter(/databases/$(database)/documents/posts/$(postId)).data.get('lastCommentId', '') == commentId;
+                         postCommentParentOk(postId, commentId);
 
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
                          existing().authorId == request.auth.uid &&
@@ -1204,14 +1658,15 @@ service cloud.firestore {
                          incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['userId', 'createdAt']) &&
                          incoming().keys().hasOnly(['userId', 'createdAt']) &&
-                         exists(/databases/$(database)/documents/posts/$(postId));
+                         exists(/databases/$(database)/documents/posts/$(postId)) &&
+                         shareParentOk(/databases/$(database)/documents/posts/$(postId));
         allow update, delete: if false;
       }
     }
 
     match /videos/{videoId} {
-      allow get: if isSignedIn() && isValidId(videoId) && (resource == null || existing().authorId == request.auth.uid || existing().visibility == 'public');
-      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'public');
+      allow get: if isSignedIn() && isValidId(videoId) && (resource == null || canViewDoc(existing(), existing().authorId));
+      allow list: if isSignedIn() && canViewDoc(existing(), existing().authorId);
 
       allow create: if isSignedIn() && isValidId(videoId) &&
                        incoming().authorId == request.auth.uid &&
@@ -1220,55 +1675,35 @@ service cloud.firestore {
                        incoming().sharesCount == 0 &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'description', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
                        isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidVideoPost(incoming());
 
       allow update: if isSignedIn() && isValidId(videoId) &&
-                       isValidVideoPost(incoming()) &&
                        incoming().authorId == existing().authorId &&
                        incoming().storagePath == existing().storagePath &&
                        incoming().videoUrl == existing().videoUrl &&
-                       incoming().createdAt == existing().createdAt && (
-                         (existing().authorId == request.auth.uid &&
-                          (!incoming().diff(existing()).affectedKeys().hasAny(['thumbnailUrl']) ||
-                           isValidOwnThumbnailUrl(incoming())) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'description', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'updatedAt'])) ||
-                         (existing().visibility == 'public' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'updatedAt']) &&
-                          incoming().likesCount >= existing().likesCount - 1 &&
-                          incoming().likesCount <= existing().likesCount + 1 &&
-                          commentDeltaOk(existing(), incoming(),
-                            /databases/$(database)/documents/videos/$(videoId)/comments/$(incoming().get('lastCommentId', 'none')),
-                            /databases/$(database)/documents/videos/$(videoId)/comments/$(incoming().get('lastDeletedCommentId', 'none'))) &&
-                          shareDeltaOk(existing(), incoming(),
-                            /databases/$(database)/documents/videos/$(videoId)/shares/$(request.auth.uid)) &&
-                          reactionTransitionOk(existing(), incoming(),
-                            /databases/$(database)/documents/users/$(request.auth.uid)/liked_videos/$(videoId)))
-                       );
+                       incoming().createdAt == existing().createdAt &&
+                       videoUpdateOk(videoId);
 
       allow delete: if isSignedIn() && isValidId(videoId) && existing().authorId == request.auth.uid;
 
       match /comments/{commentId} {
-        allow get: if isSignedIn() && isValidId(videoId) && isValidId(commentId) && (existing().authorId == request.auth.uid || existing().videoVisibility == 'public');
-        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().videoVisibility == 'public');
+        allow get: if isSignedIn() && isValidId(videoId) && isValidId(commentId) && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/videos/$(videoId)));
+        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/videos/$(videoId)));
 
         allow create: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().videoId == videoId &&
                        incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['videoId', 'videoVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
-                         incoming().keys().hasOnly(['videoId', 'videoVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['videoId', 'videoVisibility', 'videoAuthorId', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidVideoComment(incoming()) &&
                          exists(/databases/$(database)/documents/videos/$(videoId)) &&
-                         // S4: video author blocked the commenter = no comment.
-                         notBlockedBy(get(/databases/$(database)/documents/videos/$(videoId)).data.authorId, request.auth.uid) &&
-                         getAfter(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount ==
-                           get(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount + 1 &&
-                         getAfter(/databases/$(database)/documents/videos/$(videoId)).data.get('lastCommentId', '') == commentId;
+                         videoCommentParentOk(videoId, commentId);
 
         allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
                          existing().authorId == request.auth.uid &&
@@ -1288,14 +1723,15 @@ service cloud.firestore {
                          incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['userId', 'createdAt']) &&
                          incoming().keys().hasOnly(['userId', 'createdAt']) &&
-                         exists(/databases/$(database)/documents/videos/$(videoId));
+                         exists(/databases/$(database)/documents/videos/$(videoId)) &&
+                         shareParentOk(/databases/$(database)/documents/videos/$(videoId));
         allow update, delete: if false;
       }
     }
 
     match /reels/{reelId} {
-      allow get: if isSignedIn() && isValidId(reelId) && (resource == null || existing().authorId == request.auth.uid || existing().visibility == 'public');
-      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'public');
+      allow get: if isSignedIn() && isValidId(reelId) && (resource == null || canViewDoc(existing(), existing().authorId));
+      allow list: if isSignedIn() && canViewDoc(existing(), existing().authorId);
 
       allow create: if isSignedIn() && isValidId(reelId) &&
                        incoming().authorId == request.auth.uid &&
@@ -1304,55 +1740,35 @@ service cloud.firestore {
                        incoming().sharesCount == 0 &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
                        isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidReel(incoming());
 
       allow update: if isSignedIn() && isValidId(reelId) &&
-                       isValidReel(incoming()) &&
                        incoming().authorId == existing().authorId &&
                        incoming().storagePath == existing().storagePath &&
                        incoming().videoUrl == existing().videoUrl &&
-                       incoming().createdAt == existing().createdAt && (
-                         (existing().authorId == request.auth.uid &&
-                          (!incoming().diff(existing()).affectedKeys().hasAny(['thumbnailUrl']) ||
-                           isValidOwnThumbnailUrl(incoming())) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['caption', 'musicTitle', 'musicArtist', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'updatedAt'])) ||
-                         (existing().visibility == 'public' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'updatedAt']) &&
-                          incoming().likesCount >= existing().likesCount - 1 &&
-                          incoming().likesCount <= existing().likesCount + 1 &&
-                          commentDeltaOk(existing(), incoming(),
-                            /databases/$(database)/documents/reels/$(reelId)/comments/$(incoming().get('lastCommentId', 'none')),
-                            /databases/$(database)/documents/reels/$(reelId)/comments/$(incoming().get('lastDeletedCommentId', 'none'))) &&
-                          shareDeltaOk(existing(), incoming(),
-                            /databases/$(database)/documents/reels/$(reelId)/shares/$(request.auth.uid)) &&
-                          reactionTransitionOk(existing(), incoming(),
-                            /databases/$(database)/documents/users/$(request.auth.uid)/liked_reels/$(reelId)))
-                       );
+                       incoming().createdAt == existing().createdAt &&
+                       reelUpdateOk(reelId);
 
       allow delete: if isSignedIn() && isValidId(reelId) && existing().authorId == request.auth.uid;
 
       match /comments/{commentId} {
-        allow get: if isSignedIn() && isValidId(reelId) && isValidId(commentId) && (existing().authorId == request.auth.uid || existing().reelVisibility == 'public');
-        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().reelVisibility == 'public');
+        allow get: if isSignedIn() && isValidId(reelId) && isValidId(commentId) && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/reels/$(reelId)));
+        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/reels/$(reelId)));
 
         allow create: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().reelId == reelId &&
                        incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['reelId', 'reelVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
-                         incoming().keys().hasOnly(['reelId', 'reelVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
+                         incoming().keys().hasOnly(['reelId', 'reelVisibility', 'reelAuthorId', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidReelComment(incoming()) &&
                          exists(/databases/$(database)/documents/reels/$(reelId)) &&
-                         // S4: reel author blocked the commenter = no comment.
-                         notBlockedBy(get(/databases/$(database)/documents/reels/$(reelId)).data.authorId, request.auth.uid) &&
-                         getAfter(/databases/$(database)/documents/reels/$(reelId)).data.commentsCount ==
-                           get(/databases/$(database)/documents/reels/$(reelId)).data.commentsCount + 1 &&
-                         getAfter(/databases/$(database)/documents/reels/$(reelId)).data.get('lastCommentId', '') == commentId;
+                         reelCommentParentOk(reelId, commentId);
 
         allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
                          existing().authorId == request.auth.uid &&
@@ -1372,14 +1788,15 @@ service cloud.firestore {
                          incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['userId', 'createdAt']) &&
                          incoming().keys().hasOnly(['userId', 'createdAt']) &&
-                         exists(/databases/$(database)/documents/reels/$(reelId));
+                         exists(/databases/$(database)/documents/reels/$(reelId)) &&
+                         shareParentOk(/databases/$(database)/documents/reels/$(reelId));
         allow update, delete: if false;
       }
     }
 
     match /stories/{storyId} {
-      allow get: if isSignedIn() && isValidId(storyId) && (resource == null || existing().authorId == request.auth.uid || existing().visibility == 'public');
-      allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().visibility == 'public');
+      allow get: if isSignedIn() && isValidId(storyId) && (resource == null || canViewDoc(existing(), existing().authorId));
+      allow list: if isSignedIn() && canViewDoc(existing(), existing().authorId);
 
       allow create: if isSignedIn() && isValidId(storyId) &&
                        incoming().authorId == request.auth.uid &&
@@ -1389,7 +1806,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'authorId', 'authorName', 'authorAvatarUrl', 'caption', 'backgroundHex',
                          'photoUrl', 'photoBase64', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath',
-                         'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'viewersCount', 'createdAt'
+                         'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'viewersCount', 'createdAt'
                        ]) &&
                        noNewBase64(incoming(), 'photoBase64') &&
                        (!('videoUrl' in incoming()) || incoming().videoUrl == '' ||
@@ -1402,22 +1819,16 @@ service cloud.firestore {
       // story, tied to creating stories/{id}/viewers/{uid} in the same
       // transaction (one counted view per user).
       allow update: if isSignedIn() && isValidId(storyId) &&
-                       isValidStory(incoming()) &&
                        incoming().authorId == existing().authorId &&
                        incoming().createdAt == existing().createdAt &&
-                       existing().visibility == 'public' &&
-                       request.auth.uid != existing().authorId &&
-                       existing().createdAt > request.time - duration.value(24, 'h') &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['viewersCount']) &&
-                       incoming().viewersCount == existing().viewersCount + 1 &&
-                       !exists(/databases/$(database)/documents/stories/$(storyId)/viewers/$(request.auth.uid)) &&
-                       existsAfter(/databases/$(database)/documents/stories/$(storyId)/viewers/$(request.auth.uid));
+                       storyUpdateOk(storyId);
 
       // Author anytime; any signed-in user may clean up an expired
       // (>24h) story doc. Unexpired stories of others cannot be deleted.
       allow delete: if isSignedIn() && isValidId(storyId) && (
         existing().authorId == request.auth.uid ||
-        existing().createdAt < request.time - duration.value(24, 'h')
+        (visibilityOf(existing()) == 'public' &&
+         existing().createdAt < request.time - duration.value(24, 'h'))
       );
 
       match /viewers/{viewerUid} {
@@ -1429,9 +1840,7 @@ service cloud.firestore {
                          incoming().keys().hasAll(['userId', 'createdAt']) &&
                          incoming().keys().hasOnly(['userId', 'createdAt']) &&
                          exists(/databases/$(database)/documents/stories/$(storyId)) &&
-                         get(/databases/$(database)/documents/stories/$(storyId)).data.authorId != request.auth.uid &&
-                         get(/databases/$(database)/documents/stories/$(storyId)).data.createdAt >
-                           request.time - duration.value(24, 'h');
+                         storyViewerParentOk(storyId);
         allow update, delete: if false;
       }
     }
@@ -1452,6 +1861,9 @@ service cloud.firestore {
                        incoming().requesterId == request.auth.uid &&
                        friendshipId == incoming().participantUids[0] + '_' + incoming().participantUids[1] &&
                        exists(/databases/$(database)/documents/public_profiles/$(incoming().recipientId)) &&
+                       // A private account accepts no new friend requests
+                       // until it switches to friends/public.
+                       visibilityOf(get(/databases/$(database)/documents/public_profiles/$(incoming().recipientId)).data) != 'private' &&
                        (exists(/databases/$(database)/documents/users/$(incoming().recipientId)/private/account)
                         ? !(request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().recipientId)/private/account).data.get('blockedUserIds', []))
                         : true) &&
@@ -1524,7 +1936,18 @@ service cloud.firestore {
                           // the adder, nor be blocked by the adder (index
                           // limits in addedMembersBlockOk).
                           addedMembersBlockOk(incoming().participantUids, existing().participantUids) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'participantUids', 'updatedAt']))
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'participantUids', 'updatedAt'])) ||
+                         // Leave group: a member may remove ONLY
+                         // themselves (exact list minus own uid);
+                         // nobody can kick another member this way.
+                         (existing().groupChat == true &&
+                          incoming().participantUids ==
+                            existing().participantUids.removeAll([request.auth.uid]) &&
+                          incoming().participantUids.size() >= 1 &&
+                          incoming().diff(existing()).affectedKeys()
+                            .hasOnly(['participantUids', 'typingUids', 'updatedAt']) &&
+                          (!('typingUids' in incoming()) ||
+                           !(request.auth.uid in incoming().typingUids)))
                        );
 
       allow delete: if isSignedIn() && isValidId(conversationId) && existing().createdBy == request.auth.uid;
@@ -1539,7 +1962,8 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                          request.auth.uid in incoming().participantUids &&
                          incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'participantUids', 'createdAt']) &&
-                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioUrl', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'createdAt']) &&
+                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioUrl', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'sharedContentType', 'sharedContentId', 'createdAt']) &&
+                         sharedContentForwardOk(incoming()) &&
                          noNewBase64(incoming(), 'photoBase64') &&
                          noNewBase64(incoming(), 'audioBase64') &&
                          // seenBy starts with only the sender; nobody can
@@ -1661,8 +2085,8 @@ service cloud.firestore {
     }
 
     match /live_streams/{streamId} {
-      allow get: if isSignedIn() && isValidId(streamId) && (resource == null || existing().hostId == request.auth.uid || existing().visibility == 'public');
-      allow list: if isSignedIn() && (existing().hostId == request.auth.uid || existing().visibility == 'public');
+      allow get: if isSignedIn() && isValidId(streamId) && (resource == null || canViewDoc(existing(), existing().hostId));
+      allow list: if isSignedIn() && canViewDoc(existing(), existing().hostId);
 
       allow create: if isSignedIn() && isValidId(streamId) &&
                        incoming().hostId == request.auth.uid &&
@@ -1686,7 +2110,7 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'hostId', 'hostName', 'hostHandle', 'hostAvatarUrl', 'title', 'category',
-                         'coverUrl', 'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled', 'visibility', 'status',
+                         'coverUrl', 'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled', 'visibility', 'allowShare', 'status',
                          'viewerCount', 'peakViewerCount', 'likesCount', 'giftsCount', 'giftsCoins',
                          'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
                          'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
@@ -1704,91 +2128,27 @@ service cloud.firestore {
                        isValidLiveStream(incoming());
 
       allow update: if isSignedIn() && isValidId(streamId) &&
-                       isValidLiveStream(incoming()) &&
                        incoming().hostId == existing().hostId &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().visibility == existing().visibility && (
-                         (existing().status == 'live' &&
-                          existing().hostId == request.auth.uid &&
-                          incoming().diff(existing()).affectedKeys().hasOnly([
-                            'title', 'category', 'coverUrl', 'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled',
-                            'status', 'endedAt', 'viewerCount', 'peakViewerCount',
-                            'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
-                            'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
-                            'mutedUserIds', 'kickedUserIds', 'activeGuestIds', 'replayPostId', 'updatedAt'
-                          ]) &&
-                          // Host cannot forge viewer/peak counts; ending
-                          // the stream may zero viewerCount.
-                          incoming().peakViewerCount == existing().peakViewerCount &&
-                          (incoming().viewerCount == existing().viewerCount ||
-                           (incoming().status == 'ended' && incoming().viewerCount == 0)) &&
-                          (!incoming().diff(existing()).affectedKeys().hasAny(['coverBase64']) ||
-                           incoming().get('coverBase64', '') == '') &&
-                          // S6: changing the pin must bind it to a real
-                          // comment (id+text+author) or clear it. Unchanged
-                          // pin never blocks other host updates (e.g. end).
-                          ((incoming().pinnedCommentId == existing().pinnedCommentId &&
-                            incoming().pinnedCommentText == existing().pinnedCommentText &&
-                            incoming().pinnedCommentAuthor == existing().pinnedCommentAuthor) ||
-                           pinnedCommentOk(streamId, incoming()))) ||
-                         (existing().status == 'live' &&
-                          existing().visibility == 'public' &&
-                          !(request.auth.uid in existing().kickedUserIds) &&
-                          incoming().status == 'live' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'peakViewerCount', 'likesCount', 'giftsCount', 'giftsCoins', 'lastGiftCommentId', 'updatedAt']) &&
-                          liveViewerDeltaOk(existing(), incoming(),
-                            /databases/$(database)/documents/live_streams/$(streamId)/viewers/$(request.auth.uid)) &&
-                          liveLikesDeltaOk(existing(), incoming(),
-                            /databases/$(database)/documents/live_streams/$(streamId)/like_marks/$(request.auth.uid)) &&
-                          liveGiftDeltaOk(existing(), incoming(),
-                            /databases/$(database)/documents/live_streams/$(streamId)/comments/$(incoming().get('lastGiftCommentId', 'none')))) ||
-                         (existing().status == 'live' &&
-                          existing().visibility == 'public' &&
-                          request.auth.uid in existing().kickedUserIds &&
-                          incoming().status == 'live' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['viewerCount', 'updatedAt']) &&
-                          incoming().viewerCount == existing().viewerCount - 1 &&
-                          exists(/databases/$(database)/documents/live_streams/$(streamId)/viewers/$(request.auth.uid)) &&
-                          !existsAfter(/databases/$(database)/documents/live_streams/$(streamId)/viewers/$(request.auth.uid))) ||
-                         (existing().status == 'ended' &&
-                          existing().hostId == request.auth.uid &&
-                          incoming().status == 'ended' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['replayPostId', 'updatedAt']))
-                       );
+                       visibilityOf(incoming()) == visibilityOf(existing()) &&
+                       isValidVisibility(visibilityOf(incoming())) &&
+                       liveUpdateOk(streamId);
 
       allow delete: if isSignedIn() && isValidId(streamId) && existing().hostId == request.auth.uid;
 
       match /comments/{commentId} {
-        allow get: if isSignedIn() && isValidId(streamId) && isValidId(commentId) && (existing().authorId == request.auth.uid || existing().streamVisibility == 'public');
-        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || existing().streamVisibility == 'public');
+        allow get: if isSignedIn() && isValidId(streamId) && isValidId(commentId) && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/live_streams/$(streamId)));
+        allow list: if isSignedIn() && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/live_streams/$(streamId)));
 
         allow create: if isSignedIn() && isValidId(streamId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().streamId == streamId &&
                          incoming().keys().hasAll(['streamId', 'streamVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'commentType', 'createdAt']) &&
-                         incoming().keys().hasOnly(['streamId', 'streamVisibility', 'authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'text', 'commentType', 'giftName', 'giftCoins', 'createdAt']) &&
+                         incoming().keys().hasOnly(['streamId', 'streamVisibility', 'streamHostId', 'authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'text', 'commentType', 'giftName', 'giftCoins', 'createdAt']) &&
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                          isValidLiveComment(incoming()) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
-                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
-                         !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds) &&
-                         !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.mutedUserIds) &&
-                         incoming().createdAt == request.time &&
-                         // S6: 'system' comments are host-only, so a viewer
-                         // cannot fake an official-looking announcement.
-                         (incoming().commentType != 'system' ||
-                          get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid) &&
-                         // Gift comments must move the gift counters in the
-                         // same batch, tied to this comment id.
-                         (incoming().commentType != 'gift' ||
-                          (getAfter(/databases/$(database)/documents/live_streams/$(streamId)).data.giftsCount ==
-                             get(/databases/$(database)/documents/live_streams/$(streamId)).data.giftsCount + 1 &&
-                           getAfter(/databases/$(database)/documents/live_streams/$(streamId)).data.giftsCoins ==
-                             get(/databases/$(database)/documents/live_streams/$(streamId)).data.giftsCoins + incoming().giftCoins &&
-                           getAfter(/databases/$(database)/documents/live_streams/$(streamId)).data.get('lastGiftCommentId', '') == commentId)) &&
-                         !(exists(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId)/private/account)
-                           ? request.auth.uid in get(/databases/$(database)/documents/users/$(get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId)/private/account).data.get('blockedUserIds', [])
-                           : false);
+                         liveCommentParentOk(streamId, commentId);
 
         allow delete: if isSignedIn() && isValidId(streamId) && isValidId(commentId) && (
           existing().authorId == request.auth.uid ||
@@ -1815,9 +2175,7 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().requesterName, incoming().requesterHandle, incoming().get('requesterAvatarUrl', '')) &&
                          isValidLiveGuestRequest(incoming()) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
-                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
-                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == incoming().hostId &&
-                         !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds) &&
+                         liveGuestParentOk(streamId) &&
                          incoming().createdAt == request.time &&
                          incoming().updatedAt == request.time;
 
@@ -1849,9 +2207,10 @@ service cloud.firestore {
 
       match /viewers/{viewerId} {
         allow get: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) && (
-          resource == null || existing().userId == request.auth.uid || existing().streamVisibility == 'public'
+          resource == null || existing().userId == request.auth.uid ||
+          canViewParentOk(/databases/$(database)/documents/live_streams/$(streamId))
         );
-        allow list: if isSignedIn() && (existing().userId == request.auth.uid || existing().streamVisibility == 'public');
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/live_streams/$(streamId)));
 
         // A viewer doc may only be created/refreshed while the stream is
         // actually live (and the viewer is not kicked; the host is exempt
@@ -1862,13 +2221,11 @@ service cloud.firestore {
                                  incoming().userId == request.auth.uid &&
                                  incoming().streamId == streamId &&
                                  incoming().keys().hasAll(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'joinedAt', 'lastActiveAt']) &&
-                                 incoming().keys().hasOnly(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
+                                 incoming().keys().hasOnly(['streamId', 'streamVisibility', 'streamHostId', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
                                  ownIdentityMatches(incoming().displayName, incoming().handle, incoming().get('avatarUrl', '')) &&
                                  isValidLiveViewer(incoming()) &&
                                  exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
-                                 get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
-                                 (request.auth.uid == get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId ||
-                                  !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds));
+                                 liveViewerParentOk(streamId);
 
         allow update: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
                                  viewerId == request.auth.uid &&
@@ -1876,13 +2233,11 @@ service cloud.firestore {
                                  incoming().streamId == existing().streamId &&
                                  incoming().joinedAt == existing().joinedAt &&
                                  incoming().keys().hasAll(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'joinedAt', 'lastActiveAt']) &&
-                                 incoming().keys().hasOnly(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
+                                 incoming().keys().hasOnly(['streamId', 'streamVisibility', 'streamHostId', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
                                  ownIdentityMatches(incoming().displayName, incoming().handle, incoming().get('avatarUrl', '')) &&
                                  isValidLiveViewer(incoming()) &&
                                  exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
-                                 get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
-                                 (request.auth.uid == get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId ||
-                                  !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds));
+                                 liveViewerParentOk(streamId);
 
         allow delete: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) && (
           existing().userId == request.auth.uid ||
@@ -1904,8 +2259,7 @@ service cloud.firestore {
                          incoming().keys().hasAll(['userId', 'count', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'count', 'updatedAt']) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
-                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
-                         !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds);
+                         liveLikeParentOk(streamId);
         allow update: if isSignedIn() && request.auth.uid == markUid &&
                          incoming().userId == existing().userId &&
                          incoming().count is int &&
@@ -1914,8 +2268,7 @@ service cloud.firestore {
                          incoming().updatedAt == request.time &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
-                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
-                         !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds);
+                         liveLikeParentOk(streamId);
         allow delete: if false;
       }
 
@@ -1936,6 +2289,82 @@ service cloud.firestore {
 
         allow delete: if isSignedIn() && isValidId(streamId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
       }
+    }
+
+    // TJ AI Feedback assistant (separate from TJ AI chat). A signed-in
+    // user may send at most 5 feedback docs per UTC day: the counter
+    // doc feedback_limits/{uid} must be bumped in the same atomic
+    // write, its day is tied to request.time (UTC) so neither a faked
+    // day string nor a changed phone clock can reset the quota, and
+    // the text is length-capped. Only the author and Abdul's verified
+    // admin email can read feedback back.
+    function feedbackToday() {
+      let t = request.time;
+      return string(t.year()) + '-' +
+        (t.month() < 10 ? '0' : '') + string(t.month()) + '-' +
+        (t.day() < 10 ? '0' : '') + string(t.day());
+    }
+
+    function isFeedbackAdmin() {
+      return isSignedIn() &&
+        request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '') == 'bazygrbazigar@gmail.com';
+    }
+
+    match /feedback_limits/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create, update: if isSignedIn() && request.auth.uid == userId &&
+                             incoming().keys().hasAll(['userId', 'day', 'count', 'updatedAt']) &&
+                             incoming().keys().hasOnly(['userId', 'day', 'count', 'updatedAt']) &&
+                             incoming().userId == request.auth.uid &&
+                             incoming().day == feedbackToday() &&
+                             incoming().count is int &&
+                             incoming().count >= 1 && incoming().count <= 5 &&
+                             incoming().updatedAt == request.time &&
+                             (resource == null
+                               ? incoming().count == 1
+                               : (existing().day == feedbackToday()
+                                   ? incoming().count == existing().count + 1
+                                   : incoming().count == 1));
+
+      allow delete: if false;
+    }
+
+    match /feedback/{feedbackId} {
+      allow get: if isSignedIn() && isValidId(feedbackId) &&
+                    (existing().authorId == request.auth.uid || isFeedbackAdmin());
+      allow list: if isSignedIn() &&
+                     (existing().authorId == request.auth.uid || isFeedbackAdmin());
+
+      allow create: if isSignedIn() && isValidId(feedbackId) &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'authorEmail', 'category', 'text', 'status', 'day', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorEmail', 'category', 'text', 'status', 'day', 'createdAt', 'updatedAt']) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().authorName is string && incoming().authorName.size() <= 80 &&
+                       incoming().authorEmail is string && incoming().authorEmail.size() <= 160 &&
+                       incoming().authorEmail == request.auth.token.get('email', '') &&
+                       incoming().category in ['bug', 'idea', 'ai', 'general'] &&
+                       incoming().text is string &&
+                       incoming().text.size() >= 3 && incoming().text.size() <= 2000 &&
+                       incoming().status == 'new' &&
+                       incoming().day == feedbackToday() &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.day == feedbackToday() &&
+                       getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.updatedAt == request.time &&
+                       getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.count >= 1 &&
+                       getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.count <= 5;
+
+      // Admin triage only: status + updatedAt may change, nothing else.
+      allow update: if isFeedbackAdmin() && isValidId(feedbackId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                       incoming().status in ['new', 'read', 'done'] &&
+                       incoming().updatedAt == request.time;
+
+      allow delete: if isSignedIn() && isValidId(feedbackId) &&
+                       (existing().authorId == request.auth.uid || isFeedbackAdmin());
     }
 
     match /live_reports/{reportId} {

@@ -111,12 +111,24 @@ class LiveViewModel(
     // Live streams and ended replays are separate server queries
     // (status==live / status==ended) so ended streams can never push a
     // live stream out of the limit window; merged here for the feed UI.
+    // Accepted-friend ids fed from navigation (friendships live in
+    // MainViewModel); drives the friends-only LIVE query.
+    private val _acceptedFriendIds = MutableStateFlow<Set<String>>(emptySet())
+
+    fun updateAcceptedFriendIds(friendIds: Set<String>) {
+        _acceptedFriendIds.value = friendIds
+    }
+
     val liveStreamsState: StateFlow<UiState<List<LiveStream>>> =
         combine(
             liveRepository.observePublicLiveStreams(currentUserId),
-            liveRepository.observeEndedLiveStreams(currentUserId)
-        ) { live, ended -> live + ended }
-            .toUiStateFlow("Failed to load LIVE streams")
+            liveRepository.observeEndedLiveStreams(currentUserId),
+            _acceptedFriendIds.flatMapLatest { friendIds ->
+                liveRepository.observeFriendsLiveStreams(currentUserId, friendIds)
+            }
+        ) { live, ended, friendsLive ->
+            (live + friendsLive).distinctBy { it.id } + ended
+        }.toUiStateFlow("Failed to load LIVE streams")
 
     val followingIdsState: StateFlow<UiState<Set<String>>> =
         liveRepository.observeFollowingIds(currentUserId)
@@ -181,6 +193,8 @@ class LiveViewModel(
         slowModeSeconds: Int,
         bannedWordsEnabled: Boolean,
         bannedWords: List<String>,
+        visibility: String? = null,
+        allowShare: Boolean = true,
         onStarted: (String) -> Unit
     ) {
         viewModelScope.launch {
@@ -216,7 +230,9 @@ class LiveViewModel(
                 micEnabled = micEnabled,
                 slowModeSeconds = slowModeSeconds,
                 bannedWordsEnabled = bannedWordsEnabled,
-                bannedWords = bannedWords
+                bannedWords = bannedWords,
+                visibility = visibility,
+                allowShare = allowShare
             )
             result.fold(
                 onSuccess = { streamId ->

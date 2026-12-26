@@ -14,6 +14,7 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.AppNotification
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.CallSession
@@ -109,6 +110,160 @@ class MainViewModel(
     // not in the first-100 directory page), by uid.
     private val _fetchedProfiles = MutableStateFlow<Map<String, PublicProfile>>(emptyMap())
     val fetchedProfiles: StateFlow<Map<String, PublicProfile>> = _fetchedProfiles.asStateFlow()
+
+    // Post/video opened by id (notification or Explore tap) when it is
+    // older than the loaded feed pages; merged into the feed by
+    // navigation so the tap lands on the real item, not just the tab.
+    private val _focusedPost = MutableStateFlow<Post?>(null)
+    val focusedPost: StateFlow<Post?> = _focusedPost.asStateFlow()
+    private val _focusedVideo = MutableStateFlow<VideoPost?>(null)
+    val focusedVideo: StateFlow<VideoPost?> = _focusedVideo.asStateFlow()
+    private val _focusedReel = MutableStateFlow<ReelItem?>(null)
+    val focusedReel: StateFlow<ReelItem?> = _focusedReel.asStateFlow()
+
+    // Saved posts fetched by id (not filtered from the feed page).
+    private val _savedPosts = MutableStateFlow<List<Post>>(emptyList())
+    val savedPosts: StateFlow<List<Post>> = _savedPosts.asStateFlow()
+    private var lastSavedIdsKey: String? = null
+
+    // Conversation fetched by id when an old chat is opened beyond
+    // the inbox's loaded pages.
+    private val _fetchedConversation = MutableStateFlow<Conversation?>(null)
+    val fetchedConversation: StateFlow<Conversation?> = _fetchedConversation.asStateFlow()
+    private val conversationLoadsInFlight = mutableSetOf<String>()
+
+    fun loadFocusedPost(postId: String) {
+        val cleanId = postId.trim()
+        if (cleanId.isBlank() || _focusedPost.value?.id == cleanId) return
+        viewModelScope.launch {
+            socialRepository.getPostById(cleanId).fold(
+                onSuccess = { post ->
+                    if (post != null) {
+                        _focusedPost.value = post
+                    } else {
+                        _statusMessage.value =
+                            "Ye post ab available nahi hai (delete ya private ho sakti hai)."
+                    }
+                },
+                onFailure = {
+                    _statusMessage.value =
+                        "Post load nahi hua. Internet check karke dobara tap karo."
+                }
+            )
+        }
+    }
+
+    fun loadFocusedVideo(videoId: String) {
+        val cleanId = videoId.trim()
+        if (cleanId.isBlank() || _focusedVideo.value?.id == cleanId) return
+        viewModelScope.launch {
+            videoFeedRepository.getVideoById(cleanId).fold(
+                onSuccess = { video ->
+                    if (video != null) {
+                        _focusedVideo.value = video
+                    } else {
+                        _statusMessage.value =
+                            "Ye video ab available nahi hai (delete ya private ho sakti hai)."
+                    }
+                },
+                onFailure = {
+                    _statusMessage.value =
+                        "Video load nahi hua. Internet check karke dobara tap karo."
+                }
+            )
+        }
+    }
+
+    fun loadFocusedReel(reelId: String) {
+        val cleanId = reelId.trim()
+        if (cleanId.isBlank() || _focusedReel.value?.id == cleanId) return
+        viewModelScope.launch {
+            reelsRepository.getReelById(cleanId).fold(
+                onSuccess = { reel ->
+                    if (reel != null) {
+                        _focusedReel.value = reel
+                    } else {
+                        _statusMessage.value =
+                            "Ye reel ab available nahi hai (delete ya private ho sakti hai)."
+                    }
+                },
+                onFailure = {
+                    _statusMessage.value =
+                        "Reel load nahi hui. Internet check karke dobara tap karo."
+                }
+            )
+        }
+    }
+
+    /** Fetch saved posts by id; re-runs only when the id set changes. */
+    fun loadSavedPosts(savedIds: Set<String>) {
+        val key = savedIds.sorted().joinToString(",")
+        if (key == lastSavedIdsKey) return
+        lastSavedIdsKey = key
+        if (savedIds.isEmpty()) {
+            _savedPosts.value = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            socialRepository.getPostsByIds(savedIds).fold(
+                onSuccess = { posts ->
+                    // Only publish if the saved set did not change mid-fetch.
+                    if (lastSavedIdsKey == key) _savedPosts.value = posts
+                },
+                onFailure = {
+                    if (lastSavedIdsKey == key) lastSavedIdsKey = null // allow retry
+                    _statusMessage.value =
+                        "Saved posts load nahi hue. Internet check karke dobara kholo."
+                }
+            )
+        }
+    }
+
+    fun loadConversationById(conversationId: String) {
+        val cleanId = conversationId.trim()
+        if (cleanId.isBlank() || _fetchedConversation.value?.id == cleanId) return
+        synchronized(conversationLoadsInFlight) {
+            if (!conversationLoadsInFlight.add(cleanId)) return
+        }
+        viewModelScope.launch {
+            try {
+                chatAndCallRepository.getConversationById(cleanId).fold(
+                    onSuccess = { conversation ->
+                        if (conversation != null) {
+                            _fetchedConversation.value = conversation
+                        } else {
+                            _statusMessage.value =
+                                "Ye chat ab available nahi hai."
+                        }
+                    },
+                    onFailure = {
+                        _statusMessage.value =
+                            "Chat load nahi hui. Internet check karke dobara kholo."
+                    }
+                )
+            } finally {
+                synchronized(conversationLoadsInFlight) {
+                    conversationLoadsInFlight.remove(cleanId)
+                }
+            }
+        }
+    }
+
+    fun leaveGroup(conversation: Conversation, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val result = chatAndCallRepository.leaveGroup(conversation)
+            _statusMessage.value = result.fold(
+                onSuccess = { "Group chhor diya." },
+                onFailure = { it.localizedMessage ?: "Group nahi chhora ja saka." }
+            )
+            if (result.isSuccess) {
+                if (_fetchedConversation.value?.id == conversation.id) {
+                    _fetchedConversation.value = null
+                }
+                onDone()
+            }
+        }
+    }
 
     // Server-side people search results (prefix queries on
     // handleLower/nameLower), merged into the directory by navigation.
@@ -358,8 +513,51 @@ class MainViewModel(
             .map { profiles -> profiles.sortedBy { it.displayName.lowercase() } }
             .toUiStateFlow(TAG, "Failed to load people directory")
 
+    val friendshipsState: StateFlow<UiState<List<Friendship>>> =
+        socialRepository.observeFriendships(currentUserId).paged(friendshipsPager)
+            .toUiStateFlow(TAG, "Failed to load friendships")
+
+    // Accepted-friend ids driving the privacy-aware friends-feed
+    // queries (authorId in [friend ids] + visibility == 'friends').
+    private val acceptedFriendIdsFlow: Flow<Set<String>> = friendshipsState
+        .map { state ->
+            ContentVisibility.acceptedFriendIds(
+                currentUserId,
+                (state as? UiState.Success)?.data.orEmpty()
+            )
+        }
+        .distinctUntilChanged()
+
+    /**
+     * Merges the public paginated feed with the first page of
+     * friends-only + own non-public content, newest first. The public
+     * pager keeps owning older pages; friends/own items are deduped
+     * against it by id.
+     */
+    private fun <T> Flow<List<T>>.withFriendsFeed(
+        friendsFlow: (Set<String>) -> Flow<List<T>>,
+        idOf: (T) -> String,
+        createdAtOf: (T) -> com.google.firebase.Timestamp?
+    ): Flow<List<T>> = combine(
+        this,
+        acceptedFriendIdsFlow.flatMapLatest { friendIds -> friendsFlow(friendIds) }
+    ) { publicItems, friendsItems ->
+        (publicItems + friendsItems)
+            .distinctBy { idOf(it) }
+            .sortedByDescending {
+                createdAtOf(it) ?: com.google.firebase.Timestamp(0, 0)
+            }
+    }
+
     val postsState: StateFlow<UiState<List<Post>>> =
         socialRepository.observeFeedPosts(currentUserId).paged(postsPager)
+            .withFriendsFeed(
+                friendsFlow = { friendIds ->
+                    socialRepository.observeFriendsFeedPosts(currentUserId, friendIds)
+                },
+                idOf = { it.id },
+                createdAtOf = { it.createdAt }
+            )
             .toUiStateFlow(TAG, "Failed to load newsfeed")
 
     val likedPostIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
@@ -368,6 +566,13 @@ class MainViewModel(
 
     val storiesState: StateFlow<UiState<List<Story>>> =
         socialRepository.observeStories(currentUserId).paged(storiesPager)
+            .withFriendsFeed(
+                friendsFlow = { friendIds ->
+                    socialRepository.observeFriendsStories(currentUserId, friendIds)
+                },
+                idOf = { it.id },
+                createdAtOf = { it.createdAt }
+            )
             // Older pages are snapshots: drop anything that has crossed
             // the 24h expiry since it was fetched.
             .map { stories ->
@@ -375,10 +580,6 @@ class MainViewModel(
                 stories.filter { !StoryExpiry.isExpired(it, nowMs) }
             }
             .toUiStateFlow(TAG, "Failed to load stories")
-
-    val friendshipsState: StateFlow<UiState<List<Friendship>>> =
-        socialRepository.observeFriendships(currentUserId).paged(friendshipsPager)
-            .toUiStateFlow(TAG, "Failed to load friendships")
 
     val conversationsState: StateFlow<UiState<List<Conversation>>> =
         chatAndCallRepository.observeConversations(currentUserId).paged(conversationsPager)
@@ -449,6 +650,13 @@ class MainViewModel(
 
     val videosState: StateFlow<UiState<List<VideoPost>>> =
         videoFeedRepository.observeVideos(currentUserId).paged(videosPager)
+            .withFriendsFeed(
+                friendsFlow = { friendIds ->
+                    videoFeedRepository.observeFriendsFeedVideos(currentUserId, friendIds)
+                },
+                idOf = { it.id },
+                createdAtOf = { it.createdAt }
+            )
             .toUiStateFlow(TAG, "Failed to load video feed")
 
     val likedVideoIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
@@ -469,6 +677,13 @@ class MainViewModel(
 
     val reelsState: StateFlow<UiState<List<ReelItem>>> =
         reelsRepository.observeReels(currentUserId).paged(reelsPager)
+            .withFriendsFeed(
+                friendsFlow = { friendIds ->
+                    reelsRepository.observeFriendsFeedReels(currentUserId, friendIds)
+                },
+                idOf = { it.id },
+                createdAtOf = { it.createdAt }
+            )
             .toUiStateFlow(TAG, "Failed to load Reels")
 
     // Profile author content: set by loadProfileContent() when a profile
@@ -485,16 +700,19 @@ class MainViewModel(
     }
 
     val profileContentState: StateFlow<UiState<ProfileContent>> =
-        _profileAuthorUid.flatMapLatest { authorUid ->
+        combine(_profileAuthorUid, acceptedFriendIdsFlow) { authorUid, friendIds ->
+            authorUid to (authorUid != null && authorUid in friendIds)
+        }.distinctUntilChanged()
+            .flatMapLatest { (authorUid, includeFriends) ->
             if (authorUid.isNullOrBlank()) {
                 flowOf(ProfileContent())
             } else {
                 combine(
-                    socialRepository.observeAuthorPosts(currentUserId, authorUid),
-                    videoFeedRepository.observeAuthorVideos(currentUserId, authorUid),
-                    reelsRepository.observeAuthorReels(currentUserId, authorUid),
-                    socialRepository.observeAuthorStories(currentUserId, authorUid),
-                    liveRepository.observeAuthorLiveStreams(currentUserId, authorUid)
+                    socialRepository.observeAuthorPosts(currentUserId, authorUid, includeFriends),
+                    videoFeedRepository.observeAuthorVideos(currentUserId, authorUid, includeFriends),
+                    reelsRepository.observeAuthorReels(currentUserId, authorUid, includeFriends),
+                    socialRepository.observeAuthorStories(currentUserId, authorUid, includeFriends),
+                    liveRepository.observeAuthorLiveStreams(currentUserId, authorUid, includeFriends)
                 ) { posts, videos, reels, stories, liveStreams ->
                     ProfileContent(
                         authorUid = authorUid,
@@ -528,51 +746,75 @@ class MainViewModel(
     // while a page is loading or no older page exists.
     val postsHasMore: StateFlow<Boolean> = postsPager.hasMore
     val postsLoadingMore: StateFlow<Boolean> = postsPager.loadingMore
+    val postsLoadMoreError: StateFlow<Boolean> = postsPager.loadMoreError
     fun loadMorePosts() = postsPager.loadMore(viewModelScope)
+    fun retryLoadMorePosts() = postsPager.loadMore(viewModelScope, retryAfterError = true)
 
     val notificationsHasMore: StateFlow<Boolean> = notificationsPager.hasMore
     val notificationsLoadingMore: StateFlow<Boolean> = notificationsPager.loadingMore
+    val notificationsLoadMoreError: StateFlow<Boolean> = notificationsPager.loadMoreError
     fun loadMoreNotifications() = notificationsPager.loadMore(viewModelScope)
+    fun retryLoadMoreNotifications() = notificationsPager.loadMore(viewModelScope, retryAfterError = true)
 
     val messagesHasMore: StateFlow<Boolean> = messagesPager.hasMore
     val messagesLoadingMore: StateFlow<Boolean> = messagesPager.loadingMore
+    val messagesLoadMoreError: StateFlow<Boolean> = messagesPager.loadMoreError
     fun loadMoreMessages() = messagesPager.loadMore(viewModelScope)
+    fun retryLoadMoreMessages() = messagesPager.loadMore(viewModelScope, retryAfterError = true)
 
     val commentsHasMore: StateFlow<Boolean> = commentsPager.hasMore
     val commentsLoadingMore: StateFlow<Boolean> = commentsPager.loadingMore
+    val commentsLoadMoreError: StateFlow<Boolean> = commentsPager.loadMoreError
     fun loadMoreComments() = commentsPager.loadMore(viewModelScope)
+    fun retryLoadMoreComments() = commentsPager.loadMore(viewModelScope, retryAfterError = true)
 
     val videosHasMore: StateFlow<Boolean> = videosPager.hasMore
     val videosLoadingMore: StateFlow<Boolean> = videosPager.loadingMore
+    val videosLoadMoreError: StateFlow<Boolean> = videosPager.loadMoreError
     fun loadMoreVideos() = videosPager.loadMore(viewModelScope)
+    fun retryLoadMoreVideos() = videosPager.loadMore(viewModelScope, retryAfterError = true)
 
     val videoCommentsHasMore: StateFlow<Boolean> = videoCommentsPager.hasMore
     val videoCommentsLoadingMore: StateFlow<Boolean> = videoCommentsPager.loadingMore
+    val videoCommentsLoadMoreError: StateFlow<Boolean> = videoCommentsPager.loadMoreError
     fun loadMoreVideoComments() = videoCommentsPager.loadMore(viewModelScope)
+    fun retryLoadMoreVideoComments() = videoCommentsPager.loadMore(viewModelScope, retryAfterError = true)
 
     val reelsHasMore: StateFlow<Boolean> = reelsPager.hasMore
     val reelsLoadingMore: StateFlow<Boolean> = reelsPager.loadingMore
+    val reelsLoadMoreError: StateFlow<Boolean> = reelsPager.loadMoreError
     fun loadMoreReels() = reelsPager.loadMore(viewModelScope)
+    fun retryLoadMoreReels() = reelsPager.loadMore(viewModelScope, retryAfterError = true)
 
     val reelCommentsHasMore: StateFlow<Boolean> = reelCommentsPager.hasMore
     val reelCommentsLoadingMore: StateFlow<Boolean> = reelCommentsPager.loadingMore
+    val reelCommentsLoadMoreError: StateFlow<Boolean> = reelCommentsPager.loadMoreError
     fun loadMoreReelComments() = reelCommentsPager.loadMore(viewModelScope)
+    fun retryLoadMoreReelComments() = reelCommentsPager.loadMore(viewModelScope, retryAfterError = true)
 
     val profilesHasMore: StateFlow<Boolean> = profilesPager.hasMore
     val profilesLoadingMore: StateFlow<Boolean> = profilesPager.loadingMore
+    val profilesLoadMoreError: StateFlow<Boolean> = profilesPager.loadMoreError
     fun loadMoreProfiles() = profilesPager.loadMore(viewModelScope)
+    fun retryLoadMoreProfiles() = profilesPager.loadMore(viewModelScope, retryAfterError = true)
 
     val storiesHasMore: StateFlow<Boolean> = storiesPager.hasMore
     val storiesLoadingMore: StateFlow<Boolean> = storiesPager.loadingMore
+    val storiesLoadMoreError: StateFlow<Boolean> = storiesPager.loadMoreError
     fun loadMoreStories() = storiesPager.loadMore(viewModelScope)
+    fun retryLoadMoreStories() = storiesPager.loadMore(viewModelScope, retryAfterError = true)
 
     val friendshipsHasMore: StateFlow<Boolean> = friendshipsPager.hasMore
     val friendshipsLoadingMore: StateFlow<Boolean> = friendshipsPager.loadingMore
+    val friendshipsLoadMoreError: StateFlow<Boolean> = friendshipsPager.loadMoreError
     fun loadMoreFriendships() = friendshipsPager.loadMore(viewModelScope)
+    fun retryLoadMoreFriendships() = friendshipsPager.loadMore(viewModelScope, retryAfterError = true)
 
     val conversationsHasMore: StateFlow<Boolean> = conversationsPager.hasMore
     val conversationsLoadingMore: StateFlow<Boolean> = conversationsPager.loadingMore
+    val conversationsLoadMoreError: StateFlow<Boolean> = conversationsPager.loadMoreError
     fun loadMoreConversations() = conversationsPager.loadMore(viewModelScope)
+    fun retryLoadMoreConversations() = conversationsPager.loadMore(viewModelScope, retryAfterError = true)
 
     fun clearStatusMessage() {
         _statusMessage.value = null
@@ -613,7 +855,9 @@ class MainViewModel(
         description: String,
         customThumbnailUri: Uri? = null,
         cachedMetadata: VideoMediaMetadata? = null,
-        hd: Boolean = false
+        hd: Boolean = false,
+        visibility: String? = null,
+        allowShare: Boolean = true
     ) {
         val currentState = _videoUploadState.value
         if (currentState is VideoUploadState.Preparing || currentState is VideoUploadState.Uploading) {
@@ -664,7 +908,9 @@ class MainViewModel(
                     customThumbnailBytes = customThumbBytes,
                     hd = hd,
                     onCancelHandle = { cancelFn -> activeUploadCancel = cancelFn },
-                    onProgress = { progressState -> _videoUploadState.value = progressState }
+                    onProgress = { progressState -> _videoUploadState.value = progressState },
+                    visibility = visibility,
+                    allowShare = allowShare
                 )
                 activeUploadCancel = null
                 result.fold(
@@ -700,13 +946,21 @@ class MainViewModel(
         }
     }
 
-    fun addVideoComment(video: VideoPost, text: String) {
+    fun addVideoComment(
+        video: VideoPost,
+        text: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            val serverAuthor = serverProfileOrNull() ?: return@launch
+            val serverAuthor = serverProfileOrNull() ?: run {
+                onResult(false)
+                return@launch
+            }
             val result = videoFeedRepository.addVideoComment(video, serverAuthor, text)
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to post comment."
             }
+            onResult(result.isSuccess)
         }
     }
 
@@ -731,6 +985,10 @@ class MainViewModel(
     }
 
     fun shareVideoToConversation(video: VideoPost, conversation: Conversation) {
+        if (!ContentVisibility.canShare(video.allowShare, video.authorId, currentUserId)) {
+            _statusMessage.value = "Author ne is video ko share karna band kiya hai."
+            return
+        }
         viewModelScope.launch {
             val summary = buildString {
                 append("🎬 Shared video by ${video.authorName}: ${video.caption}")
@@ -743,7 +1001,9 @@ class MainViewModel(
                 conversation = conversation,
                 senderName = currentProfileOrDefault().displayName,
                 text = summary,
-                messageType = "text"
+                messageType = "text",
+                sharedContentType = "video",
+                sharedContentId = video.id
             )
             if (result.isSuccess) {
                 videoFeedRepository.incrementVideoShare(video.id)
@@ -792,7 +1052,9 @@ class MainViewModel(
         musicArtist: String = "",
         customThumbnailUri: Uri? = null,
         cachedMetadata: VideoMediaMetadata? = null,
-        hd: Boolean = false
+        hd: Boolean = false,
+        visibility: String? = null,
+        allowShare: Boolean = true
     ) {
         val currentState = _reelUploadState.value
         if (currentState is VideoUploadState.Preparing || currentState is VideoUploadState.Uploading) {
@@ -849,7 +1111,9 @@ class MainViewModel(
                     customThumbnailBytes = customThumbBytes,
                     hd = hd,
                     onCancelHandle = { cancelFn -> activeReelUploadCancel = cancelFn },
-                    onProgress = { progressState -> _reelUploadState.value = progressState }
+                    onProgress = { progressState -> _reelUploadState.value = progressState },
+                    visibility = visibility,
+                    allowShare = allowShare
                 )
                 activeReelUploadCancel = null
                 result.fold(
@@ -885,13 +1149,21 @@ class MainViewModel(
         }
     }
 
-    fun addReelComment(reel: ReelItem, text: String) {
+    fun addReelComment(
+        reel: ReelItem,
+        text: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            val serverAuthor = serverProfileOrNull() ?: return@launch
+            val serverAuthor = serverProfileOrNull() ?: run {
+                onResult(false)
+                return@launch
+            }
             val result = reelsRepository.addReelComment(reel, serverAuthor, text)
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to post Reel comment."
             }
+            onResult(result.isSuccess)
         }
     }
 
@@ -916,6 +1188,10 @@ class MainViewModel(
     }
 
     fun shareReelToConversation(reel: ReelItem, conversation: Conversation) {
+        if (!ContentVisibility.canShare(reel.allowShare, reel.authorId, currentUserId)) {
+            _statusMessage.value = "Author ne is Reel ko share karna band kiya hai."
+            return
+        }
         viewModelScope.launch {
             val musicLabel = ReelsRepository.formatMusicLabel(reel)
             val summary = buildString {
@@ -927,7 +1203,9 @@ class MainViewModel(
                 conversation = conversation,
                 senderName = currentProfileOrDefault().displayName,
                 text = summary,
-                messageType = "text"
+                messageType = "text",
+                sharedContentType = "reel",
+                sharedContentId = reel.id
             )
             if (result.isSuccess) {
                 reelsRepository.incrementReelShare(reel.id)
@@ -982,7 +1260,15 @@ class MainViewModel(
         }
     }
 
-    fun createPost(context: Context, content: String, imageUri: Uri?, hd: Boolean = false, photoUrl: String? = null) {
+    fun createPost(
+        context: Context,
+        content: String,
+        imageUri: Uri?,
+        hd: Boolean = false,
+        photoUrl: String? = null,
+        visibility: String? = null,
+        allowShare: Boolean = true
+    ) {
         viewModelScope.launch {
             // Screens upload the picked photo to Cloudinary first and pass
             // photoUrl; a uri without a URL means that upload did not
@@ -993,7 +1279,8 @@ class MainViewModel(
             }
             val serverAuthor = serverProfileOrNull() ?: return@launch
             val result = socialRepository.createPost(
-                serverAuthor, content, photoUrl = photoUrl
+                serverAuthor, content, photoUrl = photoUrl,
+                visibility = visibility, allowShare = allowShare
             )
 
             _statusMessage.value = result.fold(
@@ -1017,13 +1304,21 @@ class MainViewModel(
         }
     }
 
-    fun addComment(post: Post, text: String) {
+    fun addComment(
+        post: Post,
+        text: String,
+        onResult: (Boolean) -> Unit = {}
+    ) {
         viewModelScope.launch {
-            val serverAuthor = serverProfileOrNull() ?: return@launch
+            val serverAuthor = serverProfileOrNull() ?: run {
+                onResult(false)
+                return@launch
+            }
             val result = socialRepository.addComment(post, serverAuthor, text)
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to post comment."
             }
+            onResult(result.isSuccess)
         }
     }
 
@@ -1059,7 +1354,9 @@ class MainViewModel(
         backgroundHex: String,
         imageUri: Uri?,
         hd: Boolean = false,
-        photoUrl: String? = null
+        photoUrl: String? = null,
+        visibility: String? = null,
+        allowShare: Boolean = true
     ) {
         viewModelScope.launch {
             if (photoUrl.isNullOrBlank() && imageUri != null) {
@@ -1071,7 +1368,9 @@ class MainViewModel(
                 author = serverAuthor,
                 caption = caption,
                 backgroundHex = backgroundHex,
-                photoUrl = photoUrl
+                photoUrl = photoUrl,
+                visibility = visibility,
+                allowShare = allowShare
             )
             _statusMessage.value = result.fold(
                 onSuccess = { if (hd && imageUri != null) "HD Story published!" else "Story published!" },
@@ -1102,7 +1401,9 @@ class MainViewModel(
         caption: String,
         backgroundHex: String,
         cachedMetadata: VideoMediaMetadata? = null,
-        hd: Boolean = false
+        hd: Boolean = false,
+        visibility: String? = null,
+        allowShare: Boolean = true
     ) {
         val currentState = _storyUploadState.value
         if (currentState is VideoUploadState.Preparing || currentState is VideoUploadState.Uploading) {
@@ -1144,7 +1445,9 @@ class MainViewModel(
                     metadata = metadata,
                     hd = hd,
                     onCancelHandle = { cancelFn -> activeStoryUploadCancel = cancelFn },
-                    onProgress = { progressState -> _storyUploadState.value = progressState }
+                    onProgress = { progressState -> _storyUploadState.value = progressState },
+                    visibility = visibility,
+                    allowShare = allowShare
                 )
                 activeStoryUploadCancel = null
                 result.fold(
@@ -1179,6 +1482,22 @@ class MainViewModel(
     fun markStoryViewed(storyId: String) {
         viewModelScope.launch {
             socialRepository.markStoryViewed(storyId)
+        }
+    }
+
+    /** Account privacy: public / friends / private (also the default
+     *  visibility for new content; existing content is unchanged). */
+    fun setAccountVisibility(visibility: String) {
+        viewModelScope.launch {
+            val result = socialRepository.updateAccountVisibility(visibility)
+            _statusMessage.value = result.fold(
+                onSuccess = {
+                    "Account privacy: ${ContentVisibility.label(visibility)}"
+                },
+                onFailure = {
+                    it.localizedMessage ?: "Privacy setting save nahi hui."
+                }
+            )
         }
     }
 
@@ -1264,11 +1583,13 @@ class MainViewModel(
         messageType: String = if (imageUri != null) "image" else "text",
         durationSec: Long? = null,
         hd: Boolean = false,
-        photoUrl: String? = null
+        photoUrl: String? = null,
+        onResult: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
             if (photoUrl.isNullOrBlank() && imageUri != null) {
                 _statusMessage.value = "Photo upload nahi hui. Dobara try karo."
+                onResult(false)
                 return@launch
             }
             val result = chatAndCallRepository.sendMessage(
@@ -1282,6 +1603,7 @@ class MainViewModel(
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to send message."
             }
+            onResult(result.isSuccess)
         }
     }
 
@@ -1456,6 +1778,10 @@ class MainViewModel(
         }
 
     fun sharePostToConversation(post: Post, conversation: Conversation) {
+        if (!ContentVisibility.canShare(post.allowShare, post.authorId, currentUserId)) {
+            _statusMessage.value = "Author ne is post ko share karna band kiya hai."
+            return
+        }
         viewModelScope.launch {
             val summary = "Shared post by ${post.authorName}: ${post.content.ifBlank { "📷 Photo" }}".take(400)
             val sharedPhotoUrl = resolveSharedPhotoUrl(post.photoUrl, post.photoBase64)
@@ -1470,7 +1796,9 @@ class MainViewModel(
                 senderName = currentProfileOrDefault().displayName,
                 text = summary,
                 messageType = "text",
-                photoUrl = sharedPhotoUrl
+                photoUrl = sharedPhotoUrl,
+                sharedContentType = "post",
+                sharedContentId = post.id
             )
             if (result.isSuccess) {
                 socialRepository.incrementPostShare(post.id)

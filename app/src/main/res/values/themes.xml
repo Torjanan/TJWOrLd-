@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Creamy window background so the pre-Compose frame matches the
-         creamy splash/default theme (no white/black startup flash). -->
+    <!--
+      Startup theme: the window background is the creamy branded splash
+      (cream gradient + pink rose), so the first frame on cold start is
+      already TJ CHATT — never a blank white screen while Compose and
+      preferences load. MainActivity swaps the window background back to
+      plain cream once Compose content is set, so the rose never peeks
+      from behind a transparent screen later.
+    -->
     <style name="Theme.TJChatt" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/tj_cream</item>
+        <item name="android:windowBackground">@drawable/splash_window_background</item>
+        <item name="android:statusBarColor">@color/tj_cream</item>
+        <item name="android:navigationBarColor">@color/tj_cream</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

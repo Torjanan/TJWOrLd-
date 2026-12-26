@@ -112,12 +112,14 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.VideoUtils
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
+import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.components.TjDownloadMenuItem
 import com.torjanan.tjchatt.ui.components.TjDownloadRequest
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
@@ -216,7 +218,8 @@ fun VideoFeedCard(
                         )
                     }
                 }
-                val hasDownloadableVideo = canDownloadMedia && video.videoUrl.isNotBlank()
+                val hasDownloadableVideo = canDownloadMedia &&
+                    (isOwnVideo || video.allowShare) && video.videoUrl.isNotBlank()
                 if (isOwnVideo || onBlockAuthorClick != null || hasDownloadableVideo) {
                     Box {
                         TjGlassIconButton(
@@ -513,6 +516,7 @@ fun VideoFeedCard(
 
                 Spacer(modifier = Modifier.weight(1f))
 
+                if (isOwnVideo || video.allowShare) {
                 Surface(
                     onClick = onShareClick,
                     shape = RoundedCornerShape(50),
@@ -536,6 +540,7 @@ fun VideoFeedCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
                 }
             }
         }
@@ -716,6 +721,7 @@ fun FullScreenVideoPlayerDialog(
     video: VideoPost,
     authorProfile: PublicProfile?,
     isLiked: Boolean,
+    isOwnVideo: Boolean = false,
     currentReaction: HeartReaction? = null,
     onReact: (HeartReaction?) -> Unit = {},
     onDismiss: () -> Unit,
@@ -861,6 +867,7 @@ fun FullScreenVideoPlayerDialog(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("${video.commentsCount}", color = Color.White, style = MaterialTheme.typography.labelLarge)
                     }
+                    if (isOwnVideo || video.allowShare) {
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
@@ -880,6 +887,7 @@ fun FullScreenVideoPlayerDialog(
                             color = Color.White,
                             style = MaterialTheme.typography.labelLarge
                         )
+                    }
                     }
                 }
             }
@@ -973,7 +981,8 @@ fun UploadVideoDialog(
     onDismiss: () -> Unit,
     onCancelUpload: () -> Unit,
     onResetUploadState: () -> Unit,
-    onUpload: (Uri, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit
+    defaultVisibility: String = ContentVisibility.PUBLIC,
+    onUpload: (Uri, String, String, Uri?, VideoMediaMetadata?, Boolean, String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     var caption by rememberSaveable { mutableStateOf("") }
@@ -984,6 +993,8 @@ fun UploadVideoDialog(
     var inspectError by remember { mutableStateOf<String?>(null) }
     var isInspecting by remember { mutableStateOf(false) }
     var sendInHd by remember { mutableStateOf(false) }
+    var visibility by remember(defaultVisibility) { mutableStateOf(defaultVisibility) }
+    var allowShare by remember { mutableStateOf(true) }
 
     val isUploading = uploadState is VideoUploadState.Preparing || uploadState is VideoUploadState.Uploading
 
@@ -1360,6 +1371,13 @@ fun UploadVideoDialog(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
+                PrivacyChoiceSection(
+                    visibility = visibility,
+                    onVisibilityChange = { visibility = it },
+                    allowShare = allowShare,
+                    onAllowShareChange = { allowShare = it }
+                )
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1390,7 +1408,7 @@ fun UploadVideoDialog(
                         TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
                                 val uri = selectedVideoUri ?: return@TjGlassButton
-                                onUpload(uri, caption, description, customThumbnailUri, inspectedMeta, sendInHd)
+                                onUpload(uri, caption, description, customThumbnailUri, inspectedMeta, sendInHd, visibility, allowShare)
                             },
                             enabled = canSubmit,
                             modifier = Modifier.testTag("publish_video_button")
@@ -1412,12 +1430,13 @@ fun VideoCommentsBottomSheet(
     commentsState: UiState<List<VideoComment>>,
     profileById: Map<String, PublicProfile>,
     onDismiss: () -> Unit,
-    onAddComment: (String) -> Unit,
+    onAddComment: (String, (Boolean) -> Unit) -> Unit,
     onDeleteComment: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onLoadMoreComments: () -> Unit = {}
 ) {
     var commentText by rememberSaveable { mutableStateOf("") }
+    var isSendingComment by remember { mutableStateOf(false) }
     val commentsListState = rememberLazyListState()
     com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(commentsListState) {
         onLoadMoreComments()
@@ -1485,22 +1504,30 @@ fun VideoCommentsBottomSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onAuthorClick(cmt.authorId) }
                                             .padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.Top
                                     ) {
-                                        UserAvatar(
-                                            displayName = cmt.authorName,
-                                            avatarUrl = cmtAuthor?.avatarUrl.orEmpty(),
-                                            avatarBase64 = cmtAuthor?.avatarBase64.orEmpty(),
-                                            size = 32.dp
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                                .clickable { onAuthorClick(cmt.authorId) }
+                                        ) {
+                                            UserAvatar(
+                                                displayName = cmt.authorName,
+                                                avatarUrl = cmtAuthor?.avatarUrl.orEmpty(),
+                                                avatarBase64 = cmtAuthor?.avatarBase64.orEmpty(),
+                                                size = 32.dp
+                                            )
+                                        }
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     text = cmt.authorName,
-                                                    style = MaterialTheme.typography.titleSmall
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    modifier = Modifier.clickable {
+                                                        onAuthorClick(cmt.authorId)
+                                                    }
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
@@ -1554,12 +1581,23 @@ fun VideoCommentsBottomSheet(
                 Spacer(modifier = Modifier.width(8.dp))
                 TjGlassIconButton(
                     onClick = {
-                        if (commentText.isNotBlank()) {
-                            onAddComment(commentText)
-                            TjPush.notify(video.authorId, PushNotifyClient.EVENT_COMMENT, commentText)
-                            commentText = ""
+                        val textToSend = commentText.trim()
+                        if (textToSend.isNotBlank() && !isSendingComment) {
+                            isSendingComment = true
+                            onAddComment(textToSend) { success ->
+                                isSendingComment = false
+                                if (success) {
+                                    TjPush.notify(
+                                        video.authorId,
+                                        PushNotifyClient.EVENT_COMMENT,
+                                        textToSend
+                                    )
+                                    if (commentText.trim() == textToSend) commentText = ""
+                                }
+                            }
                         }
                     },
+                    enabled = commentText.isNotBlank() && !isSendingComment,
                     modifier = Modifier.testTag("send_video_comment_button")
                 ) {
                     Icon(
@@ -1581,9 +1619,9 @@ fun ShareVideoDialog(
     profiles: List<PublicProfile>,
     onDismiss: () -> Unit,
     onShareToChat: (Conversation) -> Unit,
-    onExternalShareDone: () -> Unit
+    onExternalShareDone: () -> Unit,
+    launchExternalShare: (Intent, String) -> Unit
 ) {
-    val context = LocalContext.current
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -1605,11 +1643,8 @@ fun ShareVideoDialog(
                             type = "text/plain"
                             putExtra(Intent.EXTRA_TEXT, shareText)
                         }
-                        try {
-                            context.startActivity(Intent.createChooser(shareIntent, "Share video via"))
-                        } catch (_: Throwable) {
-                        }
                         onExternalShareDone()
+                        launchExternalShare(shareIntent, "Share video via")
                         onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth()

@@ -128,6 +128,69 @@ class ChatAndCallRepository(
         }
     }
 
+    /**
+     * One conversation by id from the server — opening an old chat
+     * (notification tap / deep link) that is beyond the inbox's
+     * loaded pages. Rules only allow participants to read it, and we
+     * re-check membership here so a stale/foreign id never opens a
+     * composer into someone else's chat.
+     */
+    suspend fun getConversationById(conversationId: String): Result<Conversation?> {
+        val cleanId = conversationId.trim()
+        if (cleanId.isBlank()) return Result.success(null)
+        val path = "conversations/$cleanId"
+        return try {
+            val uid = requireUserId()
+            val snap = db.collection("conversations").document(cleanId)
+                .get(com.google.firebase.firestore.Source.SERVER).await()
+            val conversation = if (snap.exists()) {
+                try {
+                    snap.toObject(Conversation::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                } catch (_: Throwable) {
+                    null
+                }?.let { it.copy(id = it.id.ifBlank { snap.id }) }
+            } else {
+                null
+            }
+            Result.success(conversation?.takeIf { uid in it.participantUids })
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Leave a group: removes ONLY the signed-in user from
+     * participantUids (and typingUids). Rules allow exactly this
+     * self-removal shape and nothing else, so nobody can kick
+     * another member through this path.
+     */
+    suspend fun leaveGroup(conversation: Conversation): Result<Unit> {
+        val path = "conversations/${conversation.id}"
+        return try {
+            val uid = requireUserId()
+            require(conversation.groupChat) { "Only group chats can be left." }
+            require(uid in conversation.participantUids) { "You are not in this group." }
+            val remaining = conversation.participantUids - uid
+            require(remaining.isNotEmpty()) { "Last member cannot leave; delete the group instead." }
+            db.collection("conversations").document(conversation.id).update(
+                mapOf(
+                    "participantUids" to remaining,
+                    "typingUids" to (conversation.typingUids - uid),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun getOrCreateDirectConversation(partnerUid: String): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val pair = listOf(uid, partnerUid).sorted()
@@ -329,7 +392,11 @@ class ChatAndCallRepository(
         messageType: String = "text",
         durationSec: Long? = null,
         photoUrl: String? = null,
-        audioUrl: String? = null
+        audioUrl: String? = null,
+        // Set when forwarding a post/video/reel into chat; rules
+        // re-check that content's visibility + don't-share lock.
+        sharedContentType: String? = null,
+        sharedContentId: String? = null
     ): Result<Unit> {
         val msgId = "msg_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val convId = conversation.id
@@ -374,6 +441,10 @@ class ChatAndCallRepository(
             }
             if (durationSec != null) {
                 msgPayload["durationSec"] = durationSec.coerceIn(0L, 600L)
+            }
+            if (!sharedContentType.isNullOrBlank() && !sharedContentId.isNullOrBlank()) {
+                msgPayload["sharedContentType"] = sharedContentType
+                msgPayload["sharedContentId"] = sharedContentId
             }
 
             val chatVideo = VideoUtils.parseChatVideoText(trimmedText)

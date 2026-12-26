@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
@@ -141,6 +142,9 @@ fun AiAssistantScreen(
     var imageModeNext by rememberSaveable { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
     var showLiveSheet by rememberSaveable { mutableStateOf(false) }
+    // Feedback assistant is a separate sheet; it never touches the
+    // chat/image/file/mic/Live Voice state above.
+    var showFeedbackSheet by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val isGenerating = uiState is AiUiState.Generating
 
@@ -200,6 +204,16 @@ fun AiAssistantScreen(
             section = TjUniverseSection.AI,
             onBack = onBack,
             actions = {
+                TjGlassIconButton(
+                    onClick = { showFeedbackSheet = true },
+                    modifier = Modifier.testTag("ai_feedback_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Feedback,
+                        contentDescription = "Feedback Assistant",
+                        tint = LocalContentColor.current
+                    )
+                }
                 TjGlassIconButton(
                     onClick = { showLiveSheet = true },
                     modifier = Modifier.testTag("ai_live_voice_button")
@@ -413,6 +427,14 @@ fun AiAssistantScreen(
                                 }
                             )
                             DropdownMenuItem(
+                                text = { Text("Feedback Assistant") },
+                                leadingIcon = { Icon(Icons.Filled.Feedback, contentDescription = null) },
+                                onClick = {
+                                    showAttachMenu = false
+                                    showFeedbackSheet = true
+                                }
+                            )
+                            DropdownMenuItem(
                                 text = { Text("Document lagao") },
                                 leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
                                 onClick = {
@@ -548,6 +570,10 @@ fun AiAssistantScreen(
                 )
             }
         }
+    }
+
+    if (showFeedbackSheet) {
+        FeedbackSheet(onDismiss = { showFeedbackSheet = false })
     }
 }
 

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Android 12+ system splash: creamy background with the pink rose icon
+      (launcher foreground, already inside the safe zone) on a soft cream
+      disc, flowing straight into the creamy dream-entry splash. Without
+      these attrs the system splash falls back to a plain near-white frame.
+      The base items are repeated because a values-v31 style replaces the
+      values style wholesale instead of merging with it.
+    -->
+    <style name="Theme.TJChatt" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_window_background</item>
+        <item name="android:statusBarColor">@color/tj_cream</item>
+        <item name="android:navigationBarColor">@color/tj_cream</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowSplashScreenBackground">@color/tj_cream</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/tj_cream_soft</item>
+    </style>
+</resources>

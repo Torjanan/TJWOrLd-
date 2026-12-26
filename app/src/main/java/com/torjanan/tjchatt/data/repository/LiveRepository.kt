@@ -5,6 +5,7 @@ import com.torjanan.tjchatt.core.LegacyMediaAction
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.core.OperationType
 import com.torjanan.tjchatt.core.handleFirestoreError
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.FollowRecord
 import com.torjanan.tjchatt.data.model.Friendship
 import com.torjanan.tjchatt.data.model.LiveComment
@@ -129,19 +130,46 @@ class LiveRepository(
      * filtering the global live list. Needs hostId+visibility+createdAt
      * index.
      */
-    fun observeAuthorLiveStreams(uid: String, hostId: String): Flow<List<LiveStream>> = flow {
+    fun observeAuthorLiveStreams(
+        uid: String,
+        hostId: String,
+        includeFriends: Boolean = false
+    ): Flow<List<LiveStream>> = flow {
         val path = "live_streams"
         emitAll(
-            db.collection("live_streams")
-                .whereEqualTo("hostId", hostId)
-                .whereEqualTo("visibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(50)
-                .snapshots()
-                .map { snapshot -> snapshot.toObjectsSafe(LiveStream::class.java) }
-                .logAndRethrow(uid, path)
+            db.observeAuthorContent(
+                collection = "live_streams",
+                authorField = "hostId",
+                uid = uid,
+                authorId = hostId,
+                includeFriends = includeFriends,
+                limit = 50,
+                clazz = LiveStream::class.java,
+                idOf = { it.id },
+                createdAtOf = { it.createdAt }
+            ).logAndRethrow(uid, path)
         )
     }
+
+    /**
+     * Currently-live friends-only streams from accepted friends + own
+     * non-public live streams. Merged over the public live list by the
+     * ViewModel; query constraints prove the rules read lock.
+     */
+    fun observeFriendsLiveStreams(
+        uid: String,
+        friendIds: Collection<String>
+    ): Flow<List<LiveStream>> = db.observeFriendsAndOwnContent(
+        collection = "live_streams",
+        authorField = "hostId",
+        uid = uid,
+        friendIds = friendIds,
+        limit = 50,
+        clazz = LiveStream::class.java,
+        idOf = { it.id },
+        createdAtOf = { it.createdAt },
+        statusEquals = "live"
+    )
 
     fun observeLiveStream(uid: String, streamId: String): Flow<LiveStream?> = flow {
         val path = "live_streams/$streamId"
@@ -160,7 +188,6 @@ class LiveRepository(
         emitAll(
             db.collection("live_streams").document(streamId)
                 .collection("comments")
-                .whereEqualTo("streamVisibility", "public")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(200)
                 .snapshots()
@@ -198,7 +225,6 @@ class LiveRepository(
         emitAll(
             db.collection("live_streams").document(streamId)
                 .collection("viewers")
-                .whereEqualTo("streamVisibility", "public")
                 .limit(200)
                 .snapshots()
                 .map { snapshot ->
@@ -236,7 +262,9 @@ class LiveRepository(
         micEnabled: Boolean,
         slowModeSeconds: Int,
         bannedWordsEnabled: Boolean,
-        bannedWords: List<String>
+        bannedWords: List<String>,
+        visibility: String? = null,
+        allowShare: Boolean = true
     ): Result<String> {
         val streamId = "live_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "live_streams/$streamId"
@@ -259,7 +287,10 @@ class LiveRepository(
                 "filterPreset" to filterPreset.id,
                 "cameraEnabled" to cameraEnabled,
                 "micEnabled" to micEnabled,
-                "visibility" to "public",
+                "visibility" to ContentVisibility.normalize(
+                    visibility ?: serverHost.visibility
+                ),
+                "allowShare" to allowShare,
                 "status" to "live",
                 "viewerCount" to 0L,
                 "peakViewerCount" to 0L,
@@ -298,7 +329,10 @@ class LiveRepository(
                     .set(
                         mapOf(
                             "streamId" to streamId,
-                            "streamVisibility" to "public",
+                            "streamVisibility" to ContentVisibility.normalize(
+                                visibility ?: serverHost.visibility
+                            ),
+                            "streamHostId" to uid,
                             "authorId" to uid,
                             "authorName" to hostName,
                             "authorHandle" to hostHandle,
@@ -314,7 +348,10 @@ class LiveRepository(
                 hostId = uid,
                 hostName = hostName,
                 streamId = streamId,
-                streamTitle = cleanTitle
+                streamTitle = cleanTitle,
+                visibility = ContentVisibility.normalize(
+                    visibility ?: serverHost.visibility
+                )
             )
             Result.success(streamId)
         } catch (e: CancellationException) {
@@ -329,18 +366,25 @@ class LiveRepository(
         hostId: String,
         hostName: String,
         streamId: String,
-        streamTitle: String
+        streamTitle: String,
+        visibility: String = ContentVisibility.PUBLIC
     ) {
+        // Private LIVE notifies nobody; friends LIVE only accepted
+        // friends (rules reject a live_started notification to anyone
+        // who may not watch, so followers are not even attempted).
+        if (visibility == ContentVisibility.PRIVATE) return
         try {
             val recipientIds = LinkedHashSet<String>()
-            val followersSnap = db.collection("follows")
-                .whereEqualTo("followingId", hostId)
-                .limit(100)
-                .get()
-                .await()
-            followersSnap.toObjectsSafe(FollowRecord::class.java)
-                .mapNotNull { it.followerId.takeIf(String::isNotBlank) }
-                .forEach { if (it != hostId) recipientIds.add(it) }
+            if (visibility == ContentVisibility.PUBLIC) {
+                val followersSnap = db.collection("follows")
+                    .whereEqualTo("followingId", hostId)
+                    .limit(100)
+                    .get()
+                    .await()
+                followersSnap.toObjectsSafe(FollowRecord::class.java)
+                    .mapNotNull { it.followerId.takeIf(String::isNotBlank) }
+                    .forEach { if (it != hostId) recipientIds.add(it) }
+            }
 
             val friendsSnap = db.collection("friendships")
                 .whereArrayContains("participantUids", hostId)
@@ -448,7 +492,10 @@ class LiveRepository(
                 val viewerSnap = tx.get(viewerRef)
                 val viewerPayload = mutableMapOf<String, Any>(
                     "streamId" to streamId,
-                    "streamVisibility" to "public",
+                    "streamVisibility" to ContentVisibility.normalize(
+                        streamSnap.getString("visibility")
+                    ),
+                    "streamHostId" to hostId,
                     "userId" to uid,
                     "displayName" to serverViewer.displayName.ifBlank { "TJ Viewer" }.take(60),
                     "handle" to serverViewer.handle.ifBlank { "@viewer" }.take(32),
@@ -549,7 +596,8 @@ class LiveRepository(
             val serverAuthor = socialRepository.requireServerProfile().getOrThrow()
             val payload = mutableMapOf<String, Any>(
                 "streamId" to streamId,
-                "streamVisibility" to "public",
+                "streamVisibility" to ContentVisibility.normalize(stream.visibility),
+                "streamHostId" to stream.hostId,
                 "authorId" to uid,
                 "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
                 "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
@@ -635,7 +683,8 @@ class LiveRepository(
             )
             val commentPayload = mutableMapOf<String, Any>(
                 "streamId" to streamId,
-                "streamVisibility" to "public",
+                "streamVisibility" to ContentVisibility.normalize(stream.visibility),
+                "streamHostId" to stream.hostId,
                 "authorId" to uid,
                 "authorName" to sender.displayName.ifBlank { "TJ Fan" }.take(60),
                 "authorHandle" to sender.handle.ifBlank { "@fan" }.take(32),
@@ -777,7 +826,7 @@ class LiveRepository(
                 val serverRequester = socialRepository.requireServerProfile().getOrThrow()
                 val payload = mutableMapOf<String, Any>(
                     "streamId" to stream.id,
-                    "streamVisibility" to "public",
+                    "streamVisibility" to ContentVisibility.normalize(stream.visibility),
                     "hostId" to stream.hostId,
                     "requesterId" to uid,
                     "requesterName" to serverRequester.displayName.ifBlank { "TJ Guest" }.take(60),
@@ -998,7 +1047,9 @@ class LiveRepository(
                 "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
                 "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
                 "content" to summaryText,
-                "visibility" to "public",
+                // Replay keeps the stream's privacy + don't-share choice.
+                "visibility" to ContentVisibility.normalize(stream.visibility),
+                "allowShare" to stream.allowShare,
                 "likesCount" to 0L,
                 "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,

@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.automirrored.filled.Reply
@@ -194,8 +195,14 @@ fun InboxScreen(
     onCreateGroup: (String, List<String>) -> Unit,
     onMarkAllNotificationsRead: (List<AppNotification>) -> Unit,
     onNotificationClick: (AppNotification) -> Unit,
+    // Avatar / name tap opens that member's profile (conversation and
+    // notification rows keep their existing destinations elsewhere).
+    onAuthorClick: (String) -> Unit = {},
     onRefresh: () -> Unit = {},
-    onLoadMoreConversations: () -> Unit = {}
+    onLoadMoreConversations: () -> Unit = {},
+    isLoadingMoreConversations: Boolean = false,
+    loadMoreConversationsFailed: Boolean = false,
+    onRetryLoadMoreConversations: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -210,6 +217,13 @@ fun InboxScreen(
     }
     val notificationsList = (notificationsState as? UiState.Success)?.data.orEmpty()
     val unreadNotifCount = remember(notificationsList) { notificationsList.count { !it.read } }
+    // Per-chat unread count from unread message notifications.
+    val unreadByConversation = remember(notificationsList) {
+        notificationsList
+            .filter { !it.read && it.type == "message" && it.targetId.isNotBlank() }
+            .groupingBy { it.targetId }
+            .eachCount()
+    }
     val activityTabLabel = if (unreadNotifCount > 0) {
         "${strings.headerNotifications} ($unreadNotifCount)"
     } else {
@@ -235,7 +249,7 @@ fun InboxScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             EmeraldHeaderBar(
                 title = strings.tabInbox,
-                subtitle = if (selectedTab == 2) "Alerts, Mentions & Activity" else "Encrypted Chats & Groups",
+                subtitle = if (selectedTab == 2) "Likes, comments, requests & calls" else "Chats & Groups",
                 showLogo = true,
                 section = activeSection,
                 actions = {
@@ -248,7 +262,7 @@ fun InboxScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Mark all", color = LocalContentColor.current)
+                            Text("Mark all read", color = LocalContentColor.current)
                         }
                     } else {
                         OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
@@ -397,22 +411,52 @@ fun InboxScreen(
                                                     modifier = Modifier.padding(14.dp),
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
+                                                    val senderProfile = profileById[notif.senderId]
                                                     Box(
                                                         modifier = Modifier
                                                             .size(46.dp)
                                                             .clip(CircleShape)
-                                                            .background(tint.copy(alpha = 0.16f)),
+                                                            .background(tint.copy(alpha = 0.16f))
+                                                            .clickable(enabled = notif.senderId.isNotBlank()) {
+                                                                onAuthorClick(notif.senderId)
+                                                            }
+                                                            .testTag("inbox_notification_sender_avatar"),
                                                         contentAlignment = Alignment.Center
                                                     ) {
-                                                        Icon(
-                                                            imageVector = icon,
-                                                            contentDescription = notif.title,
-                                                            tint = tint,
-                                                            modifier = Modifier.size(22.dp)
-                                                        )
+                                                        if (senderProfile != null) {
+                                                            UserAvatar(
+                                                                displayName = senderProfile.displayName
+                                                                    .ifBlank { notif.senderName },
+                                                                avatarUrl = senderProfile.avatarUrl,
+                                                                avatarBase64 = senderProfile.avatarBase64,
+                                                                size = 46.dp
+                                                            )
+                                                        } else {
+                                                            Icon(
+                                                                imageVector = icon,
+                                                                contentDescription = notif.title,
+                                                                tint = tint,
+                                                                modifier = Modifier.size(22.dp)
+                                                            )
+                                                        }
                                                     }
                                                     Spacer(modifier = Modifier.width(12.dp))
                                                     Column(modifier = Modifier.weight(1f)) {
+                                                        if (notif.senderName.isNotBlank() &&
+                                                            notif.senderId.isNotBlank()
+                                                        ) {
+                                                            Text(
+                                                                text = notif.senderName,
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = tint,
+                                                                modifier = Modifier
+                                                                    .clickable {
+                                                                        onAuthorClick(notif.senderId)
+                                                                    }
+                                                                    .testTag("inbox_notification_sender_name")
+                                                            )
+                                                        }
                                                         Text(
                                                             text = notif.title,
                                                             style = MaterialTheme.typography.titleSmall,
@@ -608,9 +652,21 @@ fun InboxScreen(
                                             icon = if (selectedTab == 1) Icons.Filled.Group else Icons.AutoMirrored.Filled.Chat,
                                             title = if (selectedTab == 1) "No group chats yet" else "No conversations yet",
                                             description = if (selectedTab == 1) {
-                                                "Tap the group icon in the top bar to start a Friends or Study Group."
+                                                "Apna pehla group banao aur doston ko add karo."
                                             } else {
-                                                "Tap Saved Messages above or + below to message someone on TJ CHATT."
+                                                "Kisi dost ko pehla message bhejo."
+                                            },
+                                            actionLabel = if (selectedTab == 1) {
+                                                "Create group"
+                                            } else {
+                                                "Start new chat"
+                                            },
+                                            onAction = {
+                                                if (selectedTab == 1) {
+                                                    showCreateGroupDialog = true
+                                                } else {
+                                                    showNewChatDialog = true
+                                                }
                                             }
                                         )
                                     }
@@ -622,6 +678,7 @@ fun InboxScreen(
                                         val partnerId = conv.participantUids.firstOrNull { it != currentUserId }
                                         val partner = partnerId?.let { profileById[it] }
                                         val otherTyping = conv.typingUids.any { it != currentUserId }
+                                        val unreadCount = unreadByConversation[conv.id] ?: 0
                                         val displayTitle = when {
                                             isSavedMessages -> strings.savedMessages
                                             conv.groupChat -> conv.title.ifBlank { "Group Chat" }
@@ -683,13 +740,22 @@ fun InboxScreen(
                                                         }
                                                     }
                                                     else -> {
-                                                        UserAvatar(
-                                                            displayName = displayTitle,
-                                                            avatarUrl = partner?.avatarUrl.orEmpty(),
-                                                            avatarBase64 = partner?.avatarBase64.orEmpty(),
-                                                            size = 50.dp,
-                                                            isOnline = partner?.onlineStatus == "online"
-                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .clip(CircleShape)
+                                                                .clickable(enabled = partnerId != null) {
+                                                                    partnerId?.let { onAuthorClick(it) }
+                                                                }
+                                                                .testTag("inbox_partner_avatar")
+                                                        ) {
+                                                            UserAvatar(
+                                                                displayName = displayTitle,
+                                                                avatarUrl = partner?.avatarUrl.orEmpty(),
+                                                                avatarBase64 = partner?.avatarBase64.orEmpty(),
+                                                                size = 50.dp,
+                                                                isOnline = partner?.onlineStatus == "online"
+                                                            )
+                                                        }
                                                     }
                                                 }
                                                 Spacer(modifier = Modifier.width(12.dp))
@@ -702,10 +768,39 @@ fun InboxScreen(
                                                         Text(
                                                             text = displayTitle,
                                                             style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = if (unreadCount > 0) {
+                                                                FontWeight.Bold
+                                                            } else {
+                                                                FontWeight.SemiBold
+                                                            },
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f)
                                                         )
+                                                        if (unreadCount > 0) {
+                                                            Surface(
+                                                                color = SunsetOrange,
+                                                                shape = RoundedCornerShape(50),
+                                                                modifier = Modifier
+                                                                    .padding(end = 8.dp)
+                                                                    .testTag("inbox_unread_badge_${conv.id}")
+                                                            ) {
+                                                                Text(
+                                                                    text = if (unreadCount > 99) {
+                                                                        "99+"
+                                                                    } else {
+                                                                        "$unreadCount"
+                                                                    },
+                                                                    color = Color.White,
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    modifier = Modifier.padding(
+                                                                        horizontal = 8.dp,
+                                                                        vertical = 3.dp
+                                                                    )
+                                                                )
+                                                            }
+                                                        }
                                                         Text(
                                                             text = formatRelativeTime(conv.lastMessageAt ?: conv.updatedAt),
                                                             style = MaterialTheme.typography.labelSmall,
@@ -720,8 +815,8 @@ fun InboxScreen(
                                                             else -> conv.lastMessageText.ifBlank { "Tap to start chatting" }
                                                         },
                                                         style = MaterialTheme.typography.bodySmall,
-                                                        fontWeight = if (otherTyping) FontWeight.SemiBold else FontWeight.Normal,
-                                                        color = if (otherTyping) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        fontWeight = if (otherTyping || unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
+                                                        color = if (otherTyping) MaterialTheme.colorScheme.primary else if (unreadCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
@@ -729,6 +824,13 @@ fun InboxScreen(
                                             }
                                         }
                                     }
+                                }
+                                item {
+                                    com.torjanan.tjchatt.ui.components.PaginationFooter(
+                                        isLoadingMore = isLoadingMoreConversations,
+                                        loadMoreFailed = loadMoreConversationsFailed,
+                                        onRetryLoadMore = onRetryLoadMoreConversations
+                                    )
                                 }
                             }
                         }
@@ -921,8 +1023,9 @@ fun ChatDetailScreen(
     allConversations: List<Conversation> = emptyList(),
     onForwardMessage: (ChatMessage, Conversation) -> Unit = { _, _ -> },
     onBack: () -> Unit,
-    // (text, pickedUri, hd, cloudinaryPhotoUrl) — photo already uploaded by this screen.
-    onSendMessage: (String, Uri?, Boolean, String?) -> Unit,
+    // (text, pickedUri, hd, cloudinaryPhotoUrl, onResult) — photo
+    // already uploaded by this screen; text clears only on success.
+    onSendMessage: (String, Uri?, Boolean, String?, (Boolean) -> Unit) -> Unit,
     onSendVideoMessage: (Uri, String, Boolean, VideoMediaMetadata?) -> Unit = { _, _, _, _ -> },
     onCancelVideoUpload: () -> Unit = {},
     onResetVideoUploadState: () -> Unit = {},
@@ -934,12 +1037,21 @@ fun ChatDetailScreen(
     onAuthorClick: (String) -> Unit,
     onVoiceCall: (PublicProfile) -> Unit,
     onVideoCall: (PublicProfile) -> Unit,
-    onLoadMoreMessages: () -> Unit = {}
+    onLoadMoreMessages: () -> Unit = {},
+    // Route id: draft survives while the conversation doc loads.
+    conversationId: String = "",
+    onLeaveGroup: (Conversation, () -> Unit) -> Unit = { _, _ -> },
+    isLoadingMoreMessages: Boolean = false,
+    loadMoreMessagesFailed: Boolean = false,
+    onRetryLoadMoreMessages: () -> Unit = {},
+    onRetryMessages: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
-    var messageInput by rememberSaveable(conversation?.id) { mutableStateOf("") }
+    val effectiveConversationId = conversationId.ifBlank { conversation?.id.orEmpty() }
+    var messageInput by rememberSaveable(effectiveConversationId) { mutableStateOf("") }
+    var isSendingMessage by remember { mutableStateOf(false) }
     var pendingImageUri by remember { mutableStateOf<Uri?>(null) }
     var pendingVideoUri by remember { mutableStateOf<Uri?>(null) }
     var pendingVideoMeta by remember { mutableStateOf<VideoMediaMetadata?>(null) }
@@ -1097,7 +1209,8 @@ fun ChatDetailScreen(
     // messages prepend via pagination.
     LaunchedEffect(messages.lastOrNull()?.id) {
         if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
+            // +1 for the pagination header item at the top.
+            listState.animateScrollToItem(messages.lastIndex + 1)
         }
     }
     LaunchedEffect(conversation?.id, messages, isResumed) {
@@ -1127,7 +1240,7 @@ fun ChatDetailScreen(
     val subtitle = when {
         otherTyping -> "typing..."
         isSavedMessages -> "Cloud notes & voice memos"
-        conversation?.groupChat == true -> "${conversation.participantUids.size} members • Tap to manage"
+        conversation?.groupChat == true -> "${conversation.participantUids.size} members • Tap for members"
         partner?.onlineStatus == "online" -> "Online"
         else -> "Offline"
     }
@@ -1336,13 +1449,23 @@ fun ChatDetailScreen(
                     )
                 }
                 is UiState.Error -> {
-                    Text(
-                        text = messagesState.message,
-                        color = MaterialTheme.colorScheme.error,
+                    Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(16.dp)
-                    )
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = messagesState.message,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TjGlassButton(
+                            tone = TjGlassTone.PRIMARY,
+                            compact = true,
+                            onClick = onRetryMessages
+                        ) { Text("Retry") }
+                    }
                 }
                 is UiState.Success -> {
                     val displayedMessages = remember(messages, messageSearchQuery) {
@@ -1371,6 +1494,14 @@ fun ChatDetailScreen(
                             contentPadding = PaddingValues(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
+                            // Older messages load at the top.
+                            item(key = "messages_pagination_header") {
+                                com.torjanan.tjchatt.ui.components.PaginationFooter(
+                                    isLoadingMore = isLoadingMoreMessages,
+                                    loadMoreFailed = loadMoreMessagesFailed,
+                                    onRetryLoadMore = onRetryLoadMoreMessages
+                                )
+                            }
                             itemsIndexed(displayedMessages, key = { _, msg -> "${msg.id.ifBlank { "msg" }}" }) { _, msg ->
                                 ChatMessageBubble(
                                     message = msg,
@@ -1390,7 +1521,8 @@ fun ChatDetailScreen(
                                     },
                                     onPhotoClick = { bmp -> fullScreenPhoto = bmp to msg.senderName },
                                     onVideoClick = { payload -> fullScreenVideoPayload = payload to msg.senderName },
-                                    onLongClick = { actionTargetMessage = msg }
+                                    onLongClick = { actionTargetMessage = msg },
+                                    onAuthorClick = onAuthorClick
                                 )
                             }
                         }
@@ -1694,7 +1826,9 @@ fun ChatDetailScreen(
                     }
                 }
             } else {
-                val canCompose = conversation != null && !isUploadingVideo
+                // Typing is never blocked while an old chat loads;
+                // only sending waits for the conversation document.
+                val canCompose = !isUploadingVideo
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1759,7 +1893,7 @@ fun ChatDetailScreen(
                     Spacer(modifier = Modifier.width(8.dp))
                     if (messageInput.isBlank() && pendingImageUri == null && pendingVideoUri == null) {
                         IconButton(
-                            enabled = canCompose,
+                            enabled = canCompose && conversation != null,
                             onClick = {
                                 val granted = ContextCompat.checkSelfPermission(
                                     context,
@@ -1784,9 +1918,9 @@ fun ChatDetailScreen(
                         }
                     } else {
                         val sendReady = if (pendingVideoUri != null) {
-                            canCompose && !isInspectingVideo && videoInspectError == null && pendingVideoMeta != null
+                            conversation != null && canCompose && !isInspectingVideo && videoInspectError == null && pendingVideoMeta != null
                         } else {
-                            canCompose && !isUploadingPhoto
+                            conversation != null && canCompose && !isUploadingPhoto && !isSendingMessage
                         }
                         IconButton(
                             enabled = sendReady,
@@ -1809,10 +1943,16 @@ fun ChatDetailScreen(
                                     )
                                     replyingToMessage = null
                                 } else if (canCompose && photoUri == null) {
-                                    onSendMessage(finalMessageText, null, sendInHd, null)
-                                    notifyMessagePush(finalMessageText)
-                                    messageInput = ""
-                                    replyingToMessage = null
+                                    isSendingMessage = true
+                                    onSendMessage(finalMessageText, null, sendInHd, null) { success ->
+                                        isSendingMessage = false
+                                        if (success) {
+                                            notifyMessagePush(finalMessageText)
+                                            if (messageInput.isNotBlank()) messageInput = ""
+                                            replyingToMessage = null
+                                        }
+                                        // Failure: text stays for retry.
+                                    }
                                 } else if (canCompose && photoUri != null && !isUploadingPhoto) {
                                     // Cloudinary first; honest error + retry keeps the
                                     // composer intact, no silent base64 fallback.
@@ -1822,13 +1962,23 @@ fun ChatDetailScreen(
                                         tjUploadPhoto(context, photoUri, hd = sendInHd).fold(
                                             onSuccess = { photoUrl ->
                                                 isUploadingPhoto = false
-                                                onSendMessage(finalMessageText, photoUri, sendInHd, photoUrl)
-                                                notifyMessagePush(
-                                                    finalMessageText.ifBlank { "📷 Photo" }
-                                                )
-                                                messageInput = ""
-                                                pendingImageUri = null
-                                                replyingToMessage = null
+                                                isSendingMessage = true
+                                                onSendMessage(
+                                                    finalMessageText, photoUri, sendInHd, photoUrl
+                                                ) { success ->
+                                                    isSendingMessage = false
+                                                    if (success) {
+                                                        notifyMessagePush(
+                                                            finalMessageText.ifBlank { "📷 Photo" }
+                                                        )
+                                                        messageInput = ""
+                                                        pendingImageUri = null
+                                                        replyingToMessage = null
+                                                    } else {
+                                                        micNotice =
+                                                            "Photo message nahi gaya. Dobara send tap karo."
+                                                    }
+                                                }
                                             },
                                             onFailure = { err ->
                                                 isUploadingPhoto = false
@@ -2098,6 +2248,11 @@ fun ChatDetailScreen(
             conversation = conversation,
             currentUserId = currentUserId,
             allProfiles = allProfiles,
+            onAuthorClick = onAuthorClick,
+            onLeaveGroup = {
+                showGroupInfoDialog = false
+                onLeaveGroup(conversation) { onBack() }
+            },
             onDismiss = { showGroupInfoDialog = false },
             onAddMembers = { selectedIds ->
                 onAddGroupMembers(conversation, selectedIds)
@@ -2112,9 +2267,12 @@ private fun GroupInfoDialog(
     conversation: Conversation,
     currentUserId: String,
     allProfiles: List<PublicProfile>,
+    onAuthorClick: (String) -> Unit = {},
     onDismiss: () -> Unit,
-    onAddMembers: (List<String>) -> Unit
+    onAddMembers: (List<String>) -> Unit,
+    onLeaveGroup: () -> Unit = {}
 ) {
+    var showLeaveConfirm by remember { mutableStateOf(false) }
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
     val candidates = remember(allProfiles, conversation.participantUids) {
         allProfiles.filter { it.userId != currentUserId && it.userId !in conversation.participantUids }
@@ -2127,7 +2285,7 @@ private fun GroupInfoDialog(
                 Text(conversation.title.ifBlank { "Group Chat" }, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    "Members (${conversation.participantUids.size})",
+                    "Members (${conversation.participantUids.size}) — tap a name to see profile",
                     style = MaterialTheme.typography.labelLarge,
                     color = EmeraldPrimary
                 )
@@ -2140,11 +2298,29 @@ private fun GroupInfoDialog(
                             p != null -> p.displayName
                             else -> uid
                         }
-                        Text(
-                            text = "• $name",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(vertical = 3.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onDismiss()
+                                    onAuthorClick(uid)
+                                }
+                                .padding(vertical = 3.dp)
+                                .testTag("group_member_profile")
+                        ) {
+                            UserAvatar(
+                                displayName = name,
+                                avatarUrl = p?.avatarUrl.orEmpty(),
+                                avatarBase64 = p?.avatarBase64.orEmpty(),
+                                size = 30.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
                     }
                 }
                 if (candidates.isNotEmpty()) {
@@ -2174,6 +2350,23 @@ private fun GroupInfoDialog(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    onClick = { showLeaveConfirm = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("leave_group_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                        contentDescription = null,
+                        tint = CallDeclineRed,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Leave group", color = CallDeclineRed)
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2192,6 +2385,36 @@ private fun GroupInfoDialog(
             }
         }
     }
+
+    if (showLeaveConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLeaveConfirm = false },
+            title = { Text("Leave this group?") },
+            text = {
+                Text(
+                    "Group chhorne ke baad naye messages nahi milenge. " +
+                        "Dobara join karne ke liye kisi member ko add karna hoga."
+                )
+            },
+            confirmButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    compact = true,
+                    onClick = {
+                        showLeaveConfirm = false
+                        onLeaveGroup()
+                    }
+                ) { Text("Leave group", color = CallDeclineRed) }
+            },
+            dismissButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.NEUTRAL,
+                    compact = true,
+                    onClick = { showLeaveConfirm = false }
+                ) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -2205,7 +2428,8 @@ private fun ChatMessageBubble(
     onPlayAudioClick: () -> Unit,
     onPhotoClick: (ImageBitmap) -> Unit,
     onVideoClick: (ChatVideoPayload) -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
+    onAuthorClick: (String) -> Unit = {}
 ) {
     val photoBitmap = rememberBase64Bitmap(message.photoUrl, message.photoBase64)
     var showFullScreenUrlPhoto by remember { mutableStateOf(false) }
@@ -2257,7 +2481,12 @@ private fun ChatMessageBubble(
                         text = message.senderName,
                         style = MaterialTheme.typography.labelSmall,
                         color = EmeraldPrimary,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clickable(enabled = message.senderId.isNotBlank()) {
+                                onAuthorClick(message.senderId)
+                            }
+                            .testTag("chat_sender_name")
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                 }

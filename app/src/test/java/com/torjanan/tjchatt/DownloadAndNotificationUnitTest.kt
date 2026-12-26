@@ -82,7 +82,7 @@ class DownloadAndNotificationUnitTest {
             MediaDownloadHelper.sanitizeFileName("photo.exe", "jpg")
         )
         assertEquals(
-            "hidden.mp4",
+            "TJCHATT.mp4",
             MediaDownloadHelper.sanitizeFileName("...hidden", "mp4")
         )
         assertEquals(

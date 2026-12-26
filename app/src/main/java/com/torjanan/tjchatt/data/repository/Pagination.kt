@@ -141,6 +141,12 @@ class CursorPager<T>(
     private val _loadingMore = MutableStateFlow(false)
     val loadingMore: StateFlow<Boolean> = _loadingMore.asStateFlow()
 
+    // True after an older-page fetch failed; the footer shows Retry and
+    // loadMore() (same cursor, hasMore kept) is the retry. Cleared when
+    // a fetch starts again or succeeds.
+    private val _loadMoreError = MutableStateFlow(false)
+    val loadMoreError: StateFlow<Boolean> = _loadMoreError.asStateFlow()
+
     private var key: String = ""
     private var liveLastDocument: DocumentSnapshot? = null
     private var liveOldestId: String? = null
@@ -159,6 +165,7 @@ class CursorPager<T>(
         _olderItems.value = emptyList()
         _hasMore.value = false
         _loadingMore.value = false
+        _loadMoreError.value = false
         liveLastDocument = null
         liveOldestId = null
         oldestCursor = null
@@ -190,13 +197,18 @@ class CursorPager<T>(
         return mergePagedItems(page.items, _olderItems.value, ascending, idOf, createdAtOf)
     }
 
-    /** Fetch the next older page. No-op while loading or exhausted. */
-    fun loadMore(scope: CoroutineScope) {
+    /**
+     * Fetch the next older page. No-op while loading or exhausted.
+     * After a failure, scroll triggers stay blocked (no retry loop);
+     * only the footer's Retry button passes [retryAfterError] = true.
+     */
+    fun loadMore(scope: CoroutineScope, retryAfterError: Boolean = false) {
         val cursor: DocumentSnapshot
         val fetchKey: String
         val fillingGap: Boolean
         synchronized(this) {
             if (_loadingMore.value || !_hasMore.value) return
+            if (_loadMoreError.value && !retryAfterError) return
             if (_olderItems.value.size >= PageSizes.MAX_OLDER_ITEMS) {
                 _hasMore.value = false
                 return
@@ -206,6 +218,7 @@ class CursorPager<T>(
                 ?: return
             fetchKey = key
             _loadingMore.value = true
+            _loadMoreError.value = false
         }
         scope.launch {
             val result = try {
@@ -216,7 +229,11 @@ class CursorPager<T>(
             synchronized(this@CursorPager) {
                 if (fetchKey != key) return@synchronized // parent changed mid-fetch: discard
                 _loadingMore.value = false
-                val page = result.getOrNull() ?: return@synchronized // keep hasMore: UI can retry
+                val page = result.getOrNull() ?: run {
+                    // keep hasMore + cursor: footer Retry re-runs loadMore
+                    _loadMoreError.value = true
+                    return@synchronized
+                }
                 val previousOlder = _olderItems.value
                 val previousOlderNewest = previousOlder.maxWithOrNull(
                     compareBy<T> { createdAtOf(it) ?: Timestamp(0, 0) }.thenBy { idOf(it) }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -55,6 +56,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Photo
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WifiTethering
@@ -107,11 +109,13 @@ import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.LocalAppPreferences
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.Friendship
 import com.torjanan.tjchatt.data.model.Post
+import com.torjanan.tjchatt.data.model.ProfileContentLogic
 import com.torjanan.tjchatt.data.model.PostComment
 import com.torjanan.tjchatt.data.model.PrivateAccount
 import com.torjanan.tjchatt.data.model.PublicProfile
@@ -126,6 +130,7 @@ import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
+import com.torjanan.tjchatt.ui.components.VisibilityPicker
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveRose
@@ -180,15 +185,16 @@ fun ProfileScreen(
     onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
-    onAddComment: (Post, String) -> Unit,
+    onAddComment: (Post, String, (Boolean) -> Unit) -> Unit,
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
     onToggleVideoLike: (VideoPost, HeartReaction?, HeartReaction?) -> Unit,
     onOpenVideoComments: (VideoPost) -> Unit,
     onCloseVideoComments: () -> Unit,
-    onAddVideoComment: (VideoPost, String) -> Unit,
+    onAddVideoComment: (VideoPost, String, (Boolean) -> Unit) -> Unit,
     onDeleteVideoComment: (VideoPost, String) -> Unit,
+    onDeletePostComment: (Post, String) -> Unit = { _, _ -> },
     onShareVideoExternal: (VideoPost) -> Unit,
     onShareVideoToChat: (VideoPost, Conversation) -> Unit,
     onDeleteVideo: (VideoPost) -> Unit,
@@ -230,8 +236,24 @@ fun ProfileScreen(
             photoUrl = null
         ).handle
     val bio = profile?.bio ?: "Connect • Chat • Share on TJ CHATT"
-    val photoPosts = remember(myPosts) {
-        myPosts.filter { it.photoUrl.isNotBlank() || it.photoBase64.isNotBlank() }
+    // TikTok-style tabs use visibility-filtered lists: non-public
+    // content only ever renders for its own author (see
+    // ProfileContentLogic), whatever a merged feed copy contained.
+    val tabPosts = remember(myPosts, currentUserId) {
+        ProfileContentLogic.visiblePosts(myPosts, currentUserId)
+    }
+    val tabVideos = remember(myVideos, currentUserId) {
+        ProfileContentLogic.visibleVideos(myVideos, currentUserId)
+    }
+    val tabReels = remember(myReels, currentUserId) {
+        ProfileContentLogic.visibleReels(myReels, currentUserId)
+    }
+    val photoPosts = remember(tabPosts) { ProfileContentLogic.photoPosts(tabPosts) }
+    val repostEntries = remember(tabPosts, tabVideos, tabReels) {
+        ProfileContentLogic.repostEntries(tabPosts, tabVideos, tabReels)
+    }
+    val totalShares = remember(tabPosts, tabVideos, tabReels) {
+        ProfileContentLogic.totalShares(tabPosts, tabVideos, tabReels)
     }
     var fullScreenPhotoUrl by remember { mutableStateOf<String?>(null) }
     var showAvatarPhoto by remember { mutableStateOf(false) }
@@ -467,20 +489,26 @@ fun ProfileScreen(
 
                 item {
                     TjSegmentedTabs(
-                        tabs = listOf("Posts", strings.openReels, "Photos", strings.tabVideos, strings.savedPosts),
+                        tabs = ProfileContentLogic.OWN_PROFILE_TABS,
                         selectedIndex = selectedTab,
                         onSelectTab = { idx ->
-                            if (idx != 3) activeInlineVideoId = null
+                            if (ProfileContentLogic.OWN_PROFILE_TABS[idx] != "Videos") {
+                                activeInlineVideoId = null
+                            }
                             selectedTab = idx
                         },
                         activeColor = ProfileIndigo,
-                        testTags = listOf("", "profile_tab_reels", "", "profile_tab_videos", "profile_tab_saved")
+                        testTags = listOf(
+                            "profile_tab_videos", "profile_tab_reels",
+                            "profile_tab_reposts", "profile_tab_photos",
+                            "profile_tab_posts", "profile_tab_saved"
+                        )
                     )
                 }
 
-                when (selectedTab) {
-                    0 -> {
-                        if (myPosts.isEmpty()) {
+                when (ProfileContentLogic.OWN_PROFILE_TABS[selectedTab]) {
+                    "Posts" -> {
+                        if (tabPosts.isEmpty()) {
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Filled.Person,
@@ -490,7 +518,7 @@ fun ProfileScreen(
                                 )
                             }
                         } else {
-                            itemsIndexed(myPosts, key = { _, post -> "${post.id.ifBlank { "mp" }}" }) { _, post ->
+                            itemsIndexed(tabPosts, key = { _, post -> "${post.id.ifBlank { "mp" }}" }) { _, post ->
                                 PostCard(
                                     post = post,
                                     isLiked = post.id in likedPostIds,
@@ -506,13 +534,14 @@ fun ProfileScreen(
                                     },
                                     onShareClick = { shareTargetPost = post },
                                     onDeleteClick = { onDeletePost(post.id) },
+                                    onAuthorClick = { onAuthorClick(post.authorId) },
                                     onPhotoClick = { bmp -> fullScreenPhoto = bmp to displayName }
                                 )
                             }
                         }
                     }
-                    1 -> {
-                        if (myReels.isEmpty()) {
+                    "Reels" -> {
+                        if (tabReels.isEmpty()) {
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Filled.Movie,
@@ -522,52 +551,12 @@ fun ProfileScreen(
                                 )
                             }
                         } else {
-                            itemsIndexed(myReels, key = { _, reel -> "pr_${reel.id.ifBlank { "r" }}" }) { _, reel ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                                        .clickable { onOpenReels() },
-                                    shape = RoundedCornerShape(18.dp),
-                                    border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
-                                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(46.dp)
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(Brush.linearGradient(listOf(RoyalPurple, CosmicPink))),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Filled.Movie, contentDescription = null, tint = YellowHeartGold)
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = reel.caption.ifBlank { "TJ CHATT Reel" },
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1
-                                            )
-                                            Text(
-                                                text = "🌸 ${reel.likesCount} • 💬 ${reel.commentsCount}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onOpenReels) {
-                                            Text("Watch", color = CosmicPink)
-                                        }
-                                    }
-                                }
+                            itemsIndexed(tabReels, key = { _, reel -> "pr_${reel.id.ifBlank { "r" }}" }) { _, reel ->
+                                ProfileReelCard(reel = reel, onOpenReels = onOpenReels)
                             }
                         }
                     }
-                    2 -> {
+                    "Photos" -> {
                         if (photoPosts.isEmpty()) {
                             item {
                                 EmptyStateCard(
@@ -601,8 +590,8 @@ fun ProfileScreen(
                             }
                         }
                     }
-                    3 -> {
-                        if (myVideos.isEmpty()) {
+                    "Videos" -> {
+                        if (tabVideos.isEmpty()) {
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Filled.Videocam,
@@ -612,7 +601,7 @@ fun ProfileScreen(
                                 )
                             }
                         } else {
-                            itemsIndexed(myVideos, key = { _, video -> "${video.id.ifBlank { "mv" }}" }) { _, video ->
+                            itemsIndexed(tabVideos, key = { _, video -> "${video.id.ifBlank { "mv" }}" }) { _, video ->
                                 VideoFeedCard(
                                     video = video,
                                     isLiked = video.id in likedVideoIds,
@@ -641,6 +630,14 @@ fun ProfileScreen(
                                 )
                             }
                         }
+                    }
+                    "Reposts" -> {
+                        profileRepostItems(
+                            entries = repostEntries,
+                            totalShares = totalShares,
+                            ownerName = displayName,
+                            onOpenReels = onOpenReels
+                        )
                     }
                     else -> {
                         if (savedPosts.isEmpty()) {
@@ -728,17 +725,34 @@ fun ProfileScreen(
     activeCommentsPost?.let { post ->
         PostCommentsBottomSheet(
             post = post,
+            currentUserId = currentUserId,
             commentsState = commentsState,
             profileById = profileById,
             onDismiss = {
                 activeCommentsPost = null
                 onCloseComments()
             },
-            onAddComment = { text -> onAddComment(post, text) },
+            onAddComment = { text, onResult -> onAddComment(post, text, onResult) },
+            onDeleteComment = { commentId -> onDeletePostComment(post, commentId) },
             onAuthorClick = onAuthorClick,
             onLoadMoreComments = onLoadMoreComments
         )
     }
+
+    // External share counts only when an app is actually chosen in
+    // the system chooser; cancelling counts nothing.
+    var pendingExternalSharePost by remember { mutableStateOf<Post?>(null) }
+    val launchPostShareChooser = com.torjanan.tjchatt.ui.components
+        .rememberExternalShareChooser {
+            pendingExternalSharePost?.let { onShareExternal(it) }
+            pendingExternalSharePost = null
+        }
+    var pendingExternalShareVideo by remember { mutableStateOf<VideoPost?>(null) }
+    val launchVideoShareChooser = com.torjanan.tjchatt.ui.components
+        .rememberExternalShareChooser {
+            pendingExternalShareVideo?.let { onShareVideoExternal(it) }
+            pendingExternalShareVideo = null
+        }
 
     shareTargetPost?.let { post ->
         SharePostDialog(
@@ -748,7 +762,8 @@ fun ProfileScreen(
             profiles = allProfiles,
             onDismiss = { shareTargetPost = null },
             onShareToChat = { conv -> onShareToChat(post, conv) },
-            onExternalShareDone = { onShareExternal(post) }
+            onExternalShareDone = { pendingExternalSharePost = post },
+            launchExternalShare = launchPostShareChooser
         )
     }
 
@@ -763,7 +778,7 @@ fun ProfileScreen(
                 activeCommentsVideo = null
                 onCloseVideoComments()
             },
-            onAddComment = { text -> onAddVideoComment(latest, text) },
+            onAddComment = { text, onResult -> onAddVideoComment(latest, text, onResult) },
             onDeleteComment = { commentId -> onDeleteVideoComment(latest, commentId) },
             onAuthorClick = onAuthorClick,
             onLoadMoreComments = onLoadMoreVideoComments
@@ -778,7 +793,8 @@ fun ProfileScreen(
             profiles = allProfiles,
             onDismiss = { shareTargetVideo = null },
             onShareToChat = { conv -> onShareVideoToChat(video, conv) },
-            onExternalShareDone = { onShareVideoExternal(video) }
+            onExternalShareDone = { pendingExternalShareVideo = video },
+            launchExternalShare = launchVideoShareChooser
         )
     }
 
@@ -788,6 +804,7 @@ fun ProfileScreen(
             video = latest,
             authorProfile = profileById[latest.authorId] ?: profile,
             isLiked = latest.id in likedVideoIds,
+            isOwnVideo = latest.authorId == currentUserId,
             currentReaction = likedVideoIds[latest.id],
             onDismiss = { fullScreenVideo = null },
             onReact = { target -> onToggleVideoLike(latest, likedVideoIds[latest.id], target) },
@@ -835,15 +852,16 @@ fun UserProfileScreen(
     onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
-    onAddComment: (Post, String) -> Unit,
+    onAddComment: (Post, String, (Boolean) -> Unit) -> Unit,
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
     onToggleVideoLike: (VideoPost, HeartReaction?, HeartReaction?) -> Unit,
     onOpenVideoComments: (VideoPost) -> Unit,
     onCloseVideoComments: () -> Unit,
-    onAddVideoComment: (VideoPost, String) -> Unit,
+    onAddVideoComment: (VideoPost, String, (Boolean) -> Unit) -> Unit,
     onDeleteVideoComment: (VideoPost, String) -> Unit,
+    onDeletePostComment: (Post, String) -> Unit = { _, _ -> },
     onShareVideoExternal: (VideoPost) -> Unit,
     onShareVideoToChat: (VideoPost, Conversation) -> Unit,
     onDeleteVideo: (VideoPost) -> Unit,
@@ -853,7 +871,9 @@ fun UserProfileScreen(
     onToggleFollow: (() -> Unit)? = null,
     onWatchLive: (String) -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
-    onLoadMoreVideoComments: () -> Unit = {}
+    onLoadMoreVideoComments: () -> Unit = {},
+    userReels: List<ReelItem> = emptyList(),
+    onOpenReels: () -> Unit = {}
 ) {
     val profile = targetProfile ?: PublicProfile(userId = targetUserId, displayName = "TJ Member")
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
@@ -867,8 +887,27 @@ fun UserProfileScreen(
     var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
     var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
     var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
+    var fullScreenPhotoUrl by remember { mutableStateOf<String?>(null) }
     var showAvatarPhoto by remember { mutableStateOf(false) }
     val avatarBitmap = rememberBase64Bitmap(profile.avatarUrl, profile.avatarBase64)
+    // TikTok-style tabs, visibility-filtered (non-public content only
+    // ever renders for its own author; see ProfileContentLogic).
+    val tabPosts = remember(userPosts, currentUserId) {
+        ProfileContentLogic.visiblePosts(userPosts, currentUserId)
+    }
+    val tabVideos = remember(userVideos, currentUserId) {
+        ProfileContentLogic.visibleVideos(userVideos, currentUserId)
+    }
+    val tabReels = remember(userReels, currentUserId) {
+        ProfileContentLogic.visibleReels(userReels, currentUserId)
+    }
+    val photoPosts = remember(tabPosts) { ProfileContentLogic.photoPosts(tabPosts) }
+    val repostEntries = remember(tabPosts, tabVideos, tabReels) {
+        ProfileContentLogic.repostEntries(tabPosts, tabVideos, tabReels)
+    }
+    val totalShares = remember(tabPosts, tabVideos, tabReels) {
+        ProfileContentLogic.totalShares(tabPosts, tabVideos, tabReels)
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
@@ -1008,8 +1047,9 @@ fun UserProfileScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 ProfileStatColumn(label = "Friends", value = "${profile.friendsCount}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = "Posts", value = "${userPosts.size}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = "Videos", value = "${userVideos.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = "Posts", value = "${tabPosts.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = "Videos", value = "${tabVideos.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = "Reels", value = "${tabReels.size}", modifier = Modifier.weight(1f))
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                             if (targetUserId != currentUserId) {
@@ -1167,18 +1207,25 @@ fun UserProfileScreen(
                     )
                 }
                 TjSegmentedTabs(
-                    tabs = listOf("Posts", "Videos"),
+                    tabs = ProfileContentLogic.USER_PROFILE_TABS,
                     selectedIndex = selectedTab,
                     onSelectTab = { idx ->
-                        if (idx == 0) activeInlineVideoId = null
+                        if (ProfileContentLogic.USER_PROFILE_TABS[idx] != "Videos") {
+                            activeInlineVideoId = null
+                        }
                         selectedTab = idx
                     },
-                    testTags = listOf("", "user_profile_tab_videos")
+                    testTags = listOf(
+                        "user_profile_tab_videos", "user_profile_tab_reels",
+                        "user_profile_tab_reposts", "user_profile_tab_photos",
+                        "user_profile_tab_posts"
+                    )
                 )
             }
 
-            if (selectedTab == 0) {
-                if (userPosts.isEmpty()) {
+            when (ProfileContentLogic.USER_PROFILE_TABS[selectedTab]) {
+                "Posts" -> {
+                if (tabPosts.isEmpty()) {
                     item {
                         EmptyStateCard(
                             icon = Icons.Filled.Person,
@@ -1187,7 +1234,7 @@ fun UserProfileScreen(
                         )
                     }
                 } else {
-                    itemsIndexed(userPosts, key = { _, post -> "${post.id.ifBlank { "up" }}" }) { _, post ->
+                    itemsIndexed(tabPosts, key = { _, post -> "${post.id.ifBlank { "up" }}" }) { _, post ->
                         PostCard(
                             post = post,
                             isLiked = post.id in likedPostIds,
@@ -1201,13 +1248,15 @@ fun UserProfileScreen(
                             },
                             onShareClick = { shareTargetPost = post },
                             onDeleteClick = { onDeletePost(post.id) },
+                            onAuthorClick = { onAuthorClick(post.authorId) },
                             onPhotoClick = { bmp -> fullScreenPhoto = bmp to profile.displayName },
                             canDownloadMedia = !isBlocked
                         )
                     }
                 }
-            } else {
-                if (userVideos.isEmpty()) {
+                }
+                "Videos" -> {
+                if (tabVideos.isEmpty()) {
                     item {
                         EmptyStateCard(
                             icon = Icons.Filled.Videocam,
@@ -1216,7 +1265,7 @@ fun UserProfileScreen(
                         )
                     }
                 } else {
-                    itemsIndexed(userVideos, key = { _, video -> "${video.id.ifBlank { "uv" }}" }) { _, video ->
+                    itemsIndexed(tabVideos, key = { _, video -> "${video.id.ifBlank { "uv" }}" }) { _, video ->
                         VideoFeedCard(
                             video = video,
                             isLiked = video.id in likedVideoIds,
@@ -1246,6 +1295,65 @@ fun UserProfileScreen(
                         )
                     }
                 }
+                }
+                "Reels" -> {
+                    if (tabReels.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                icon = Icons.Filled.Movie,
+                                title = "No Reels yet",
+                                description = "${profile.displayName} hasn't published any Reels yet.",
+                                accentColor = CosmicPink
+                            )
+                        }
+                    } else {
+                        itemsIndexed(tabReels, key = { _, reel -> "ur_${reel.id.ifBlank { "r" }}" }) { _, reel ->
+                            ProfileReelCard(reel = reel, onOpenReels = onOpenReels)
+                        }
+                    }
+                }
+                "Reposts" -> {
+                    profileRepostItems(
+                        entries = repostEntries,
+                        totalShares = totalShares,
+                        ownerName = profile.displayName,
+                        onOpenReels = onOpenReels
+                    )
+                }
+                "Photos" -> {
+                    if (photoPosts.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                icon = Icons.Filled.Photo,
+                                title = "No photos yet",
+                                description = "${profile.displayName} hasn't shared any photos yet.",
+                                accentColor = ProfileIndigo
+                            )
+                        }
+                    } else {
+                        itemsIndexed(photoPosts, key = { _, post -> "up_${post.id.ifBlank { "p" }}" }) { _, post ->
+                            val bmp = rememberBase64Bitmap(post.photoUrl, post.photoBase64)
+                            TjPhotoImage(
+                                photoUrl = post.photoUrl,
+                                photoBase64 = post.photoBase64,
+                                contentDescription = "Shared photo",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .height(210.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable {
+                                        if (post.photoUrl.isNotBlank()) {
+                                            fullScreenPhotoUrl = post.photoUrl
+                                        } else if (bmp != null) {
+                                            fullScreenPhoto = bmp to profile.displayName
+                                        }
+                                    }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -1253,17 +1361,34 @@ fun UserProfileScreen(
     activeCommentsPost?.let { post ->
         PostCommentsBottomSheet(
             post = post,
+            currentUserId = currentUserId,
             commentsState = commentsState,
             profileById = profileById,
             onDismiss = {
                 activeCommentsPost = null
                 onCloseComments()
             },
-            onAddComment = { text -> onAddComment(post, text) },
+            onAddComment = { text, onResult -> onAddComment(post, text, onResult) },
+            onDeleteComment = { commentId -> onDeletePostComment(post, commentId) },
             onAuthorClick = onAuthorClick,
             onLoadMoreComments = onLoadMoreComments
         )
     }
+
+    // External share counts only when an app is actually chosen in
+    // the system chooser; cancelling counts nothing.
+    var pendingExternalSharePost by remember { mutableStateOf<Post?>(null) }
+    val launchPostShareChooser = com.torjanan.tjchatt.ui.components
+        .rememberExternalShareChooser {
+            pendingExternalSharePost?.let { onShareExternal(it) }
+            pendingExternalSharePost = null
+        }
+    var pendingExternalShareVideo by remember { mutableStateOf<VideoPost?>(null) }
+    val launchVideoShareChooser = com.torjanan.tjchatt.ui.components
+        .rememberExternalShareChooser {
+            pendingExternalShareVideo?.let { onShareVideoExternal(it) }
+            pendingExternalShareVideo = null
+        }
 
     shareTargetPost?.let { post ->
         SharePostDialog(
@@ -1273,7 +1398,8 @@ fun UserProfileScreen(
             profiles = allProfiles,
             onDismiss = { shareTargetPost = null },
             onShareToChat = { conv -> onShareToChat(post, conv) },
-            onExternalShareDone = { onShareExternal(post) }
+            onExternalShareDone = { pendingExternalSharePost = post },
+            launchExternalShare = launchPostShareChooser
         )
     }
 
@@ -1288,7 +1414,7 @@ fun UserProfileScreen(
                 activeCommentsVideo = null
                 onCloseVideoComments()
             },
-            onAddComment = { text -> onAddVideoComment(latest, text) },
+            onAddComment = { text, onResult -> onAddVideoComment(latest, text, onResult) },
             onDeleteComment = { commentId -> onDeleteVideoComment(latest, commentId) },
             onAuthorClick = onAuthorClick,
             onLoadMoreComments = onLoadMoreVideoComments
@@ -1303,7 +1429,8 @@ fun UserProfileScreen(
             profiles = allProfiles,
             onDismiss = { shareTargetVideo = null },
             onShareToChat = { conv -> onShareVideoToChat(video, conv) },
-            onExternalShareDone = { onShareVideoExternal(video) }
+            onExternalShareDone = { pendingExternalShareVideo = video },
+            launchExternalShare = launchVideoShareChooser
         )
     }
 
@@ -1313,6 +1440,7 @@ fun UserProfileScreen(
             video = latest,
             authorProfile = profile,
             isLiked = latest.id in likedVideoIds,
+            isOwnVideo = latest.authorId == currentUserId,
             currentReaction = likedVideoIds[latest.id],
             onDismiss = { fullScreenVideo = null },
             onReact = { target -> onToggleVideoLike(latest, likedVideoIds[latest.id], target) },
@@ -1334,6 +1462,15 @@ fun UserProfileScreen(
         )
     }
 
+    fullScreenPhotoUrl?.let { url ->
+        FullScreenPhotoUrlDialog(
+            photoUrl = url,
+            title = "Photo by ${profile.displayName}",
+            canDownload = !isBlocked,
+            onDismiss = { fullScreenPhotoUrl = null }
+        )
+    }
+
     if (showAvatarPhoto && !isBlocked) {
         if (profile.avatarUrl.isBlank() && avatarBitmap != null) {
             FullScreenPhotoDialog(
@@ -1349,6 +1486,144 @@ fun UserProfileScreen(
                 title = profile.displayName,
                 onDismiss = { showAvatarPhoto = false }
             )
+        }
+    }
+}
+
+/** One reel row on a profile's Reels tab (own + other member). */
+@Composable
+private fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clickable { onOpenReels() },
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Brush.linearGradient(listOf(RoyalPurple, CosmicPink))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.Movie, contentDescription = null, tint = YellowHeartGold)
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = reel.caption.ifBlank { "TJ CHATT Reel" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Text(
+                    text = "🌸 ${reel.likesCount} • 💬 ${reel.commentsCount} • 🔁 ${reel.sharesCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onOpenReels) {
+                Text("Watch", color = CosmicPink)
+            }
+        }
+    }
+}
+
+/**
+ * Reposts tab rows. No repost model exists (share markers are private
+ * per-user docs), so this lists the author's most-shared content by
+ * the public sharesCount — labelled as such, never faked as reposts
+ * the author made of other people.
+ */
+private fun LazyListScope.profileRepostItems(
+    entries: List<ProfileContentLogic.RepostEntry>,
+    totalShares: Long,
+    ownerName: String,
+    onOpenReels: () -> Unit
+) {
+    item {
+        Text(
+            text = "🔁 $totalShares shares • $ownerName ki sab se zyada share hui posts/videos/reels",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+    }
+    if (entries.isEmpty()) {
+        item {
+            EmptyStateCard(
+                icon = Icons.Filled.Repeat,
+                title = "No reposts yet",
+                description = "Jab log $ownerName ki posts, videos ya reels share karenge, woh yahan dikhengi.",
+                accentColor = CosmicPink
+            )
+        }
+    } else {
+        itemsIndexed(
+            entries,
+            key = { _, entry -> "repost_${entry.kind}_${entry.id.ifBlank { "x" }}" }
+        ) { _, entry ->
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .then(
+                        if (entry.kind == ProfileContentLogic.RepostKind.REEL) {
+                            Modifier.clickable { onOpenReels() }
+                        } else {
+                            Modifier
+                        }
+                    ),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Brush.linearGradient(listOf(RoyalPurple, CosmicPink))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = when (entry.kind) {
+                                ProfileContentLogic.RepostKind.REEL -> Icons.Filled.Movie
+                                ProfileContentLogic.RepostKind.VIDEO -> Icons.Filled.Videocam
+                                ProfileContentLogic.RepostKind.POST -> Icons.Filled.Repeat
+                            },
+                            contentDescription = null,
+                            tint = YellowHeartGold
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = entry.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 2
+                        )
+                        Text(
+                            text = "🔁 ${entry.sharesCount} • 🌸 ${entry.likesCount} • 💬 ${entry.commentsCount}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1522,6 +1797,8 @@ fun SettingsScreen(
     onChangeLanguage: (String) -> Unit,
     onToggleBlockUser: (String, List<String>) -> Unit,
     onLogout: () -> Unit,
+    accountVisibility: String = ContentVisibility.PUBLIC,
+    onAccountVisibilityChange: (String) -> Unit = {},
     onToggleUniverseLiteMode: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -1825,11 +2102,19 @@ fun SettingsScreen(
             onDismissRequest = { showPrivacyDialog = false },
             title = { Text("Privacy & Security") },
             text = {
-                Text(
-                    "Your account is secured via Google Sign-In and Firebase App Check. " +
-                        "Private account data and email are isolated to your authenticated user ID, " +
-                        "and local Firestore persistence caches chats and posts for offline access."
-                )
+                Column {
+                    VisibilityPicker(
+                        visibility = ContentVisibility.normalize(accountVisibility),
+                        onVisibilityChange = onAccountVisibilityChange,
+                        label = "Account privacy"
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        "Ye setting tumhari profile aur nayi post / photo / video / reel / story / LIVE ka default hai. " +
+                            "Purani content ki privacy is se nahi badlegi. Private account search mein nahi ayega aur nayi friend request bhi nahi le sakega. " +
+                            "Your account is secured via Google Sign-In and Firebase App Check."
+                    )
+                }
             },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showPrivacyDialog = false }) { Text("OK") }

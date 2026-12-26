@@ -43,6 +43,14 @@ class MainActivity : ComponentActivity() {
                 onDeepLinkConsumed = { pendingDeepLink.value = null }
             )
         }
+
+        // The theme window background is the creamy rose splash that covers
+        // cold start (no blank white frame). Once Compose content is set,
+        // drop back to plain cream so the rose never shows through behind
+        // a transparent screen. The system starting window keeps showing
+        // the splash until Compose draws its first frame, so this swap
+        // cannot reopen a blank gap.
+        window.setBackgroundDrawableResource(R.color.tj_cream)
     }
 
     override fun onResume() {

@@ -2,4 +2,5 @@
 <resources>
     <color name="tj_notification_emerald">#FF0A6836</color>
     <color name="tj_cream">#FFFFF6E8</color>
+    <color name="tj_cream_soft">#FFFFFBF2</color>
 </resources>

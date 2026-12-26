@@ -147,6 +147,10 @@ fun LiveRoomScreen(
     onToggleFollow: (PublicProfile, String, String) -> Unit,
     onSubmitReport: (String, String, String, String) -> Unit,
     onToggleBlockHost: (String) -> Unit,
+    // Host/comment author avatar+name opens their profile for viewers.
+    // The host keeps moderation taps and never navigates away from
+    // their own LIVE (that would tear the room down).
+    onAuthorClick: (String) -> Unit = {},
     onExitToFeed: () -> Unit
 ) {
     val context = LocalContext.current
@@ -444,13 +448,21 @@ fun LiveRoomScreen(
                                     modifier = Modifier.padding(start = 6.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    UserAvatar(
-                                        displayName = stream.hostName,
-                                        avatarUrl = stream.hostAvatarUrl,
-                                        size = 36.dp
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .clickable(enabled = !isHost) {
+                                                onAuthorClick(stream.hostId)
+                                            }
+                                            .testTag("live_host_profile")
+                                    ) {
+                                        UserAvatar(
+                                            displayName = stream.hostName,
+                                            avatarUrl = stream.hostAvatarUrl,
+                                            size = 36.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Column(modifier = Modifier.weight(1f, fill = false)) {
                                         Text(
                                             text = stream.hostName,
                                             style = MaterialTheme.typography.labelLarge,
@@ -459,11 +471,12 @@ fun LiveRoomScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
-                                        Text(
-                                            text = "${LiveModerationUtils.formatCompactCount(stream.likesCount)} likes",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.78f)
-                                        )
+                                            Text(
+                                                text = "${LiveModerationUtils.formatCompactCount(stream.likesCount)} likes",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.78f)
+                                            )
+                                        }
                                     }
                                     if (!isHost && currentUser != null) {
                                         Spacer(modifier = Modifier.width(8.dp))
@@ -709,8 +722,18 @@ fun LiveRoomScreen(
                                 Box(
                                     modifier = Modifier
                                         .background(bgColor, RoundedCornerShape(14.dp))
-                                        .clickable(enabled = isHost && item.authorId != stream.hostId) {
-                                            selectedCommentForHostAction = item
+                                        .clickable(
+                                            enabled = item.commentType != "system" &&
+                                                item.authorId.isNotBlank() &&
+                                                (isHost || item.authorId != currentUser?.userId)
+                                        ) {
+                                            if (isHost) {
+                                                if (item.authorId != stream.hostId) {
+                                                    selectedCommentForHostAction = item
+                                                }
+                                            } else {
+                                                onAuthorClick(item.authorId)
+                                            }
                                         }
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
@@ -874,7 +897,8 @@ fun LiveRoomScreen(
                                 }
                             }
 
-                            // Share button
+                            // Share button (hidden when host set don't-share)
+                            if (isHost || stream.allowShare) {
                             Surface(
                                 onClick = {
                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -895,6 +919,7 @@ fun LiveRoomScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(Icons.Default.Share, contentDescription = "Share LIVE", tint = Color.White, modifier = Modifier.size(20.dp))
                                 }
+                            }
                             }
 
                             if (!isHost) {
@@ -989,7 +1014,8 @@ fun LiveRoomScreen(
                             onRespondGuest = { req, accept -> onRespondGuest(stream, req, accept) },
                             onRemoveGuest = { uid -> onRemoveGuest(stream, uid) },
                             onToggleMuteViewer = { uid, name -> onToggleMuteViewer(stream, uid, name) },
-                            onKickViewer = { uid, name -> onKickViewer(stream, uid, name) }
+                            onKickViewer = { uid, name -> onKickViewer(stream, uid, name) },
+                            onAuthorClick = onAuthorClick
                         )
                     }
 

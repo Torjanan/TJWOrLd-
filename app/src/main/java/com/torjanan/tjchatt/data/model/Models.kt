@@ -81,6 +81,76 @@ object ReactionPlanner {
     }
 }
 
+
+/**
+ * Privacy system (Abdul, 2026-12-26): every account and every photo /
+ * video / reel / story / LIVE stream carries a visibility of exactly
+ * "public", "friends" or "private". Legacy docs without the field (or
+ * with an unknown value) read as "public", matching the pre-privacy
+ * behaviour. The account-level setting is public_profiles.visibility;
+ * it is also the default for new content, and each create can override
+ * it. "allowShare=false" is the don't-share lock: share / forward /
+ * download buttons are hidden for non-owners and firestore.rules blocks
+ * the share marker + sharesCount and shared-content chat forwards.
+ * Rules are the real lock (owner, or public, or friends with an
+ * accepted friendships/{sortedPair} doc); the UI only mirrors them.
+ */
+object ContentVisibility {
+    const val PUBLIC = "public"
+    const val FRIENDS = "friends"
+    const val PRIVATE = "private"
+    val ALL: List<String> = listOf(PUBLIC, FRIENDS, PRIVATE)
+
+    /** Unknown / missing / legacy values normalize to public. */
+    fun normalize(value: String?): String =
+        value?.trim()?.lowercase()?.takeIf { it in ALL } ?: PUBLIC
+
+    fun isValid(value: String?): Boolean = value in ALL
+
+    fun label(value: String?): String = when (normalize(value)) {
+        FRIENDS -> "Friends only"
+        PRIVATE -> "Private"
+        else -> "Public"
+    }
+
+    /**
+     * Client mirror of the rules read lock, for UI decisions only
+     * (which author queries to run, whether to show a lock badge).
+     * [isAcceptedFriend] must come from an accepted friendship doc.
+     */
+    fun canView(
+        visibility: String?,
+        ownerId: String,
+        viewerId: String,
+        isAcceptedFriend: Boolean
+    ): Boolean = when {
+        ownerId.isNotBlank() && ownerId == viewerId -> true
+        else -> when (normalize(visibility)) {
+            PUBLIC -> true
+            FRIENDS -> isAcceptedFriend
+            else -> false
+        }
+    }
+
+    /** Share/forward/download affordance: owner always, others only when allowed. */
+    fun canShare(allowShare: Boolean, ownerId: String, viewerId: String): Boolean =
+        allowShare || (ownerId.isNotBlank() && ownerId == viewerId)
+
+    /** Accepted-friend ids for [uid] from friendship participant pairs. */
+    fun acceptedFriendIds(
+        uid: String,
+        friendships: List<Friendship>
+    ): Set<String> = friendships.asSequence()
+        .filter { it.status == "accepted" && uid in it.participantUids }
+        .flatMap { it.participantUids.asSequence() }
+        .filter { it.isNotBlank() && it != uid }
+        .toSet()
+
+    /** Firestore whereIn chunks (limit 30) for friends-feed queries. */
+    fun friendIdChunks(friendIds: Collection<String>): List<List<String>> =
+        friendIds.filter { it.isNotBlank() }.distinct().chunked(30)
+}
+
 @Keep
 @IgnoreExtraProperties
 data class PublicProfile(
@@ -136,6 +206,8 @@ data class Post(
     val photoUrl: String = "",
     val photoBase64: String = "",
     val visibility: String = "public",
+    // Don't-share lock; legacy docs without it read as shareable.
+    val allowShare: Boolean = true,
     val likesCount: Long = 0L,
     val reactionCounts: Map<String, Long> = emptyMap(),
     val commentsCount: Long = 0L,
@@ -159,6 +231,9 @@ data class PostComment(
     @DocumentId val id: String = "",
     val postId: String = "",
     val postVisibility: String = "public",
+    // Parent author copy, bound to the real post in rules; legacy
+    // comments lack it and stay readable via the parent-doc check.
+    val postAuthorId: String = "",
     val authorId: String = "",
     val authorName: String = "",
     val authorHandle: String = "",
@@ -185,6 +260,7 @@ data class Story(
     val fileSizeBytes: Long = 0L,
     val durationMs: Long = 0L,
     val visibility: String = "public",
+    val allowShare: Boolean = true,
     val viewersCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null
 )
@@ -240,6 +316,10 @@ data class ChatMessage(
     val durationSec: Long = 0L,
     val participantUids: List<String> = emptyList(),
     val seenBy: List<String> = emptyList(),
+    // Set only when this message forwards a post/video/reel into chat;
+    // rules re-check that content's allowShare + visibility on create.
+    val sharedContentType: String = "",
+    val sharedContentId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @get:com.google.firebase.firestore.Exclude val hasPendingWrites: Boolean = false
 ) {
@@ -326,6 +406,7 @@ data class VideoPost(
     val fileSizeBytes: Long = 0L,
     val durationMs: Long = 0L,
     val visibility: String = "public",
+    val allowShare: Boolean = true,
     val likesCount: Long = 0L,
     val reactionCounts: Map<String, Long> = emptyMap(),
     val commentsCount: Long = 0L,
@@ -349,6 +430,7 @@ data class VideoComment(
     @DocumentId val id: String = "",
     val videoId: String = "",
     val videoVisibility: String = "public",
+    val videoAuthorId: String = "",
     val authorId: String = "",
     val authorName: String = "",
     val authorHandle: String = "",
@@ -375,6 +457,7 @@ data class ReelItem(
     val fileSizeBytes: Long = 0L,
     val durationMs: Long = 0L,
     val visibility: String = "public",
+    val allowShare: Boolean = true,
     val likesCount: Long = 0L,
     val reactionCounts: Map<String, Long> = emptyMap(),
     val commentsCount: Long = 0L,
@@ -398,6 +481,7 @@ data class ReelComment(
     @DocumentId val id: String = "",
     val reelId: String = "",
     val reelVisibility: String = "public",
+    val reelAuthorId: String = "",
     val authorId: String = "",
     val authorName: String = "",
     val authorHandle: String = "",

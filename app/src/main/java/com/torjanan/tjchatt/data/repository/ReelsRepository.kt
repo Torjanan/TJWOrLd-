@@ -8,6 +8,7 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.ReactionPlanner
 import com.torjanan.tjchatt.data.model.LikedReel
@@ -105,6 +106,33 @@ class ReelsRepository(
             }
         }
 
+    /** One reel by id from the server (notification/Explore tap). */
+    suspend fun getReelById(reelId: String): Result<ReelItem?> {
+        val cleanId = reelId.trim()
+        if (cleanId.isBlank()) return Result.success(null)
+        val path = "reels/$cleanId"
+        return try {
+            requireUserId()
+            val snap = db.collection("reels").document(cleanId)
+                .get(com.google.firebase.firestore.Source.SERVER).await()
+            val reel = if (snap.exists()) {
+                try {
+                    snap.toObject(ReelItem::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                } catch (_: Throwable) {
+                    null
+                }?.let { it.copy(id = it.id.ifBlank { snap.id }) }
+            } else {
+                null
+            }
+            Result.success(reel)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
     fun observeReels(uid: String): Flow<PagedPage<ReelItem>> = flow {
         val path = "reels"
         emitAll(
@@ -161,19 +189,41 @@ class ReelsRepository(
      * decide what a profile shows. Needs authorId+visibility+createdAt
      * index on reels.
      */
-    fun observeAuthorReels(uid: String, authorId: String): Flow<List<ReelItem>> = flow {
+    fun observeAuthorReels(
+        uid: String,
+        authorId: String,
+        includeFriends: Boolean = false
+    ): Flow<List<ReelItem>> = flow {
         val path = "reels"
         emitAll(
-            db.collection("reels")
-                .whereEqualTo("authorId", authorId)
-                .whereEqualTo("visibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(PageSizes.FEED_FIRST.toLong())
-                .snapshots()
-                .map { snapshot -> snapshot.toObjectsSafe(ReelItem::class.java) }
-                .logAndRethrow(uid, path)
+            db.observeAuthorContent(
+                collection = "reels",
+                authorField = "authorId",
+                uid = uid,
+                authorId = authorId,
+                includeFriends = includeFriends,
+                limit = PageSizes.FEED_FIRST.toLong(),
+                clazz = ReelItem::class.java,
+                idOf = { it.id },
+                createdAtOf = { it.createdAt }
+            ).logAndRethrow(uid, path)
         )
     }
+
+    /** Friends-only reels from accepted friends + own non-public reels. */
+    fun observeFriendsFeedReels(
+        uid: String,
+        friendIds: Collection<String>
+    ): Flow<List<ReelItem>> = db.observeFriendsAndOwnContent(
+        collection = "reels",
+        authorField = "authorId",
+        uid = uid,
+        friendIds = friendIds,
+        limit = PageSizes.FEED_FIRST.toLong(),
+        clazz = ReelItem::class.java,
+        idOf = { it.id },
+        createdAtOf = { it.createdAt }
+    )
 
     fun observeLikedReelIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
         val path = "users/$uid/liked_reels"
@@ -197,7 +247,6 @@ class ReelsRepository(
         val path = "reels/$reelId/comments"
         emitAll(
             db.collection("reels").document(reelId).collection("comments")
-                .whereEqualTo("reelVisibility", "public")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(PageSizes.COMMENTS_FIRST.toLong())
                 .snapshots()
@@ -225,7 +274,6 @@ class ReelsRepository(
         val path = "reels/$reelId/comments"
         return try {
             val snapshot = db.collection("reels").document(reelId).collection("comments")
-                .whereEqualTo("reelVisibility", "public")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .startAfter(after)
                 .limit(PageSizes.COMMENTS_OLDER.toLong())
@@ -258,7 +306,9 @@ class ReelsRepository(
         customThumbnailBytes: ByteArray? = null,
         hd: Boolean = false,
         onCancelHandle: ((() -> Unit)?) -> Unit = {},
-        onProgress: (VideoUploadState.Uploading) -> Unit = {}
+        onProgress: (VideoUploadState.Uploading) -> Unit = {},
+        visibility: String? = null,
+        allowShare: Boolean = true
     ): Result<String> {
         val reelId = "reel_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val firestorePath = "reels/$reelId"
@@ -433,7 +483,10 @@ class ReelsRepository(
                 "mimeType" to metadata.mimeType.take(64),
                 "fileSizeBytes" to resolvedFileSize,
                 "durationMs" to resolvedDurationMs,
-                "visibility" to "public",
+                "visibility" to ContentVisibility.normalize(
+                    visibility ?: serverAuthor.visibility
+                ),
+                "allowShare" to allowShare,
                 "likesCount" to 0L,
                 "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,
@@ -572,7 +625,8 @@ class ReelsRepository(
                 commentRef,
                 mapOf(
                     "reelId" to reel.id,
-                    "reelVisibility" to "public",
+                    "reelVisibility" to ContentVisibility.normalize(reel.visibility),
+                    "reelAuthorId" to reel.authorId,
                     "authorId" to uid,
                     "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
                     "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
@@ -646,7 +700,11 @@ class ReelsRepository(
             val ref = db.collection("reels").document(reelId)
             val shareRef = ref.collection("shares").document(uid)
             db.runTransaction { tx ->
-                if (!tx.get(shareRef).exists()) {
+                val contentSnap = tx.get(ref)
+                val shareLocked = contentSnap.exists() &&
+                    contentSnap.getBoolean("allowShare") == false &&
+                    contentSnap.getString("authorId") != uid
+                if (!shareLocked && !tx.get(shareRef).exists()) {
                     tx.set(shareRef, mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp()))
                     tx.update(ref, mapOf("sharesCount" to FieldValue.increment(1), "updatedAt" to FieldValue.serverTimestamp()))
                 }

@@ -139,6 +139,7 @@ import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.LiveStream
@@ -158,6 +159,7 @@ import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.OnlineSyncPill
 import com.torjanan.tjchatt.ui.components.PostCard
+import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
@@ -223,21 +225,21 @@ fun HomeFeedScreen(
     onOpenAi: () -> Unit = {},
     onOpenSearch: () -> Unit,
     // (text, pickedUri, hd, cloudinaryPhotoUrl) — photo already uploaded by the dialog.
-    onCreatePost: (String, Uri?, Boolean, String?) -> Unit,
+    onCreatePost: (String, Uri?, Boolean, String?, String, Boolean) -> Unit,
     onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
-    onAddComment: (Post, String) -> Unit,
+    onAddComment: (Post, String, (Boolean) -> Unit) -> Unit,
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
-    onUploadVideo: (Uri, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit,
+    onUploadVideo: (Uri, String, String, Uri?, VideoMediaMetadata?, Boolean, String, Boolean) -> Unit,
     onCancelVideoUpload: () -> Unit,
     onResetVideoUploadState: () -> Unit,
     onToggleVideoLike: (VideoPost, HeartReaction?, HeartReaction?) -> Unit,
     onOpenVideoComments: (VideoPost) -> Unit,
     onCloseVideoComments: () -> Unit,
-    onAddVideoComment: (VideoPost, String) -> Unit,
+    onAddVideoComment: (VideoPost, String, (Boolean) -> Unit) -> Unit,
     onDeleteVideoComment: (VideoPost, String) -> Unit,
     onShareVideoExternal: (VideoPost) -> Unit,
     onShareVideoToChat: (VideoPost, Conversation) -> Unit,
@@ -246,8 +248,8 @@ fun HomeFeedScreen(
     onAuthorClick: (String) -> Unit,
     storyUploadState: VideoUploadState = VideoUploadState.Idle,
     // (caption, backgroundHex, pickedUri, hd, cloudinaryPhotoUrl)
-    onCreateStory: (String, String, Uri?, Boolean, String?) -> Unit,
-    onCreateVideoStory: (Uri, String, String, VideoMediaMetadata?, Boolean) -> Unit = { _, _, _, _, _ -> },
+    onCreateStory: (String, String, Uri?, Boolean, String?, String, Boolean) -> Unit,
+    onCreateVideoStory: (Uri, String, String, VideoMediaMetadata?, Boolean, String, Boolean) -> Unit = { _, _, _, _, _, _, _ -> },
     onCancelStoryUpload: () -> Unit = {},
     onResetStoryUploadState: () -> Unit = {},
     onDeleteStory: (Story) -> Unit = {},
@@ -270,7 +272,23 @@ fun HomeFeedScreen(
     onLoadMoreVideos: () -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
     onLoadMoreVideoComments: () -> Unit = {},
-    onLoadMoreStories: () -> Unit = {}
+    onLoadMoreStories: () -> Unit = {},
+    // Notification / Explore tap: scroll to this exact post/video.
+    requestedPostId: String? = null,
+    onRequestedPostConsumed: () -> Unit = {},
+    requestedVideoId: String? = null,
+    onRequestedVideoConsumed: () -> Unit = {},
+    // By-id fetched copies merged in when older than loaded pages.
+    focusedPost: Post? = null,
+    focusedVideo: VideoPost? = null,
+    savedPostsFetched: List<Post> = emptyList(),
+    onDeletePostComment: (Post, String) -> Unit = { _, _ -> },
+    postsLoadingMore: Boolean = false,
+    postsLoadMoreFailed: Boolean = false,
+    onRetryLoadMorePosts: () -> Unit = {},
+    videosLoadingMore: Boolean = false,
+    videosLoadMoreFailed: Boolean = false,
+    onRetryLoadMoreVideos: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -306,6 +324,62 @@ fun HomeFeedScreen(
         if (requestedFeedTab != null) {
             selectedFeedTab = requestedFeedTab.coerceIn(0, 3)
             onFeedTabRequestConsumed()
+        }
+    }
+
+    // Focused (by-id) post/video first so a notification/Explore tap
+    // lands on it even when it is older than the loaded pages.
+    val feedPosts = remember(postsState, focusedPost) {
+        val loaded = (postsState as? UiState.Success)?.data.orEmpty()
+        if (focusedPost != null && loaded.none { it.id == focusedPost.id }) {
+            listOf(focusedPost) + loaded
+        } else {
+            loaded
+        }
+    }
+    val feedVideos = remember(videosState, focusedVideo) {
+        val loaded = (videosState as? UiState.Success)?.data.orEmpty()
+        if (focusedVideo != null && loaded.none { it.id == focusedVideo.id }) {
+            listOf(focusedVideo) + loaded
+        } else {
+            loaded
+        }
+    }
+
+    // Scroll to the requested post (4 header items sit above posts).
+    LaunchedEffect(requestedPostId, feedPosts) {
+        val targetId = requestedPostId ?: return@LaunchedEffect
+        selectedFeedTab = 1
+        val index = feedPosts.indexOfFirst { it.id == targetId }
+        if (index >= 0) {
+            delay(120L)
+            feedListState.animateScrollToItem(index + 4)
+            onRequestedPostConsumed()
+        }
+    }
+    // Unknown/deleted post: stop waiting after a few seconds instead
+    // of leaving a stale request that jumps later.
+    LaunchedEffect(requestedPostId) {
+        if (requestedPostId != null) {
+            delay(8_000L)
+            onRequestedPostConsumed()
+        }
+    }
+    // Scroll to the requested video (4 headers + upload card above).
+    LaunchedEffect(requestedVideoId, feedVideos) {
+        val targetId = requestedVideoId ?: return@LaunchedEffect
+        selectedFeedTab = 2
+        val index = feedVideos.indexOfFirst { it.id == targetId }
+        if (index >= 0) {
+            delay(120L)
+            feedListState.animateScrollToItem(index + 5)
+            onRequestedVideoConsumed()
+        }
+    }
+    LaunchedEffect(requestedVideoId) {
+        if (requestedVideoId != null) {
+            delay(8_000L)
+            onRequestedVideoConsumed()
         }
     }
 
@@ -939,7 +1013,7 @@ fun HomeFeedScreen(
                             }
 
                             is UiState.Success -> {
-                                val videos = videosState.data
+                                val videos = feedVideos
                                 if (videos.isEmpty()) {
                                     item {
                                         EmptyStateCard(
@@ -1020,7 +1094,7 @@ fun HomeFeedScreen(
                             }
 
                             is UiState.Success -> {
-                                val allPosts = postsState.data
+                                val allPosts = feedPosts
                                 val posts = when (selectedFeedTab) {
                                     0 -> {
                                         // Friends/own posts first, then newest public
@@ -1030,7 +1104,12 @@ fun HomeFeedScreen(
                                         val suggested = allPosts.filter { it.authorId !in followingSet }
                                         friendsPosts + suggested
                                     }
-                                    3 -> allPosts.filter { it.id in savedPostIds }
+                                    // Saved: by-id fetched copies first
+                                    // (older saved posts included), then
+                                    // any loaded-page copies not fetched.
+                                    3 -> (savedPostsFetched +
+                                        allPosts.filter { it.id in savedPostIds })
+                                        .distinctBy { it.id }
                                     else -> allPosts
                                 }
                                 if (posts.isEmpty()) {
@@ -1047,7 +1126,19 @@ fun HomeFeedScreen(
                                                 3 -> "Tap the bookmark icon on any post to keep it in your personal Saved collection."
                                                 else -> "Be the first to share a thought or photo with your friends on TJ CHATT!"
                                             },
-                                            accentColor = if (selectedFeedTab == 3) GoldenAmber else EmeraldPrimary
+                                            accentColor = if (selectedFeedTab == 3) GoldenAmber else EmeraldPrimary,
+                                            actionLabel = when (selectedFeedTab) {
+                                                3 -> "Browse posts"
+                                                1 -> "Create post"
+                                                else -> null
+                                            },
+                                            onAction = {
+                                                if (selectedFeedTab == 3) {
+                                                    selectedFeedTab = 1
+                                                } else {
+                                                    showCreatePostDialog = true
+                                                }
+                                            }
                                         )
                                         if (selectedFeedTab == 0) {
                                             Row(
@@ -1102,6 +1193,29 @@ fun HomeFeedScreen(
                             }
                         }
                     }
+                    if (selectedFeedTab != 3) {
+                        item {
+                            com.torjanan.tjchatt.ui.components.PaginationFooter(
+                                isLoadingMore = if (selectedFeedTab == 2) {
+                                    videosLoadingMore
+                                } else {
+                                    postsLoadingMore
+                                },
+                                loadMoreFailed = if (selectedFeedTab == 2) {
+                                    videosLoadMoreFailed
+                                } else {
+                                    postsLoadMoreFailed
+                                },
+                                onRetryLoadMore = {
+                                    if (selectedFeedTab == 2) {
+                                        onRetryLoadMoreVideos()
+                                    } else {
+                                        onRetryLoadMorePosts()
+                                    }
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1129,9 +1243,10 @@ fun HomeFeedScreen(
 
     if (showCreatePostDialog) {
         CreatePostDialog(
+            defaultVisibility = ContentVisibility.normalize(myProfile?.visibility),
             onDismiss = { showCreatePostDialog = false },
-            onPublish = { text, uri, hd, photoUrl ->
-                onCreatePost(text, uri, hd, photoUrl)
+            onPublish = { text, uri, hd, photoUrl, visibility, allowShare ->
+                onCreatePost(text, uri, hd, photoUrl, visibility, allowShare)
                 showCreatePostDialog = false
             }
         )
@@ -1143,14 +1258,16 @@ fun HomeFeedScreen(
             onDismiss = { showUploadVideoDialog = false },
             onCancelUpload = onCancelVideoUpload,
             onResetUploadState = onResetVideoUploadState,
-            onUpload = { videoUri, caption, description, customThumbUri, cachedMeta, hd ->
-                onUploadVideo(videoUri, caption, description, customThumbUri, cachedMeta, hd)
+            defaultVisibility = ContentVisibility.normalize(myProfile?.visibility),
+            onUpload = { videoUri, caption, description, customThumbUri, cachedMeta, hd, visibility, allowShare ->
+                onUploadVideo(videoUri, caption, description, customThumbUri, cachedMeta, hd, visibility, allowShare)
             }
         )
     }
 
     if (showCreateStoryDialog) {
         CreateStoryDialog(
+            defaultVisibility = ContentVisibility.normalize(myProfile?.visibility),
             uploadState = storyUploadState,
             onDismiss = {
                 onResetStoryUploadState()
@@ -1158,12 +1275,12 @@ fun HomeFeedScreen(
             },
             onCancelUpload = onCancelStoryUpload,
             onResetUploadState = onResetStoryUploadState,
-            onPublishTextOrPhoto = { caption, bgHex, uri, hd, photoUrl ->
-                onCreateStory(caption, bgHex, uri, hd, photoUrl)
+            onPublishTextOrPhoto = { caption, bgHex, uri, hd, photoUrl, visibility, allowShare ->
+                onCreateStory(caption, bgHex, uri, hd, photoUrl, visibility, allowShare)
                 showCreateStoryDialog = false
             },
-            onPublishVideo = { videoUri, caption, bgHex, cachedMeta, hd ->
-                onCreateVideoStory(videoUri, caption, bgHex, cachedMeta, hd)
+            onPublishVideo = { videoUri, caption, bgHex, cachedMeta, hd, visibility, allowShare ->
+                onCreateVideoStory(videoUri, caption, bgHex, cachedMeta, hd, visibility, allowShare)
             }
         )
     }
@@ -1172,6 +1289,7 @@ fun HomeFeedScreen(
         StoryViewerDialog(
             story = story,
             isOwner = story.authorId == currentUserId,
+            onAuthorClick = onAuthorClick,
             onDelete = {
                 onDeleteStory(story)
                 activeStory = null
@@ -1183,17 +1301,34 @@ fun HomeFeedScreen(
     activeCommentsPost?.let { post ->
         PostCommentsBottomSheet(
             post = post,
+            currentUserId = currentUserId,
             commentsState = commentsState,
             profileById = profileById,
             onDismiss = {
                 activeCommentsPost = null
                 onCloseComments()
             },
-            onAddComment = { text -> onAddComment(post, text) },
+            onAddComment = { text, onResult -> onAddComment(post, text, onResult) },
+            onDeleteComment = { commentId -> onDeletePostComment(post, commentId) },
             onAuthorClick = onAuthorClick,
             onLoadMoreComments = onLoadMoreComments
         )
     }
+
+    // External share counts only when an app is actually chosen in
+    // the system chooser; cancelling counts nothing.
+    var pendingExternalSharePost by remember { mutableStateOf<Post?>(null) }
+    val launchPostShareChooser = com.torjanan.tjchatt.ui.components
+        .rememberExternalShareChooser {
+            pendingExternalSharePost?.let { onShareExternal(it) }
+            pendingExternalSharePost = null
+        }
+    var pendingExternalShareVideo by remember { mutableStateOf<VideoPost?>(null) }
+    val launchVideoShareChooser = com.torjanan.tjchatt.ui.components
+        .rememberExternalShareChooser {
+            pendingExternalShareVideo?.let { onShareVideoExternal(it) }
+            pendingExternalShareVideo = null
+        }
 
     shareTargetPost?.let { post ->
         SharePostDialog(
@@ -1203,7 +1338,8 @@ fun HomeFeedScreen(
             profiles = profiles,
             onDismiss = { shareTargetPost = null },
             onShareToChat = { conv -> onShareToChat(post, conv) },
-            onExternalShareDone = { onShareExternal(post) }
+            onExternalShareDone = { pendingExternalSharePost = post },
+            launchExternalShare = launchPostShareChooser
         )
     }
 
@@ -1218,7 +1354,7 @@ fun HomeFeedScreen(
                 activeCommentsVideo = null
                 onCloseVideoComments()
             },
-            onAddComment = { text -> onAddVideoComment(latestVideo, text) },
+            onAddComment = { text, onResult -> onAddVideoComment(latestVideo, text, onResult) },
             onDeleteComment = { commentId -> onDeleteVideoComment(latestVideo, commentId) },
             onAuthorClick = onAuthorClick,
             onLoadMoreComments = onLoadMoreVideoComments
@@ -1233,7 +1369,8 @@ fun HomeFeedScreen(
             profiles = profiles,
             onDismiss = { shareTargetVideo = null },
             onShareToChat = { conv -> onShareVideoToChat(video, conv) },
-            onExternalShareDone = { onShareVideoExternal(video) }
+            onExternalShareDone = { pendingExternalShareVideo = video },
+            launchExternalShare = launchVideoShareChooser
         )
     }
 
@@ -1243,6 +1380,7 @@ fun HomeFeedScreen(
             video = latestVideo,
             authorProfile = profileById[latestVideo.authorId],
             isLiked = latestVideo.id in likedVideoIds,
+            isOwnVideo = latestVideo.authorId == currentUserId,
             currentReaction = likedVideoIds[latestVideo.id],
             onDismiss = { fullScreenVideo = null },
             onReact = { target -> onToggleVideoLike(latestVideo, likedVideoIds[latestVideo.id], target) },
@@ -1271,11 +1409,15 @@ fun PostCommentsBottomSheet(
     commentsState: UiState<List<PostComment>>,
     profileById: Map<String, PublicProfile>,
     onDismiss: () -> Unit,
-    onAddComment: (String) -> Unit,
+    onAddComment: (String, (Boolean) -> Unit) -> Unit,
     onAuthorClick: (String) -> Unit,
-    onLoadMoreComments: () -> Unit = {}
+    onLoadMoreComments: () -> Unit = {},
+    currentUserId: String = "",
+    onDeleteComment: (String) -> Unit = {}
 ) {
     var commentText by rememberSaveable { mutableStateOf("") }
+    var isSendingComment by remember { mutableStateOf(false) }
+    var deleteCandidateCommentId by remember { mutableStateOf<String?>(null) }
     val commentsListState = rememberLazyListState()
     com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(commentsListState) {
         onLoadMoreComments()
@@ -1342,25 +1484,36 @@ fun PostCommentsBottomSheet(
                             ) {
                                 itemsIndexed(list, key = { _, cmt -> "${cmt.id.ifBlank { "cmt" }}" }) { _, cmt ->
                                     val cmtAuthor = profileById[cmt.authorId]
+                                    // Only avatar / name open the profile;
+                                    // tapping the comment text does nothing.
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onAuthorClick(cmt.authorId) }
                                             .padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.Top
                                     ) {
-                                        UserAvatar(
-                                            displayName = cmt.authorName,
-                                            avatarUrl = cmtAuthor?.avatarUrl.orEmpty(),
-                                            avatarBase64 = cmtAuthor?.avatarBase64.orEmpty(),
-                                            size = 32.dp
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .clickable { onAuthorClick(cmt.authorId) }
+                                                .testTag("post_comment_avatar")
+                                        ) {
+                                            UserAvatar(
+                                                displayName = cmt.authorName,
+                                                avatarUrl = cmtAuthor?.avatarUrl.orEmpty(),
+                                                avatarBase64 = cmtAuthor?.avatarBase64.orEmpty(),
+                                                size = 32.dp
+                                            )
+                                        }
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     text = cmt.authorName,
-                                                    style = MaterialTheme.typography.titleSmall
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    modifier = Modifier
+                                                        .clickable { onAuthorClick(cmt.authorId) }
+                                                        .testTag("post_comment_author_name")
                                                 )
                                                 Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
@@ -1373,6 +1526,21 @@ fun PostCommentsBottomSheet(
                                                 text = cmt.text,
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
+                                        }
+                                        if (cmt.authorId == currentUserId && cmt.id.isNotBlank()) {
+                                            IconButton(
+                                                onClick = { deleteCandidateCommentId = cmt.id },
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .testTag("delete_post_comment_${cmt.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Filled.Delete,
+                                                    contentDescription = "Delete my comment",
+                                                    tint = CallDeclineRed,
+                                                    modifier = Modifier.size(17.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1401,12 +1569,24 @@ fun PostCommentsBottomSheet(
                 Spacer(modifier = Modifier.width(8.dp))
                 TjGlassIconButton(
                     onClick = {
-                        if (commentText.isNotBlank()) {
-                            onAddComment(commentText)
-                            TjPush.notify(post.authorId, PushNotifyClient.EVENT_COMMENT, commentText)
-                            commentText = ""
+                        val textToSend = commentText.trim()
+                        if (textToSend.isNotBlank() && !isSendingComment) {
+                            isSendingComment = true
+                            onAddComment(textToSend) { success ->
+                                isSendingComment = false
+                                if (success) {
+                                    TjPush.notify(
+                                        post.authorId,
+                                        PushNotifyClient.EVENT_COMMENT,
+                                        textToSend
+                                    )
+                                    if (commentText.trim() == textToSend) commentText = ""
+                                }
+                                // Failure: text stays in the box to retry.
+                            }
                         }
                     },
+                    enabled = commentText.isNotBlank() && !isSendingComment,
                     modifier = Modifier.testTag("send_comment_button")
                 ) {
                     Icon(
@@ -1417,6 +1597,31 @@ fun PostCommentsBottomSheet(
                 }
             }
         }
+    }
+
+    deleteCandidateCommentId?.let { commentId ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidateCommentId = null },
+            title = { Text("Delete comment?") },
+            text = { Text("Ye comment sab ke liye delete ho jayega.") },
+            confirmButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    compact = true,
+                    onClick = {
+                        onDeleteComment(commentId)
+                        deleteCandidateCommentId = null
+                    }
+                ) { Text("Delete", color = CallDeclineRed) }
+            },
+            dismissButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.NEUTRAL,
+                    compact = true,
+                    onClick = { deleteCandidateCommentId = null }
+                ) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -1621,14 +1826,17 @@ private fun StoriesStrip(
 
 @Composable
 private fun CreatePostDialog(
+    defaultVisibility: String = ContentVisibility.PUBLIC,
     onDismiss: () -> Unit,
-    onPublish: (String, Uri?, Boolean, String?) -> Unit
+    onPublish: (String, Uri?, Boolean, String?, String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var content by rememberSaveable { mutableStateOf("") }
     var selectedUri by remember { mutableStateOf<Uri?>(null) }
     var sendInHd by remember { mutableStateOf(false) }
+    var visibility by remember(defaultVisibility) { mutableStateOf(defaultVisibility) }
+    var allowShare by remember { mutableStateOf(true) }
     var isUploadingPhoto by remember { mutableStateOf(false) }
     var photoUploadError by remember { mutableStateOf<String?>(null) }
     val photoPicker = rememberLauncherForActivityResult(
@@ -1706,6 +1914,13 @@ private fun CreatePostDialog(
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
+                PrivacyChoiceSection(
+                    visibility = visibility,
+                    onVisibilityChange = { visibility = it },
+                    allowShare = allowShare,
+                    onAllowShareChange = { allowShare = it }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1729,7 +1944,7 @@ private fun CreatePostDialog(
                             onClick = {
                                 val uri = selectedUri
                                 if (uri == null) {
-                                    onPublish(content, null, sendInHd, null)
+                                    onPublish(content, null, sendInHd, null, visibility, allowShare)
                                     content = ""
                                 } else if (!isUploadingPhoto) {
                                     // Cloudinary first; honest error + retry, no base64 fallback.
@@ -1739,7 +1954,7 @@ private fun CreatePostDialog(
                                         tjUploadPhoto(context, uri, hd = sendInHd).fold(
                                             onSuccess = { photoUrl ->
                                                 isUploadingPhoto = false
-                                                onPublish(content, uri, sendInHd, photoUrl)
+                                                onPublish(content, uri, sendInHd, photoUrl, visibility, allowShare)
                                                 content = ""
                                             },
                                             onFailure = { err ->
@@ -1767,12 +1982,13 @@ private fun CreatePostDialog(
 
 @Composable
 private fun CreateStoryDialog(
+    defaultVisibility: String = ContentVisibility.PUBLIC,
     uploadState: VideoUploadState,
     onDismiss: () -> Unit,
     onCancelUpload: () -> Unit,
     onResetUploadState: () -> Unit,
-    onPublishTextOrPhoto: (String, String, Uri?, Boolean, String?) -> Unit,
-    onPublishVideo: (Uri, String, String, VideoMediaMetadata?, Boolean) -> Unit
+    onPublishTextOrPhoto: (String, String, Uri?, Boolean, String?, String, Boolean) -> Unit,
+    onPublishVideo: (Uri, String, String, VideoMediaMetadata?, Boolean, String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1787,6 +2003,8 @@ private fun CreateStoryDialog(
     var sendInHd by remember { mutableStateOf(false) }
     var isUploadingPhoto by remember { mutableStateOf(false) }
     var photoUploadError by remember { mutableStateOf<String?>(null) }
+    var visibility by remember(defaultVisibility) { mutableStateOf(defaultVisibility) }
+    var allowShare by remember { mutableStateOf(true) }
 
     val inFlight = uploadState is VideoUploadState.Preparing || uploadState is VideoUploadState.Uploading
 
@@ -2106,6 +2324,13 @@ private fun CreateStoryDialog(
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
+                PrivacyChoiceSection(
+                    visibility = visibility,
+                    onVisibilityChange = { visibility = it },
+                    allowShare = allowShare,
+                    onAllowShareChange = { allowShare = it }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -2131,10 +2356,12 @@ private fun CreateStoryDialog(
                                 val photoUri = selectedPhotoUri
                                 when {
                                     videoUri != null -> onPublishVideo(
-                                        videoUri, caption.trim(), selectedHex, inspectedVideoMeta, sendInHd
+                                        videoUri, caption.trim(), selectedHex, inspectedVideoMeta, sendInHd,
+                                        visibility, allowShare
                                     )
                                     photoUri == null -> onPublishTextOrPhoto(
-                                        caption.trim(), selectedHex, null, sendInHd, null
+                                        caption.trim(), selectedHex, null, sendInHd, null,
+                                        visibility, allowShare
                                     )
                                     !isUploadingPhoto -> {
                                         // Cloudinary first; honest error + retry, no base64 fallback.
@@ -2145,7 +2372,8 @@ private fun CreateStoryDialog(
                                                 onSuccess = { photoUrl ->
                                                     isUploadingPhoto = false
                                                     onPublishTextOrPhoto(
-                                                        caption.trim(), selectedHex, photoUri, sendInHd, photoUrl
+                                                        caption.trim(), selectedHex, photoUri, sendInHd, photoUrl,
+                                                        visibility, allowShare
                                                     )
                                                 },
                                                 onFailure = { err ->
@@ -2183,6 +2411,7 @@ private fun CreateStoryDialog(
 private fun StoryViewerDialog(
     story: Story,
     isOwner: Boolean,
+    onAuthorClick: (String) -> Unit = {},
     onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -2438,23 +2667,34 @@ private fun StoryViewerDialog(
                     .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                UserAvatar(
-                    displayName = story.authorName,
-                    avatarUrl = story.authorAvatarUrl,
-                    size = 40.dp
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = story.authorName,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(enabled = story.authorId.isNotBlank()) {
+                            onDismiss()
+                            onAuthorClick(story.authorId)
+                        }
+                        .testTag("story_author_profile")
+                ) {
+                    UserAvatar(
+                        displayName = story.authorName,
+                        avatarUrl = story.authorAvatarUrl,
+                        size = 40.dp
                     )
-                    Text(
-                        text = formatRelativeTime(story.createdAt),
-                        color = Color.White.copy(alpha = 0.75f),
-                        style = MaterialTheme.typography.labelSmall
-                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = story.authorName,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = formatRelativeTime(story.createdAt),
+                            color = Color.White.copy(alpha = 0.75f),
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
                 }
                 if (isVideoStory) {
                     TjGlassIconButton(onClick = { isMuted = !isMuted }) {
@@ -2469,8 +2709,9 @@ private fun StoryViewerDialog(
                         )
                     }
                 }
-                if (isVideoStory || story.photoUrl.isNotBlank() ||
-                    story.photoBase64.isNotBlank()
+                if ((isOwner || story.allowShare) &&
+                    (isVideoStory || story.photoUrl.isNotBlank() ||
+                        story.photoBase64.isNotBlank())
                 ) {
                     TjGlassIconButton(
                         onClick = {

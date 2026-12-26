@@ -1280,7 +1280,9 @@ fun PostCard(
                         )
                     }
                 }
-                val hasDownloadablePhoto = canDownloadMedia &&
+                // Don't-share: non-owners get no download/share affordance.
+                val canSharePost = isOwnPost || post.allowShare
+                val hasDownloadablePhoto = canDownloadMedia && canSharePost &&
                     (post.photoUrl.isNotBlank() || post.photoBase64.isNotBlank())
                 if (isOwnPost || onBlockAuthorClick != null || onSaveClick != null ||
                     hasDownloadablePhoto
@@ -1426,6 +1428,7 @@ fun PostCard(
 
                 Spacer(modifier = Modifier.weight(1f))
 
+                if (canSharePost) {
                 Surface(
                     onClick = onShareClick,
                     shape = RoundedCornerShape(50),
@@ -1450,6 +1453,7 @@ fun PostCard(
                         )
                     }
                 }
+                }
             }
         }
     }
@@ -1458,7 +1462,7 @@ fun PostCard(
         FullScreenPhotoUrlDialog(
             photoUrl = post.photoUrl,
             photoBase64 = post.photoBase64,
-            canDownload = canDownloadMedia,
+            canDownload = canDownloadMedia && (isOwnPost || post.allowShare),
             title = "Photo by $resolvedName",
             onDismiss = { showFullScreenUrlPhoto = false }
         )
@@ -1652,9 +1656,12 @@ fun SharePostDialog(
     profiles: List<PublicProfile>,
     onDismiss: () -> Unit,
     onShareToChat: (Conversation) -> Unit,
-    onExternalShareDone: () -> Unit
+    // Called when the chooser is launched (remember which post);
+    // the caller's chooser callback counts the share only if the
+    // user actually picks an app. See rememberExternalShareChooser.
+    onExternalShareDone: () -> Unit,
+    launchExternalShare: (Intent, String) -> Unit
 ) {
-    val context = LocalContext.current
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -1675,11 +1682,8 @@ fun SharePostDialog(
                                 "${post.authorName} on TJ CHATT:\n${post.content.ifBlank { "Shared a photo on TJ CHATT" }}"
                             )
                         }
-                        try {
-                            context.startActivity(Intent.createChooser(shareIntent, "Share via"))
-                        } catch (_: Throwable) {
-                        }
                         onExternalShareDone()
+                        launchExternalShare(shareIntent, "Share via")
                         onDismiss()
                     },
                     shape = RoundedCornerShape(14.dp),
@@ -1806,6 +1810,132 @@ fun LoadMoreNearTopEffect(
         if (!userScrolled) return@LaunchedEffect
         androidx.compose.runtime.snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
             if (index <= threshold) latestOnLoadMore()
+        }
+    }
+}
+
+/**
+ * Pagination footer (creamy soft): spinner while the next older page
+ * loads, or a plain "could not load more" + Retry after a failure.
+ * Renders nothing when idle. Retry is the only way past an error —
+ * scroll triggers stay blocked so a failing fetch never loops.
+ */
+@Composable
+fun PaginationFooter(
+    isLoadingMore: Boolean,
+    loadMoreFailed: Boolean,
+    onRetryLoadMore: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when {
+        isLoadingMore -> Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp)
+                .testTag("pagination_loading_footer"),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            androidx.compose.material3.CircularProgressIndicator(
+                color = RosePrimary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "Loading more...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        loadMoreFailed -> Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag("pagination_error_footer"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Could not load more. Check your connection.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            TjGlassButton(
+                tone = TjGlassTone.PRIMARY,
+                compact = true,
+                onClick = onRetryLoadMore,
+                modifier = Modifier.testTag("pagination_retry_button")
+            ) {
+                Text("Retry")
+            }
+        }
+    }
+}
+
+/**
+ * External share chooser that only reports success when the user
+ * actually picks a target app (Android's chosen-component callback).
+ * Cancelling the chooser, or the chooser failing to open, never
+ * calls [onShareChosen] — so share counts are never inflated.
+ * Honest limit: a few OEM choosers never send the callback, so a
+ * real share there may go uncounted (under-count, never over-count).
+ *
+ * Returns a launcher: (shareIntent, chooserTitle) -> Unit.
+ * The callback receiver uses a random per-composition action and is
+ * registered NOT_EXPORTED, so no other app can fake a share.
+ */
+@Composable
+fun rememberExternalShareChooser(
+    onShareChosen: () -> Unit
+): (Intent, String) -> Unit {
+    val context = LocalContext.current
+    val latestOnShareChosen by androidx.compose.runtime.rememberUpdatedState(onShareChosen)
+    val action = remember {
+        "com.torjanan.tjchatt.SHARE_CHOSEN." + java.util.UUID.randomUUID().toString()
+    }
+    androidx.compose.runtime.DisposableEffect(context, action) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: android.content.Context?, intent: Intent?) {
+                // Only a real chosen component counts as a share.
+                @Suppress("DEPRECATION")
+                val chosen = intent?.getParcelableExtra<android.content.ComponentName>(
+                    Intent.EXTRA_CHOSEN_COMPONENT
+                )
+                if (chosen != null) latestOnShareChosen()
+            }
+        }
+        val filter = android.content.IntentFilter(action)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("UnspecifiedRegisterReceiverFlag")
+            context.registerReceiver(receiver, filter)
+        }
+        onDispose {
+            try {
+                context.unregisterReceiver(receiver)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+    return remember(context, action) {
+        { shareIntent: Intent, title: String ->
+            try {
+                val callbackIntent = Intent(action).setPackage(context.packageName)
+                val pending = android.app.PendingIntent.getBroadcast(
+                    context,
+                    action.hashCode(),
+                    callbackIntent,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or
+                        android.app.PendingIntent.FLAG_MUTABLE
+                )
+                context.startActivity(
+                    Intent.createChooser(shareIntent, title, pending.intentSender)
+                )
+            } catch (_: Throwable) {
+                // Chooser could not open: no share happened, count nothing.
+            }
         }
     }
 }

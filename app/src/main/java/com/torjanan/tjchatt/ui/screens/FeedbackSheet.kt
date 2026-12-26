@@ -1,0 +1,381 @@
+package com.torjanan.tjchatt.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Feedback
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.torjanan.tjchatt.R
+import com.torjanan.tjchatt.data.repository.FeedbackItem
+import com.torjanan.tjchatt.data.repository.FeedbackLogic
+import com.torjanan.tjchatt.data.repository.FeedbackRepository
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.theme.RoyalPurple
+import com.torjanan.tjchatt.ui.theme.VioletNeon
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
+
+/**
+ * TJ AI Feedback assistant — a separate sheet inside the TJ AI screen.
+ * It never touches the TJ AI chat/image/file/mic/Live Voice state:
+ * feedback goes to its own Firestore collection (see
+ * FeedbackRepository) and, for Abdul's admin account only, the same
+ * sheet lists what users sent.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeedbackSheet(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = remember {
+        FeedbackRepository(
+            FirebaseFirestore.getInstance(
+                context.getString(R.string.firestore_database_id)
+            )
+        )
+    }
+    val isAdmin = remember { repository.isCurrentUserAdmin() }
+
+    var category by remember { mutableStateOf("general") }
+    var text by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var remaining by remember { mutableStateOf<Int?>(null) }
+    var adminItems by remember { mutableStateOf<List<FeedbackItem>>(emptyList()) }
+    var adminLoading by remember { mutableStateOf(false) }
+
+    fun refreshQuota() {
+        scope.launch {
+            remaining = runCatching {
+                FeedbackLogic.remainingToday(repository.sentTodayCount().toLong())
+            }.getOrNull()
+        }
+    }
+
+    fun refreshAdmin() {
+        if (!isAdmin) return
+        adminLoading = true
+        scope.launch {
+            adminItems = runCatching { repository.loadAdminFeedback() }
+                .getOrElse { emptyList() }
+            adminLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshQuota()
+        refreshAdmin()
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 28.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Filled.Feedback,
+                    contentDescription = null,
+                    tint = VioletNeon,
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Feedback Assistant",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "App ya TJ AI mein masla / idea — seedha Abdul ko jayega",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(FeedbackLogic.CATEGORIES) { cat ->
+                    val selected = category == cat
+                    Surface(
+                        onClick = { category = cat },
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) {
+                            RoyalPurple.copy(alpha = 0.20f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) VioletNeon else RoyalPurple.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier.testTag("feedback_category_$cat")
+                    ) {
+                        Text(
+                            text = FeedbackLogic.categoryLabel(cat),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it.take(FeedbackLogic.MAX_TEXT_CHARS) },
+                placeholder = { Text("Apna feedback likho...") },
+                minLines = 3,
+                maxLines = 6,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("feedback_input")
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = remaining?.let { "Aaj $it feedback aur bhej sakte ho" }
+                        ?: "Roz max ${FeedbackLogic.MAX_PER_DAY} feedback",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "${text.length}/${FeedbackLogic.MAX_TEXT_CHARS}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            statusMessage?.let { message ->
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = VioletNeon,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TjGlassButton(
+                    tone = TjGlassTone.PRIMARY,
+                    enabled = !sending && text.isNotBlank(),
+                    loading = sending,
+                    onClick = {
+                        val error = FeedbackLogic.validateText(text)
+                        if (error != null) {
+                            statusMessage = error
+                        } else {
+                            sending = true
+                            statusMessage = null
+                            scope.launch {
+                                runCatching {
+                                    repository.submitFeedback(category, text)
+                                }.onSuccess {
+                                    text = ""
+                                    statusMessage =
+                                        "Shukriya! Feedback Abdul ko pohanch gaya. 🌹"
+                                    refreshQuota()
+                                    refreshAdmin()
+                                }.onFailure { e ->
+                                    statusMessage = e.message
+                                        ?: "Feedback nahi gaya. Net check kar ke dobara try karo, ya Email wala button use karo."
+                                }
+                                sending = false
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp)
+                        .testTag("feedback_send_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Send,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Feedback Bhejo", fontWeight = FontWeight.Bold)
+                }
+                TjGlassButton(
+                    tone = TjGlassTone.NEUTRAL,
+                    enabled = text.isNotBlank(),
+                    onClick = {
+                        val intent = Intent(
+                            Intent.ACTION_SENDTO,
+                            Uri.parse(FeedbackLogic.mailtoUri(category, text))
+                        )
+                        runCatching { context.startActivity(intent) }
+                            .onFailure {
+                                Toast.makeText(
+                                    context,
+                                    "Is phone par email app nahi mila",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                    },
+                    modifier = Modifier
+                        .height(50.dp)
+                        .testTag("feedback_email_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Email,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Email")
+                }
+            }
+
+            if (isAdmin) {
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Admin — Aaye hue Feedback (${adminItems.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (adminLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = VioletNeon
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                if (!adminLoading && adminItems.isEmpty()) {
+                    Text(
+                        text = "Abhi koi feedback nahi aaya.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 340.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(adminItems, key = { it.id }) { item ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.30f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Text(
+                                    text = "${FeedbackLogic.categoryLabel(item.category)} • ${item.status}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = VioletNeon,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = item.text,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = listOf(item.authorName, item.authorEmail, item.day)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" • "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (item.status != "done") {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (item.status == "new") {
+                                            TjGlassButton(
+                                                tone = TjGlassTone.NEUTRAL,
+                                                compact = true,
+                                                onClick = {
+                                                    scope.launch {
+                                                        runCatching {
+                                                            repository.updateStatus(item.id, "read")
+                                                        }
+                                                        refreshAdmin()
+                                                    }
+                                                }
+                                            ) { Text("Read") }
+                                        }
+                                        TjGlassButton(
+                                            tone = TjGlassTone.SUCCESS,
+                                            compact = true,
+                                            onClick = {
+                                                scope.launch {
+                                                    runCatching {
+                                                        repository.updateStatus(item.id, "done")
+                                                    }
+                                                    refreshAdmin()
+                                                }
+                                            }
+                                        ) { Text("Done") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

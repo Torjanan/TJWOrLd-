@@ -252,6 +252,7 @@ fun LiveSummaryScreen(
                             }
                         }
 
+                        if (isHost || stream.allowShare) {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL,
                             onClick = {
                                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -269,6 +270,7 @@ fun LiveSummaryScreen(
                             Icon(Icons.Default.Share, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Share Summary Externally", fontWeight = FontWeight.SemiBold)
+                        }
                         }
 
                         TjGlassButton(tone = TjGlassTone.PRIMARY,

@@ -138,15 +138,16 @@ fun SearchScreen(
     onToggleLike: (Post, HeartReaction?, HeartReaction?) -> Unit,
     onOpenComments: (Post) -> Unit,
     onCloseComments: () -> Unit,
-    onAddComment: (Post, String) -> Unit,
+    onAddComment: (Post, String, (Boolean) -> Unit) -> Unit,
     onShareExternal: (Post) -> Unit,
     onShareToChat: (Post, Conversation) -> Unit,
     onDeletePost: (String) -> Unit,
     onToggleVideoLike: (VideoPost, HeartReaction?, HeartReaction?) -> Unit,
     onOpenVideoComments: (VideoPost) -> Unit,
     onCloseVideoComments: () -> Unit,
-    onAddVideoComment: (VideoPost, String) -> Unit,
+    onAddVideoComment: (VideoPost, String, (Boolean) -> Unit) -> Unit,
     onDeleteVideoComment: (VideoPost, String) -> Unit,
+    onDeletePostComment: (Post, String) -> Unit = { _, _ -> },
     onShareVideoExternal: (VideoPost) -> Unit,
     onShareVideoToChat: (VideoPost, Conversation) -> Unit,
     onDeleteVideo: (VideoPost) -> Unit,
@@ -534,17 +535,34 @@ fun SearchScreen(
     activeCommentsPost?.let { post ->
         PostCommentsBottomSheet(
             post = post,
+            currentUserId = currentUserId,
             commentsState = commentsState,
             profileById = profileById,
             onDismiss = {
                 activeCommentsPost = null
                 onCloseComments()
             },
-            onAddComment = { text -> onAddComment(post, text) },
+            onAddComment = { text, onResult -> onAddComment(post, text, onResult) },
+            onDeleteComment = { commentId -> onDeletePostComment(post, commentId) },
             onAuthorClick = onAuthorClick,
             onLoadMoreComments = onLoadMoreComments
         )
     }
+
+    // External share counts only when an app is actually chosen in
+    // the system chooser; cancelling counts nothing.
+    var pendingExternalSharePost by remember { mutableStateOf<Post?>(null) }
+    val launchPostShareChooser = com.torjanan.tjchatt.ui.components
+        .rememberExternalShareChooser {
+            pendingExternalSharePost?.let { onShareExternal(it) }
+            pendingExternalSharePost = null
+        }
+    var pendingExternalShareVideo by remember { mutableStateOf<VideoPost?>(null) }
+    val launchVideoShareChooser = com.torjanan.tjchatt.ui.components
+        .rememberExternalShareChooser {
+            pendingExternalShareVideo?.let { onShareVideoExternal(it) }
+            pendingExternalShareVideo = null
+        }
 
     shareTargetPost?.let { post ->
         SharePostDialog(
@@ -554,7 +572,8 @@ fun SearchScreen(
             profiles = profiles,
             onDismiss = { shareTargetPost = null },
             onShareToChat = { conv -> onShareToChat(post, conv) },
-            onExternalShareDone = { onShareExternal(post) }
+            onExternalShareDone = { pendingExternalSharePost = post },
+            launchExternalShare = launchPostShareChooser
         )
     }
 
@@ -569,7 +588,7 @@ fun SearchScreen(
                 activeCommentsVideo = null
                 onCloseVideoComments()
             },
-            onAddComment = { text -> onAddVideoComment(latest, text) },
+            onAddComment = { text, onResult -> onAddVideoComment(latest, text, onResult) },
             onDeleteComment = { commentId -> onDeleteVideoComment(latest, commentId) },
             onAuthorClick = onAuthorClick,
             onLoadMoreComments = onLoadMoreVideoComments
@@ -584,7 +603,8 @@ fun SearchScreen(
             profiles = profiles,
             onDismiss = { shareTargetVideo = null },
             onShareToChat = { conv -> onShareVideoToChat(video, conv) },
-            onExternalShareDone = { onShareVideoExternal(video) }
+            onExternalShareDone = { pendingExternalShareVideo = video },
+            launchExternalShare = launchVideoShareChooser
         )
     }
 
@@ -594,6 +614,7 @@ fun SearchScreen(
             video = latest,
             authorProfile = profileById[latest.authorId],
             isLiked = latest.id in likedVideoIds,
+            isOwnVideo = latest.authorId == currentUserId,
             currentReaction = likedVideoIds[latest.id],
             onDismiss = { fullScreenVideo = null },
             onReact = { target -> onToggleVideoLike(latest, likedVideoIds[latest.id], target) },
@@ -637,7 +658,11 @@ fun FriendsScreen(
     showBack: Boolean = false,
     onBack: () -> Unit = {},
     onLoadMoreFriendships: () -> Unit = {},
-    onLoadMoreProfiles: () -> Unit = {}
+    onLoadMoreProfiles: () -> Unit = {},
+    onRetry: () -> Unit = onRefreshDirectory,
+    isLoadingMore: Boolean = false,
+    loadMoreFailed: Boolean = false,
+    onRetryLoadMore: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -819,13 +844,48 @@ fun FriendsScreen(
                 onRefresh = onRefreshDirectory,
                 modifier = Modifier.fillMaxSize()
             ) {
+                // Honest states: while friends/directory load (or fail)
+                // never show a misleading "no friends" empty card.
+                val friendsLoading = (friendshipsState is UiState.Loading ||
+                    profilesState is UiState.Loading) &&
+                    friendships.isEmpty() && allProfiles.isEmpty()
+                val friendsError = ((friendshipsState as? UiState.Error)?.message
+                    ?: (profilesState as? UiState.Error)?.message)
+                    ?.takeIf { friendships.isEmpty() && allProfiles.isEmpty() }
                 LazyColumn(
                     state = friendsListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    when (selectedTab) {
+                    if (friendsLoading) {
+                        item {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 40.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator(color = FriendsIndigo)
+                                Text(
+                                    text = "Friends load ho rahe hain...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else if (friendsError != null) {
+                        item {
+                            EmptyStateCard(
+                                icon = Icons.Filled.PersonAdd,
+                                title = "Friends load nahi hue",
+                                description = friendsError,
+                                actionLabel = "Retry",
+                                onAction = onRetry
+                            )
+                        }
+                    } else when (selectedTab) {
                         0 -> {
                             if (accepted.isEmpty()) {
                                 item {
@@ -890,7 +950,9 @@ fun FriendsScreen(
                                     EmptyStateCard(
                                         icon = Icons.Filled.PersonAdd,
                                         title = "No pending requests",
-                                        description = "Incoming and sent friend requests appear here."
+                                        description = "Incoming and sent friend requests appear here. Naye dost dhoondhne ke liye neeche tap karo.",
+                                        actionLabel = "Find people",
+                                        onAction = { selectedTab = 2 }
                                     )
                                 }
                             } else {
@@ -1062,6 +1124,13 @@ fun FriendsScreen(
                                 }
                             }
                         }
+                    }
+                    item {
+                        com.torjanan.tjchatt.ui.components.PaginationFooter(
+                            isLoadingMore = isLoadingMore,
+                            loadMoreFailed = loadMoreFailed,
+                            onRetryLoadMore = onRetryLoadMore
+                        )
                     }
                 }
             }

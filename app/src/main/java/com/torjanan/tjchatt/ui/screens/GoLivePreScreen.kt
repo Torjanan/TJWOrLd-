@@ -72,10 +72,12 @@ import coil.compose.AsyncImage
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.LIVE_BROADCAST_CATEGORIES
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.CameraXPreviewBox
+import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.LiveRose
@@ -98,6 +100,8 @@ fun GoLivePreScreen(
         slowModeSeconds: Int,
         bannedWordsEnabled: Boolean,
         bannedWords: List<String>,
+        visibility: String,
+        allowShare: Boolean,
         onFinished: () -> Unit
     ) -> Unit
 ) {
@@ -144,6 +148,10 @@ fun GoLivePreScreen(
     var bannedWordsRaw by remember { mutableStateOf("spam, scam") }
     var showModerationAdvanced by remember { mutableStateOf(false) }
     var isStarting by remember { mutableStateOf(false) }
+    var visibility by remember(currentUser?.visibility) {
+        mutableStateOf(ContentVisibility.normalize(currentUser?.visibility))
+    }
+    var allowShare by remember { mutableStateOf(true) }
 
     val coverPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -450,6 +458,20 @@ fun GoLivePreScreen(
                     }
                 }
 
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    PrivacyChoiceSection(
+                        visibility = visibility,
+                        onVisibilityChange = { visibility = it },
+                        allowShare = allowShare,
+                        onAllowShareChange = { allowShare = it },
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+
                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
                         if (isStarting) return@TjGlassButton
@@ -463,7 +485,9 @@ fun GoLivePreScreen(
                             micEnabled,
                             slowModeSeconds,
                             bannedWordsEnabled,
-                            LiveModerationUtils.parseBannedWordsInput(bannedWordsRaw)
+                            LiveModerationUtils.parseBannedWordsInput(bannedWordsRaw),
+                            visibility,
+                            allowShare
                         ) {
                             isStarting = false
                             // Live push: recipientUid = host; Worker fans out to friends/followers.

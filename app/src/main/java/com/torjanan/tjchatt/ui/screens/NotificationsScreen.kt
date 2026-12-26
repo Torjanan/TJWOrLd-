@@ -50,14 +50,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.AppNotification
+import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
+import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
@@ -84,8 +87,16 @@ fun NotificationsScreen(
     onBack: () -> Unit,
     onMarkAllRead: (List<AppNotification>) -> Unit,
     onNotificationClick: (AppNotification) -> Unit,
+    // Avatar / sender-name tap opens that member's profile; the rest
+    // of the card keeps its existing destination.
+    onAuthorClick: (String) -> Unit = {},
+    profiles: List<PublicProfile> = emptyList(),
     onRefresh: () -> Unit = {},
-    onLoadMoreNotifications: () -> Unit = {}
+    onLoadMoreNotifications: () -> Unit = {},
+    isLoadingMore: Boolean = false,
+    loadMoreFailed: Boolean = false,
+    onRetryLoadMore: () -> Unit = {},
+    onRetry: () -> Unit = onRefresh
 ) {
     val notificationsListState = androidx.compose.foundation.lazy.rememberLazyListState()
     com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(notificationsListState) {
@@ -96,11 +107,10 @@ fun NotificationsScreen(
     var isRefreshing by remember { mutableStateOf(false) }
     var filterTab by remember { mutableIntStateOf(0) }
     val allList = (notificationsState as? UiState.Success)?.data.orEmpty()
+    val profileById = remember(profiles) { profiles.associateBy { it.userId } }
 
-    // Opening notifications clears the badge; no manual "Mark all" needed.
-    LaunchedEffect(allList) {
-        if (allList.any { !it.read }) onMarkAllRead(allList)
-    }
+    // Opening this screen does NOT mark anything read: Unread stays
+    // honest until the user taps a notification or "Mark all read".
 
     val filteredList = remember(allList, filterTab) {
         when (filterTab) {
@@ -127,7 +137,7 @@ fun NotificationsScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Mark all", color = LocalContentColor.current)
+                        Text("Mark all read", color = LocalContentColor.current)
                     }
                 }
             }
@@ -173,7 +183,9 @@ fun NotificationsScreen(
                             icon = Icons.Filled.NotificationsNone,
                             title = "Could not load notifications",
                             description = notificationsState.message,
-                            accentColor = SunsetOrange
+                            accentColor = SunsetOrange,
+                            actionLabel = "Retry",
+                            onAction = onRetry
                         )
                     }
                     is UiState.Success -> {
@@ -181,8 +193,14 @@ fun NotificationsScreen(
                             EmptyStateCard(
                                 icon = Icons.Filled.NotificationsNone,
                                 title = if (filterTab == 1) "No unread alerts" else "All caught up!",
-                                description = "Friend requests, yellow heart likes, comments, messages, and calls appear here.",
-                                accentColor = SunsetOrange
+                                description = if (filterTab == 1) {
+                                    "Sab parh liya hai. Purani notifications dekhne ke liye All kholo."
+                                } else {
+                                    "Friend requests, likes, comments, messages, and calls appear here."
+                                },
+                                accentColor = SunsetOrange,
+                                actionLabel = if (filterTab == 1) "Show all" else null,
+                                onAction = { filterTab = 0 }
                             )
                         } else {
                             LazyColumn(
@@ -226,22 +244,52 @@ fun NotificationsScreen(
                                             modifier = Modifier.padding(14.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            val senderProfile = profileById[notif.senderId]
                                             Box(
                                                 modifier = Modifier
                                                     .size(46.dp)
                                                     .clip(CircleShape)
-                                                    .background(tint.copy(alpha = 0.16f)),
+                                                    .background(tint.copy(alpha = 0.16f))
+                                                    .clickable(enabled = notif.senderId.isNotBlank()) {
+                                                        onAuthorClick(notif.senderId)
+                                                    }
+                                                    .testTag("notification_sender_avatar"),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Icon(
-                                                    imageVector = icon,
-                                                    contentDescription = notif.title,
-                                                    tint = tint,
-                                                    modifier = Modifier.size(22.dp)
-                                                )
+                                                if (senderProfile != null) {
+                                                    UserAvatar(
+                                                        displayName = senderProfile.displayName
+                                                            .ifBlank { notif.senderName },
+                                                        avatarUrl = senderProfile.avatarUrl,
+                                                        avatarBase64 = senderProfile.avatarBase64,
+                                                        size = 46.dp
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = icon,
+                                                        contentDescription = notif.title,
+                                                        tint = tint,
+                                                        modifier = Modifier.size(22.dp)
+                                                    )
+                                                }
                                             }
                                             Spacer(modifier = Modifier.width(12.dp))
                                             Column(modifier = Modifier.weight(1f)) {
+                                                if (notif.senderName.isNotBlank() &&
+                                                    notif.senderId.isNotBlank()
+                                                ) {
+                                                    Text(
+                                                        text = notif.senderName,
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = tint,
+                                                        modifier = Modifier
+                                                            .clickable {
+                                                                onAuthorClick(notif.senderId)
+                                                            }
+                                                            .testTag("notification_sender_name")
+                                                    )
+                                                }
                                                 Text(
                                                     text = notif.title,
                                                     style = MaterialTheme.typography.titleSmall,
@@ -268,6 +316,13 @@ fun NotificationsScreen(
                                             }
                                         }
                                     }
+                                }
+                                item {
+                                    com.torjanan.tjchatt.ui.components.PaginationFooter(
+                                        isLoadingMore = isLoadingMore,
+                                        loadMoreFailed = loadMoreFailed,
+                                        onRetryLoadMore = onRetryLoadMore
+                                    )
                                 }
                             }
                         }

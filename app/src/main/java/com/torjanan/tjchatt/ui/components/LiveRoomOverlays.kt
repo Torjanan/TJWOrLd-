@@ -248,7 +248,10 @@ fun LiveGuestsAndViewersSheet(
     onRespondGuest: (LiveGuestRequest, Boolean) -> Unit,
     onRemoveGuest: (String) -> Unit,
     onToggleMuteViewer: (String, String) -> Unit,
-    onKickViewer: (String, String) -> Unit
+    onKickViewer: (String, String) -> Unit,
+    // Avatar/name tap opens that member's profile. Disabled for the
+    // host: navigating away would tear down their own LIVE room.
+    onAuthorClick: (String) -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(initialTab) }
     val pendingRequests = guestRequests.filter { it.status == "pending" }
@@ -346,11 +349,22 @@ fun LiveGuestsAndViewersSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                UserAvatar(displayName = req.requesterName, avatarUrl = req.requesterAvatarUrl, size = 40.dp)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(req.requesterName, fontWeight = FontWeight.SemiBold)
-                                    Text(req.requesterHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(enabled = !isHost) {
+                                            onDismiss()
+                                            onAuthorClick(req.requesterId)
+                                        }
+                                        .testTag("live_guest_request_profile")
+                                ) {
+                                    UserAvatar(displayName = req.requesterName, avatarUrl = req.requesterAvatarUrl, size = 40.dp)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(req.requesterName, fontWeight = FontWeight.SemiBold)
+                                        Text(req.requesterHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                                 TjGlassIconButton(
                                     onClick = { onRespondGuest(req, true) },
@@ -379,15 +393,26 @@ fun LiveGuestsAndViewersSheet(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = 40.dp)
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(guest.requesterName, fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        text = if (guest.micMuted) "Mic muted" else "Mic live",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(enabled = !isHost) {
+                                            onDismiss()
+                                            onAuthorClick(guest.requesterId)
+                                        }
+                                        .testTag("live_guest_profile")
+                                ) {
+                                    UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = 40.dp)
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(guest.requesterName, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            text = if (guest.micMuted) "Mic muted" else "Mic live",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                                 if (isHost) {
                                     TjGlassIconButton(onClick = { onToggleMyGuestMic(guest) }) {
@@ -434,15 +459,26 @@ fun LiveGuestsAndViewersSheet(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            UserAvatar(displayName = viewer.displayName, avatarUrl = viewer.avatarUrl, size = 40.dp)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(viewer.displayName, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    text = if (isMuted) "${viewer.handle} • Muted" else viewer.handle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable(enabled = !isHost) {
+                                        onDismiss()
+                                        onAuthorClick(viewer.userId)
+                                    }
+                                    .testTag("live_viewer_profile")
+                            ) {
+                                UserAvatar(displayName = viewer.displayName, avatarUrl = viewer.avatarUrl, size = 40.dp)
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(viewer.displayName, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        text = if (isMuted) "${viewer.handle} • Muted" else viewer.handle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                             if (isHost && viewer.userId != stream.hostId) {
                                 TjGlassIconButton(

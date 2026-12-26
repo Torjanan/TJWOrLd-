@@ -1771,6 +1771,56 @@ test("POST /push/send live fan-out notifies followers once per stream", async ()
   assert.equal(captured.fcm.length, 1);
 });
 
+test("POST /push/send live privacy: private pushes nobody, friends only accepted friends", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const baseDocs = {
+    "public_profiles/sender1": { displayName: "Real Sender" },
+    "users/recipient1/private/account": { blockedUserIds: [], notificationsEnabled: true },
+    "users/recipient2/private/account": { blockedUserIds: [], notificationsEnabled: true },
+  };
+  const tokenDocs = (uid) => [
+    { userId: uid, token: `device-token-${uid}-123456`, platform: "android", updatedAt: "2026-12-24T00:00:00Z" },
+  ];
+  // Private stream: fan-out denied, no FCM.
+  const priv = makePushHandler({
+    docs: { ...baseDocs },
+    queryDocs: {
+      live_streams: [{ id: "stream_priv", fields: { hostId: "sender1", status: "live", visibility: "private", createdAt: PUSH_RECENT_ISO } }],
+      follows: [
+        { id: "recipient1_sender1", fields: { followerId: "recipient1", followingId: "sender1" } },
+      ],
+    },
+    tokenDocs,
+  });
+  const privRes = await priv.handler(pushRequest({ recipientUid: "sender1", eventType: "live" }), env);
+  assert.equal(privRes.status, 403);
+  assert.equal(priv.captured.fcm.length, 0);
+  // Friends stream: accepted friend recipient1 is pushed; follower-only
+  // recipient2 and pending friend recipient3 are not.
+  const friends = makePushHandler({
+    docs: {
+      ...baseDocs,
+      "users/recipient3/private/account": { blockedUserIds: [], notificationsEnabled: true },
+    },
+    queryDocs: {
+      live_streams: [{ id: "stream_friends", fields: { hostId: "sender1", status: "live", visibility: "friends", createdAt: PUSH_RECENT_ISO } }],
+      follows: [
+        { id: "recipient2_sender1", fields: { followerId: "recipient2", followingId: "sender1" } },
+      ],
+      friendships: [
+        { id: "recipient1_sender1", fields: { participantUids: ["recipient1", "sender1"], status: "accepted" } },
+        { id: "recipient3_sender1", fields: { participantUids: ["recipient3", "sender1"], status: "pending" } },
+      ],
+    },
+    tokenDocs,
+  });
+  const friendsRes = await friends.handler(pushRequest({ recipientUid: "sender1", eventType: "live" }), env);
+  assert.equal(friendsRes.status, 200);
+  assert.deepEqual(await friendsRes.json(), { ok: true, sent: 1, failed: 0, recipients: 1 });
+  assert.equal(friends.captured.fcm.length, 1);
+  assert.equal(friends.captured.fcm[0].body.message.data.recipientId, "recipient1");
+});
+
 // --- S7/S8/S9: video sign caps, real-event push, durable counters ---------
 
 // Handler wired to the in-memory Firestore store + service account, so

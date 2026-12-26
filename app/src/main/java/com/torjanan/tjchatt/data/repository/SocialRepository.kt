@@ -9,6 +9,7 @@ import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
 import com.torjanan.tjchatt.data.model.AppNotification
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.Friendship
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.ReactionPlanner
@@ -629,6 +630,74 @@ class SocialRepository(
     }
 
     /**
+     * One post by id, straight from the server — for notification /
+     * Explore taps and saved posts that are older than the feed's
+     * loaded pages. Rules still gate visibility: a private or deleted
+     * post comes back null/failure, never leaked.
+     */
+    suspend fun getPostById(postId: String): Result<Post?> {
+        val cleanId = postId.trim()
+        if (cleanId.isBlank()) return Result.success(null)
+        val path = "posts/$cleanId"
+        return try {
+            requireUserId()
+            val snap = db.collection("posts").document(cleanId).get(Source.SERVER).await()
+            val post = if (snap.exists()) {
+                try {
+                    snap.toObject(Post::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                } catch (_: Throwable) {
+                    null
+                }?.let { it.copy(id = it.id.ifBlank { snap.id }) }
+            } else {
+                null
+            }
+            Result.success(post)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Saved posts by id (document-id whereIn, chunked at Firestore's
+     * 30-value limit), newest first. Ids whose post was deleted or is
+     * no longer visible are simply absent. Capped at 300 ids so a
+     * huge saved list cannot fan out unbounded reads.
+     */
+    suspend fun getPostsByIds(postIds: Collection<String>): Result<List<Post>> {
+        val ids = postIds.map { it.trim() }.filter { it.isNotBlank() }
+            .distinct().take(300)
+        if (ids.isEmpty()) return Result.success(emptyList())
+        return try {
+            requireUserId()
+            val found = mutableListOf<Post>()
+            for (chunk in ids.chunked(30)) {
+                val snapshot = db.collection("posts")
+                    .whereIn(com.google.firebase.firestore.FieldPath.documentId(), chunk)
+                    .get(Source.SERVER).await()
+                snapshot.documents.forEach { doc ->
+                    try {
+                        doc.toObject(Post::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }?.let { found.add(it.copy(id = it.id.ifBlank { doc.id })) }
+                }
+            }
+            Result.success(
+                found.distinctBy { it.id }
+                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, "posts")
+            Result.failure(e)
+        }
+    }
+
+    /**
      * Honest accepted-friends count for any user via a server aggregate
      * count() over accepted friendships. Rules permit listing accepted
      * friendships (public social graph); pending requests stay private.
@@ -789,7 +858,8 @@ class SocialRepository(
         displayName: String,
         handle: String,
         bio: String,
-        avatarUrl: String? = null
+        avatarUrl: String? = null,
+        accountVisibility: String? = null
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "public_profiles/$uid"
@@ -809,6 +879,15 @@ class SocialRepository(
                 "bio" to bio.trim(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            // Account privacy (public/friends/private). This is also the
+            // default visibility for new content; existing content keeps
+            // the visibility it was created with.
+            if (accountVisibility != null) {
+                require(ContentVisibility.isValid(accountVisibility)) {
+                    "Account privacy must be public, friends or private."
+                }
+                updates["visibility"] = accountVisibility
+            }
             // Avatar is a CDN URL only; clear stale legacy base64 so
             // every client renders the same photo.
             val validAvatarUrl = MediaUrls.validHttpsUrlOrNull(avatarUrl)
@@ -841,6 +920,31 @@ class SocialRepository(
                 }
                 throw e
             }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /** Sets only the account privacy; see [updateMyProfile]. */
+    suspend fun updateAccountVisibility(visibility: String): Result<Unit> {
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Not signed in"))
+        val path = "public_profiles/$uid"
+        return try {
+            require(ContentVisibility.isValid(visibility)) {
+                "Account privacy must be public, friends or private."
+            }
+            db.collection("public_profiles").document(uid)
+                .update(
+                    mapOf(
+                        "visibility" to visibility,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -926,40 +1030,90 @@ class SocialRepository(
      * query by authorId — the global feed's first page must not decide
      * what a profile shows. Needs authorId+visibility+createdAt index.
      */
-    fun observeAuthorPosts(uid: String, authorId: String): Flow<List<Post>> = flow {
+    fun observeAuthorPosts(
+        uid: String,
+        authorId: String,
+        includeFriends: Boolean = false
+    ): Flow<List<Post>> = flow {
         val path = "posts"
         emitAll(
-            db.collection("posts")
-                .whereEqualTo("authorId", authorId)
-                .whereEqualTo("visibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(PageSizes.FEED_FIRST.toLong())
-                .snapshots()
-                .map { snapshot -> snapshot.toObjectsSafe(Post::class.java) }
-                .logAndRethrow(uid, path)
+            db.observeAuthorContent(
+                collection = "posts",
+                authorField = "authorId",
+                uid = uid,
+                authorId = authorId,
+                includeFriends = includeFriends,
+                limit = PageSizes.FEED_FIRST.toLong(),
+                clazz = Post::class.java,
+                idOf = { it.id },
+                createdAtOf = { it.createdAt }
+            ).logAndRethrow(uid, path)
         )
     }
+
+    /**
+     * Friends-only posts from accepted friends + own friends/private
+     * posts (first page; merged over the public feed by the ViewModel).
+     * Query constraints prove the rules read lock; see PrivacyQueries.
+     */
+    fun observeFriendsFeedPosts(
+        uid: String,
+        friendIds: Collection<String>
+    ): Flow<List<Post>> = db.observeFriendsAndOwnContent(
+        collection = "posts",
+        authorField = "authorId",
+        uid = uid,
+        friendIds = friendIds,
+        limit = PageSizes.FEED_FIRST.toLong(),
+        clazz = Post::class.java,
+        idOf = { it.id },
+        createdAtOf = { it.createdAt }
+    )
 
     /**
      * One author's public, unexpired stories, newest first (profile
      * screen). Needs authorId+visibility+createdAt index on stories.
      */
-    fun observeAuthorStories(uid: String, authorId: String): Flow<List<Story>> = flow {
+    fun observeAuthorStories(
+        uid: String,
+        authorId: String,
+        includeFriends: Boolean = false
+    ): Flow<List<Story>> = flow {
         val path = "stories"
         emitAll(
-            db.collection("stories")
-                .whereEqualTo("authorId", authorId)
-                .whereEqualTo("visibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(PageSizes.STORIES_FIRST.toLong())
-                .snapshots()
-                .map { snapshot ->
-                    val nowMs = System.currentTimeMillis()
-                    snapshot.toObjectsSafe(Story::class.java)
-                        .filter { !StoryExpiry.isExpired(it, nowMs) }
-                }
-                .logAndRethrow(uid, path)
+            db.observeAuthorContent(
+                collection = "stories",
+                authorField = "authorId",
+                uid = uid,
+                authorId = authorId,
+                includeFriends = includeFriends,
+                limit = PageSizes.STORIES_FIRST.toLong(),
+                clazz = Story::class.java,
+                idOf = { it.id },
+                createdAtOf = { it.createdAt }
+            ).map { stories ->
+                val nowMs = System.currentTimeMillis()
+                stories.filter { !StoryExpiry.isExpired(it, nowMs) }
+            }.logAndRethrow(uid, path)
         )
+    }
+
+    /** Friends-only + own non-public stories, unexpired, newest first. */
+    fun observeFriendsStories(
+        uid: String,
+        friendIds: Collection<String>
+    ): Flow<List<Story>> = db.observeFriendsAndOwnContent(
+        collection = "stories",
+        authorField = "authorId",
+        uid = uid,
+        friendIds = friendIds,
+        limit = PageSizes.STORIES_FIRST.toLong(),
+        clazz = Story::class.java,
+        idOf = { it.id },
+        createdAtOf = { it.createdAt }
+    ).map { stories ->
+        val nowMs = System.currentTimeMillis()
+        stories.filter { !StoryExpiry.isExpired(it, nowMs) }
     }
 
     fun observeLikedPostIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
@@ -983,7 +1137,10 @@ class SocialRepository(
     suspend fun createPost(
         author: PublicProfile,
         content: String,
-        photoUrl: String? = null
+        photoUrl: String? = null,
+        // Null = account default (public_profiles.visibility).
+        visibility: String? = null,
+        allowShare: Boolean = true
     ): Result<Unit> {
         val docId = "post_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "posts/$docId"
@@ -1006,7 +1163,10 @@ class SocialRepository(
                 "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
                 "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
                 "content" to trimmed,
-                "visibility" to "public",
+                "visibility" to ContentVisibility.normalize(
+                    visibility ?: serverAuthor.visibility
+                ),
+                "allowShare" to allowShare,
                 "likesCount" to 0L,
                 "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,
@@ -1109,7 +1269,13 @@ class SocialRepository(
             val postRef = db.collection("posts").document(postId)
             val shareRef = postRef.collection("shares").document(uid)
             db.runTransaction { tx ->
-                if (!tx.get(shareRef).exists()) {
+                val postSnap = tx.get(postRef)
+                // Don't-share lock (rules enforce it too): a non-owner
+                // share of an allowShare=false post counts nothing.
+                val shareLocked = postSnap.exists() &&
+                    postSnap.getBoolean("allowShare") == false &&
+                    postSnap.getString("authorId") != uid
+                if (!shareLocked && !tx.get(shareRef).exists()) {
                     tx.set(
                         shareRef,
                         mapOf(
@@ -1154,7 +1320,6 @@ class SocialRepository(
         val path = "posts/$postId/comments"
         emitAll(
             db.collection("posts").document(postId).collection("comments")
-                .whereEqualTo("postVisibility", "public")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(PageSizes.COMMENTS_FIRST.toLong())
                 .snapshots()
@@ -1182,7 +1347,6 @@ class SocialRepository(
         val path = "posts/$postId/comments"
         return try {
             val snapshot = db.collection("posts").document(postId).collection("comments")
-                .whereEqualTo("postVisibility", "public")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .startAfter(after)
                 .limit(PageSizes.COMMENTS_OLDER.toLong())
@@ -1224,7 +1388,8 @@ class SocialRepository(
                 commentRef,
                 mapOf(
                     "postId" to post.id,
-                    "postVisibility" to "public",
+                    "postVisibility" to ContentVisibility.normalize(post.visibility),
+                    "postAuthorId" to post.authorId,
                     "authorId" to uid,
                     "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
                     "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
@@ -1387,7 +1552,9 @@ class SocialRepository(
         author: PublicProfile,
         caption: String,
         backgroundHex: String,
-        photoUrl: String? = null
+        photoUrl: String? = null,
+        visibility: String? = null,
+        allowShare: Boolean = true
     ): Result<Unit> {
         val storyId = "story_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "stories/$storyId"
@@ -1409,7 +1576,10 @@ class SocialRepository(
                 "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
                 "caption" to trimmed,
                 "backgroundHex" to backgroundHex.take(7),
-                "visibility" to "public",
+                "visibility" to ContentVisibility.normalize(
+                    visibility ?: serverAuthor.visibility
+                ),
+                "allowShare" to allowShare,
                 "viewersCount" to 0L,
                 "createdAt" to FieldValue.serverTimestamp()
             )
@@ -1438,7 +1608,9 @@ class SocialRepository(
         metadata: VideoMediaMetadata,
         hd: Boolean = false,
         onCancelHandle: ((() -> Unit)?) -> Unit = {},
-        onProgress: (VideoUploadState.Uploading) -> Unit = {}
+        onProgress: (VideoUploadState.Uploading) -> Unit = {},
+        visibility: String? = null,
+        allowShare: Boolean = true
     ): Result<String> {
         val storyId = "story_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "stories/$storyId"
@@ -1536,7 +1708,10 @@ class SocialRepository(
                 "mimeType" to metadata.mimeType.take(64),
                 "fileSizeBytes" to resolvedFileSize,
                 "durationMs" to resolvedDurationMs,
-                "visibility" to "public",
+                "visibility" to ContentVisibility.normalize(
+                    visibility ?: serverAuthor.visibility
+                ),
+                "allowShare" to allowShare,
                 "viewersCount" to 0L,
                 "createdAt" to FieldValue.serverTimestamp()
             )

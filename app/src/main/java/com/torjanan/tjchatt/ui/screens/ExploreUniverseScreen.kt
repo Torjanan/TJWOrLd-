@@ -154,7 +154,10 @@ fun ExploreUniverseScreen(
     onVoiceCall: (PublicProfile) -> Unit = { onOpenCalls() },
     onVideoCall: (PublicProfile) -> Unit = { onOpenCalls() },
     liveCount: Int = 0,
-    onOpenLive: () -> Unit = {}
+    onOpenLive: () -> Unit = {},
+    // Card tap opens that exact reel/post (not just the tab).
+    onOpenReel: (String) -> Unit = { onOpenReels() },
+    onOpenPost: (String) -> Unit = { onOpenVideos() }
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
     var isLifecycleActive by remember { mutableStateOf(true) }
@@ -196,7 +199,7 @@ fun ExploreUniverseScreen(
         listOf(
             UniversePortal(
                 id = "live",
-                title = "LIVE Stage",
+                title = "LIVE",
                 subtitle = if (liveCount > 0) "$liveCount Live Now • Watch" else "LIVE chat rooms",
                 icon = Icons.Filled.Sensors,
                 colors = listOf(LiveCrimson, LiveRose),
@@ -214,8 +217,8 @@ fun ExploreUniverseScreen(
             ),
             UniversePortal(
                 id = "reels",
-                title = "Reels Stage",
-                subtitle = "Vertical Creator Clips",
+                title = "Reels",
+                subtitle = "Short videos dekho",
                 icon = Icons.Filled.SmartDisplay,
                 colors = listOf(CosmicPink, YellowHeartGold),
                 testTag = "portal_reels",
@@ -223,8 +226,8 @@ fun ExploreUniverseScreen(
             ),
             UniversePortal(
                 id = "people",
-                title = "Discover People",
-                subtitle = "Explore Creator Profiles",
+                title = "Find People",
+                subtitle = "Log dhoondho, dost banao",
                 icon = Icons.Filled.Search,
                 colors = listOf(ElectricBlue, SkyCyan),
                 testTag = "portal_search",
@@ -232,8 +235,8 @@ fun ExploreUniverseScreen(
             ),
             UniversePortal(
                 id = "friends",
-                title = "Friends Orbit",
-                subtitle = "Online & Mutual Friends",
+                title = "Friends",
+                subtitle = "Dost aur requests",
                 icon = Icons.Filled.People,
                 colors = listOf(FriendsIndigo, AquaTeal),
                 testTag = "portal_friends",
@@ -241,8 +244,8 @@ fun ExploreUniverseScreen(
             ),
             UniversePortal(
                 id = "calls",
-                title = "Calls Hub",
-                subtitle = "Voice, Video & Screen",
+                title = "Calls",
+                subtitle = "Voice aur video call",
                 icon = Icons.Filled.Call,
                 colors = listOf(EmeraldPrimary, AquaTeal),
                 testTag = "portal_calls",
@@ -250,8 +253,8 @@ fun ExploreUniverseScreen(
             ),
             UniversePortal(
                 id = "groups",
-                title = "Communities",
-                subtitle = "Group Rooms & Channels",
+                title = "Groups",
+                subtitle = "Group chats kholo",
                 icon = Icons.Filled.Group,
                 colors = listOf(NeonCyan, ElectricBlue),
                 testTag = "portal_groups",
@@ -259,8 +262,8 @@ fun ExploreUniverseScreen(
             ),
             UniversePortal(
                 id = "videos",
-                title = "Video Plaza",
-                subtitle = "HD Videos & Streams",
+                title = "Videos",
+                subtitle = "Lambi videos dekho",
                 icon = Icons.Filled.VideoLibrary,
                 colors = listOf(EmeraldBright, SkyCyan),
                 testTag = "portal_videos",
@@ -268,8 +271,8 @@ fun ExploreUniverseScreen(
             ),
             UniversePortal(
                 id = "alerts",
-                title = "Universe Pulse",
-                subtitle = "Likes, Mentions & Calls",
+                title = "Notifications",
+                subtitle = "Likes, comments, requests",
                 icon = Icons.Filled.Notifications,
                 colors = listOf(SunsetOrange, CosmicPink),
                 testTag = "portal_notifications",
@@ -286,14 +289,24 @@ fun ExploreUniverseScreen(
     val communityGroups = remember(conversations) {
         conversations.filter { it.groupChat }.take(8)
     }
+    // Trending = most liked first (likes, then comments as tiebreak).
     val trendingPosts = remember(posts) {
-        posts.sortedByDescending { it.likesCount + it.commentsCount }.take(4)
+        posts.sortedWith(
+            compareByDescending<com.torjanan.tjchatt.data.model.Post> { it.likesCount }
+                .thenByDescending { it.commentsCount }
+        ).take(4)
+    }
+    val trendingReels = remember(reels) {
+        reels.sortedWith(
+            compareByDescending<com.torjanan.tjchatt.data.model.ReelItem> { it.likesCount }
+                .thenByDescending { it.commentsCount }
+        ).take(8)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
-            title = "TJ Universe",
-            subtitle = "3D Digital City • Interactive Portals",
+            title = "Explore",
+            subtitle = "Sab kuch ek jagah — tap karo, seedha khulega",
             section = TjUniverseSection.EXPLORE,
             actions = {
                 TjGlassIconButton(onClick = onOpenSearch) {
@@ -617,8 +630,8 @@ fun ExploreUniverseScreen(
             // Section Title: Interactive Holographic Portals
             item {
                 SectionHeaderRow(
-                    title = "Interactive 3D Portals",
-                    subtitle = "Jump directly into any zone of the TJ Universe"
+                    title = "Quick Open",
+                    subtitle = "Ek tap mein seedha wahan jao"
                 )
             }
 
@@ -653,8 +666,8 @@ fun ExploreUniverseScreen(
             if (discoverPeople.isNotEmpty()) {
                 item {
                     SectionHeaderRow(
-                        title = "Citizens in the Universe",
-                        subtitle = "Tap any profile to connect, call, or chat",
+                        title = "People",
+                        subtitle = "Profile tap karo — chat ya call karo",
                         actionLabel = "See All",
                         onActionClick = onOpenSearch
                     )
@@ -719,8 +732,8 @@ fun ExploreUniverseScreen(
                 item {
                     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                     SectionHeaderRow(
-                        title = "Active Communities & Groups",
-                        subtitle = "Live group rooms in your TJ Universe",
+                        title = "Your Groups",
+                        subtitle = "Tap karo, group chat khulegi",
                         actionLabel = "Open Groups",
                         onActionClick = onOpenGroups
                     )
@@ -778,22 +791,22 @@ fun ExploreUniverseScreen(
             }
 
             // Trending Highlights (Reels + Posts)
-            if (reels.isNotEmpty() || trendingPosts.isNotEmpty()) {
+            if (trendingReels.isNotEmpty() || trendingPosts.isNotEmpty()) {
                 item {
                     SectionHeaderRow(
-                        title = "Trending in the Universe",
-                        subtitle = "Top community reels and posts",
-                        actionLabel = "Watch Reels",
+                        title = "Trending",
+                        subtitle = "Sab se zyada pasand ki gayi reels aur posts — tap karo, wahi khulegi",
+                        actionLabel = "All Reels",
                         onActionClick = onOpenReels
                     )
-                    if (reels.isNotEmpty()) {
+                    if (trendingReels.isNotEmpty()) {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(reels.take(8), key = { it.id }) { reel ->
+                            items(trendingReels, key = { it.id }) { reel ->
                                 Surface(
-                                    onClick = onOpenReels,
+                                    onClick = { onOpenReel(reel.id) },
                                     shape = RoundedCornerShape(18.dp),
                                     color = MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.45f)),
@@ -847,7 +860,7 @@ fun ExploreUniverseScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
-                                .clickable { onOpenProfile(post.authorId) },
+                                .clickable { onOpenPost(post.id) },
                             shape = RoundedCornerShape(20.dp),
                             color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(

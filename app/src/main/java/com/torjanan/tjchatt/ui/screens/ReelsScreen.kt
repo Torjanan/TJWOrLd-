@@ -145,12 +145,14 @@ import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.ReelComment
 import com.torjanan.tjchatt.data.model.ReelItem
 import com.torjanan.tjchatt.data.repository.ReelsRepository
+import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.TjDownloadMenuItem
 import com.torjanan.tjchatt.ui.components.TjDownloadRequest
@@ -193,13 +195,14 @@ fun ReelsScreen(
     isPausedByOverlay: Boolean = false,
     onInitialReelConsumed: () -> Unit = {},
     onBack: () -> Unit,
-    onUploadReel: (Uri, String, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit,
+    defaultVisibility: String = ContentVisibility.PUBLIC,
+    onUploadReel: (Uri, String, String, String, Uri?, VideoMediaMetadata?, Boolean, String, Boolean) -> Unit,
     onCancelReelUpload: () -> Unit,
     onResetReelUploadState: () -> Unit,
     onToggleReelLike: (ReelItem, HeartReaction?, HeartReaction?) -> Unit,
     onOpenReelComments: (ReelItem) -> Unit,
     onCloseReelComments: () -> Unit,
-    onAddReelComment: (ReelItem, String) -> Unit,
+    onAddReelComment: (ReelItem, String, (Boolean) -> Unit) -> Unit,
     onDeleteReelComment: (ReelItem, String) -> Unit,
     onShareReelExternal: (ReelItem) -> Unit,
     onShareReelToChat: (ReelItem, Conversation) -> Unit,
@@ -684,7 +687,7 @@ fun ReelsScreen(
                 activeCommentsReel = null
                 onCloseReelComments()
             },
-            onSendComment = { text -> onAddReelComment(commentsTarget, text) },
+            onSendComment = { text, onResult -> onAddReelComment(commentsTarget, text, onResult) },
             onDeleteComment = { commentId -> onDeleteReelComment(commentsTarget, commentId) },
             onAuthorClick = { uid ->
                 activeCommentsReel = null
@@ -694,6 +697,15 @@ fun ReelsScreen(
             onLoadMoreComments = onLoadMoreReelComments
         )
     }
+
+    // External share counts only when an app is actually chosen in
+    // the chooser (cancel/failure counts nothing).
+    var pendingExternalShareReel by remember { mutableStateOf<ReelItem?>(null) }
+    val launchReelShareChooser = com.torjanan.tjchatt.ui.components
+        .rememberExternalShareChooser {
+            pendingExternalShareReel?.let { onShareReelExternal(it) }
+            pendingExternalShareReel = null
+        }
 
     // Share Reel Dialog (External chooser + TJ CHATT chats)
     shareTargetReel?.let { target ->
@@ -710,8 +722,8 @@ fun ReelsScreen(
                         "Check out this Reel by ${target.authorName} on TJ CHATT:\n${target.caption}\n$musicLabel\n${target.videoUrl}"
                     )
                 }
-                context.startActivity(Intent.createChooser(shareIntent, "Share Reel"))
-                onShareReelExternal(target)
+                pendingExternalShareReel = target
+                launchReelShareChooser(shareIntent, "Share Reel")
                 shareTargetReel = null
             },
             onShareToConversation = { conv ->
@@ -760,8 +772,9 @@ fun ReelsScreen(
             },
             onCancelUpload = onCancelReelUpload,
             onResetUploadState = onResetReelUploadState,
-            onUpload = { videoUri, caption, musicTitle, musicArtist, thumbUri, meta, hd ->
-                onUploadReel(videoUri, caption, musicTitle, musicArtist, thumbUri, meta, hd)
+            defaultVisibility = defaultVisibility,
+            onUpload = { videoUri, caption, musicTitle, musicArtist, thumbUri, meta, hd, visibility, allowShare ->
+                onUploadReel(videoUri, caption, musicTitle, musicArtist, thumbUri, meta, hd, visibility, allowShare)
             }
         )
     }
@@ -1069,7 +1082,8 @@ private fun ReelPagerPage(
                 onClick = onCommentClick
             )
 
-            // Share action + count
+            // Share action + count (hidden when author set don't-share)
+            if (isOwnReel || reel.allowShare) {
             ReelRailActionButton(
                 icon = Icons.Outlined.Share,
                 iconTint = Color.White,
@@ -1078,6 +1092,7 @@ private fun ReelPagerPage(
                 testTag = "reel_share_button_${reel.id}",
                 onClick = onShareClick
             )
+            }
 
             // Mute / Unmute toggle
             ReelRailActionButton(
@@ -1108,7 +1123,7 @@ private fun ReelPagerPage(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false }
                 ) {
-                    if (reel.videoUrl.isNotBlank()) {
+                    if ((isOwnReel || reel.allowShare) && reel.videoUrl.isNotBlank()) {
                         TjDownloadMenuItem(label = "Download Reel") {
                             menuExpanded = false
                             downloadMedia(
@@ -1390,12 +1405,13 @@ private fun ReelCommentsBottomSheet(
     currentUserId: String,
     commentsState: UiState<List<ReelComment>>,
     onDismiss: () -> Unit,
-    onSendComment: (String) -> Unit,
+    onSendComment: (String, (Boolean) -> Unit) -> Unit,
     onDeleteComment: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onLoadMoreComments: () -> Unit = {}
 ) {
     var commentText by rememberSaveable { mutableStateOf("") }
+    var isSendingComment by remember { mutableStateOf(false) }
     val commentsListState = rememberLazyListState()
     com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(commentsListState) {
         onLoadMoreComments()
@@ -1574,13 +1590,22 @@ private fun ReelCommentsBottomSheet(
                 TjGlassIconButton(
                     onClick = {
                         val trimmed = commentText.trim()
-                        if (trimmed.isNotEmpty()) {
-                            onSendComment(trimmed)
-                            TjPush.notify(reel.authorId, PushNotifyClient.EVENT_COMMENT, trimmed)
-                            commentText = ""
+                        if (trimmed.isNotEmpty() && !isSendingComment) {
+                            isSendingComment = true
+                            onSendComment(trimmed) { success ->
+                                isSendingComment = false
+                                if (success) {
+                                    TjPush.notify(
+                                        reel.authorId,
+                                        PushNotifyClient.EVENT_COMMENT,
+                                        trimmed
+                                    )
+                                    if (commentText.trim() == trimmed) commentText = ""
+                                }
+                            }
                         }
                     },
-                    enabled = commentText.trim().isNotEmpty(),
+                    enabled = commentText.trim().isNotEmpty() && !isSendingComment,
                     modifier = Modifier
                         .size(48.dp)
                         .testTag("reel_comment_send_button")
@@ -1695,7 +1720,8 @@ private fun UploadReelDialog(
     onDismiss: () -> Unit,
     onCancelUpload: () -> Unit,
     onResetUploadState: () -> Unit,
-    onUpload: (Uri, String, String, String, Uri?, VideoMediaMetadata?, Boolean) -> Unit
+    defaultVisibility: String = ContentVisibility.PUBLIC,
+    onUpload: (Uri, String, String, String, Uri?, VideoMediaMetadata?, Boolean, String, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -1710,6 +1736,8 @@ private fun UploadReelDialog(
     var musicTitle by rememberSaveable { mutableStateOf("") }
     var musicArtist by rememberSaveable { mutableStateOf("") }
     var sendInHd by remember { mutableStateOf(false) }
+    var visibility by remember(defaultVisibility) { mutableStateOf(defaultVisibility) }
+    var allowShare by remember { mutableStateOf(true) }
 
     val inFlight = uploadState is VideoUploadState.Preparing || uploadState is VideoUploadState.Uploading
 
@@ -1985,6 +2013,13 @@ private fun UploadReelDialog(
                     }
                 }
 
+                PrivacyChoiceSection(
+                    visibility = visibility,
+                    onVisibilityChange = { visibility = it },
+                    allowShare = allowShare,
+                    onAllowShareChange = { allowShare = it }
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -2011,7 +2046,9 @@ private fun UploadReelDialog(
                                     musicArtist.trim(),
                                     customThumbUri,
                                     inspectedMetadata,
-                                    sendInHd
+                                    sendInHd,
+                                    visibility,
+                                    allowShare
                                 )
                             },
                             enabled = selectedVideoUri != null &&

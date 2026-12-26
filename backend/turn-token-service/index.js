@@ -2179,11 +2179,13 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       fields?.status === "live" &&
       isRecentEvent(fields.createdAt, nowSeconds, PUSH_LIVE_EVENT_MAX_AGE_SECONDS);
     let streamId = req.targetId;
+    let streamFields = null;
     if (streamId) {
       const stream = await firestoreGetDoc(ctx, `live_streams/${streamId}`);
       if (!isFreshLiveStream(stream)) {
         return { allowed: false };
       }
+      streamFields = stream;
     } else {
       const live = await firestoreRunQuery(
         ctx,
@@ -2198,12 +2200,57 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       if (!fresh) return { allowed: false };
       streamId = fresh.id;
       req.targetId = streamId;
+      streamFields = fresh.fields;
     }
+    // Privacy: the push audience follows the stream visibility, exactly
+    // like the Firestore live_started notification lock. Private stream
+    // pushes nobody; friends stream only accepted friends (a mere
+    // follower must not learn it exists); public stream followers (and
+    // accepted friends in single-recipient mode). Legacy stream without
+    // visibility reads as public.
+    const streamVisibility = ["friends", "private"].includes(streamFields?.visibility)
+      ? streamFields.visibility
+      : "public";
+    if (streamVisibility === "private") {
+      return { allowed: false };
+    }
+    const isAcceptedFriend = async (uid) => {
+      for (const id of [`${senderUid}_${uid}`, `${uid}_${senderUid}`]) {
+        const doc = await firestoreGetDoc(ctx, `friendships/${id}`);
+        if (doc?.status === "accepted" &&
+            Array.isArray(doc.participantUids) &&
+            doc.participantUids.includes(senderUid) &&
+            doc.participantUids.includes(uid)) {
+          return true;
+        }
+      }
+      return false;
+    };
     if (recipientUid === senderUid) {
-      // Fan-out mode: notify the host's followers (bounded; Workers free
-      // tier allows ~50 subrequests per invocation and each follower costs
-      // a private-doc read + token list + FCM send). Dedupe is claimed per
-      // follower in the route: live:<streamId>:<followerUid>.
+      // Fan-out mode (bounded; Workers free tier allows ~50 subrequests
+      // per invocation and each recipient costs a private-doc read +
+      // token list + FCM send). Dedupe is claimed per recipient in the
+      // route: live:<streamId>:<recipientUid>. Friends stream fans out
+      // to accepted friends only; public stream to followers.
+      if (streamVisibility === "friends") {
+        const friendships = await firestoreRunQuery(
+          ctx,
+          "friendships",
+          [
+            ["participantUids", senderUid, "ARRAY_CONTAINS"],
+            ["status", "accepted"],
+          ],
+          PUSH_LIVE_FANOUT_MAX_FOLLOWERS
+        );
+        const friendUids = friendships
+          .map((doc) =>
+            Array.isArray(doc.fields.participantUids)
+              ? doc.fields.participantUids.find((uid) => uid !== senderUid)
+              : null
+          )
+          .filter((uid) => typeof uid === "string" && uid && uid !== senderUid);
+        return { allowed: true, fanoutFollowers: [...new Set(friendUids)] };
+      }
       const followers = await firestoreRunQuery(
         ctx,
         "follows",
@@ -2215,9 +2262,15 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
         .filter((uid) => typeof uid === "string" && uid && uid !== senderUid);
       return { allowed: true, fanoutFollowers: followerUids };
     }
-    const follow = await firestoreGetDoc(ctx, `follows/${recipientUid}_${senderUid}`);
-    const allowed =
-      follow?.followerId === recipientUid && follow?.followingId === senderUid;
+    let allowed = false;
+    if (streamVisibility === "friends") {
+      allowed = await isAcceptedFriend(recipientUid);
+    } else {
+      const follow = await firestoreGetDoc(ctx, `follows/${recipientUid}_${senderUid}`);
+      allowed =
+        (follow?.followerId === recipientUid && follow?.followingId === senderUid) ||
+        (await isAcceptedFriend(recipientUid));
+    }
     return {
       allowed,
       dedupeKey: allowed ? `live:${streamId}:${recipientUid}` : null,

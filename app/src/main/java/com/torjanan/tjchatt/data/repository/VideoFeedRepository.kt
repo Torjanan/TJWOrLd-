@@ -8,6 +8,7 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.ReactionPlanner
 import com.torjanan.tjchatt.data.model.LikedVideo
@@ -106,6 +107,36 @@ class VideoFeedRepository(
             }
         }
 
+    /**
+     * One video by id from the server — notification taps for videos
+     * older than the loaded feed pages. Rules gate visibility.
+     */
+    suspend fun getVideoById(videoId: String): Result<VideoPost?> {
+        val cleanId = videoId.trim()
+        if (cleanId.isBlank()) return Result.success(null)
+        val path = "videos/$cleanId"
+        return try {
+            requireUserId()
+            val snap = db.collection("videos").document(cleanId)
+                .get(com.google.firebase.firestore.Source.SERVER).await()
+            val video = if (snap.exists()) {
+                try {
+                    snap.toObject(VideoPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                } catch (_: Throwable) {
+                    null
+                }?.let { it.copy(id = it.id.ifBlank { snap.id }) }
+            } else {
+                null
+            }
+            Result.success(video)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
     fun observeVideos(uid: String): Flow<PagedPage<VideoPost>> = flow {
         val path = "videos"
         emitAll(
@@ -162,19 +193,41 @@ class VideoFeedRepository(
      * decide what a profile shows. Needs authorId+visibility+createdAt
      * index on videos.
      */
-    fun observeAuthorVideos(uid: String, authorId: String): Flow<List<VideoPost>> = flow {
+    fun observeAuthorVideos(
+        uid: String,
+        authorId: String,
+        includeFriends: Boolean = false
+    ): Flow<List<VideoPost>> = flow {
         val path = "videos"
         emitAll(
-            db.collection("videos")
-                .whereEqualTo("authorId", authorId)
-                .whereEqualTo("visibility", "public")
-                .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(PageSizes.FEED_FIRST.toLong())
-                .snapshots()
-                .map { snapshot -> snapshot.toObjectsSafe(VideoPost::class.java) }
-                .logAndRethrow(uid, path)
+            db.observeAuthorContent(
+                collection = "videos",
+                authorField = "authorId",
+                uid = uid,
+                authorId = authorId,
+                includeFriends = includeFriends,
+                limit = PageSizes.FEED_FIRST.toLong(),
+                clazz = VideoPost::class.java,
+                idOf = { it.id },
+                createdAtOf = { it.createdAt }
+            ).logAndRethrow(uid, path)
         )
     }
+
+    /** Friends-only videos from accepted friends + own non-public videos. */
+    fun observeFriendsFeedVideos(
+        uid: String,
+        friendIds: Collection<String>
+    ): Flow<List<VideoPost>> = db.observeFriendsAndOwnContent(
+        collection = "videos",
+        authorField = "authorId",
+        uid = uid,
+        friendIds = friendIds,
+        limit = PageSizes.FEED_FIRST.toLong(),
+        clazz = VideoPost::class.java,
+        idOf = { it.id },
+        createdAtOf = { it.createdAt }
+    )
 
     fun observeLikedVideoIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
         val path = "users/$uid/liked_videos"
@@ -198,7 +251,6 @@ class VideoFeedRepository(
         val path = "videos/$videoId/comments"
         emitAll(
             db.collection("videos").document(videoId).collection("comments")
-                .whereEqualTo("videoVisibility", "public")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(PageSizes.COMMENTS_FIRST.toLong())
                 .snapshots()
@@ -226,7 +278,6 @@ class VideoFeedRepository(
         val path = "videos/$videoId/comments"
         return try {
             val snapshot = db.collection("videos").document(videoId).collection("comments")
-                .whereEqualTo("videoVisibility", "public")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .startAfter(after)
                 .limit(PageSizes.COMMENTS_OLDER.toLong())
@@ -258,7 +309,9 @@ class VideoFeedRepository(
         customThumbnailBytes: ByteArray? = null,
         hd: Boolean = false,
         onCancelHandle: ((() -> Unit)?) -> Unit = {},
-        onProgress: (VideoUploadState.Uploading) -> Unit = {}
+        onProgress: (VideoUploadState.Uploading) -> Unit = {},
+        visibility: String? = null,
+        allowShare: Boolean = true
     ): Result<String> {
         val videoId = "vid_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val firestorePath = "videos/$videoId"
@@ -427,7 +480,10 @@ class VideoFeedRepository(
                 "mimeType" to metadata.mimeType.take(64),
                 "fileSizeBytes" to resolvedFileSize,
                 "durationMs" to resolvedDurationMs,
-                "visibility" to "public",
+                "visibility" to ContentVisibility.normalize(
+                    visibility ?: serverAuthor.visibility
+                ),
+                "allowShare" to allowShare,
                 "likesCount" to 0L,
                 "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,
@@ -560,7 +616,8 @@ class VideoFeedRepository(
                 commentRef,
                 mapOf(
                     "videoId" to video.id,
-                    "videoVisibility" to "public",
+                    "videoVisibility" to ContentVisibility.normalize(video.visibility),
+                    "videoAuthorId" to video.authorId,
                     "authorId" to uid,
                     "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
                     "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
@@ -634,7 +691,11 @@ class VideoFeedRepository(
             val ref = db.collection("videos").document(videoId)
             val shareRef = ref.collection("shares").document(uid)
             db.runTransaction { tx ->
-                if (!tx.get(shareRef).exists()) {
+                val contentSnap = tx.get(ref)
+                val shareLocked = contentSnap.exists() &&
+                    contentSnap.getBoolean("allowShare") == false &&
+                    contentSnap.getString("authorId") != uid
+                if (!shareLocked && !tx.get(shareRef).exists()) {
                     tx.set(shareRef, mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp()))
                     tx.update(ref, mapOf("sharesCount" to FieldValue.increment(1), "updatedAt" to FieldValue.serverTimestamp()))
                 }

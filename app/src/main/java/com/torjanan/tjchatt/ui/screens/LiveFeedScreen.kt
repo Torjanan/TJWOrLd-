@@ -91,6 +91,9 @@ fun LiveFeedScreen(
     onGoLive: () -> Unit,
     onWatchLive: (String) -> Unit,
     onViewSummary: (String) -> Unit,
+    // Host avatar/name tap opens the host profile; the rest of the
+    // card still opens the LIVE room / summary.
+    onAuthorClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -281,7 +284,8 @@ fun LiveFeedScreen(
                             item(key = "featured_${featured.id}") {
                                 FeaturedLiveCard(
                                     stream = featured,
-                                    onClick = { onWatchLive(featured.id) }
+                                    onClick = { onWatchLive(featured.id) },
+                                    onAuthorClick = { onAuthorClick(featured.hostId) }
                                 )
                             }
 
@@ -295,6 +299,7 @@ fun LiveFeedScreen(
                                         LiveGridCard(
                                             stream = stream,
                                             onClick = { onWatchLive(stream.id) },
+                                            onAuthorClick = { onAuthorClick(stream.hostId) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -328,7 +333,8 @@ fun LiveFeedScreen(
                             items(endedReplays, key = { "ended_${it.id}" }) { replay ->
                                 LiveReplaySummaryRow(
                                     stream = replay,
-                                    onClick = { onViewSummary(replay.id) }
+                                    onClick = { onViewSummary(replay.id) },
+                                    onAuthorClick = { onAuthorClick(replay.hostId) }
                                 )
                             }
                         }
@@ -384,7 +390,8 @@ fun PulsingLiveBadge(
 @Composable
 private fun FeaturedLiveCard(
     stream: LiveStream,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onAuthorClick: () -> Unit = {}
 ) {
     val filterLabel = LiveFilterPreset.fromId(stream.filterPreset).label
     Surface(
@@ -482,11 +489,18 @@ private fun FeaturedLiveCard(
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                UserAvatar(
-                    displayName = stream.hostName,
-                    avatarUrl = stream.hostAvatarUrl,
-                    size = 46.dp
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { onAuthorClick() }
+                        .testTag("featured_live_host_avatar")
+                ) {
+                    UserAvatar(
+                        displayName = stream.hostName,
+                        avatarUrl = stream.hostAvatarUrl,
+                        size = 46.dp
+                    )
+                }
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -502,7 +516,10 @@ private fun FeaturedLiveCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.82f),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .clickable { onAuthorClick() }
+                            .testTag("featured_live_host_name")
                     )
                 }
                 Surface(
@@ -537,6 +554,7 @@ private fun FeaturedLiveCard(
 private fun LiveGridCard(
     stream: LiveStream,
     onClick: () -> Unit,
+    onAuthorClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -607,7 +625,12 @@ private fun LiveGridCard(
                     .align(Alignment.BottomStart)
                     .padding(12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clickable { onAuthorClick() }
+                        .testTag("live_grid_host")
+                ) {
                     UserAvatar(
                         displayName = stream.hostName,
                         avatarUrl = stream.hostAvatarUrl,
@@ -640,7 +663,8 @@ private fun LiveGridCard(
 @Composable
 private fun LiveReplaySummaryRow(
     stream: LiveStream,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onAuthorClick: () -> Unit = {}
 ) {
     UniverseGlassCard(
         cornerRadius = 20.dp,
@@ -654,11 +678,18 @@ private fun LiveReplaySummaryRow(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            UserAvatar(
-                displayName = stream.hostName,
-                avatarUrl = stream.hostAvatarUrl,
-                size = 44.dp
-            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onAuthorClick() }
+                    .testTag("live_replay_host_avatar")
+            ) {
+                UserAvatar(
+                    displayName = stream.hostName,
+                    avatarUrl = stream.hostAvatarUrl,
+                    size = 44.dp
+                )
+            }
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -673,7 +704,10 @@ private fun LiveReplaySummaryRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clickable { onAuthorClick() }
+                        .testTag("live_replay_host_name")
                 )
             }
             if (stream.replayPostId.isNotBlank()) {

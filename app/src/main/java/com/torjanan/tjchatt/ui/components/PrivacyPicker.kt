@@ -1,0 +1,176 @@
+package com.torjanan.tjchatt.ui.components
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.torjanan.tjchatt.data.model.ContentVisibility
+
+/**
+ * Who-can-see picker used at every create surface (post / photo /
+ * video / reel / story / LIVE) and for the account setting.
+ * [visibility] starts at the account default; the choice here is
+ * stored on the content doc and enforced by firestore.rules, this
+ * picker only mirrors it.
+ */
+@Composable
+fun VisibilityPicker(
+    visibility: String,
+    onVisibilityChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Who can see this?"
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            VisibilityChip(
+                text = "Public",
+                icon = Icons.Filled.Public,
+                selected = visibility == ContentVisibility.PUBLIC,
+                testTag = "visibility_public",
+                modifier = Modifier.weight(1f)
+            ) { onVisibilityChange(ContentVisibility.PUBLIC) }
+            VisibilityChip(
+                text = "Friends",
+                icon = Icons.Filled.People,
+                selected = visibility == ContentVisibility.FRIENDS,
+                testTag = "visibility_friends",
+                modifier = Modifier.weight(1f)
+            ) { onVisibilityChange(ContentVisibility.FRIENDS) }
+            VisibilityChip(
+                text = "Private",
+                icon = Icons.Filled.Lock,
+                selected = visibility == ContentVisibility.PRIVATE,
+                testTag = "visibility_private",
+                modifier = Modifier.weight(1f)
+            ) { onVisibilityChange(ContentVisibility.PRIVATE) }
+        }
+        Text(
+            text = when (ContentVisibility.normalize(visibility)) {
+                ContentVisibility.FRIENDS ->
+                    "Sirf tumhare accepted friends dekh sakenge."
+                ContentVisibility.PRIVATE ->
+                    "Sirf tum dekh sakoge. Koi aur nahi."
+                else -> "Sab TJ CHATT users dekh sakenge."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun VisibilityChip(
+    text: String,
+    icon: ImageVector,
+    selected: Boolean,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    TjGlassButton(
+        onClick = onClick,
+        tone = if (selected) TjGlassTone.PRIMARY else TjGlassTone.NEUTRAL,
+        compact = true,
+        selected = selected,
+        modifier = modifier.testTag(testTag)
+    ) {
+        Icon(imageVector = icon, contentDescription = null)
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(text)
+    }
+}
+
+/**
+ * Don't-share toggle: when off, other users get no share / forward /
+ * download buttons and rules block the share counter + chat forward.
+ */
+@Composable
+fun AllowShareToggle(
+    allowShare: Boolean,
+    onAllowShareChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Share,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Share karne do",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = if (allowShare) {
+                    "Log share, forward aur download kar sakenge."
+                } else {
+                    "Don't share: share / forward / download band rahega."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = allowShare,
+            onCheckedChange = onAllowShareChange,
+            modifier = Modifier.testTag("allow_share_toggle")
+        )
+    }
+}
+
+/** Combined create-surface privacy block: visibility + don't-share. */
+@Composable
+fun PrivacyChoiceSection(
+    visibility: String,
+    onVisibilityChange: (String) -> Unit,
+    allowShare: Boolean,
+    onAllowShareChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        VisibilityPicker(
+            visibility = visibility,
+            onVisibilityChange = onVisibilityChange
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        AllowShareToggle(
+            allowShare = allowShare,
+            onAllowShareChange = onAllowShareChange
+        )
+    }
+}

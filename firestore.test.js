@@ -1821,7 +1821,11 @@ test("Post counters: share/comment/per-heart ties", async (t) => {
   if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    await ctx.firestore().collection("posts").doc("post_counters").set({
+    // Comment create identity lock needs Bob's real profile doc.
+    const db = ctx.firestore();
+    await db.collection("public_profiles").doc(BOB_UID)
+      .set({ ...profilePayload(BOB_UID, "Bob", "@bob"), createdAt: new Date(), updatedAt: new Date() });
+    await db.collection("posts").doc("post_counters").set({
       authorId: ALICE_UID, authorName: "Alice", authorHandle: "@alice",
       content: "hi", photoUrl: "https://example.com/p.jpg", visibility: "public",
       likesCount: 0, reactionCounts: {}, commentsCount: 0, sharesCount: 0,
@@ -1877,7 +1881,11 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    await ctx.firestore().collection("live_streams").doc("stream_1").set({
+    // Viewer/gift identity lock needs Bob's real profile doc.
+    const db = ctx.firestore();
+    await db.collection("public_profiles").doc(BOB_UID)
+      .set({ ...profilePayload(BOB_UID, "Bob", "@bob"), createdAt: new Date(), updatedAt: new Date() });
+    await db.collection("live_streams").doc("stream_1").set({
       hostId: ALICE_UID, hostName: "Alice", hostHandle: "@alice",
       title: "Live", category: "chat", filterPreset: "natural",
       cameraEnabled: true, micEnabled: true, visibility: "public",
@@ -2742,4 +2750,394 @@ test("Audit profile counters: optional legacy, never self-assigned", async (t) =
   // Counter cannot be raised later either.
   await assertFails(charlieDb.collection("public_profiles").doc(CHARLIE_UID)
     .update({ friendsCount: 5, updatedAt: serverTs() }));
+});
+
+// --- Privacy system (2026-12-26): account/content visibility and
+// --- don't-share locks. Docs are seeded with rules disabled; every
+// --- assertion below then runs against the real rules.
+async function seedPrivacyProfiles(aliceVisibility = "public") {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const prof = (uid, name, handle, visibility = "public") =>
+      db.collection("public_profiles").doc(uid).set({
+        ...profilePayload(uid, name, handle),
+        visibility,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    await prof(ALICE_UID, "Alice Khan", "@alice", aliceVisibility);
+    await prof(BOB_UID, "Bob", "@bob");
+    await prof(CHARLIE_UID, "Charlie", "@charlie");
+    await prof(DAVE_UID, "Dave", "@dave");
+    const friendship = (a, b, status) =>
+      db.collection("friendships").doc(`${a}_${b}`).set({
+        participantUids: [a, b],
+        requesterId: a,
+        requesterName: a === ALICE_UID ? "Alice Khan" : "Bob",
+        requesterHandle: a === ALICE_UID ? "@alice" : "@bob",
+        recipientId: b,
+        recipientName: b === BOB_UID ? "Bob" : "Dave",
+        recipientHandle: b === BOB_UID ? "@bob" : "@dave",
+        status,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    // Sorted-pair doc ids, exactly as the app writes them.
+    await friendship(ALICE_UID, BOB_UID, "accepted");
+    await friendship(ALICE_UID, DAVE_UID, "pending");
+  });
+}
+
+function privacyPost(visibility, allowShare = true) {
+  return {
+    authorId: ALICE_UID,
+    authorName: "Alice Khan",
+    authorHandle: "@alice",
+    content: `${visibility} post`,
+    visibility,
+    allowShare,
+    likesCount: 0,
+    reactionCounts: {},
+    commentsCount: 0,
+    sharesCount: 0,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+}
+
+test("Privacy account: friends/private profile get, public-only list, owner setting, private rejects requests", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedPrivacyProfiles("friends");
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const daveDb = testEnv.authenticatedContext(DAVE_UID).firestore();
+  const aliceProfile = (db) => db.collection("public_profiles").doc(ALICE_UID);
+
+  // Accepted friend and pending-request counterpart may read a
+  // friends-only profile; a stranger may not.
+  await assertSucceeds(aliceProfile(bobDb).get());
+  await assertSucceeds(aliceProfile(daveDb).get());
+  await assertFails(aliceProfile(charlieDb).get());
+  // Directory/search listing stays public-only.
+  await assertSucceeds(
+    bobDb.collection("public_profiles").where("visibility", "==", "public").get()
+  );
+  await assertFails(
+    bobDb.collection("public_profiles").where("visibility", "==", "friends").get()
+  );
+  // Only the owner can change account privacy.
+  await assertFails(aliceProfile(bobDb).update({
+    visibility: "public", updatedAt: serverTs(),
+  }));
+  await assertSucceeds(aliceProfile(aliceDb).update({
+    visibility: "private", updatedAt: serverTs(),
+  }));
+  // Private: even an existing accepted friend cannot fetch the profile,
+  // and a new friend request is rejected by rules.
+  await assertFails(aliceProfile(bobDb).get());
+  await assertFails(
+    charlieDb.collection("friendships").doc(`${ALICE_UID}_${CHARLIE_UID}`).set({
+      participantUids: [ALICE_UID, CHARLIE_UID],
+      requesterId: CHARLIE_UID,
+      requesterName: "Charlie",
+      requesterHandle: "@charlie",
+      recipientId: ALICE_UID,
+      recipientName: "Alice Khan",
+      recipientHandle: "@alice",
+      status: "pending",
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
+    })
+  );
+});
+
+test("Privacy posts: get/list query shapes, comments and likes follow parent visibility", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedPrivacyProfiles();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("posts").doc("post_public").set(privacyPost("public"));
+    await db.collection("posts").doc("post_friends").set(privacyPost("friends"));
+    await db.collection("posts").doc("post_private").set(privacyPost("private"));
+    const legacy = privacyPost("public");
+    delete legacy.visibility;
+    delete legacy.allowShare;
+    await db.collection("posts").doc("post_legacy").set(legacy);
+  });
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const post = (db, id) => db.collection("posts").doc(id);
+
+  await assertSucceeds(post(bobDb, "post_friends").get());
+  await assertFails(post(charlieDb, "post_friends").get());
+  await assertFails(post(bobDb, "post_private").get());
+  await assertSucceeds(post(aliceDb, "post_private").get());
+  await assertSucceeds(post(charlieDb, "post_legacy").get());
+
+  // Rules-proof list shapes: friends feed, own author list, public feed.
+  await assertSucceeds(
+    bobDb.collection("posts")
+      .where("authorId", "in", [ALICE_UID])
+      .where("visibility", "==", "friends")
+      .get()
+  );
+  await assertFails(
+    charlieDb.collection("posts")
+      .where("authorId", "in", [ALICE_UID])
+      .where("visibility", "==", "friends")
+      .get()
+  );
+  await assertFails(
+    bobDb.collection("posts").where("visibility", "==", "friends").get()
+  );
+  await assertSucceeds(
+    aliceDb.collection("posts").where("authorId", "==", ALICE_UID).get()
+  );
+  await assertSucceeds(
+    charlieDb.collection("posts").where("visibility", "==", "public").get()
+  );
+
+  // Likes are gated by the parent post's visibility.
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_posts")
+      .doc("post_friends").set({ postId: "post_friends", createdAt: serverTs() })
+  );
+  await assertFails(
+    charlieDb.collection("users").doc(CHARLIE_UID).collection("liked_posts")
+      .doc("post_friends").set({ postId: "post_friends", createdAt: serverTs() })
+  );
+  await assertFails(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_posts")
+      .doc("post_private").set({ postId: "post_private", createdAt: serverTs() })
+  );
+
+  // Comments: stranger denied, denormalized visibility must match the
+  // real parent, accepted friend with the correct copy succeeds.
+  const commentBatch = (db, uid, name, handle, commentId, postVisibility) => {
+    const batch = db.batch();
+    batch.set(post(db, "post_friends").collection("comments").doc(commentId), {
+      postId: "post_friends",
+      postVisibility,
+      postAuthorId: ALICE_UID,
+      authorId: uid,
+      authorName: name,
+      authorHandle: handle,
+      text: "privacy comment",
+      createdAt: serverTs(),
+    });
+    batch.update(post(db, "post_friends"), {
+      commentsCount: 1,
+      lastCommentId: commentId,
+      updatedAt: serverTs(),
+    });
+    return batch.commit();
+  };
+  await assertFails(commentBatch(
+    charlieDb, CHARLIE_UID, "Charlie", "@charlie", "cmt_stranger", "friends"
+  ));
+  await assertFails(commentBatch(
+    bobDb, BOB_UID, "Bob", "@bob", "cmt_wrong_denorm", "public"
+  ));
+  await assertSucceeds(commentBatch(
+    bobDb, BOB_UID, "Bob", "@bob", "cmt_friend", "friends"
+  ));
+  await assertSucceeds(post(bobDb, "post_friends").collection("comments").get());
+  await assertFails(post(charlieDb, "post_friends").collection("comments").get());
+});
+
+test("Privacy don't-share: share marker, sharesCount and chat forward blocked for non-owners", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedPrivacyProfiles();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("posts").doc("post_no_share")
+      .set(privacyPost("public", false));
+    await db.collection("posts").doc("post_shareable")
+      .set(privacyPost("public", true));
+    await db.collection("conversations").doc("dm_privacy").set({
+      title: "",
+      groupChat: false,
+      participantUids: [BOB_UID, CHARLIE_UID],
+      createdBy: BOB_UID,
+      lastMessageText: "",
+      lastMessageSenderId: BOB_UID,
+      typingUids: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  });
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  const shareBatch = (db, uid) => {
+    const batch = db.batch();
+    const ref = db.collection("posts").doc("post_no_share");
+    batch.set(ref.collection("shares").doc(uid), {
+      userId: uid, createdAt: serverTs(),
+    });
+    batch.update(ref, { sharesCount: 1, updatedAt: serverTs() });
+    return batch.commit();
+  };
+  await assertFails(shareBatch(bobDb, BOB_UID));
+  // The owner is exempt from their own don't-share lock.
+  await assertSucceeds(shareBatch(aliceDb, ALICE_UID));
+
+  const forward = (messageId, postId) =>
+    bobDb.collection("conversations").doc("dm_privacy")
+      .collection("messages").doc(messageId).set({
+        conversationId: "dm_privacy",
+        senderId: BOB_UID,
+        senderName: "Bob",
+        text: "shared post",
+        messageType: "text",
+        participantUids: [BOB_UID, CHARLIE_UID],
+        seenBy: [BOB_UID],
+        sharedContentType: "post",
+        sharedContentId: postId,
+        createdAt: serverTs(),
+      });
+  await assertFails(forward("msg_no_share", "post_no_share"));
+  await assertSucceeds(forward("msg_shareable", "post_shareable"));
+});
+
+test("Privacy story and LIVE: friends-only viewers/comments/guests and live_started audience", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedPrivacyProfiles();
+  const stream = (visibility) => ({
+    hostId: ALICE_UID,
+    hostName: "Alice Khan",
+    hostHandle: "@alice",
+    title: "Friends Live",
+    category: "chat",
+    filterPreset: "natural",
+    cameraEnabled: true,
+    micEnabled: true,
+    visibility,
+    allowShare: true,
+    status: "live",
+    viewerCount: 0,
+    peakViewerCount: 0,
+    likesCount: 0,
+    giftsCount: 0,
+    giftsCoins: 0,
+    slowModeSeconds: 0,
+    bannedWordsEnabled: false,
+    bannedWords: [],
+    pinnedCommentId: "",
+    pinnedCommentText: "",
+    pinnedCommentAuthor: "",
+    mutedUserIds: [],
+    kickedUserIds: [],
+    activeGuestIds: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("stories").doc("story_friends").set({
+      authorId: ALICE_UID,
+      authorName: "Alice Khan",
+      caption: "friends story",
+      backgroundHex: "#0E9F4C",
+      visibility: "friends",
+      allowShare: true,
+      viewersCount: 0,
+      createdAt: new Date(),
+    });
+    await db.collection("live_streams").doc("stream_friends").set(stream("friends"));
+    await db.collection("live_streams").doc("stream_private").set(stream("private"));
+    // Charlie follows Alice but is not an accepted friend.
+    await db.collection("follows").doc(`${CHARLIE_UID}_${ALICE_UID}`).set({
+      followerId: CHARLIE_UID,
+      followingId: ALICE_UID,
+      followerName: "Charlie",
+      followingName: "Alice Khan",
+      createdAt: new Date(),
+    });
+  });
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+
+  const storyView = (db, uid) => {
+    const batch = db.batch();
+    const ref = db.collection("stories").doc("story_friends");
+    batch.set(ref.collection("viewers").doc(uid), {
+      userId: uid, createdAt: serverTs(),
+    });
+    batch.update(ref, { viewersCount: 1 });
+    return batch.commit();
+  };
+  await assertFails(storyView(charlieDb, CHARLIE_UID));
+  await assertSucceeds(storyView(bobDb, BOB_UID));
+
+  const liveComment = (db, uid, name, handle, id) =>
+    db.collection("live_streams").doc("stream_friends")
+      .collection("comments").doc(id).set({
+        streamId: "stream_friends",
+        streamVisibility: "friends",
+        streamHostId: ALICE_UID,
+        authorId: uid,
+        authorName: name,
+        authorHandle: handle,
+        text: "salam live",
+        commentType: "chat",
+        createdAt: serverTs(),
+      });
+  await assertFails(liveComment(charlieDb, CHARLIE_UID, "Charlie", "@charlie", "lc_stranger"));
+  await assertSucceeds(liveComment(bobDb, BOB_UID, "Bob", "@bob", "lc_friend"));
+
+  const liveViewer = (db, uid, name, handle) =>
+    db.collection("live_streams").doc("stream_friends")
+      .collection("viewers").doc(uid).set({
+        streamId: "stream_friends",
+        streamVisibility: "friends",
+        streamHostId: ALICE_UID,
+        userId: uid,
+        displayName: name,
+        handle,
+        joinedAt: serverTs(),
+        lastActiveAt: serverTs(),
+      });
+  await assertFails(liveViewer(charlieDb, CHARLIE_UID, "Charlie", "@charlie"));
+  await assertSucceeds(liveViewer(bobDb, BOB_UID, "Bob", "@bob"));
+
+  const guest = (db, uid, name, handle) =>
+    db.collection("live_streams").doc("stream_friends")
+      .collection("guest_requests").doc(uid).set({
+        streamId: "stream_friends",
+        streamVisibility: "friends",
+        hostId: ALICE_UID,
+        requesterId: uid,
+        requesterName: name,
+        requesterHandle: handle,
+        status: "pending",
+        micMuted: false,
+        createdAt: serverTs(),
+        updatedAt: serverTs(),
+      });
+  await assertFails(guest(charlieDb, CHARLIE_UID, "Charlie", "@charlie"));
+  await assertSucceeds(guest(bobDb, BOB_UID, "Bob", "@bob"));
+
+  const liveStarted = (recipientId, streamId) =>
+    aliceDb.collection("users").doc(recipientId).collection("notifications")
+      .doc(`n_live_started_${streamId}`).set({
+        recipientId,
+        senderId: ALICE_UID,
+        senderName: "Alice Khan",
+        type: "live_started",
+        title: "Alice Khan is LIVE now",
+        body: "Friends Live",
+        targetId: streamId,
+        eventId: streamId,
+        read: false,
+        createdAt: serverTs(),
+      });
+  // Follower-only must not learn a friends LIVE exists; an accepted
+  // friend may be notified; a private LIVE notifies nobody.
+  await assertFails(liveStarted(CHARLIE_UID, "stream_friends"));
+  await assertSucceeds(liveStarted(BOB_UID, "stream_friends"));
+  await assertFails(liveStarted(BOB_UID, "stream_private"));
 });

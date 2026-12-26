@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,6 +106,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -139,6 +141,7 @@ import com.torjanan.tjchatt.core.stringsForLanguage
 import com.torjanan.tjchatt.data.auth.attemptAutoSignIn
 import com.torjanan.tjchatt.data.auth.signOut
 import com.torjanan.tjchatt.data.model.AppNotification
+import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.repository.ChatAndCallRepository
 import com.torjanan.tjchatt.data.repository.LiveRepository
 import com.torjanan.tjchatt.data.repository.ReelsRepository
@@ -446,6 +449,25 @@ private fun AuthenticatedTjShell(
     val fetchedProfiles by mainViewModel.fetchedProfiles.collectAsStateWithLifecycle()
     val searchResults by mainViewModel.searchResults.collectAsStateWithLifecycle()
     val isRefreshingDirectory by mainViewModel.isRefreshingDirectory.collectAsStateWithLifecycle()
+    val focusedPost by mainViewModel.focusedPost.collectAsStateWithLifecycle()
+    val focusedVideo by mainViewModel.focusedVideo.collectAsStateWithLifecycle()
+    val focusedReel by mainViewModel.focusedReel.collectAsStateWithLifecycle()
+    val savedPostsFetched by mainViewModel.savedPosts.collectAsStateWithLifecycle()
+    val fetchedConversation by mainViewModel.fetchedConversation.collectAsStateWithLifecycle()
+    val postsLoadingMore by mainViewModel.postsLoadingMore.collectAsStateWithLifecycle()
+    val postsLoadMoreError by mainViewModel.postsLoadMoreError.collectAsStateWithLifecycle()
+    val videosLoadingMore by mainViewModel.videosLoadingMore.collectAsStateWithLifecycle()
+    val videosLoadMoreError by mainViewModel.videosLoadMoreError.collectAsStateWithLifecycle()
+    val notificationsLoadingMore by mainViewModel.notificationsLoadingMore.collectAsStateWithLifecycle()
+    val notificationsLoadMoreError by mainViewModel.notificationsLoadMoreError.collectAsStateWithLifecycle()
+    val conversationsLoadingMore by mainViewModel.conversationsLoadingMore.collectAsStateWithLifecycle()
+    val conversationsLoadMoreError by mainViewModel.conversationsLoadMoreError.collectAsStateWithLifecycle()
+    val friendshipsLoadingMore by mainViewModel.friendshipsLoadingMore.collectAsStateWithLifecycle()
+    val friendshipsLoadMoreError by mainViewModel.friendshipsLoadMoreError.collectAsStateWithLifecycle()
+    val profilesLoadingMore by mainViewModel.profilesLoadingMore.collectAsStateWithLifecycle()
+    val profilesLoadMoreError by mainViewModel.profilesLoadMoreError.collectAsStateWithLifecycle()
+    val messagesLoadingMore by mainViewModel.messagesLoadingMore.collectAsStateWithLifecycle()
+    val messagesLoadMoreError by mainViewModel.messagesLoadMoreError.collectAsStateWithLifecycle()
 
     val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
     val aiUiState by aiViewModel.uiState.collectAsStateWithLifecycle()
@@ -521,6 +543,14 @@ private fun AuthenticatedTjShell(
     var requestedFeedTab by remember { mutableStateOf<Int?>(null) }
     var requestedInboxTab by remember { mutableStateOf<Int?>(null) }
     var requestedReelId by remember { mutableStateOf<String?>(null) }
+    var requestedPostId by remember { mutableStateOf<String?>(null) }
+    var requestedVideoId by remember { mutableStateOf<String?>(null) }
+
+    // Saved posts are fetched by id (older saved posts included),
+    // not filtered from whichever feed page happens to be loaded.
+    LaunchedEffect(accountPrefs.savedPostIds) {
+        mainViewModel.loadSavedPosts(accountPrefs.savedPostIds)
+    }
 
     val visibleProfiles = remember(rawProfiles, searchResults, blockedSet) {
         // Directory (first 100) merged with server-side search results so
@@ -543,9 +573,15 @@ private fun AuthenticatedTjShell(
         }
     }
     val visibleVideos = (visibleVideosState as? UiState.Success)?.data.orEmpty()
-    val visibleReelsState = remember(reelsState, blockedSet) {
+    val visibleReelsState = remember(reelsState, blockedSet, focusedReel) {
         when (val s = reelsState) {
-            is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
+            is UiState.Success -> {
+                val visible = s.data.filter { it.authorId !in blockedSet }
+                val focused = focusedReel?.takeIf {
+                    it.authorId !in blockedSet && visible.none { reel -> reel.id == it.id }
+                }
+                UiState.Success(if (focused != null) listOf(focused) + visible else visible)
+            }
             else -> s
         }
     }
@@ -595,6 +631,10 @@ private fun AuthenticatedTjShell(
             .flatMap { it.participantUids.asSequence() }
             .filter { it != currentUserId }
             .toSet()
+    }
+
+    LaunchedEffect(acceptedFriendIds) {
+        liveViewModel.updateAcceptedFriendIds(acceptedFriendIds)
     }
 
 
@@ -812,12 +852,16 @@ private fun AuthenticatedTjShell(
                 }
             }
             "like", "comment" -> {
+                requestedPostId = link.targetId.takeIf { it.isNotBlank() }
+                requestedPostId?.let { mainViewModel.loadFocusedPost(it) }
                 navController.navigate(TjRoutes.FEED) {
                     popUpTo(TjRoutes.FEED) { inclusive = false }
                     launchSingleTop = true
                 }
             }
             "video_like", "video_comment" -> {
+                requestedVideoId = link.targetId.takeIf { it.isNotBlank() }
+                requestedVideoId?.let { mainViewModel.loadFocusedVideo(it) }
                 requestedFeedTab = 2
                 navController.navigate(TjRoutes.FEED) {
                     popUpTo(TjRoutes.FEED) { inclusive = false }
@@ -826,6 +870,7 @@ private fun AuthenticatedTjShell(
             }
             "reel_like", "reel_comment" -> {
                 requestedReelId = link.targetId.takeIf { it.isNotBlank() }
+                requestedReelId?.let { mainViewModel.loadFocusedReel(it) }
                 navController.navigate(TjRoutes.REELS) {
                     launchSingleTop = true
                 }
@@ -836,6 +881,10 @@ private fun AuthenticatedTjShell(
                 } else {
                     navController.navigate(TjRoutes.LIVE_FEED) { launchSingleTop = true }
                 }
+            }
+            else -> {
+                // Unknown type: land somewhere useful, never nowhere.
+                navController.navigate(TjRoutes.NOTIFICATIONS) { launchSingleTop = true }
             }
         }
         onDeepLinkConsumed()
@@ -852,17 +901,26 @@ private fun AuthenticatedTjShell(
             }
             "message" -> if (notif.targetId.isNotBlank()) {
                 openChatById(notif.targetId)
+            } else {
+                requestedInboxTab = 0
+                navController.navigate(TjRoutes.INBOX) { launchSingleTop = true }
             }
             "call" -> if (notif.targetId.isNotBlank()) {
                 mainViewModel.openDirectChat(notif.targetId, openChatById)
             } else {
                 navController.navigate(TjRoutes.CALLS) { launchSingleTop = true }
             }
-            "like", "comment" -> navController.navigate(TjRoutes.FEED) {
-                popUpTo(TjRoutes.FEED) { inclusive = false }
-                launchSingleTop = true
+            "like", "comment" -> {
+                requestedPostId = notif.targetId.takeIf { it.isNotBlank() }
+                requestedPostId?.let { mainViewModel.loadFocusedPost(it) }
+                navController.navigate(TjRoutes.FEED) {
+                    popUpTo(TjRoutes.FEED) { inclusive = false }
+                    launchSingleTop = true
+                }
             }
             "video_like", "video_comment" -> {
+                requestedVideoId = notif.targetId.takeIf { it.isNotBlank() }
+                requestedVideoId?.let { mainViewModel.loadFocusedVideo(it) }
                 requestedFeedTab = 2
                 navController.navigate(TjRoutes.FEED) {
                     popUpTo(TjRoutes.FEED) { inclusive = false }
@@ -871,6 +929,7 @@ private fun AuthenticatedTjShell(
             }
             "reel_like", "reel_comment" -> {
                 requestedReelId = notif.targetId.takeIf { it.isNotBlank() }
+                requestedReelId?.let { mainViewModel.loadFocusedReel(it) }
                 navController.navigate(TjRoutes.REELS) {
                     launchSingleTop = true
                 }
@@ -882,7 +941,17 @@ private fun AuthenticatedTjShell(
                     navController.navigate(TjRoutes.LIVE_FEED) { launchSingleTop = true }
                 }
             }
-            else -> {}
+            else -> {
+                // Unknown type: sender profile if we have one, else feed.
+                if (notif.senderId.isNotBlank()) {
+                    navigateToAuthorProfile(notif.senderId)
+                } else {
+                    navController.navigate(TjRoutes.FEED) {
+                        popUpTo(TjRoutes.FEED) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
+            }
         }
     }
 
@@ -891,16 +960,33 @@ private fun AuthenticatedTjShell(
     val showPrimaryNav = currentRoute in primaryTabs.map { it.route }
 
     if (accountPrefsLoaded == null) {
-        // Creamy holding screen until the stored theme choice loads: the
-        // shell never paints in the wrong mode first (startup flash fix).
+        // Creamy branded holding screen until the stored theme choice
+        // loads: the shell never paints in the wrong mode first, and the
+        // wait reads as the same rose splash as startup — never a blank
+        // white/cream frame with only a spinner.
         TJChattTheme(darkTheme = false) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
+                    .background(MaterialTheme.colorScheme.background)
+                    .testTag("prefs_loading_splash"),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator(color = RosePrimary)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(
+                        painter = painterResource(id = R.drawable.rose_pink),
+                        contentDescription = null,
+                        modifier = Modifier.size(120.dp)
+                    )
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = "TJ CHATT",
+                        fontWeight = FontWeight.Bold,
+                        color = RoseDeep
+                    )
+                    Spacer(modifier = Modifier.height(18.dp))
+                    CircularProgressIndicator(color = RosePrimary)
+                }
             }
         }
         return
@@ -1223,6 +1309,24 @@ private fun AuthenticatedTjShell(
                                 videoUploadState = videoUploadState,
                                 requestedFeedTab = requestedFeedTab,
                                 onFeedTabRequestConsumed = { requestedFeedTab = null },
+                                requestedPostId = requestedPostId,
+                                onRequestedPostConsumed = { requestedPostId = null },
+                                requestedVideoId = requestedVideoId,
+                                onRequestedVideoConsumed = { requestedVideoId = null },
+                                focusedPost = focusedPost?.takeIf { it.authorId !in blockedSet },
+                                focusedVideo = focusedVideo?.takeIf { it.authorId !in blockedSet },
+                                savedPostsFetched = savedPostsFetched.filter {
+                                    it.authorId !in blockedSet
+                                },
+                                onDeletePostComment = { post, commentId ->
+                                    mainViewModel.deletePostComment(post.id, commentId)
+                                },
+                                postsLoadingMore = postsLoadingMore,
+                                postsLoadMoreFailed = postsLoadMoreError,
+                                onRetryLoadMorePosts = { mainViewModel.retryLoadMorePosts() },
+                                videosLoadingMore = videosLoadingMore,
+                                videosLoadMoreFailed = videosLoadMoreError,
+                                onRetryLoadMoreVideos = { mainViewModel.retryLoadMoreVideos() },
                                 onRefreshFeed = { mainViewModel.retryStreams(); mainViewModel.refreshDirectory() },
                                 onRetryFeed = { mainViewModel.retryStreams() },
                                 onOpenFriends = {
@@ -1247,15 +1351,17 @@ private fun AuthenticatedTjShell(
                                     navController.navigate(TjRoutes.EXPLORE) { launchSingleTop = true }
                                 },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
-                                onCreatePost = { text, uri, hd, photoUrl -> mainViewModel.createPost(context, text, uri, hd, photoUrl) },
+                                onCreatePost = { text, uri, hd, photoUrl, visibility, allowShare ->
+                                    mainViewModel.createPost(context, text, uri, hd, photoUrl, visibility, allowShare)
+                                },
                                 onToggleLike = { post, current, target -> mainViewModel.reactToPost(post, current, target) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
-                                onAddComment = { post, text -> mainViewModel.addComment(post, text) },
+                                onAddComment = { post, text, onResult -> mainViewModel.addComment(post, text, onResult) },
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
-                                onUploadVideo = { videoUri, caption, desc, customThumbUri, cachedMeta, hd ->
+                                onUploadVideo = { videoUri, caption, desc, customThumbUri, cachedMeta, hd, visibility, allowShare ->
                                     mainViewModel.uploadVideo(
                                         context = context,
                                         videoUri = videoUri,
@@ -1263,7 +1369,9 @@ private fun AuthenticatedTjShell(
                                         description = desc,
                                         customThumbnailUri = customThumbUri,
                                         cachedMetadata = cachedMeta,
-                                        hd = hd
+                                        hd = hd,
+                                        visibility = visibility,
+                                        allowShare = allowShare
                                     )
                                 },
                                 onCancelVideoUpload = { mainViewModel.cancelVideoUpload() },
@@ -1271,7 +1379,7 @@ private fun AuthenticatedTjShell(
                                 onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
-                                onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
+                                onAddVideoComment = { video, text, onResult -> mainViewModel.addVideoComment(video, text, onResult) },
                                 onDeleteVideoComment = { video, cmtId -> mainViewModel.deleteVideoComment(video, cmtId) },
                                 onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
                                 onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
@@ -1281,15 +1389,19 @@ private fun AuthenticatedTjShell(
                                 },
                                 onAuthorClick = navigateToAuthorProfile,
                                 storyUploadState = storyUploadState,
-                                onCreateStory = { cap, hex, uri, hd, photoUrl -> mainViewModel.createStory(context, cap, hex, uri, hd, photoUrl) },
-                                onCreateVideoStory = { videoUri, cap, hex, cachedMeta, hd ->
+                                onCreateStory = { cap, hex, uri, hd, photoUrl, visibility, allowShare ->
+                                    mainViewModel.createStory(context, cap, hex, uri, hd, photoUrl, visibility, allowShare)
+                                },
+                                onCreateVideoStory = { videoUri, cap, hex, cachedMeta, hd, visibility, allowShare ->
                                     mainViewModel.uploadStoryVideo(
                                         context = context,
                                         videoUri = videoUri,
                                         caption = cap,
                                         backgroundHex = hex,
                                         cachedMetadata = cachedMeta,
-                                        hd = hd
+                                        hd = hd,
+                                        visibility = visibility,
+                                        allowShare = allowShare
                                     )
                                 },
                                 onCancelStoryUpload = { mainViewModel.cancelStoryUpload() },
@@ -1363,6 +1475,21 @@ private fun AuthenticatedTjShell(
                                     navController.navigate(TjRoutes.NOTIFICATIONS) { launchSingleTop = true }
                                 },
                                 onOpenProfile = navigateToAuthorProfile,
+                                onOpenReel = { reelId ->
+                                    requestedReelId = reelId.takeIf { it.isNotBlank() }
+                                    requestedReelId?.let { mainViewModel.loadFocusedReel(it) }
+                                    navController.navigate(TjRoutes.REELS) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onOpenPost = { postId ->
+                                    requestedPostId = postId.takeIf { it.isNotBlank() }
+                                    requestedPostId?.let { mainViewModel.loadFocusedPost(it) }
+                                    navController.navigate(TjRoutes.FEED) {
+                                        popUpTo(TjRoutes.FEED) { inclusive = false }
+                                        launchSingleTop = true
+                                    }
+                                },
                                 onOpenConversation = { conv -> openChatById(conv.id) },
                                 onVoiceCall = { friend -> mainViewModel.startCall(friend, "voice") },
                                 onVideoCall = { friend -> mainViewModel.startCall(friend, "video") },
@@ -1417,8 +1544,14 @@ private fun AuthenticatedTjShell(
                                     TjNotificationHelper.cancelAllMessageNotifications(appContext)
                                 },
                                 onNotificationClick = handleNotificationClick,
+                                onAuthorClick = navigateToAuthorProfile,
                                 onRefresh = { mainViewModel.refreshDirectory() },
-                                onLoadMoreConversations = { mainViewModel.loadMoreConversations() }
+                                onLoadMoreConversations = { mainViewModel.loadMoreConversations() },
+                                isLoadingMoreConversations = conversationsLoadingMore,
+                                loadMoreConversationsFailed = conversationsLoadMoreError,
+                                onRetryLoadMoreConversations = {
+                                    mainViewModel.retryLoadMoreConversations()
+                                }
                             )
                         }
 
@@ -1448,8 +1581,14 @@ private fun AuthenticatedTjShell(
                                     TjNotificationHelper.cancelAllMessageNotifications(appContext)
                                 },
                                 onNotificationClick = handleNotificationClick,
+                                onAuthorClick = navigateToAuthorProfile,
                                 onRefresh = { mainViewModel.refreshDirectory() },
-                                onLoadMoreConversations = { mainViewModel.loadMoreConversations() }
+                                onLoadMoreConversations = { mainViewModel.loadMoreConversations() },
+                                isLoadingMoreConversations = conversationsLoadingMore,
+                                loadMoreConversationsFailed = conversationsLoadMoreError,
+                                onRetryLoadMoreConversations = {
+                                    mainViewModel.retryLoadMoreConversations()
+                                }
                             )
                         }
 
@@ -1478,7 +1617,21 @@ private fun AuthenticatedTjShell(
                                 showBack = true,
                                 onBack = { navController.popBackStack() },
                                 onLoadMoreFriendships = { mainViewModel.loadMoreFriendships() },
-                                onLoadMoreProfiles = { mainViewModel.loadMoreProfiles() }
+                                onLoadMoreProfiles = { mainViewModel.loadMoreProfiles() },
+                                onRetry = {
+                                    mainViewModel.retryStreams()
+                                    mainViewModel.refreshDirectory()
+                                },
+                                isLoadingMore = friendshipsLoadingMore || profilesLoadingMore,
+                                loadMoreFailed = friendshipsLoadMoreError || profilesLoadMoreError,
+                                onRetryLoadMore = {
+                                    if (friendshipsLoadMoreError) {
+                                        mainViewModel.retryLoadMoreFriendships()
+                                    }
+                                    if (profilesLoadMoreError) {
+                                        mainViewModel.retryLoadMoreProfiles()
+                                    }
+                                }
                             )
                         }
 
@@ -1544,8 +1697,12 @@ private fun AuthenticatedTjShell(
                                     .distinctBy { it.id }
                                     .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) }
                             }
-                            val savedPosts = remember(visiblePosts, accountPrefs.savedPostIds) {
-                                visiblePosts.filter { it.id in accountPrefs.savedPostIds }
+                            val savedPosts = remember(
+                                visiblePosts, savedPostsFetched, accountPrefs.savedPostIds, blockedSet
+                            ) {
+                                (savedPostsFetched.filter { it.authorId !in blockedSet } +
+                                    visiblePosts.filter { it.id in accountPrefs.savedPostIds })
+                                    .distinctBy { it.id }
                             }
                             val storiesCount = remember(storiesState, authorContent, currentUserId) {
                                 val globalIds = (storiesState as? UiState.Success)?.data
@@ -1590,15 +1747,16 @@ private fun AuthenticatedTjShell(
                                 onToggleLike = { post, current, target -> mainViewModel.reactToPost(post, current, target) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
-                                onAddComment = { post, text -> mainViewModel.addComment(post, text) },
+                                onAddComment = { post, text, onResult -> mainViewModel.addComment(post, text, onResult) },
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
                                 onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
-                                onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
+                                onAddVideoComment = { video, text, onResult -> mainViewModel.addVideoComment(video, text, onResult) },
                                 onDeleteVideoComment = { video, cmtId -> mainViewModel.deleteVideoComment(video, cmtId) },
+                                onDeletePostComment = { post, cmtId -> mainViewModel.deletePostComment(post.id, cmtId) },
                                 onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
                                 onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
                                 onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
@@ -1654,15 +1812,16 @@ private fun AuthenticatedTjShell(
                                 onToggleLike = { post, current, target -> mainViewModel.reactToPost(post, current, target) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
-                                onAddComment = { post, text -> mainViewModel.addComment(post, text) },
+                                onAddComment = { post, text, onResult -> mainViewModel.addComment(post, text, onResult) },
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
                                 onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
-                                onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
+                                onAddVideoComment = { video, text, onResult -> mainViewModel.addVideoComment(video, text, onResult) },
                                 onDeleteVideoComment = { video, cmtId -> mainViewModel.deleteVideoComment(video, cmtId) },
+                                onDeletePostComment = { post, cmtId -> mainViewModel.deletePostComment(post.id, cmtId) },
                                 onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
                                 onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
                                 onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
@@ -1686,7 +1845,13 @@ private fun AuthenticatedTjShell(
                                     TjNotificationHelper.cancelAllMessageNotifications(appContext)
                                 },
                                 onNotificationClick = handleNotificationClick,
-                                onRefresh = { mainViewModel.refreshDirectory() }
+                                onAuthorClick = navigateToAuthorProfile,
+                                profiles = rawProfiles,
+                                onRefresh = { mainViewModel.refreshDirectory() },
+                                isLoadingMore = notificationsLoadingMore,
+                                loadMoreFailed = notificationsLoadMoreError,
+                                onRetryLoadMore = { mainViewModel.retryLoadMoreNotifications() },
+                                onRetry = { mainViewModel.retryStreams() }
                             )
                         }
 
@@ -1712,7 +1877,8 @@ private fun AuthenticatedTjShell(
                                         }
                                     }
                                 },
-                                onUploadReel = { uri, caption, musicTitle, musicArtist, thumbUri, meta, hd ->
+                                defaultVisibility = ContentVisibility.normalize(effectiveMyProfile.visibility),
+                                onUploadReel = { uri, caption, musicTitle, musicArtist, thumbUri, meta, hd, visibility, allowShare ->
                                     mainViewModel.uploadReel(
                                         context = context,
                                         videoUri = uri,
@@ -1721,7 +1887,9 @@ private fun AuthenticatedTjShell(
                                         musicArtist = musicArtist,
                                         customThumbnailUri = thumbUri,
                                         cachedMetadata = meta,
-                                        hd = hd
+                                        hd = hd,
+                                        visibility = visibility,
+                                        allowShare = allowShare
                                     )
                                 },
                                 onCancelReelUpload = { mainViewModel.cancelReelUpload() },
@@ -1729,7 +1897,7 @@ private fun AuthenticatedTjShell(
                                 onToggleReelLike = { reel, current, target -> mainViewModel.reactToReel(reel, current, target) },
                                 onOpenReelComments = { reel -> mainViewModel.selectReelForComments(reel.id) },
                                 onCloseReelComments = { mainViewModel.selectReelForComments(null) },
-                                onAddReelComment = { reel, text -> mainViewModel.addReelComment(reel, text) },
+                                onAddReelComment = { reel, text, onResult -> mainViewModel.addReelComment(reel, text, onResult) },
                                 onDeleteReelComment = { reel, commentId ->
                                     mainViewModel.deleteReelComment(reel, commentId)
                                 },
@@ -1777,10 +1945,28 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.markConversationNotificationsRead(convId)
                                 }
                             }
+                            // Old chat beyond the inbox's loaded pages:
+                            // fetch it by id from the server.
+                            LaunchedEffect(convId, conversations) {
+                                if (conversations.none { it.id == convId }) {
+                                    mainViewModel.loadConversationById(convId)
+                                }
+                            }
                             val conversation = conversations.firstOrNull { it.id == convId }
+                                ?: fetchedConversation?.takeIf { it.id == convId }
                             val partnerId = conversation?.participantUids?.firstOrNull { it != currentUserId }
                             val partner = partnerId?.let { id -> rawProfiles.firstOrNull { it.userId == id } }
                             ChatDetailScreen(
+                                conversationId = convId,
+                                onLeaveGroup = { conv, onDone ->
+                                    mainViewModel.leaveGroup(conv, onDone)
+                                },
+                                isLoadingMoreMessages = messagesLoadingMore,
+                                loadMoreMessagesFailed = messagesLoadMoreError,
+                                onRetryLoadMoreMessages = {
+                                    mainViewModel.retryLoadMoreMessages()
+                                },
+                                onRetryMessages = { mainViewModel.retryStreams() },
                                 onLoadMoreMessages = { mainViewModel.loadMoreMessages() },
                                 currentUserId = currentUserId,
                                 conversation = conversation,
@@ -1796,12 +1982,15 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.selectConversation(null)
                                     navController.popBackStack()
                                 },
-                                onSendMessage = { text, uri, hd, photoUrl ->
+                                onSendMessage = { text, uri, hd, photoUrl, onResult ->
                                     if (conversation != null) {
                                         mainViewModel.sendChatMessage(
                                             context, conversation, text, uri,
-                                            hd = hd, photoUrl = photoUrl
+                                            hd = hd, photoUrl = photoUrl,
+                                            onResult = onResult
                                         )
+                                    } else {
+                                        onResult(false)
                                     }
                                 },
                                 onSendVideoMessage = { videoUri, caption, hd, meta ->
@@ -1888,6 +2077,12 @@ private fun AuthenticatedTjShell(
                                     .distinctBy { it.id }
                                     .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) }
                             }
+                            val userReels = remember(visibleReels, authorContent, targetUid) {
+                                (authorContent?.reels.orEmpty() +
+                                    visibleReels.filter { it.authorId == targetUid })
+                                    .distinctBy { it.id }
+                                    .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) }
+                            }
                             val userActiveLive = authorContent?.liveStreams
                                 ?.firstOrNull { it.status == "live" }
                                 ?: liveStreamsByHost[targetUid]
@@ -1923,15 +2118,16 @@ private fun AuthenticatedTjShell(
                                 onToggleLike = { post, current, target -> mainViewModel.reactToPost(post, current, target) },
                                 onOpenComments = { post -> mainViewModel.selectPostForComments(post.id) },
                                 onCloseComments = { mainViewModel.selectPostForComments(null) },
-                                onAddComment = { post, text -> mainViewModel.addComment(post, text) },
+                                onAddComment = { post, text, onResult -> mainViewModel.addComment(post, text, onResult) },
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
                                 onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
-                                onAddVideoComment = { video, text -> mainViewModel.addVideoComment(video, text) },
+                                onAddVideoComment = { video, text, onResult -> mainViewModel.addVideoComment(video, text, onResult) },
                                 onDeleteVideoComment = { video, cmtId -> mainViewModel.deleteVideoComment(video, cmtId) },
+                                onDeletePostComment = { post, cmtId -> mainViewModel.deletePostComment(post.id, cmtId) },
                                 onShareVideoExternal = { video -> mainViewModel.incrementVideoShare(video.id) },
                                 onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
                                 onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
@@ -1943,7 +2139,13 @@ private fun AuthenticatedTjShell(
                                         liveViewModel.toggleFollow(effectiveMyProfile, prof.userId, prof.displayName)
                                     }
                                 },
-                                onWatchLive = openLiveRoom
+                                onWatchLive = openLiveRoom,
+                                userReels = userReels,
+                                onOpenReels = {
+                                    navController.navigate(TjRoutes.REELS) {
+                                        launchSingleTop = true
+                                    }
+                                }
                             )
                         }
 
@@ -1957,7 +2159,8 @@ private fun AuthenticatedTjShell(
                                 onWatchLive = openLiveRoom,
                                 onViewSummary = { sid ->
                                     navController.navigate(TjRoutes.liveSummary(sid)) { launchSingleTop = true }
-                                }
+                                },
+                                onAuthorClick = navigateToAuthorProfile
                             )
                         }
 
@@ -1966,7 +2169,7 @@ private fun AuthenticatedTjShell(
                                 currentUser = effectiveMyProfile,
                                 isPausedByCall = activeCall != null,
                                 onClose = { navController.popBackStack() },
-                                onStartLive = { title, category, coverUri, filter, camOn, micOn, slowMode, bannedEnabled, bannedWords, onFinished ->
+                                onStartLive = { title, category, coverUri, filter, camOn, micOn, slowMode, bannedEnabled, bannedWords, visibility, allowShare, onFinished ->
                                     liveViewModel.startLiveStream(
                                         context = context,
                                         host = effectiveMyProfile,
@@ -1978,7 +2181,9 @@ private fun AuthenticatedTjShell(
                                         micEnabled = micOn,
                                         slowModeSeconds = slowMode,
                                         bannedWordsEnabled = bannedEnabled,
-                                        bannedWords = bannedWords
+                                        bannedWords = bannedWords,
+                                        visibility = visibility,
+                                        allowShare = allowShare
                                     ) { streamId ->
                                         onFinished()
                                         navController.navigate(TjRoutes.liveRoom(streamId)) {
@@ -2062,6 +2267,7 @@ private fun AuthenticatedTjShell(
                                 onToggleBlockHost = { hostId ->
                                     mainViewModel.toggleBlockUser(hostId, blockedSet.toList())
                                 },
+                                onAuthorClick = navigateToAuthorProfile,
                                 onExitToFeed = {
                                     if (!navController.popBackStack()) {
                                         navController.navigate(TjRoutes.LIVE_FEED) {
@@ -2109,6 +2315,8 @@ private fun AuthenticatedTjShell(
                                 onToggleTurnRelayOnly = { mainViewModel.setTurnRelayOnlyTest(it) },
                                 onChangeLanguage = { mainViewModel.setLanguage(it) },
                                 onToggleBlockUser = { uid, current -> mainViewModel.toggleBlockUser(uid, current) },
+                                accountVisibility = ContentVisibility.normalize(effectiveMyProfile.visibility),
+                                onAccountVisibilityChange = { mainViewModel.setAccountVisibility(it) },
                                 onToggleUniverseLiteMode = { mainViewModel.setUniverseLiteMode(it) },
                                 onLogout = {
                                     val credManager = CredentialManager.create(context)

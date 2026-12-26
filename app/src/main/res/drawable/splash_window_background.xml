@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Startup (pre-Compose) window background: creamy gradient + pink rose logo,
+  shown from the very first frame so a cold start never paints a blank
+  white/cream screen. Colours match the launcher icon background and the
+  creamy dream-entry splash (SplashScreen) that takes over right after,
+  so startup reads as one continuous branded entry.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Creamy wash, same tones as ic_launcher_background / dream entry -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:startColor="#FFFFFBF2"
+                android:centerColor="#FFFFF6E8"
+                android:endColor="#FFF3E3C8"
+                android:type="linear" />
+        </shape>
+    </item>
+    <!-- Soft golden halo behind the rose (dream-entry medallion echo) -->
+    <item
+        android:width="196dp"
+        android:height="196dp"
+        android:gravity="center">
+        <shape android:shape="oval">
+            <gradient
+                android:startColor="#FFF7D9A8"
+                android:endColor="#00F7D9A8"
+                android:gradientRadius="98dp"
+                android:type="radial" />
+        </shape>
+    </item>
+    <!-- Pink rose logo, centred where the dream-entry medallion lands -->
+    <item
+        android:width="150dp"
+        android:height="150dp"
+        android:drawable="@drawable/rose_pink"
+        android:gravity="center" />
+</layer-list>
