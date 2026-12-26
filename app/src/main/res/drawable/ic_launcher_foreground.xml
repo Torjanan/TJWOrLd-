@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pink rose foreground on a full 108dp adaptive-icon canvas: 23dp insets
-     keep the whole rose inside the 66dp safe zone so circle/squircle/
-     rounded masks never crop the petals. (The launcher and Android 12
-     splash use the @mipmap/ic_launcher_foreground bitmaps of the same
-     artwork; this stays as the density-independent equivalent.) -->
+<!-- Poora gulab foreground: bloom, dono kaliyan, stem, kaante, patte —
+     kuch kata nahi. 70dp height 72dp mask viewport ke andar hai.
+     (Launcher aur Android 12 splash @mipmap/ic_launcher_foreground
+     bitmaps use karte hain; yeh usi artwork ka equivalent hai.) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:drawable="@drawable/rose_pink"
-        android:left="23dp"
-        android:top="23dp"
-        android:right="23dp"
-        android:bottom="23dp" />
+        android:width="43dp"
+        android:height="70dp"
+        android:drawable="@drawable/rose_full"
+        android:gravity="center" />
 </layer-list>

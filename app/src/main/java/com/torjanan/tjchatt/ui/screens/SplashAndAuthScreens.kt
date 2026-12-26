@@ -723,7 +723,7 @@ private fun IlluminatedPersonalMedallion(
             // on the creamy dream-entry wash (same rose as the launcher icon
             // and the system splash, so startup is one continuous entry).
             Image(
-                painter = painterResource(id = R.drawable.rose_pink),
+                painter = painterResource(id = R.drawable.rose_full),
                 contentDescription = "TJ CHATT pink rose",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(size * 0.96f)

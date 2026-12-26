@@ -993,7 +993,7 @@ private fun AuthenticatedTjShell(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Image(
-                        painter = painterResource(id = R.drawable.rose_pink),
+                        painter = painterResource(id = R.drawable.rose_full),
                         contentDescription = null,
                         modifier = Modifier.size(120.dp)
                     )
