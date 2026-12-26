@@ -1579,26 +1579,6 @@ fun FullScreenPhotoDialog(
                         )
                     }
                 }
-                if (canDownload &&
-                    (MediaDownloadHelper.isAllowedDownloadUrl(photoUrl) ||
-                        photoBase64.isNotBlank())
-                ) {
-                    TjGlassIconButton(
-                        onClick = {
-                            downloadMedia(
-                                TjDownloadRequest(
-                                    url = photoUrl,
-                                    base64 = photoBase64,
-                                    kind = TjDownloadKind.IMAGE
-                                )
-                            )
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Download,
-                            contentDescription = "Download photo",
-                            tint = Color.White
-                        )
                     }
                 }
                 TjGlassIconButton(onClick = onDismiss) {

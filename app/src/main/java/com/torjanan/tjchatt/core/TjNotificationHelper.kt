@@ -175,7 +175,7 @@ object TjNotificationHelper {
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        val vibrationPattern = longArrayOf(0, 250, 150, 250)
+        val msgVibrationPattern = longArrayOf(0, 250, 150, 250)
 
         val messagesChannel = NotificationChannel(
             CHANNEL_MESSAGES,
@@ -184,7 +184,7 @@ object TjNotificationHelper {
         ).apply {
             description = "New chat messages with reply and mark-as-read actions."
             enableVibration(true)
-            vibrationPattern = vibrationPattern
+            vibrationPattern = msgVibrationPattern
             enableLights(true)
             setShowBadge(true)
             setSound(notificationSound, notificationAudio)
@@ -198,7 +198,7 @@ object TjNotificationHelper {
         ).apply {
             description = "Likes, comments, friend requests, follows and live streams."
             enableVibration(true)
-            vibrationPattern = vibrationPattern
+            vibrationPattern = msgVibrationPattern
             enableLights(true)
             setShowBadge(true)
             setSound(notificationSound, notificationAudio)
@@ -217,7 +217,7 @@ object TjNotificationHelper {
         ).apply {
             description = "High-priority alerts for incoming TJ CHATT calls."
             enableVibration(true)
-            vibrationPattern = longArrayOf(0, 500, 300, 500)
+            setVibrationPattern(longArrayOf(0, 500, 300, 500))
             enableLights(true)
             setShowBadge(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
