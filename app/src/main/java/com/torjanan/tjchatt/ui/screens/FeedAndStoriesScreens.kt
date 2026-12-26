@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -66,6 +67,7 @@ import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Badge
@@ -149,7 +151,10 @@ import com.torjanan.tjchatt.ui.components.ShimmerFeedSkeletonList
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
+import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
+import com.torjanan.tjchatt.ui.components.TjDownloadRequest
+import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.OnlineSyncPill
 import com.torjanan.tjchatt.ui.components.PostCard
@@ -170,11 +175,14 @@ import com.torjanan.tjchatt.ui.theme.FriendsIndigo
 import com.torjanan.tjchatt.ui.theme.GoldenAmber
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveRose
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.SunsetOrange
+import com.torjanan.tjchatt.ui.theme.SunsetOrangeOnLight
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.VioletNeon
@@ -266,7 +274,9 @@ fun HomeFeedScreen(
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
-    var selectedFeedTab by remember { mutableIntStateOf(0) }
+    // Default tab is Discover (public): stories and posts of everyone are
+    // visible first; My Feed (friends-only) is one tap away, not the gate.
+    var selectedFeedTab by remember { mutableIntStateOf(1) }
     val feedListState = rememberLazyListState()
     com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(feedListState) {
         when (selectedFeedTab) {
@@ -365,8 +375,8 @@ fun HomeFeedScreen(
                     Surface(
                         onClick = onOpenAi,
                         shape = RoundedCornerShape(50),
-                        color = RoyalPurple.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, VioletNeon.copy(alpha = 0.75f)),
+                        color = RoseDeep.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, RoseSoft.copy(alpha = 0.75f)),
                         modifier = Modifier.testTag("home_ai_button")
                     ) {
                         Row(
@@ -376,7 +386,7 @@ fun HomeFeedScreen(
                             Icon(
                                 imageVector = Icons.Filled.AutoAwesome,
                                 contentDescription = strings.tabAi,
-                                tint = VioletNeon,
+                                tint = RoseSoft,
                                 modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
@@ -395,7 +405,7 @@ fun HomeFeedScreen(
                         if (unreadNotificationsCount > 0) {
                             BadgedBox(
                                 badge = {
-                                    Badge(containerColor = SunsetOrange, contentColor = Color.White) {
+                                    Badge(containerColor = SunsetOrangeOnLight, contentColor = Color.White) {
                                         Text("${unreadNotificationsCount.coerceAtMost(99)}")
                                     }
                                 }
@@ -403,14 +413,14 @@ fun HomeFeedScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Notifications,
                                     contentDescription = strings.headerNotifications,
-                                    tint = Color.White
+                                    tint = LocalContentColor.current
                                 )
                             }
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.Notifications,
                                 contentDescription = strings.headerNotifications,
-                                tint = Color.White
+                                tint = LocalContentColor.current
                             )
                         }
                     }
@@ -421,7 +431,7 @@ fun HomeFeedScreen(
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = strings.headerSearch,
-                            tint = Color.White
+                            tint = LocalContentColor.current
                         )
                     }
                 }
@@ -2178,6 +2188,7 @@ private fun StoryViewerDialog(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val downloadMedia = rememberTjMediaDownloader()
     val isVideoStory = story.videoUrl.isNotBlank()
 
     val bgColor = remember(story.backgroundHex) {
@@ -2454,6 +2465,37 @@ private fun StoryViewerDialog(
                                 Icons.AutoMirrored.Filled.VolumeUp
                             },
                             contentDescription = if (isMuted) "Unmute story" else "Mute story",
+                            tint = LocalContentColor.current
+                        )
+                    }
+                }
+                if (isVideoStory || story.photoUrl.isNotBlank() ||
+                    story.photoBase64.isNotBlank()
+                ) {
+                    TjGlassIconButton(
+                        onClick = {
+                            downloadMedia(
+                                if (isVideoStory) {
+                                    TjDownloadRequest(
+                                        url = story.videoUrl,
+                                        base64 = null,
+                                        kind = TjDownloadKind.VIDEO,
+                                        suggestedName = "TJCHATT_${story.authorName}_story"
+                                    )
+                                } else {
+                                    TjDownloadRequest(
+                                        url = story.photoUrl,
+                                        base64 = story.photoBase64,
+                                        kind = TjDownloadKind.IMAGE,
+                                        suggestedName = "TJCHATT_${story.authorName}_story"
+                                    )
+                                }
+                            )
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "Download story",
                             tint = Color.White
                         )
                     }
@@ -2463,7 +2505,7 @@ private fun StoryViewerDialog(
                         Icon(
                             imageVector = Icons.Filled.Delete,
                             contentDescription = "Delete story",
-                            tint = Color.White
+                            tint = LocalContentColor.current
                         )
                     }
                 }
@@ -2471,7 +2513,7 @@ private fun StoryViewerDialog(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close story",
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
             }

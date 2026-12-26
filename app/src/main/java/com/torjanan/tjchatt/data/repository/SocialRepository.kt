@@ -125,6 +125,31 @@ class SocialRepository(
         }
 
     companion object {
+        /** Clear user-facing error when the server profile cannot be confirmed. */
+        const val PROFILE_NOT_READY_MESSAGE =
+            "Tumhara profile server par confirm nahi hua, is liye ye abhi " +
+                "publish nahi ho sakta. Internet check karke dobara try karo."
+
+        // Mirrors firestore.rules isValidAvatarSource: a profile avatar may
+        // only be our Cloudinary tj_chatt/images delivery shape or a Google
+        // account photo. Anything else (other hosts, over-long URLs) makes
+        // the profile create reject, so it must be omitted, never sent.
+        private val CLOUDINARY_AVATAR_REGEX =
+            Regex("^https://res\\.cloudinary\\.com/\\S+/image/upload/\\S*tj_chatt/images/\\S+$")
+        private val GOOGLE_AVATAR_REGEX =
+            Regex("^https://[a-zA-Z0-9-]+\\.googleusercontent\\.com/\\S+$")
+
+        fun isValidProfileAvatarSource(value: String?): Boolean {
+            val url = value?.trim().orEmpty()
+            return url.length in 1..1000 &&
+                !url.any { it.isWhitespace() } &&
+                (CLOUDINARY_AVATAR_REGEX.matches(url) || GOOGLE_AVATAR_REGEX.matches(url))
+        }
+
+        /** The avatar URL when rules would accept it, else empty (omit it). */
+        fun validProfileAvatarOrEmpty(value: String?): String =
+            value?.trim()?.takeIf { isValidProfileAvatarSource(it) }.orEmpty()
+
         fun buildDefaultProfile(user: FirebaseUser): PublicProfile =
             buildDefaultProfile(
                 uid = user.uid,
@@ -159,7 +184,9 @@ class SocialRepository(
                 displayName = resolvedName,
                 handle = resolvedHandle,
                 bio = "Connect • Chat • Share on TJ CHATT",
-                avatarUrl = photoUrl?.take(1000).orEmpty()
+                // Invalid avatar host/length is omitted up front: sending it
+                // would make the whole profile create reject in rules.
+                avatarUrl = validProfileAvatarOrEmpty(photoUrl)
             )
         }
     }
@@ -211,36 +238,58 @@ class SocialRepository(
         }.await()
     }
 
+    private fun isHandleTakenError(e: Exception): Boolean =
+        e is HandleTakenException ||
+            e.cause is HandleTakenException ||
+            e.message?.contains("already taken") == true
+
+    /** True only when the server itself confirms the profile doc exists. */
+    private suspend fun serverProfileExists(
+        publicRef: com.google.firebase.firestore.DocumentReference
+    ): Boolean = try {
+        withTimeoutOrNull(5000L) {
+            publicRef.get(Source.SERVER).await().exists()
+        } ?: false
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * Makes sure public_profiles/{uid} (and the private account doc) exist
+     * on the SERVER. Honest result: a timeout or write error is a failure,
+     * never a silent success — content creates are identity-locked to this
+     * profile in rules, so pretending it exists only moves the rejection
+     * to the post/video/reel/story/LIVE create. An avatar URL rules would
+     * reject (invalid host/length) is omitted and the create retried
+     * without it instead of failing the whole profile.
+     */
     suspend fun ensureUserProfileInitialized(user: FirebaseUser): Result<Unit> {
         val uid = user.uid
         val publicPath = "public_profiles/$uid"
         return try {
             val publicRef = db.collection("public_profiles").document(uid)
-            val existingPublic = withTimeoutOrNull(5000L) {
-                try {
+            // Server truth first. If the server cannot be reached we do not
+            // guess from cache: creating blind could clash with a real
+            // profile, and "not exists" from cache is exactly how a missing
+            // profile used to slip through to a rejected content create.
+            val existingPublic = try {
+                withTimeoutOrNull(8000L) {
                     publicRef.get(Source.SERVER).await()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    try {
-                        publicRef.get().await()
-                    } catch (e2: CancellationException) {
-                        throw e2
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
-            } ?: try {
-                publicRef.get(Source.CACHE).await()
+                } ?: throw IllegalStateException(PROFILE_NOT_READY_MESSAGE)
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                null
+            } catch (e: IllegalStateException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalStateException(PROFILE_NOT_READY_MESSAGE, e)
             }
 
             val defaults = buildDefaultProfile(user)
+            val validAvatar = validProfileAvatarOrEmpty(defaults.avatarUrl)
 
-            if (existingPublic == null || !existingPublic.exists()) {
+            if (!existingPublic.exists()) {
                 // Claim the handle and create the profile atomically. If the
                 // generated handle is already owned by someone else, retry
                 // with a longer uid suffix instead of stealing or failing.
@@ -250,61 +299,68 @@ class SocialRepository(
                     (defaults.handle + uid.drop(4).take(10)).take(32)
                 ).distinct()
                 var created = false
+                var lastError: Exception? = null
                 for (candidate in candidates) {
                     if (created) break
-                    val payload = mutableMapOf<String, Any>(
-                        "userId" to uid,
-                        "displayName" to defaults.displayName,
-                        "handle" to candidate,
-                        "handleLower" to ProfileSearchKeys.handleLower(candidate),
-                        "nameLower" to ProfileSearchKeys.nameLower(defaults.displayName),
-                        "bio" to defaults.bio,
-                        "visibility" to "public",
-                        "verifiedBadge" to false,
-                        "onlineStatus" to "online",
-                        // No stored profile counters: friends count comes
-                        // from the aggregate count() over friendships;
-                        // followers/following counts are not displayed.
-                        // Rules keep the legacy fields optional so old
-                        // docs/APKs keep working.
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
+                    // First attempt carries the (pre-validated) avatar; if
+                    // the create still rejects, retry the same candidate
+                    // with the avatar omitted before giving up.
+                    for (avatar in listOf(validAvatar, "").distinct()) {
+                        val payload = mutableMapOf<String, Any>(
+                            "userId" to uid,
+                            "displayName" to defaults.displayName,
+                            "handle" to candidate,
+                            "handleLower" to ProfileSearchKeys.handleLower(candidate),
+                            "nameLower" to ProfileSearchKeys.nameLower(defaults.displayName),
+                            "bio" to defaults.bio,
+                            "visibility" to "public",
+                            "verifiedBadge" to false,
+                            "onlineStatus" to "online",
+                            // No stored profile counters: friends count comes
+                            // from the aggregate count() over friendships;
+                            // followers/following counts are not displayed.
+                            // Rules keep the legacy fields optional so old
+                            // docs/APKs keep working.
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        if (avatar.isNotBlank()) {
+                            payload["avatarUrl"] = avatar
+                        }
+                        try {
+                            val done = withTimeoutOrNull(8000L) {
+                                writeProfileWithHandleClaim(uid, candidate, null) { tx ->
+                                    tx.set(publicRef, payload)
+                                }
+                                true
+                            }
+                            if (done == true || serverProfileExists(publicRef)) {
+                                // Only a completed write (or a server doc
+                                // that appeared concurrently) counts.
+                                created = true
+                                break
+                            }
+                            lastError = IllegalStateException(PROFILE_NOT_READY_MESSAGE)
+                            if (avatar.isBlank()) break
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            lastError = e
+                            if (isHandleTakenError(e)) break
+                            if (serverProfileExists(publicRef)) {
+                                created = true
+                                break
+                            }
+                            if (avatar.isBlank()) break
+                            // else: loop retries with avatar omitted.
+                        }
+                    }
+                }
+                if (!created) {
+                    throw IllegalStateException(
+                        PROFILE_NOT_READY_MESSAGE,
+                        lastError
                     )
-                    if (defaults.avatarUrl.isNotBlank()) {
-                        payload["avatarUrl"] = defaults.avatarUrl
-                    }
-                    try {
-                        withTimeoutOrNull(6000L) {
-                            writeProfileWithHandleClaim(uid, candidate, null) { tx ->
-                                tx.set(publicRef, payload)
-                            }
-                        }
-                        created = true
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        if (e is HandleTakenException ||
-                            e.cause is HandleTakenException ||
-                            e.message?.contains("already taken") == true
-                        ) {
-                            continue
-                        }
-                        // Fallback if doc actually existed on server while cache was stale
-                        withTimeoutOrNull(4000L) {
-                            try {
-                                publicRef.update(
-                                    mapOf(
-                                        "onlineStatus" to "online",
-                                        "updatedAt" to FieldValue.serverTimestamp()
-                                    )
-                                ).await()
-                            } catch (e2: CancellationException) {
-                                throw e2
-                            } catch (_: Exception) {
-                            }
-                        }
-                        break
-                    }
                 }
             } else {
                 val updates = mutableMapOf<String, Any>(
@@ -319,8 +375,10 @@ class SocialRepository(
                 if ((existingHandle.isBlank() || existingHandle.startsWith("@tj_")) && !defaults.handle.startsWith("@tjuser_")) {
                     updates["handle"] = defaults.handle
                 }
-                if (existingPublic.getString("avatarUrl").isNullOrBlank() && defaults.avatarUrl.isNotBlank()) {
-                    updates["avatarUrl"] = defaults.avatarUrl
+                // Only a rules-valid avatar is backfilled; an invalid one
+                // would reject the whole update (online status included).
+                if (existingPublic.getString("avatarUrl").isNullOrBlank() && validAvatar.isNotBlank()) {
+                    updates["avatarUrl"] = validAvatar
                 }
                 // Backfill lowercase search keys on own profile load.
                 val desiredName = (updates["displayName"] as? String) ?: existingName
@@ -338,12 +396,11 @@ class SocialRepository(
                 ) {
                     updates["handleLower"] = ProfileSearchKeys.handleLower(normalizedDesiredHandle)
                 }
-                withTimeoutOrNull(4000L) {
+                val updated = withTimeoutOrNull(8000L) {
                     try {
                         // Always verify/claim: a legacy profile may have
                         // search keys but no handles/ claim yet.
-                        val needsClaim = normalizedDesiredHandle != null
-                        if (needsClaim && normalizedDesiredHandle != null) {
+                        if (normalizedDesiredHandle != null) {
                             // Claim (or confirm) the handle in the same
                             // transaction as the profile update/backfill.
                             writeProfileWithHandleClaim(
@@ -352,36 +409,47 @@ class SocialRepository(
                         } else {
                             publicRef.update(updates).await()
                         }
+                        true
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
                         // Legacy duplicate handle owned by someone else (or a
                         // transient failure): never change/steal the handle,
-                        // but still apply the non-handle updates.
+                        // but still apply the non-handle updates. If even
+                        // those fail, surface it instead of hiding it.
                         val safeUpdates = updates.filterKeys {
                             it != "handle" && it != "handleLower"
                         }
                         try {
                             publicRef.update(safeUpdates).await()
+                            true
                         } catch (e2: CancellationException) {
                             throw e2
-                        } catch (_: Exception) {
+                        } catch (e2: Exception) {
+                            throw IllegalStateException(PROFILE_NOT_READY_MESSAGE, e2)
                         }
                     }
+                }
+                if (updated != true) {
+                    throw IllegalStateException(PROFILE_NOT_READY_MESSAGE)
                 }
             }
 
             val privateRef = db.collection("users").document(uid).collection("private").document("account")
-            val existingPrivate = withTimeoutOrNull(4000L) {
-                try {
-                    privateRef.get().await()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
+            // Server read: a cache miss must never trigger a set() that
+            // would wipe blockedUserIds on the real account doc.
+            val existingPrivate = try {
+                withTimeoutOrNull(5000L) {
+                    privateRef.get(Source.SERVER).await()
+                } ?: throw IllegalStateException(PROFILE_NOT_READY_MESSAGE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalStateException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalStateException(PROFILE_NOT_READY_MESSAGE, e)
             }
-            if (existingPrivate == null || !existingPrivate.exists()) {
+            if (!existingPrivate.exists()) {
                 val privatePayload = mutableMapOf<String, Any>(
                     "userId" to uid,
                     "darkMode" to false,
@@ -394,12 +462,28 @@ class SocialRepository(
                 user.email?.takeIf { it.isNotBlank() }?.let { email ->
                     privatePayload["email"] = email.take(256)
                 }
-                withTimeoutOrNull(4000L) {
-                    try {
+                val privateCreated = try {
+                    withTimeoutOrNull(5000L) {
                         privateRef.set(privatePayload).await()
+                        true
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw IllegalStateException(PROFILE_NOT_READY_MESSAGE, e)
+                }
+                if (privateCreated != true) {
+                    val confirmed = try {
+                        withTimeoutOrNull(5000L) {
+                            privateRef.get(Source.SERVER).await().exists()
+                        } ?: false
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
+                        false
+                    }
+                    if (!confirmed) {
+                        throw IllegalStateException(PROFILE_NOT_READY_MESSAGE)
                     }
                 }
             }
@@ -410,6 +494,55 @@ class SocialRepository(
             handleFirestoreError(e, OperationType.WRITE, publicPath)
             Result.failure(e)
         }
+    }
+
+    /** Server copy of the own profile, or null when missing/unreachable. */
+    private suspend fun fetchServerProfile(uid: String): PublicProfile? = try {
+        val snap = withTimeoutOrNull(8000L) {
+            db.collection("public_profiles").document(uid).get(Source.SERVER).await()
+        }
+        snap?.takeIf { it.exists() }?.let { doc ->
+            try {
+                doc.toObject(
+                    PublicProfile::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            } catch (_: Throwable) {
+                null
+            }?.copy(userId = uid)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    /**
+     * The identity gate for every content create. Rules identity-lock
+     * posts/videos/reels/stories/LIVE/comments to the real
+     * public_profiles doc, so creates must use the SERVER profile —
+     * never the client-side fallback default profile. Fetches the server
+     * profile first; when it is missing/incomplete, ensures (creates) it
+     * and fetches again. Failure is a clear error and the caller must
+     * not create anything.
+     */
+    suspend fun requireServerProfile(): Result<PublicProfile> {
+        val user = auth.currentUser
+            ?: return Result.failure(
+                IllegalStateException("Pehle Google se sign in karo, phir dobara try karo.")
+            )
+        fun usable(profile: PublicProfile?): PublicProfile? =
+            profile?.takeIf { it.displayName.isNotBlank() && it.handle.isNotBlank() }
+
+        usable(fetchServerProfile(user.uid))?.let { return Result.success(it) }
+
+        val ensureResult = ensureUserProfileInitialized(user)
+        usable(fetchServerProfile(user.uid))?.let { return Result.success(it) }
+
+        return Result.failure(
+            ensureResult.exceptionOrNull() as? IllegalStateException
+                ?: IllegalStateException(PROFILE_NOT_READY_MESSAGE)
+        )
     }
 
     fun observeMyProfile(uid: String): Flow<PublicProfile?> = flow {
@@ -788,6 +921,47 @@ class SocialRepository(
         }
     }
 
+    /**
+     * One author's public posts, newest first (profile screen). Server
+     * query by authorId — the global feed's first page must not decide
+     * what a profile shows. Needs authorId+visibility+createdAt index.
+     */
+    fun observeAuthorPosts(uid: String, authorId: String): Flow<List<Post>> = flow {
+        val path = "posts"
+        emitAll(
+            db.collection("posts")
+                .whereEqualTo("authorId", authorId)
+                .whereEqualTo("visibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.FEED_FIRST.toLong())
+                .snapshots()
+                .map { snapshot -> snapshot.toObjectsSafe(Post::class.java) }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    /**
+     * One author's public, unexpired stories, newest first (profile
+     * screen). Needs authorId+visibility+createdAt index on stories.
+     */
+    fun observeAuthorStories(uid: String, authorId: String): Flow<List<Story>> = flow {
+        val path = "stories"
+        emitAll(
+            db.collection("stories")
+                .whereEqualTo("authorId", authorId)
+                .whereEqualTo("visibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.STORIES_FIRST.toLong())
+                .snapshots()
+                .map { snapshot ->
+                    val nowMs = System.currentTimeMillis()
+                    snapshot.toObjectsSafe(Story::class.java)
+                        .filter { !StoryExpiry.isExpired(it, nowMs) }
+                }
+                .logAndRethrow(uid, path)
+        )
+    }
+
     fun observeLikedPostIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
         val path = "users/$uid/liked_posts"
         emitAll(
@@ -824,11 +998,13 @@ class SocialRepository(
                 "Write something or attach a photo to post."
             }
             require(trimmed.length <= 2000) { "Post cannot exceed 2000 characters." }
+            // Identity lock: create only with the server-confirmed profile.
+            val serverAuthor = requireServerProfile().getOrThrow()
 
             val payload = mutableMapOf<String, Any>(
                 "authorId" to uid,
-                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
-                "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
+                "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
                 "content" to trimmed,
                 "visibility" to "public",
                 "likesCount" to 0L,
@@ -838,8 +1014,8 @@ class SocialRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (author.avatarUrl.isNotBlank()) {
-                payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            if (serverAuthor.avatarUrl.isNotBlank()) {
+                payload["authorAvatarUrl"] = serverAuthor.avatarUrl.take(1000)
             }
             if (validPhotoUrl != null) {
                 payload["photoUrl"] = validPhotoUrl
@@ -1039,6 +1215,7 @@ class SocialRepository(
             val uid = requireUserId()
             val trimmed = text.trim()
             require(trimmed.length in 1..500) { "Comment must be 1 to 500 characters." }
+            val serverAuthor = requireServerProfile().getOrThrow()
 
             val postRef = db.collection("posts").document(post.id)
             val commentRef = postRef.collection("comments").document(commentId)
@@ -1049,8 +1226,8 @@ class SocialRepository(
                     "postId" to post.id,
                     "postVisibility" to "public",
                     "authorId" to uid,
-                    "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
-                    "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                    "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
+                    "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
                     "text" to trimmed,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -1069,10 +1246,10 @@ class SocialRepository(
             if (post.authorId != uid && post.authorId.isNotBlank()) {
                 sendNotification(
                     recipientId = post.authorId,
-                    senderName = author.displayName.ifBlank { "Someone" },
+                    senderName = serverAuthor.displayName.ifBlank { "Someone" },
                     type = "comment",
                     title = "New Comment",
-                    body = "${author.displayName} commented: ${trimmed.take(80)}",
+                    body = "${serverAuthor.displayName} commented: ${trimmed.take(80)}",
                     targetId = post.id,
                     eventId = commentId
                 )
@@ -1225,18 +1402,19 @@ class SocialRepository(
                 "Add text or a photo to share your story."
             }
             require(trimmed.length <= 300) { "Story caption cannot exceed 300 characters." }
+            val serverAuthor = requireServerProfile().getOrThrow()
 
             val payload = mutableMapOf<String, Any>(
                 "authorId" to uid,
-                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
+                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
                 "caption" to trimmed,
                 "backgroundHex" to backgroundHex.take(7),
                 "visibility" to "public",
                 "viewersCount" to 0L,
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            if (author.avatarUrl.isNotBlank()) {
-                payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            if (serverAuthor.avatarUrl.isNotBlank()) {
+                payload["authorAvatarUrl"] = serverAuthor.avatarUrl.take(1000)
             }
             if (validPhotoUrl != null) {
                 payload["photoUrl"] = validPhotoUrl
@@ -1275,6 +1453,9 @@ class SocialRepository(
             VideoUtils.validateStoryVideoMetadata(metadata.fileSizeBytes, metadata.durationMs)?.let { msg ->
                 throw IllegalArgumentException(msg)
             }
+            // Gate before uploading: no orphan Cloudinary asset when the
+            // server profile cannot be confirmed.
+            val serverAuthor = requireServerProfile().getOrThrow()
 
             val idToken = requireFirebaseIdToken()
             cachedIdToken = idToken
@@ -1347,7 +1528,7 @@ class SocialRepository(
 
             val payload = mutableMapOf<String, Any>(
                 "authorId" to uid,
-                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
+                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
                 "caption" to trimmed,
                 "backgroundHex" to backgroundHex.take(7),
                 "videoUrl" to videoAsset.secureUrl.take(2048),
@@ -1359,8 +1540,8 @@ class SocialRepository(
                 "viewersCount" to 0L,
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            if (author.avatarUrl.isNotBlank()) {
-                payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            if (serverAuthor.avatarUrl.isNotBlank()) {
+                payload["authorAvatarUrl"] = serverAuthor.avatarUrl.take(1000)
             }
             if (thumbnailUrl.isNotBlank()) {
                 payload["thumbnailUrl"] = thumbnailUrl.take(2048)

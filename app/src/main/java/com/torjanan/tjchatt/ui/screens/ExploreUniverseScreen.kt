@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -296,7 +297,7 @@ fun ExploreUniverseScreen(
             section = TjUniverseSection.EXPLORE,
             actions = {
                 TjGlassIconButton(onClick = onOpenSearch) {
-                    Icon(Icons.Filled.Search, contentDescription = "Discover People", tint = Color.White)
+                    Icon(Icons.Filled.Search, contentDescription = "Discover People", tint = LocalContentColor.current)
                 }
                 TjGlassIconButton(onClick = onOpenAi) {
                     Icon(Icons.Filled.AutoAwesome, contentDescription = "Open TJ AI", tint = VioletNeon)

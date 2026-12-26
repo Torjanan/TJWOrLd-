@@ -45,6 +45,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Open-chat notification suppression only applies in foreground.
+        TjNotificationHelper.setAppInForeground(true)
+    }
+
+    override fun onPause() {
+        TjNotificationHelper.setAppInForeground(false)
+        super.onPause()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

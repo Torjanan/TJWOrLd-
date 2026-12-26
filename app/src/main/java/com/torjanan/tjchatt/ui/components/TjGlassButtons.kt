@@ -38,21 +38,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.torjanan.tjchatt.ui.theme.CosmicPink
+import com.torjanan.tjchatt.ui.theme.DustyRose
+import com.torjanan.tjchatt.ui.theme.GoldSoft
+import com.torjanan.tjchatt.ui.theme.GoldWarm
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.VioletNeon
+import com.torjanan.tjchatt.ui.theme.RosePrimary
+import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 
 /** Colour meaning for the shared transparent-glass button family. */
 enum class TjGlassTone { PRIMARY, SUCCESS, DANGER, GOLD, NEUTRAL }
 
 internal fun TjGlassTone.gradient(): List<Color> = when (this) {
-    TjGlassTone.PRIMARY -> listOf(VioletNeon, RoyalPurple, CosmicPink)
-    TjGlassTone.SUCCESS -> listOf(Color(0xFF34D399), Color(0xFF059669))
+    // Creamy soft glass (rose/gold, Abdul's rose identity) instead of the old
+    // violet/blue. Fills composite over the surface scrim at tjGlassFillAlpha,
+    // keeping onSurface writing above 5:1 in both light and dark modes.
+    TjGlassTone.PRIMARY -> listOf(RoseSoft, RosePrimary, GoldSoft)
+    TjGlassTone.SUCCESS -> listOf(Color(0xFF7FCB9B), Color(0xFF2E9E6B))
     TjGlassTone.DANGER -> listOf(Color(0xFFFB7185), LiveCrimson)
     TjGlassTone.GOLD -> listOf(Color(0xFFFDE68A), YellowHeartGold)
-    TjGlassTone.NEUTRAL -> listOf(VioletNeon.copy(alpha = 0.7f), RoyalPurple.copy(alpha = 0.7f))
+    TjGlassTone.NEUTRAL -> listOf(GoldWarm, DustyRose)
 }
 
 /** Glass fill strength: backdrop stays visible, label stays readable. */

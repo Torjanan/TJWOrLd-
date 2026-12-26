@@ -123,13 +123,16 @@ test("onCallCreated sends high-priority voice and video call pushes on tj_calls_
   assert.equal(videoRes.sentCount, 1);
 
   assert.equal(services.sentMessages.length, 2);
-  assert.equal(services.sentMessages[0].notification.title, "Incoming Voice Call");
-  assert.equal(services.sentMessages[0].android.notification.channelId, "tj_calls_channel");
+  // Data-only: no notification payload, app renders on the Calls channel.
+  assert.equal(services.sentMessages[0].notification, undefined);
+  assert.equal(services.sentMessages[0].data.title, "Incoming Voice Call");
+  assert.equal(services.sentMessages[0].data.dedupKey, "n_call_call_voice_1");
+  assert.equal(services.sentMessages[0].android.priority, "high");
   assert.equal(services.sentMessages[0].android.priority, "high");
   assert.equal(services.sentMessages[0].data.callType, "voice");
   assert.equal(services.sentMessages[0].data.callId, "call_voice_1");
 
-  assert.equal(services.sentMessages[1].notification.title, "Incoming Video Call");
+  assert.equal(services.sentMessages[1].data.title, "Incoming Video Call");
   assert.equal(services.sentMessages[1].data.callType, "video");
   assert.equal(services.sentMessages[1].data.callId, "call_video_1");
 });
@@ -160,9 +163,11 @@ test("onMessageCreated pushes to recipient with conversationId, skips call_log a
   assert.equal(services.sentMessages[0].data.type, "message");
   assert.equal(services.sentMessages[0].data.conversationId, "dm_alice_bob");
   // Push body is generic and must not leak the message text.
-  assert.equal(services.sentMessages[0].notification.body, "Sent you a message");
+  assert.equal(services.sentMessages[0].notification, undefined);
+  assert.equal(services.sentMessages[0].data.body, "Sent you a message");
   assert.equal(JSON.stringify(services.sentMessages[0]).includes("Are you free?"), false);
-  assert.equal(services.sentMessages[0].android.notification.channelId, "tj_alerts_channel");
+  assert.equal(services.sentMessages[0].android.priority, "high");
+  assert.match(services.sentMessages[0].data.dedupKey, /^n_message_/);
 
   const callLogRes = await _testHandlers.handleMessageCreated(
     services,

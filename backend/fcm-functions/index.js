@@ -4,8 +4,10 @@
  * Targets the named Firestore database:
  *   ai-studio-android-tjchatt-755102b5-4278-44a6-bcda-da253cb15433
  *
- * Sends high-priority FCM pushes (with Android notification + data payload so
- * delivery works in foreground, background, and after app swipe-away) for:
+ * Sends DATA-ONLY high-priority FCM pushes (no notification payload, so
+ * the Android app renders every push itself — grouping, MessagingStyle,
+ * Reply/Mark-as-read, open-chat suppression, canonical dedup key — in
+ * foreground, background, and after app swipe-away/kill) for:
  *  1. Incoming voice calls (calls/{callId} onCreate)
  *  2. Incoming video calls (calls/{callId} onCreate)
  *  3. New chat messages (conversations/{conversationId}/messages/{messageId} onCreate)
@@ -51,14 +53,17 @@ async function sendPushToUser(
     type,
     title,
     body,
-    channelId = "tj_alerts_channel",
-    tag,
     targetId = "",
     conversationId = "",
     callId = "",
     callType = "",
     senderId = "",
     senderName = "",
+    // Canonical on-device dedup key, identical to the Worker's and to
+    // the in-app notification doc id: if both senders ever run, the
+    // phone still alerts only once per real event.
+    dedupKey = "",
+    eventId = "",
     ttlSeconds = 3600,
   }
 ) {
@@ -126,18 +131,20 @@ async function sendPushToUser(
     conversationId,
     callId,
     callType,
+    dedupKey,
+    eventId,
+    sentAt: String(Date.now()),
   });
 
+  // Data-only: no android.notification block. Collapse only for calls;
+  // messages must each arrive so they can group on-device.
   const androidConfig = {
     priority: "high",
     ttl: ttlSeconds * 1000,
-    notification: {
-      channelId,
-      tag: tag || `${type}_${targetId || callId || recipientId}`,
-      defaultSound: true,
-      clickAction: "OPEN_MAIN_ACTIVITY",
-    },
   };
+  if (type === "call" && callId) {
+    androidConfig.collapseKey = `call_${callId}`.slice(0, 64);
+  }
 
   // FCM multicast accepts at most 500 tokens per call; chunk larger sets.
   let sentCount = 0;
@@ -147,7 +154,6 @@ async function sendPushToUser(
     const chunk = uniqueDocs.slice(start, start + 500);
     const response = await messaging.sendEachForMulticast({
       tokens: chunk.map((d) => d.token),
-      notification: { title, body },
       data: dataPayload,
       android: androidConfig,
     });
@@ -188,13 +194,13 @@ async function handleCallCreated(services, callId, callData) {
     type: "call",
     title: callType === "video" ? "Incoming Video Call" : "Incoming Voice Call",
     body: `${callerName} is calling you on TJ CHATT`,
-    channelId: "tj_calls_channel",
-    tag: `call_${callId}`,
     targetId: callData.callerId || "",
     callId,
     callType,
     senderId: callData.callerId || "",
     senderName: callerName,
+    dedupKey: `n_call_${callId}`,
+    eventId: callId,
     ttlSeconds: 45,
   });
 }
@@ -242,12 +248,12 @@ async function handleMessageCreated(services, conversationId, messageId, msgData
         type: "message",
         title: senderName,
         body: preview,
-        channelId: "tj_alerts_channel",
-        tag: `msg_${conversationId}`,
         targetId: conversationId,
         conversationId,
         senderId,
         senderName,
+        dedupKey: `n_message_${messageId}`,
+        eventId: messageId,
       })
     )
   );
@@ -266,11 +272,11 @@ async function handleFriendRequestCreated(services, friendshipId, data) {
     type: "friend_request",
     title: "New Friend Request",
     body: `${requesterName} sent you a friend request`,
-    channelId: "tj_alerts_channel",
-    tag: `fr_${friendshipId}`,
     targetId: data.requesterId || "",
     senderId: data.requesterId || "",
     senderName: requesterName,
+    dedupKey: `n_friend_request_${friendshipId}`,
+    eventId: friendshipId,
   });
 }
 
@@ -289,11 +295,11 @@ async function handleFriendRequestAccepted(services, friendshipId, beforeData, a
     type: "friend_accepted",
     title: "Friend Request Accepted",
     body: `${accepterName} accepted your friend request`,
-    channelId: "tj_alerts_channel",
-    tag: `fra_${friendshipId}`,
     targetId: afterData.recipientId || "",
     senderId: afterData.recipientId || "",
     senderName: accepterName,
+    dedupKey: `n_friend_accepted_${friendshipId}`,
+    eventId: friendshipId,
   });
 }
 

@@ -1379,8 +1379,14 @@ test("POST /push/send sends fixed template to Firestore token, ignores client ti
   assert.equal(captured.fcm.length, 1);
   const sent = captured.fcm[0].body.message;
   assert.equal(sent.token, "device-token-from-firestore-123");
-  assert.equal(sent.notification.title, "Real Sender");
-  assert.equal(sent.notification.body, "Asal message Firestore se");
+  // Data-only push: no FCM notification payload — the app renders it.
+  assert.equal(sent.notification, undefined);
+  assert.equal(sent.data.title, "Real Sender");
+  assert.equal(sent.data.body, "Asal message Firestore se");
+  assert.equal(sent.data.dedupKey, "n_message_msg_1");
+  assert.equal(sent.data.eventId, "msg_1");
+  assert.equal(sent.android.priority, "HIGH");
+  assert.equal(sent.android.collapse_key, undefined);
   assert.equal(JSON.stringify(sent).includes("MAN-GHARAT PREVIEW"), false);
   assert.equal(sent.data.senderId, "sender1");
   assert.equal(sent.data.recipientId, "recipient1");
@@ -1426,7 +1432,9 @@ test("POST /push/send call template uses call doc type, not client claim", async
   );
   assert.equal(res.status, 200);
   const sent = captured.fcm[0].body.message;
-  assert.equal(sent.notification.body, "Incoming video call");
+  assert.equal(sent.notification, undefined);
+  assert.equal(sent.data.body, "Incoming video call");
+  assert.equal(sent.data.dedupKey, "n_call_call_123");
   assert.equal(sent.data.callType, "video");
   assert.equal(sent.android.priority, "HIGH");
   assert.equal(sent.android.ttl, "60s");
@@ -1630,7 +1638,7 @@ test("POST /push/send accepts minimal Android payload and derives DM conversatio
   );
   assert.equal(res.status, 200);
   assert.equal(captured.fcm[0].body.message.data.conversationId, "dm_recipient1_sender1");
-  assert.equal(captured.fcm[0].body.message.notification.body, "Salam");
+  assert.equal(captured.fcm[0].body.message.data.body, "Salam");
 });
 
 test("POST /push/send call without callId finds ringing call via query and dedupes repeats", async () => {
@@ -1656,7 +1664,7 @@ test("POST /push/send call without callId finds ringing call via query and dedup
     handler(pushRequest({ recipientUid: "recipient1", eventType: "call", preview: "Voice call" }), env);
   assert.equal((await make()).status, 200);
   assert.equal(captured.fcm[0].body.message.data.callId, "call_123");
-  assert.equal(captured.fcm[0].body.message.notification.body, "Incoming voice call");
+  assert.equal(captured.fcm[0].body.message.data.body, "Incoming voice call");
   const repeat = await make();
   assert.equal((await repeat.json()).duplicate, true);
   assert.equal(captured.fcm.length, 1);
@@ -1699,7 +1707,7 @@ test("POST /push/send reaction needs a real recent reaction on recipient content
     );
   assert.equal((await make()).status, 200);
   // Fixed template wins; client preview text is not used for reactions.
-  assert.equal(real.captured.fcm[0].body.message.notification.body, "Reacted to your post");
+  assert.equal(real.captured.fcm[0].body.message.data.body, "Reacted to your post");
   assert.equal(real.captured.fcm[0].body.message.data.targetId, "post_1");
   const repeat = await make();
   assert.equal((await repeat.json()).duplicate, true);
@@ -1757,7 +1765,7 @@ test("POST /push/send live fan-out notifies followers once per stream", async ()
   assert.deepEqual(body, { ok: true, sent: 1, failed: 0, recipients: 1 });
   assert.equal(captured.fcm[0].body.message.data.recipientId, "recipient1");
   assert.equal(captured.fcm[0].body.message.data.targetId, "stream_1");
-  assert.equal(captured.fcm[0].body.message.notification.body, "Started a live stream");
+  assert.equal(captured.fcm[0].body.message.data.body, "Started a live stream");
   const repeat = await make();
   assert.equal((await repeat.json()).duplicate, true);
   assert.equal(captured.fcm.length, 1);
@@ -2069,7 +2077,7 @@ test("S8 comment push needs real comment doc behind the notification, once", asy
       env
     );
   assert.equal((await make()).status, 200);
-  assert.equal(real.captured.fcm[0].body.message.notification.body, "Commented on your post");
+  assert.equal(real.captured.fcm[0].body.message.data.body, "Commented on your post");
   const repeat = await make();
   assert.equal((await repeat.json()).duplicate, true);
   assert.equal(real.captured.fcm.length, 1);
@@ -2567,7 +2575,7 @@ test("Audit: forged lastMessage* without a real message doc cannot push", async 
   );
   assert.equal(ok.status, 200);
   assert.equal(
-    real.captured.fcm[0].body.message.notification.body,
+    real.captured.fcm[0].body.message.data.body,
     "Asal message Firestore se"
   );
   // Rewriting lastMessageAt does not mint a new dedupe key.

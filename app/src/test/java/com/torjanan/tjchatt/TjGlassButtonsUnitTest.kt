@@ -3,9 +3,12 @@ package com.torjanan.tjchatt
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.gradient
 import com.torjanan.tjchatt.ui.components.tjGlassFillAlpha
+import com.torjanan.tjchatt.ui.theme.DustyRose
+import com.torjanan.tjchatt.ui.theme.GoldSoft
+import com.torjanan.tjchatt.ui.theme.GoldWarm
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.VioletNeon
+import com.torjanan.tjchatt.ui.theme.RosePrimary
+import com.torjanan.tjchatt.ui.theme.RoseSoft
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +20,9 @@ class TjGlassButtonsUnitTest {
         TjGlassTone.entries.forEach { tone ->
             assertTrue("$tone gradient", tone.gradient().size >= 2)
         }
-        assertEquals(listOf(VioletNeon, RoyalPurple), TjGlassTone.PRIMARY.gradient().take(2))
+        // Creamy rose/gold glass, no violet/blue primary or neutral.
+        assertEquals(listOf(RoseSoft, RosePrimary, GoldSoft), TjGlassTone.PRIMARY.gradient())
+        assertEquals(listOf(GoldWarm, DustyRose), TjGlassTone.NEUTRAL.gradient())
         assertTrue(TjGlassTone.DANGER.gradient().contains(LiveCrimson))
     }
 

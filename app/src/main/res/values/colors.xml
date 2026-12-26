@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="tj_notification_emerald">#FF0A6836</color>
+    <color name="tj_cream">#FFFFF6E8</color>
 </resources>

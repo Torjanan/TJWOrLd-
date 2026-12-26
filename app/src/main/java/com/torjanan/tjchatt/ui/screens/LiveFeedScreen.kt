@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -113,7 +114,7 @@ fun LiveFeedScreen(
                     Icon(
                         imageVector = if (searchVisible) Icons.Default.Close else Icons.Default.Search,
                         contentDescription = "Search LIVE streams",
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
                 Spacer(modifier = Modifier.width(4.dp))

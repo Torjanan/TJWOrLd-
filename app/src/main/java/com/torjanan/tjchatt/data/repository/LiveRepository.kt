@@ -43,8 +43,17 @@ import java.util.UUID
  */
 class LiveRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val socialRepository: SocialRepository = SocialRepository(db, auth)
 ) {
+    /**
+     * Server-confirmed own profile for identity-locked LIVE creates
+     * (stream, comment, viewer, guest request, replay post). The client
+     * fallback profile must never be used for those writes.
+     */
+    suspend fun requireServerProfile(): Result<PublicProfile> =
+        socialRepository.requireServerProfile()
+
     private fun requireUserId(): String =
         auth.currentUser?.uid
             ?: throw IllegalStateException("Please sign in with Google before using LIVE.")
@@ -71,22 +80,65 @@ class LiveRepository(
             }
         }
 
+    /**
+     * Currently-live public streams only: status is filtered on the
+     * SERVER, so ended streams never eat the limit(50) window and hide
+     * a live stream. Needs visibility+status+createdAt index.
+     */
     fun observePublicLiveStreams(uid: String): Flow<List<LiveStream>> = flow {
         val path = "live_streams"
         emitAll(
             db.collection("live_streams")
                 .whereEqualTo("visibility", "public")
+                .whereEqualTo("status", "live")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(50)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(LiveStream::class.java)
                         .sortedWith(
-                            compareBy<LiveStream> { if (it.status == "live") 0 else 1 }
-                                .thenByDescending { it.viewerCount }
+                            compareByDescending<LiveStream> { it.viewerCount }
                                 .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
                         )
                 }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    /**
+     * Recent ended public streams (replays), queried separately from the
+     * live list. Same visibility+status+createdAt index.
+     */
+    fun observeEndedLiveStreams(uid: String): Flow<List<LiveStream>> = flow {
+        val path = "live_streams"
+        emitAll(
+            db.collection("live_streams")
+                .whereEqualTo("visibility", "public")
+                .whereEqualTo("status", "ended")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(8)
+                .snapshots()
+                .map { snapshot -> snapshot.toObjectsSafe(LiveStream::class.java) }
+                .logAndRethrow(uid, path)
+        )
+    }
+
+    /**
+     * One host's public streams, newest first (profile screen: active
+     * LIVE badge + recent streams). Server query by hostId instead of
+     * filtering the global live list. Needs hostId+visibility+createdAt
+     * index.
+     */
+    fun observeAuthorLiveStreams(uid: String, hostId: String): Flow<List<LiveStream>> = flow {
+        val path = "live_streams"
+        emitAll(
+            db.collection("live_streams")
+                .whereEqualTo("hostId", hostId)
+                .whereEqualTo("visibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(50)
+                .snapshots()
+                .map { snapshot -> snapshot.toObjectsSafe(LiveStream::class.java) }
                 .logAndRethrow(uid, path)
         )
     }
@@ -190,10 +242,13 @@ class LiveRepository(
         val path = "live_streams/$streamId"
         return try {
             val uid = requireUserId()
-            val cleanTitle = title.trim().ifBlank { "${host.displayName.ifBlank { "TJ Creator" }} LIVE" }.take(100)
+            // Identity gate: rules lock host name/handle/avatar to the
+            // server profile, never the client fallback profile.
+            val serverHost = socialRepository.requireServerProfile().getOrThrow()
+            val cleanTitle = title.trim().ifBlank { "${serverHost.displayName.ifBlank { "TJ Creator" }} LIVE" }.take(100)
             val cleanCategory = category.trim().ifBlank { "Chat" }.take(32)
-            val hostName = host.displayName.ifBlank { "TJ User" }.take(60)
-            val hostHandle = host.handle.ifBlank { "@user" }.take(32)
+            val hostName = serverHost.displayName.ifBlank { "TJ User" }.take(60)
+            val hostHandle = serverHost.handle.ifBlank { "@user" }.take(32)
 
             val payload = mutableMapOf<String, Any>(
                 "hostId" to uid,
@@ -223,8 +278,8 @@ class LiveRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (host.avatarUrl.isNotBlank()) {
-                payload["hostAvatarUrl"] = host.avatarUrl.take(1000)
+            if (serverHost.avatarUrl.isNotBlank()) {
+                payload["hostAvatarUrl"] = serverHost.avatarUrl.take(1000)
             }
             if (!coverUrl.isNullOrBlank()) {
                 require(ImageUtils.isCloudinaryImageUrl(coverUrl)) {
@@ -380,6 +435,7 @@ class LiveRepository(
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "live_streams/$streamId/viewers/$uid"
         return try {
+            val serverViewer = socialRepository.requireServerProfile().getOrThrow()
             val streamRef = db.collection("live_streams").document(streamId)
             val viewerRef = streamRef.collection("viewers").document(uid)
             db.runTransaction { tx ->
@@ -394,13 +450,13 @@ class LiveRepository(
                     "streamId" to streamId,
                     "streamVisibility" to "public",
                     "userId" to uid,
-                    "displayName" to viewer.displayName.ifBlank { "TJ Viewer" }.take(60),
-                    "handle" to viewer.handle.ifBlank { "@viewer" }.take(32),
+                    "displayName" to serverViewer.displayName.ifBlank { "TJ Viewer" }.take(60),
+                    "handle" to serverViewer.handle.ifBlank { "@viewer" }.take(32),
                     "joinedAt" to (viewerSnap.getTimestamp("joinedAt") ?: FieldValue.serverTimestamp()),
                     "lastActiveAt" to FieldValue.serverTimestamp()
                 )
-                if (viewer.avatarUrl.isNotBlank()) {
-                    viewerPayload["avatarUrl"] = viewer.avatarUrl.take(1000)
+                if (serverViewer.avatarUrl.isNotBlank()) {
+                    viewerPayload["avatarUrl"] = serverViewer.avatarUrl.take(1000)
                 }
                 tx.set(viewerRef, viewerPayload)
 
@@ -490,18 +546,19 @@ class LiveRepository(
                     throw IllegalArgumentException("Your comment contains a word blocked by host moderation.")
                 }
             }
+            val serverAuthor = socialRepository.requireServerProfile().getOrThrow()
             val payload = mutableMapOf<String, Any>(
                 "streamId" to streamId,
                 "streamVisibility" to "public",
                 "authorId" to uid,
-                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
-                "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
+                "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
                 "text" to text,
                 "commentType" to "chat",
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            if (author.avatarUrl.isNotBlank()) {
-                payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            if (serverAuthor.avatarUrl.isNotBlank()) {
+                payload["authorAvatarUrl"] = serverAuthor.avatarUrl.take(1000)
             }
             db.collection("live_streams").document(streamId)
                 .collection("comments").document(commentId)
@@ -717,20 +774,21 @@ class LiveRepository(
                     )
                 ).await()
             } else {
+                val serverRequester = socialRepository.requireServerProfile().getOrThrow()
                 val payload = mutableMapOf<String, Any>(
                     "streamId" to stream.id,
                     "streamVisibility" to "public",
                     "hostId" to stream.hostId,
                     "requesterId" to uid,
-                    "requesterName" to requester.displayName.ifBlank { "TJ Guest" }.take(60),
-                    "requesterHandle" to requester.handle.ifBlank { "@guest" }.take(32),
+                    "requesterName" to serverRequester.displayName.ifBlank { "TJ Guest" }.take(60),
+                    "requesterHandle" to serverRequester.handle.ifBlank { "@guest" }.take(32),
                     "status" to "pending",
                     "micMuted" to false,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                if (requester.avatarUrl.isNotBlank()) {
-                    payload["requesterAvatarUrl"] = requester.avatarUrl.take(1000)
+                if (serverRequester.avatarUrl.isNotBlank()) {
+                    payload["requesterAvatarUrl"] = serverRequester.avatarUrl.take(1000)
                 }
                 docRef.set(payload).await()
             }
@@ -930,14 +988,15 @@ class LiveRepository(
         val postPath = "posts/$postId"
         return try {
             val uid = requireUserId()
+            val serverAuthor = socialRepository.requireServerProfile().getOrThrow()
             val summaryText = caption.trim().ifBlank {
                 "LIVE Replay: ${stream.title} • ${LiveModerationUtils.formatCompactCount(stream.peakViewerCount)} peak viewers, ${LiveModerationUtils.formatCompactCount(stream.likesCount)} likes"
             }.take(2000)
 
             val postPayload = mutableMapOf<String, Any>(
                 "authorId" to uid,
-                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
-                "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
+                "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
                 "content" to summaryText,
                 "visibility" to "public",
                 "likesCount" to 0L,
@@ -947,8 +1006,8 @@ class LiveRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (author.avatarUrl.isNotBlank()) {
-                postPayload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            if (serverAuthor.avatarUrl.isNotBlank()) {
+                postPayload["authorAvatarUrl"] = serverAuthor.avatarUrl.take(1000)
             }
             // Replay cover: reuse the Cloudinary URL; a legacy base64 cover
             // is re-uploaded once so the replay post never copies base64.

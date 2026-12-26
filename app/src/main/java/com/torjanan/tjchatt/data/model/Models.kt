@@ -289,6 +289,10 @@ data class AppNotification(
     val title: String = "",
     val body: String = "",
     val targetId: String = "",
+    // Real event behind the notification (message/comment/friendship id);
+    // with type+senderId it forms the one canonical notification dedup key
+    // shared by FCM, the realtime listener and the in-app stream.
+    val eventId: String = "",
     val read: Boolean = false,
     @ServerTimestamp val createdAt: Timestamp? = null
 )

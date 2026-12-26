@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.CallEnd
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -419,7 +420,7 @@ internal fun AiLiveWorkspace(
                     Icon(
                         imageVector = if (liveActive || liveConnecting) Icons.Filled.CallEnd else Icons.Filled.Mic,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = LocalContentColor.current,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -429,7 +430,7 @@ internal fun AiLiveWorkspace(
                             liveConnecting -> "Cancel Connection"
                             else -> "Start Live Voice ($selectedVoice)"
                         },
-                        color = Color.White,
+                        color = LocalContentColor.current,
                         fontWeight = FontWeight.Bold
                     )
                 }

@@ -13,7 +13,10 @@ import kotlinx.coroutines.flow.map
 private val Context.tjDataStore by preferencesDataStore(name = "tj_chatt_prefs")
 
 data class LocalAppPreferences(
-    val darkMode: Boolean = true,
+    // Creamy light is the default everywhere (matches the server-side
+    // PrivateAccount default false). A stored user choice always wins;
+    // only the no-choice default changed, so no flash between the two.
+    val darkMode: Boolean = false,
     val notificationsEnabled: Boolean = true,
     val language: String = "English",
     val turnRelayOnlyTest: Boolean = false,
@@ -37,14 +40,14 @@ class PreferencesManager(private val context: Context) {
 
     val preferences: Flow<LocalAppPreferences> = context.tjDataStore.data.map { prefs ->
         LocalAppPreferences(
-            darkMode = true,
+            darkMode = false,
             language = prefs[defaultLanguageKey] ?: "English"
         )
     }
 
     fun preferencesFor(uid: String): Flow<LocalAppPreferences> = context.tjDataStore.data.map { prefs ->
         LocalAppPreferences(
-            darkMode = prefs[darkModeKey(uid)] ?: true,
+            darkMode = prefs[darkModeKey(uid)] ?: false,
             notificationsEnabled = prefs[notificationsKey(uid)] ?: true,
             language = prefs[languageKey(uid)] ?: "English",
             turnRelayOnlyTest = prefs[turnRelayOnlyKey(uid)] ?: false,

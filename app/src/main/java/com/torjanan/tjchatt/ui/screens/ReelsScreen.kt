@@ -77,6 +77,7 @@ import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.CircularProgressIndicator
@@ -139,6 +140,7 @@ import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.core.AudioNotePlayer
+import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
@@ -150,6 +152,9 @@ import com.torjanan.tjchatt.data.model.ReelComment
 import com.torjanan.tjchatt.data.model.ReelItem
 import com.torjanan.tjchatt.data.repository.ReelsRepository
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
+import com.torjanan.tjchatt.ui.components.TjDownloadMenuItem
+import com.torjanan.tjchatt.ui.components.TjDownloadRequest
+import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.FlowerReactionIcon
 import com.torjanan.tjchatt.ui.components.HeartReactionButton
 import com.torjanan.tjchatt.ui.components.UserAvatar
@@ -791,6 +796,7 @@ private fun ReelPagerPage(
     onAuthorClick: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val downloadMedia = rememberTjMediaDownloader()
     var captionExpanded by remember(reel.id) { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
@@ -1094,7 +1100,7 @@ private fun ReelPagerPage(
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = "More Reel options",
-                        tint = Color.White,
+                        tint = LocalContentColor.current,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -1102,6 +1108,19 @@ private fun ReelPagerPage(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false }
                 ) {
+                    if (reel.videoUrl.isNotBlank()) {
+                        TjDownloadMenuItem(label = "Download Reel") {
+                            menuExpanded = false
+                            downloadMedia(
+                                TjDownloadRequest(
+                                    url = reel.videoUrl,
+                                    base64 = null,
+                                    kind = TjDownloadKind.VIDEO,
+                                    suggestedName = "TJCHATT_${resolvedName}_reel"
+                                )
+                            )
+                        }
+                    }
                     DropdownMenuItem(
                         text = { Text(if (zoomToFill) "Fit to Screen" else "Fill Screen") },
                         leadingIcon = {

@@ -13,11 +13,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 private val LightColorScheme = lightColorScheme(
-    primary = VioletOnLight,
+    primary = RoseDeep, // white text 5.49:1
     onPrimary = Color.White,
     primaryContainer = CreamDeep,
-    onPrimaryContainer = VioletDeep,
-    secondary = FriendsIndigoOnLight,
+    onPrimaryContainer = Color(0xFF4A2432),
+    secondary = GoldDeep, // white text 5.39:1
     onSecondary = Color.White,
     secondaryContainer = LightSurfaceVariant,
     onSecondaryContainer = LightOnSurface,
@@ -38,16 +38,16 @@ private val LightColorScheme = lightColorScheme(
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = VioletNeon,
-    onPrimary = UniverseVoid,
-    primaryContainer = Color(0xFF3A2C4E),
+    primary = RoseSoft,
+    onPrimary = Color(0xFF33151F), // 9.93:1 on RoseSoft
+    primaryContainer = Color(0xFF4A2C36),
     onPrimaryContainer = CreamOnDark,
-    secondary = SkyCyan,
-    onSecondary = UniverseVoid,
+    secondary = GoldSoft,
+    onSecondary = Color(0xFF33151F), // 9.93:1 on GoldSoft
     secondaryContainer = DarkSurfaceVariant,
     onSecondaryContainer = DarkOnSurface,
-    tertiary = MagentaGlow,
-    onTertiary = UniverseVoid, // 6.03:1 (white was 3.35:1)
+    tertiary = RosePrimary,
+    onTertiary = Color(0xFF33151F),
     tertiaryContainer = Color(0xFF4A3520),
     onTertiaryContainer = CreamOnDark,
     background = DarkBackground,

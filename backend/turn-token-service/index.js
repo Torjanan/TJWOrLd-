@@ -45,7 +45,12 @@
  *   never blocking the route) that deletes one rotating collection's docs
  *   whose expireAt has passed, oldest first, in a bounded batch. Without a
  *   usable service account the sweep is silently skipped.
- * - Sends FCM push (POST /push/send) with fixed server-side templates. The recipient's
+ * - Sends DATA-ONLY high-priority FCM push (POST /push/send) with fixed
+ *   server-side templates in the data payload: no FCM notification payload,
+ *   so the Android app itself displays every push (grouping,
+ *   MessagingStyle, Reply/Mark-as-read, open-chat suppression, one
+ *   canonical dedup key) identically in foreground, background and
+ *   killed-app states. The recipient's
  *   FCM tokens are read from Firestore (users/<uid>/fcm_tokens) with a Google service
  *   account (FIREBASE_SERVICE_ACCOUNT_JSON Worker Secret only) — client-supplied tokens,
  *   titles, bodies, previews, and sender names are never trusted. The real event behind
@@ -1543,6 +1548,29 @@ class PushConfigError extends Error {
   }
 }
 
+// Sender avatar for the notification large icon: only the CDNs TJ CHATT
+// media lives on (Cloudinary delivery + Google profile photos), https
+// only — anything else in the profile field is dropped, never fetched.
+function sanitizePushAvatarUrl(value) {
+  if (typeof value !== "string") return "";
+  const clean = value.trim();
+  if (clean.length < 9 || clean.length > 2048 || /\s/.test(clean)) return "";
+  let parsed;
+  try {
+    parsed = new URL(clean);
+  } catch {
+    return "";
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) return "";
+  if (parsed.port && parsed.port !== "443") return "";
+  const host = parsed.hostname.toLowerCase();
+  const allowed =
+    host === "res.cloudinary.com" ||
+    host === "googleusercontent.com" ||
+    host.endsWith(".googleusercontent.com");
+  return allowed ? clean : "";
+}
+
 function sanitizePushText(value, maxChars) {
   if (typeof value !== "string") return "";
   return value
@@ -2033,6 +2061,13 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       // One push per real message doc per recipient: rewriting
       // lastMessageAt cannot mint a fresh dedupe key.
       dedupeKey: `message:${best.id}:${recipientUid}:${best.message.id}`,
+      // Canonical on-device dedup key: identical to the in-app
+      // notification doc id (n_message_<messageId>) so FCM, the realtime
+      // listener and the in-app stream can never double-alert.
+      clientDedupKey: `n_message_${best.message.id}`,
+      eventId: best.message.id,
+      conversationTitle: sanitizePushText(best.fields.title, 80),
+      isGroup: best.fields.groupChat === true,
     };
   }
 
@@ -2052,6 +2087,8 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
         allowed,
         callType: call?.callType === "video" ? "video" : "voice",
         dedupeKey: allowed ? `call:${req.callId}:${recipientUid}` : null,
+        clientDedupKey: `n_call_${req.callId}`,
+        eventId: req.callId,
       };
     }
     // No callId from client: find the currently ringing call sender->recipient.
@@ -2072,6 +2109,8 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       allowed: true,
       callType: fresh.fields.callType === "video" ? "video" : "voice",
       dedupeKey: `call:${req.callId}:${recipientUid}`,
+      clientDedupKey: `n_call_${req.callId}`,
+      eventId: req.callId,
     };
   }
 
@@ -2093,6 +2132,8 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
         return {
           allowed,
           dedupeKey: allowed ? `friend_request:${id}:${eventAt || "pending"}` : null,
+          clientDedupKey: `n_friend_request_${[senderUid, recipientUid].sort().join("_")}`,
+          eventId: [senderUid, recipientUid].sort().join("_"),
         };
       }
       const allowed =
@@ -2103,6 +2144,8 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       return {
         allowed,
         dedupeKey: allowed ? `friend_accepted:${id}:${eventAt || "accepted"}` : null,
+        clientDedupKey: `n_friend_accepted_${[senderUid, recipientUid].sort().join("_")}`,
+        eventId: [senderUid, recipientUid].sort().join("_"),
       };
     }
     return { allowed: false };
@@ -2120,6 +2163,8 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       dedupeKey: allowed
         ? `follow:${senderUid}:${recipientUid}:${doc.createdAt || "follow"}`
         : null,
+      clientDedupKey: `evt_follow_${senderUid}_${recipientUid}`,
+      eventId: `${senderUid}_${recipientUid}`,
     };
   }
 
@@ -2176,6 +2221,8 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
     return {
       allowed,
       dedupeKey: allowed ? `live:${streamId}:${recipientUid}` : null,
+      clientDedupKey: `evt_live_${streamId}_${recipientUid}`,
+      eventId: streamId,
     };
   }
 
@@ -2231,6 +2278,10 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       // switching hearts back and forth) cannot mint repeat pushes for
       // the same item. First reaction push per item wins.
       dedupeKey: `reaction:${senderUid}:${recipientUid}:${best.kind}:${best.itemId}`,
+      clientDedupKey: `n_${
+        { post: "like", video: "video_like", reel: "reel_like" }[best.kind]
+      }_${best.itemId}_${senderUid}`,
+      eventId: best.itemId,
     };
   }
 
@@ -2276,6 +2327,8 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
       return {
         allowed: true,
         dedupeKey: `comment:${senderUid}:${recipientUid}:${commentId}`,
+        clientDedupKey: `n_${fields.type}_${commentId}`,
+        eventId: commentId,
       };
     }
     return { allowed: false };
@@ -2300,7 +2353,7 @@ async function recipientPushGate(ctx, recipientUid, senderUid) {
 
 // Sends to the recipient's Firestore-registered devices only.
 // Returns { sent, failed, devices } (devices = usable token count).
-async function deliverPushToRecipient(ctx, recipientUid, template, data, type) {
+async function deliverPushToRecipient(ctx, recipientUid, data, type) {
   const tokenDocs = await firestoreListDocs(ctx, `users/${recipientUid}/fcm_tokens`, 20);
   const devices = tokenDocs
     .filter(
@@ -2317,7 +2370,7 @@ async function deliverPushToRecipient(ctx, recipientUid, template, data, type) {
   let sent = 0;
   let failed = 0;
   for (const device of devices) {
-    const result = await sendFcmMessage(ctx, device.fields.token, template, data, type);
+    const result = await sendFcmMessage(ctx, device.fields.token, data, type);
     if (result.ok) {
       sent += 1;
     } else {
@@ -2330,13 +2383,20 @@ async function deliverPushToRecipient(ctx, recipientUid, template, data, type) {
   return { sent, failed, devices: devices.length };
 }
 
-async function sendFcmMessage(ctx, deviceToken, notification, data, type) {
-  const collapseKey =
-    type === "call"
-      ? `call_${data.callId}`
-      : type === "message"
-        ? `msg_${data.conversationId}`
-        : `${type}_${data.senderId}`;
+// DATA-ONLY high-priority FCM: deliberately NO notification payload, so
+// Android never displays the push itself — TjMessagingService renders it
+// (grouping, MessagingStyle, Reply/Mark-as-read, open-chat suppression,
+// canonical dedup) in foreground, background and killed-app states alike.
+// Collapse key only for calls (a stale ring must not queue up); messages
+// are never collapsed, so every message arrives and groups on-device.
+async function sendFcmMessage(ctx, deviceToken, data, type) {
+  const android = {
+    priority: "HIGH",
+    ttl: type === "call" ? "60s" : "86400s",
+  };
+  if (type === "call" && data.callId) {
+    android.collapse_key = `call_${data.callId}`.slice(0, 64);
+  }
   const res = await fetchWithTimeout(
     ctx.fetchFn,
     `${FCM_API_BASE}/projects/${encodeURIComponent(ctx.projectId)}/messages:send`,
@@ -2349,13 +2409,8 @@ async function sendFcmMessage(ctx, deviceToken, notification, data, type) {
       body: JSON.stringify({
         message: {
           token: deviceToken,
-          notification,
           data,
-          android: {
-            priority: type === "call" || type === "message" ? "HIGH" : "NORMAL",
-            ttl: type === "call" ? "60s" : "86400s",
-            collapse_key: collapseKey.slice(0, 64),
-          },
+          android,
         },
       }),
     },
@@ -3742,10 +3797,18 @@ export function createWorkerHandler({
           body: template.body,
           senderId: decoded.uid,
           senderName,
+          senderAvatarUrl: sanitizePushAvatarUrl(senderProfile?.avatarUrl),
           targetId: req.targetId || req.conversationId || req.callId || decoded.uid,
           conversationId: req.conversationId || "",
+          conversationTitle: event.conversationTitle || "",
+          isGroup: event.isGroup ? "true" : "false",
           callId: req.callId || "",
           callType: event.callType || "",
+          // One canonical dedup key per real event, shared with the
+          // in-app notification doc id — see verifyPushEvent.
+          dedupKey: event.clientDedupKey || "",
+          eventId: event.eventId || "",
+          sentAt: String(Date.now()),
         };
 
         if (isLiveFanout) {
@@ -3791,8 +3854,12 @@ export function createWorkerHandler({
               result = await deliverPushToRecipient(
                 ctx,
                 followerUid,
-                template,
-                { ...baseData, recipientId: followerUid },
+                {
+                  ...baseData,
+                  recipientId: followerUid,
+                  dedupKey: `evt_live_${req.targetId}_${followerUid}`,
+                  eventId: req.targetId || "",
+                },
                 req.type
               );
             } catch (err) {
@@ -3845,7 +3912,6 @@ export function createWorkerHandler({
           result = await deliverPushToRecipient(
             ctx,
             req.recipientUid,
-            template,
             { ...baseData, recipientId: req.recipientUid },
             req.type
           );

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Card
@@ -109,6 +110,7 @@ import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
+import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
@@ -116,6 +118,9 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
+import com.torjanan.tjchatt.ui.components.TjDownloadMenuItem
+import com.torjanan.tjchatt.ui.components.TjDownloadRequest
+import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.HeartReactionButton
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
@@ -148,8 +153,10 @@ fun VideoFeedCard(
     onShareClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onAuthorClick: () -> Unit = {},
-    onBlockAuthorClick: (() -> Unit)? = null
+    onBlockAuthorClick: (() -> Unit)? = null,
+    canDownloadMedia: Boolean = true
 ) {
+    val downloadMedia = rememberTjMediaDownloader()
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
@@ -209,7 +216,8 @@ fun VideoFeedCard(
                         )
                     }
                 }
-                if (isOwnVideo || onBlockAuthorClick != null) {
+                val hasDownloadableVideo = canDownloadMedia && video.videoUrl.isNotBlank()
+                if (isOwnVideo || onBlockAuthorClick != null || hasDownloadableVideo) {
                     Box {
                         TjGlassIconButton(
                             onClick = { menuExpanded = true },
@@ -225,6 +233,19 @@ fun VideoFeedCard(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
+                            if (hasDownloadableVideo) {
+                                TjDownloadMenuItem(label = "Download Video") {
+                                    menuExpanded = false
+                                    downloadMedia(
+                                        TjDownloadRequest(
+                                            url = video.videoUrl,
+                                            base64 = null,
+                                            kind = TjDownloadKind.VIDEO,
+                                            suggestedName = "TJCHATT_${resolvedName}_video"
+                                        )
+                                    )
+                                }
+                            }
                             if (isOwnVideo) {
                                 DropdownMenuItem(
                                     text = { Text("Delete Video", color = CallDeclineRed) },
@@ -771,7 +792,7 @@ fun FullScreenVideoPlayerDialog(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close full-screen player",
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
             }
@@ -938,7 +959,7 @@ fun FullScreenMediaVideoDialog(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close video",
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
             }

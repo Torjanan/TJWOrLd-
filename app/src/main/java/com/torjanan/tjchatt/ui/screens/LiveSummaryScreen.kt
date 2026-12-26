@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -234,7 +235,7 @@ fun LiveSummaryScreen(
                                             .testTag("save_replay_feed_button")
                                     ) {
                                         if (isSaving) {
-                                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                                            CircularProgressIndicator(color = LocalContentColor.current, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                                         } else {
                                             Icon(
                                                 imageVector = if (alreadySaved) Icons.Default.CheckCircle else Icons.Default.AutoAwesome,

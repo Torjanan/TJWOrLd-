@@ -64,6 +64,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -175,6 +176,9 @@ import com.torjanan.tjchatt.ui.theme.GoldenAmber
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.NeonCyan
 import com.torjanan.tjchatt.ui.theme.ProfileIndigo
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RosePrimary
+import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
@@ -254,9 +258,12 @@ fun TjChattRoot(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val localPrefs by preferencesManager.preferences.collectAsStateWithLifecycle(
-        initialValue = LocalAppPreferences()
+    // Null until DataStore emits: creamy splash holds meanwhile, so a stored
+    // dark choice never flashes light and the creamy default never flashes dark.
+    val localPrefsLoaded by preferencesManager.preferences.collectAsStateWithLifecycle(
+        initialValue = null
     )
+    val localPrefs = localPrefsLoaded ?: LocalAppPreferences()
     var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
     var splashComplete by remember { mutableStateOf(false) }
 
@@ -283,7 +290,7 @@ fun TjChattRoot(
 
     CompositionLocalProvider(LocalAppStrings provides stringsForLanguage(localPrefs.language)) {
         TJChattTheme(darkTheme = localPrefs.darkMode) {
-            if (!splashComplete) {
+            if (!splashComplete || localPrefsLoaded == null) {
                 SplashScreen(onSkip = { splashComplete = true })
             } else {
                 val user = currentUser
@@ -336,9 +343,10 @@ private fun AuthenticatedTjShell(
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val accountPrefs by preferencesManager.preferencesFor(currentUserId).collectAsStateWithLifecycle(
-        initialValue = LocalAppPreferences()
+    val accountPrefsLoaded by preferencesManager.preferencesFor(currentUserId).collectAsStateWithLifecycle(
+        initialValue = null
     )
+    val accountPrefs = accountPrefsLoaded ?: LocalAppPreferences()
     val isWideScreen = LocalConfiguration.current.screenWidthDp >= 600
 
     val mainViewModel: MainViewModel = viewModel(
@@ -369,6 +377,7 @@ private fun AuthenticatedTjShell(
                     chatAndCallRepository = chatRepo,
                     videoFeedRepository = videoRepo,
                     reelsRepository = reelsRepo,
+                    liveRepository = LiveRepository(db, socialRepository = socialRepo),
                     preferencesManager = preferencesManager,
                     currentUserId = currentUserId
                 )
@@ -426,6 +435,7 @@ private fun AuthenticatedTjShell(
     val activeVideoCommentsState by mainViewModel.activeVideoCommentsState.collectAsStateWithLifecycle()
     val videoUploadState by mainViewModel.videoUploadState.collectAsStateWithLifecycle()
     val reelsState by mainViewModel.reelsState.collectAsStateWithLifecycle()
+    val profileContentState by mainViewModel.profileContentState.collectAsStateWithLifecycle()
     val likedReelIdsState by mainViewModel.likedReelIdsState.collectAsStateWithLifecycle()
     val activeReelCommentsState by mainViewModel.activeReelCommentsState.collectAsStateWithLifecycle()
     val reelUploadState by mainViewModel.reelUploadState.collectAsStateWithLifecycle()
@@ -624,6 +634,7 @@ private fun AuthenticatedTjShell(
         TjNotificationHelper.ensureChannels(appContext)
         hasNotificationPermission = TjNotificationHelper.canPostNotifications(appContext)
         if (
+            accountPrefsLoaded != null &&
             accountPrefs.notificationsEnabled &&
             !notifPermissionRequested &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -671,22 +682,38 @@ private fun AuthenticatedTjShell(
         }
     }
 
-    // In-app snackbar + OS notification banner when a new unread notification arrives while app is open
-    var lastAlertedNotifId by remember { mutableStateOf<String?>(null) }
+    // In-app snackbar + OS notification banner when new unread
+    // notifications arrive while the app is open. Every fresh event is
+    // handed to the helper (its canonical dedup key prevents doubles
+    // with FCM / the realtime listener, and open-chat suppression stops
+    // alerts for the chat on screen); the snackbar shows only the
+    // newest one and never for the open chat.
+    val alertedNotifIds = remember { mutableSetOf<String>() }
     var notificationsPrimed by remember { mutableStateOf(false) }
     LaunchedEffect(notifications, accountPrefs.notificationsEnabled) {
-        val newestUnread = notifications.firstOrNull { !it.read }
         if (!notificationsPrimed) {
             notificationsPrimed = true
-            lastAlertedNotifId = newestUnread?.id
-        } else if (
-            accountPrefs.notificationsEnabled &&
-            newestUnread != null &&
-            newestUnread.id != lastAlertedNotifId
-        ) {
-            lastAlertedNotifId = newestUnread.id
-            TjNotificationHelper.showActivityNotification(appContext, newestUnread)
-            snackbarHostState.showSnackbar("${newestUnread.title}: ${newestUnread.body}")
+            notifications.forEach { if (it.id.isNotBlank()) alertedNotifIds.add(it.id) }
+        } else {
+            val fresh = notifications
+                .filter { !it.read && it.id.isNotBlank() && it.id !in alertedNotifIds }
+                .sortedBy { it.createdAt?.toDate()?.time ?: 0L }
+            notifications.forEach { if (it.id.isNotBlank()) alertedNotifIds.add(it.id) }
+            if (alertedNotifIds.size > 300) {
+                val keep = notifications.map { it.id }.toSet()
+                alertedNotifIds.retainAll(keep)
+            }
+            if (accountPrefs.notificationsEnabled && fresh.isNotEmpty()) {
+                fresh.forEach { notif ->
+                    TjNotificationHelper.showActivityNotification(appContext, notif)
+                }
+                val newest = fresh.last()
+                val isOpenChatMessage = newest.type == "message" &&
+                    TjNotificationHelper.isConversationOpenInForeground(newest.targetId)
+                if (!isOpenChatMessage) {
+                    snackbarHostState.showSnackbar("${newest.title}: ${newest.body}")
+                }
+            }
         }
     }
 
@@ -729,6 +756,8 @@ private fun AuthenticatedTjShell(
         if (cleanId.isNotBlank()) {
             mainViewModel.selectConversation(cleanId)
             mainViewModel.markConversationNotificationsRead(cleanId)
+            // Opening the chat clears its tray notification + summary.
+            TjNotificationHelper.cancelConversationNotification(appContext, cleanId)
             navController.navigate(TjRoutes.chatDetail(cleanId)) { launchSingleTop = true }
         }
     }
@@ -861,6 +890,22 @@ private fun AuthenticatedTjShell(
     val currentRoute = navBackStackEntry?.destination?.route
     val showPrimaryNav = currentRoute in primaryTabs.map { it.route }
 
+    if (accountPrefsLoaded == null) {
+        // Creamy holding screen until the stored theme choice loads: the
+        // shell never paints in the wrong mode first (startup flash fix).
+        TJChattTheme(darkTheme = false) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = RosePrimary)
+            }
+        }
+        return
+    }
+
     CompositionLocalProvider(LocalAppStrings provides stringsForLanguage(accountPrefs.language)) {
         TJChattTheme(darkTheme = accountPrefs.darkMode) {
             val strings = LocalAppStrings.current
@@ -869,7 +914,7 @@ private fun AuthenticatedTjShell(
         Row(modifier = Modifier.fillMaxSize()) {
             if (isWideScreen && showPrimaryNav) {
                 NavigationRail(
-                    containerColor = if (accountPrefs.darkMode) Color(0xCC090E1E) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    containerColor = if (accountPrefs.darkMode) Color(0xCC2B1A20) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                     header = {
                         TjGlassIconButton(
                             icon = Icons.Filled.Add,
@@ -1024,19 +1069,19 @@ private fun AuthenticatedTjShell(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(32.dp),
-                                color = if (isDarkTheme) Color(0xE6141126) else Color(0xF2FFFFFF),
+                                color = if (isDarkTheme) Color(0xE62E1D24) else Color(0xF2FFFBF2),
                                 border = BorderStroke(
                                     width = 0.95.dp,
                                     brush = Brush.verticalGradient(
                                         if (isDarkTheme) {
                                             listOf(
                                                 SpecularWhiteHigh,
-                                                VioletNeon.copy(alpha = 0.35f),
+                                                RoseSoft.copy(alpha = 0.35f),
                                                 SpecularWhiteLow
                                             )
                                         } else {
                                             listOf(
-                                                Color.White,
+                                                RoseSoft.copy(alpha = 0.65f),
                                                 MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                                             )
                                         }
@@ -1089,9 +1134,9 @@ private fun AuthenticatedTjShell(
                                                 .background(
                                                     Brush.linearGradient(
                                                         listOf(
-                                                            VioletNeon,
-                                                            RoyalPurple,
-                                                            CosmicPink
+                                                            RosePrimary,
+                                                            RoseDeep,
+                                                            Color(0xFFA62B52)
                                                         )
                                                     )
                                                 )
@@ -1366,7 +1411,11 @@ private fun AuthenticatedTjShell(
                                 onCreateGroup = { title, memberIds ->
                                     mainViewModel.createGroupChat(title, memberIds, openChatById)
                                 },
-                                onMarkAllNotificationsRead = { mainViewModel.markAllNotificationsRead(it) },
+                                onMarkAllNotificationsRead = {
+                                    mainViewModel.markAllNotificationsRead(it)
+                                    TjNotificationHelper.cancelSocialNotifications(appContext)
+                                    TjNotificationHelper.cancelAllMessageNotifications(appContext)
+                                },
                                 onNotificationClick = handleNotificationClick,
                                 onRefresh = { mainViewModel.refreshDirectory() },
                                 onLoadMoreConversations = { mainViewModel.loadMoreConversations() }
@@ -1393,7 +1442,11 @@ private fun AuthenticatedTjShell(
                                 onCreateGroup = { title, memberIds ->
                                     mainViewModel.createGroupChat(title, memberIds, openChatById)
                                 },
-                                onMarkAllNotificationsRead = { mainViewModel.markAllNotificationsRead(it) },
+                                onMarkAllNotificationsRead = {
+                                    mainViewModel.markAllNotificationsRead(it)
+                                    TjNotificationHelper.cancelSocialNotifications(appContext)
+                                    TjNotificationHelper.cancelAllMessageNotifications(appContext)
+                                },
                                 onNotificationClick = handleNotificationClick,
                                 onRefresh = { mainViewModel.refreshDirectory() },
                                 onLoadMoreConversations = { mainViewModel.loadMoreConversations() }
@@ -1461,21 +1514,49 @@ private fun AuthenticatedTjShell(
                         }
 
                         composable(TjRoutes.PROFILE) {
-                            val myPosts = remember(rawPosts, currentUserId) {
-                                rawPosts.filter { it.authorId == currentUserId }
+                            // Author server queries (authorId/hostId), merged
+                            // with any global-feed copies so the profile is
+                            // never limited to the feed's first page and
+                            // still shows instantly while queries load.
+                            LaunchedEffect(currentUserId) {
+                                mainViewModel.loadProfileContent(currentUserId)
                             }
-                            val myVideos = remember(rawVideos, currentUserId) {
-                                rawVideos.filter { it.authorId == currentUserId }
+                            DisposableEffect(currentUserId) {
+                                onDispose { mainViewModel.clearProfileContent(currentUserId) }
                             }
-                            val myReels = remember(visibleReels, currentUserId) {
-                                visibleReels.filter { it.authorId == currentUserId }
+                            val authorContent = (profileContentState as? UiState.Success)
+                                ?.data?.takeIf { it.authorUid == currentUserId }
+                            val myPosts = remember(rawPosts, authorContent, currentUserId) {
+                                (authorContent?.posts.orEmpty() +
+                                    rawPosts.filter { it.authorId == currentUserId })
+                                    .distinctBy { it.id }
+                                    .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) }
+                            }
+                            val myVideos = remember(rawVideos, authorContent, currentUserId) {
+                                (authorContent?.videos.orEmpty() +
+                                    rawVideos.filter { it.authorId == currentUserId })
+                                    .distinctBy { it.id }
+                                    .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) }
+                            }
+                            val myReels = remember(visibleReels, authorContent, currentUserId) {
+                                (authorContent?.reels.orEmpty() +
+                                    visibleReels.filter { it.authorId == currentUserId })
+                                    .distinctBy { it.id }
+                                    .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) }
                             }
                             val savedPosts = remember(visiblePosts, accountPrefs.savedPostIds) {
                                 visiblePosts.filter { it.id in accountPrefs.savedPostIds }
                             }
-                            val storiesCount = remember(storiesState, currentUserId) {
-                                (storiesState as? UiState.Success)?.data?.count { it.authorId == currentUserId } ?: 0
+                            val storiesCount = remember(storiesState, authorContent, currentUserId) {
+                                val globalIds = (storiesState as? UiState.Success)?.data
+                                    ?.filter { it.authorId == currentUserId }
+                                    ?.map { it.id }.orEmpty()
+                                (authorContent?.stories?.map { it.id }.orEmpty() + globalIds)
+                                    .distinct().size
                             }
+                            val myActiveLive = authorContent?.liveStreams
+                                ?.firstOrNull { it.status == "live" }
+                                ?: liveStreamsByHost[currentUserId]
                             ProfileScreen(
                                 onLoadMoreComments = { mainViewModel.loadMoreComments() },
                                 onLoadMoreVideoComments = { mainViewModel.loadMoreVideoComments() },
@@ -1534,7 +1615,7 @@ private fun AuthenticatedTjShell(
                                     }
                                 },
                                 onRefresh = { mainViewModel.refreshDirectory() },
-                                activeLiveStream = liveStreamsByHost[currentUserId],
+                                activeLiveStream = myActiveLive,
                                 onWatchLive = openLiveRoom,
                                 onGoLive = {
                                     navController.navigate(TjRoutes.GO_LIVE) { launchSingleTop = true }
@@ -1599,7 +1680,11 @@ private fun AuthenticatedTjShell(
                                 onLoadMoreNotifications = { mainViewModel.loadMoreNotifications() },
                                 notificationsState = notificationsState,
                                 onBack = { navController.popBackStack() },
-                                onMarkAllRead = { mainViewModel.markAllNotificationsRead(it) },
+                                onMarkAllRead = {
+                                    mainViewModel.markAllNotificationsRead(it)
+                                    TjNotificationHelper.cancelSocialNotifications(appContext)
+                                    TjNotificationHelper.cancelAllMessageNotifications(appContext)
+                                },
                                 onNotificationClick = handleNotificationClick,
                                 onRefresh = { mainViewModel.refreshDirectory() }
                             )
@@ -1668,6 +1753,29 @@ private fun AuthenticatedTjShell(
                             val convId = entry.arguments?.getString("conversationId").orEmpty()
                             LaunchedEffect(convId) {
                                 mainViewModel.selectConversation(convId)
+                            }
+                            // WhatsApp rule: while this chat is open it
+                            // never alerts, its tray notification is
+                            // cancelled, and arrivals mark read at once
+                            // so the badge never counts the open chat.
+                            DisposableEffect(convId) {
+                                TjNotificationHelper.setOpenConversation(convId)
+                                TjNotificationHelper.cancelConversationNotification(
+                                    appContext,
+                                    convId
+                                )
+                                onDispose {
+                                    TjNotificationHelper.setOpenConversation(null)
+                                }
+                            }
+                            LaunchedEffect(convId, notifications) {
+                                if (notifications.any {
+                                        !it.read && it.type == "message" &&
+                                            it.targetId == convId
+                                    }
+                                ) {
+                                    mainViewModel.markConversationNotificationsRead(convId)
+                                }
                             }
                             val conversation = conversations.firstOrNull { it.id == convId }
                             val partnerId = conversation?.participantUids?.firstOrNull { it != currentUserId }
@@ -1738,6 +1846,10 @@ private fun AuthenticatedTjShell(
                             LaunchedEffect(targetUid) {
                                 mainViewModel.loadFriendCount(targetUid)
                                 mainViewModel.loadPublicProfile(targetUid)
+                                mainViewModel.loadProfileContent(targetUid)
+                            }
+                            DisposableEffect(targetUid) {
+                                onDispose { mainViewModel.clearProfileContent(targetUid) }
                             }
                             val baseTargetProfile = rawProfiles.firstOrNull { it.userId == targetUid }
                                 ?: fetchedProfiles[targetUid]
@@ -1759,12 +1871,26 @@ private fun AuthenticatedTjShell(
                                     }
                                 profile.copy(friendsCount = count)
                             }
-                            val userPosts = remember(rawPosts, targetUid) {
-                                rawPosts.filter { it.authorId == targetUid }
+                            // Author server queries merged with global-feed
+                            // copies (see own profile). Blocked-user hiding
+                            // in feeds/search is unchanged.
+                            val authorContent = (profileContentState as? UiState.Success)
+                                ?.data?.takeIf { it.authorUid == targetUid }
+                            val userPosts = remember(rawPosts, authorContent, targetUid) {
+                                (authorContent?.posts.orEmpty() +
+                                    rawPosts.filter { it.authorId == targetUid })
+                                    .distinctBy { it.id }
+                                    .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) }
                             }
-                            val userVideos = remember(rawVideos, targetUid) {
-                                rawVideos.filter { it.authorId == targetUid }
+                            val userVideos = remember(rawVideos, authorContent, targetUid) {
+                                (authorContent?.videos.orEmpty() +
+                                    rawVideos.filter { it.authorId == targetUid })
+                                    .distinctBy { it.id }
+                                    .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) }
                             }
+                            val userActiveLive = authorContent?.liveStreams
+                                ?.firstOrNull { it.status == "live" }
+                                ?: liveStreamsByHost[targetUid]
                             val rel = remember(friendships, targetUid) {
                                 friendships.firstOrNull { targetUid in it.participantUids }
                             }
@@ -1810,7 +1936,7 @@ private fun AuthenticatedTjShell(
                                 onShareVideoToChat = { video, conv -> mainViewModel.shareVideoToConversation(video, conv) },
                                 onDeleteVideo = { video -> mainViewModel.deleteVideo(video) },
                                 onAuthorClick = navigateToAuthorProfile,
-                                activeLiveStream = liveStreamsByHost[targetUid],
+                                activeLiveStream = userActiveLive,
                                 isFollowing = targetUid in followingIdsState,
                                 onToggleFollow = {
                                     targetProfile?.let { prof ->
@@ -1992,7 +2118,7 @@ private fun AuthenticatedTjShell(
                                         scope = scope,
                                         onBeforeFirebaseSignOut = {
                                             TjRealtimeNotificationService.stop(appContext)
-                                            TjNotificationHelper.clearSessionNotificationState()
+                                            TjNotificationHelper.clearSessionNotificationState(appContext)
                                             try {
                                                 val token = withTimeoutOrNull(500L) {
                                                     Firebase.messaging.token.await()
@@ -2130,7 +2256,7 @@ private fun CreateUniverseBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (isDark) Color(0xF50B1124) else MaterialTheme.colorScheme.surface
+        containerColor = if (isDark) Color(0xF52E1D24) else MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -66,6 +67,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -121,6 +123,7 @@ import com.torjanan.tjchatt.core.AudioNoteRecorder
 import com.torjanan.tjchatt.core.RecordedAudioNote
 import com.torjanan.tjchatt.core.ChatVideoPayload
 import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
@@ -133,6 +136,8 @@ import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
+import com.torjanan.tjchatt.ui.components.TjDownloadRequest
+import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.OnlineSyncPill
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
@@ -150,6 +155,7 @@ import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.EmeraldTeal
 import com.torjanan.tjchatt.ui.theme.InfoBlue
 import com.torjanan.tjchatt.ui.theme.NeonCyan
+import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
@@ -242,7 +248,7 @@ fun InboxScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Mark all", color = Color.White)
+                            Text("Mark all", color = LocalContentColor.current)
                         }
                     } else {
                         OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
@@ -251,7 +257,7 @@ fun InboxScreen(
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = strings.headerSearch,
-                            tint = Color.White
+                            tint = LocalContentColor.current
                         )
                     }
                     TjGlassIconButton(
@@ -261,7 +267,7 @@ fun InboxScreen(
                         Icon(
                             imageVector = Icons.Filled.GroupAdd,
                             contentDescription = "Create Group",
-                            tint = Color.White
+                            tint = LocalContentColor.current
                         )
                     }
                 }
@@ -631,7 +637,7 @@ fun InboxScreen(
                                             border = BorderStroke(
                                                 0.9.dp,
                                                 Brush.verticalGradient(
-                                                    if (isDark) listOf(SpecularWhiteHigh, SkyCyan.copy(alpha = 0.22f), SpecularWhiteLow)
+                                                    if (isDark) listOf(SpecularWhiteHigh, RoseSoft.copy(alpha = 0.30f), SpecularWhiteLow)
                                                     else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                                                 )
                                             ),
@@ -946,6 +952,7 @@ fun ChatDetailScreen(
     var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
     var fullScreenVideoPayload by remember { mutableStateOf<Pair<ChatVideoPayload, String>?>(null) }
     var actionTargetMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    val downloadMedia = rememberTjMediaDownloader()
     var replyingToMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var forwardCandidateMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var deleteCandidateMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -1232,7 +1239,7 @@ fun ChatDetailScreen(
                     Icon(
                         imageVector = if (showSearchBar) Icons.Filled.Close else Icons.Filled.Search,
                         contentDescription = "Search messages",
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
                 if (conversation?.groupChat == true) {
@@ -1240,7 +1247,7 @@ fun ChatDetailScreen(
                         Icon(
                             imageVector = Icons.Filled.GroupAdd,
                             contentDescription = "Manage group",
-                            tint = Color.White
+                            tint = LocalContentColor.current
                         )
                     }
                 } else if (partner != null && !isSavedMessages) {
@@ -1254,7 +1261,7 @@ fun ChatDetailScreen(
                         Icon(
                             imageVector = Icons.Filled.Videocam,
                             contentDescription = "Video call",
-                            tint = Color.White
+                            tint = LocalContentColor.current
                         )
                     }
                     TjGlassIconButton(
@@ -1267,7 +1274,7 @@ fun ChatDetailScreen(
                         Icon(
                             imageVector = Icons.Filled.Call,
                             contentDescription = "Voice call",
-                            tint = Color.White
+                            tint = LocalContentColor.current
                         )
                     }
                 }
@@ -1891,6 +1898,60 @@ fun ChatDetailScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Text("Reply", style = MaterialTheme.typography.titleSmall)
                     }
+                    // Download: only media this chat already shows the
+                    // user (photo / chat video / voice note).
+                    val chatVideo = if (msg.messageType == "text" ||
+                        msg.messageType.isBlank()
+                    ) {
+                        VideoUtils.parseChatVideoText(msg.text)
+                    } else {
+                        null
+                    }
+                    val downloadRequest = when {
+                        chatVideo != null -> TjDownloadRequest(
+                            url = chatVideo.videoUrl,
+                            base64 = null,
+                            kind = TjDownloadKind.VIDEO,
+                            suggestedName = "TJCHATT_${msg.senderName}_video"
+                        )
+                        msg.photoUrl.isNotBlank() || msg.photoBase64.isNotBlank() ->
+                            TjDownloadRequest(
+                                url = msg.photoUrl,
+                                base64 = msg.photoBase64,
+                                kind = TjDownloadKind.IMAGE,
+                                suggestedName = "TJCHATT_${msg.senderName}_photo"
+                            )
+                        msg.messageType == "voice_note" &&
+                            (msg.audioUrl.isNotBlank() || msg.audioBase64.isNotBlank()) ->
+                            TjDownloadRequest(
+                                url = msg.audioUrl,
+                                base64 = msg.audioBase64,
+                                kind = TjDownloadKind.AUDIO,
+                                suggestedName = "TJCHATT_${msg.senderName}_voice"
+                            )
+                        else -> null
+                    }
+                    if (downloadRequest != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    downloadMedia(downloadRequest)
+                                    actionTargetMessage = null
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Filled.Download,
+                                contentDescription = null,
+                                tint = EmeraldPrimary
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text("Download", style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
                     if (allConversations.isNotEmpty() && msg.messageType != "voice_note") {
                         Row(
                             modifier = Modifier
@@ -2415,6 +2476,7 @@ private fun ChatMessageBubble(
     if (showFullScreenUrlPhoto) {
         FullScreenPhotoUrlDialog(
             photoUrl = message.photoUrl,
+            photoBase64 = message.photoBase64,
             title = "Photo from ${message.senderName}",
             onDismiss = { showFullScreenUrlPhoto = false }
         )

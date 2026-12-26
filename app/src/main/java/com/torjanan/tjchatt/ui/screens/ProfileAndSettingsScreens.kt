@@ -58,6 +58,7 @@ import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WifiTethering
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -233,6 +234,11 @@ fun ProfileScreen(
         myPosts.filter { it.photoUrl.isNotBlank() || it.photoBase64.isNotBlank() }
     }
     var fullScreenPhotoUrl by remember { mutableStateOf<String?>(null) }
+    var showAvatarPhoto by remember { mutableStateOf(false) }
+    val avatarBitmap = rememberBase64Bitmap(
+        profile?.avatarUrl.orEmpty(),
+        profile?.avatarBase64.orEmpty()
+    )
 
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
@@ -249,7 +255,7 @@ fun ProfileScreen(
                     Icon(
                         imageVector = Icons.Filled.Settings,
                         contentDescription = strings.headerSettings,
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
             }
@@ -327,6 +333,10 @@ fun ProfileScreen(
                                         .size(94.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surface)
+                                        .clickable(
+                                            enabled = !profile?.avatarUrl.isNullOrBlank() ||
+                                                !profile?.avatarBase64.isNullOrBlank()
+                                        ) { showAvatarPhoto = true }
                                         .padding(4.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -678,6 +688,26 @@ fun ProfileScreen(
         )
     }
 
+    if (showAvatarPhoto) {
+        val ownAvatarUrl = profile?.avatarUrl.orEmpty()
+        val ownAvatarBase64 = profile?.avatarBase64.orEmpty()
+        if (ownAvatarUrl.isBlank() && avatarBitmap != null) {
+            FullScreenPhotoDialog(
+                bitmap = avatarBitmap,
+                title = displayName,
+                downloadBase64 = ownAvatarBase64,
+                onDismiss = { showAvatarPhoto = false }
+            )
+        } else if (ownAvatarUrl.isNotBlank() || ownAvatarBase64.isNotBlank()) {
+            FullScreenPhotoUrlDialog(
+                photoUrl = ownAvatarUrl,
+                photoBase64 = ownAvatarBase64,
+                title = displayName,
+                onDismiss = { showAvatarPhoto = false }
+            )
+        }
+    }
+
     if (showEditDialog) {
         EditProfileDialog(
             initialName = displayName,
@@ -837,6 +867,8 @@ fun UserProfileScreen(
     var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
     var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
     var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
+    var showAvatarPhoto by remember { mutableStateOf(false) }
+    val avatarBitmap = rememberBase64Bitmap(profile.avatarUrl, profile.avatarBase64)
 
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
@@ -908,6 +940,13 @@ fun UserProfileScreen(
                                     .size(94.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surface)
+                                    // Blocked user: profile photo is not
+                                    // opened/downloaded from here.
+                                    .clickable(
+                                        enabled = !isBlocked &&
+                                            (profile.avatarUrl.isNotBlank() ||
+                                                profile.avatarBase64.isNotBlank())
+                                    ) { showAvatarPhoto = true }
                                     .padding(4.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -1162,7 +1201,8 @@ fun UserProfileScreen(
                             },
                             onShareClick = { shareTargetPost = post },
                             onDeleteClick = { onDeletePost(post.id) },
-                            onPhotoClick = { bmp -> fullScreenPhoto = bmp to profile.displayName }
+                            onPhotoClick = { bmp -> fullScreenPhoto = bmp to profile.displayName },
+                            canDownloadMedia = !isBlocked
                         )
                     }
                 }
@@ -1201,7 +1241,8 @@ fun UserProfileScreen(
                                 }
                                 onDeleteVideo(video)
                             },
-                            onAuthorClick = { onAuthorClick(video.authorId) }
+                            onAuthorClick = { onAuthorClick(video.authorId) },
+                            canDownloadMedia = !isBlocked
                         )
                     }
                 }
@@ -1288,8 +1329,27 @@ fun UserProfileScreen(
         FullScreenPhotoDialog(
             bitmap = bmp,
             title = "Photo by $owner",
+            canDownload = !isBlocked,
             onDismiss = { fullScreenPhoto = null }
         )
+    }
+
+    if (showAvatarPhoto && !isBlocked) {
+        if (profile.avatarUrl.isBlank() && avatarBitmap != null) {
+            FullScreenPhotoDialog(
+                bitmap = avatarBitmap,
+                title = profile.displayName,
+                downloadBase64 = profile.avatarBase64,
+                onDismiss = { showAvatarPhoto = false }
+            )
+        } else if (profile.avatarUrl.isNotBlank() || profile.avatarBase64.isNotBlank()) {
+            FullScreenPhotoUrlDialog(
+                photoUrl = profile.avatarUrl,
+                photoBase64 = profile.avatarBase64,
+                title = profile.displayName,
+                onDismiss = { showAvatarPhoto = false }
+            )
+        }
     }
 }
 
@@ -1572,7 +1632,7 @@ fun SettingsScreen(
                         SettingsToggleRow(
                             icon = Icons.Filled.DarkMode,
                             title = "Appearance (Dark Mode)",
-                            subtitle = if (localPrefs.darkMode) "Midnight Universe active" else "Light Glass active",
+                            subtitle = if (localPrefs.darkMode) "Warm Plum active" else "Creamy Light active",
                             checked = localPrefs.darkMode,
                             onCheckedChange = onToggleDarkMode,
                             testTag = "dark_mode_switch"

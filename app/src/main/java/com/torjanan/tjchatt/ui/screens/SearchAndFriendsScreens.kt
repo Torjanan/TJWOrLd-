@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -247,7 +248,7 @@ fun SearchScreen(
                     Icon(
                         imageVector = Icons.Filled.Refresh,
                         contentDescription = "Sync directory",
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
             }
@@ -742,7 +743,7 @@ fun FriendsScreen(
                     Icon(
                         imageVector = Icons.Filled.Search,
                         contentDescription = strings.headerSearch,
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
             }

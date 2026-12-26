@@ -50,6 +50,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -206,7 +207,7 @@ fun AiAssistantScreen(
                     Icon(
                         imageVector = Icons.Filled.GraphicEq,
                         contentDescription = "Live Voice",
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
             }
@@ -511,7 +512,7 @@ fun AiAssistantScreen(
                             Icon(
                                 imageVector = if (isGenerating) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
                                 contentDescription = if (isGenerating) "Stop" else "Send",
-                                tint = if (isGenerating || canSend) Color.White
+                                tint = if (isGenerating || canSend) LocalContentColor.current
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }

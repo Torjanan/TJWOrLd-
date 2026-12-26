@@ -156,6 +156,26 @@ class VideoFeedRepository(
         }
     }
 
+    /**
+     * One author's public videos, newest first (profile screen).
+     * Server query by authorId — the global feed's first page must not
+     * decide what a profile shows. Needs authorId+visibility+createdAt
+     * index on videos.
+     */
+    fun observeAuthorVideos(uid: String, authorId: String): Flow<List<VideoPost>> = flow {
+        val path = "videos"
+        emitAll(
+            db.collection("videos")
+                .whereEqualTo("authorId", authorId)
+                .whereEqualTo("visibility", "public")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(PageSizes.FEED_FIRST.toLong())
+                .snapshots()
+                .map { snapshot -> snapshot.toObjectsSafe(VideoPost::class.java) }
+                .logAndRethrow(uid, path)
+        )
+    }
+
     fun observeLikedVideoIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
         val path = "users/$uid/liked_videos"
         emitAll(
@@ -263,6 +283,10 @@ class VideoFeedRepository(
             if (customThumbnailBytes != null && customThumbnailBytes.size > VideoUtils.MAX_THUMBNAIL_BYTES) {
                 throw IllegalArgumentException("Thumbnail exceeds the 2 MB limit.")
             }
+
+            // Identity gate before uploading: rules lock the video to the
+            // server profile, never the client fallback profile.
+            val serverAuthor = socialRepository.requireServerProfile().getOrThrow()
 
             val idToken = requireFirebaseIdToken()
             cachedIdToken = idToken
@@ -394,8 +418,8 @@ class VideoFeedRepository(
 
             val payload = mutableMapOf<String, Any>(
                 "authorId" to uid,
-                "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
-                "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
+                "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
                 "caption" to trimmedCaption,
                 "description" to trimmedDesc,
                 "videoUrl" to videoAsset.secureUrl.take(2048),
@@ -411,8 +435,8 @@ class VideoFeedRepository(
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (author.avatarUrl.isNotBlank()) {
-                payload["authorAvatarUrl"] = author.avatarUrl.take(1000)
+            if (serverAuthor.avatarUrl.isNotBlank()) {
+                payload["authorAvatarUrl"] = serverAuthor.avatarUrl.take(1000)
             }
             if (thumbnailUrl.isNotBlank()) {
                 payload["thumbnailUrl"] = thumbnailUrl.take(2048)
@@ -527,6 +551,7 @@ class VideoFeedRepository(
             val uid = requireUserId()
             val trimmed = text.trim()
             require(trimmed.length in 1..500) { "Comment must be 1 to 500 characters." }
+            val serverAuthor = socialRepository.requireServerProfile().getOrThrow()
 
             val videoRef = db.collection("videos").document(video.id)
             val commentRef = videoRef.collection("comments").document(commentId)
@@ -537,8 +562,8 @@ class VideoFeedRepository(
                     "videoId" to video.id,
                     "videoVisibility" to "public",
                     "authorId" to uid,
-                    "authorName" to author.displayName.ifBlank { "TJ User" }.take(60),
-                    "authorHandle" to author.handle.ifBlank { "@user" }.take(32),
+                    "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
+                    "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
                     "text" to trimmed,
                     "createdAt" to FieldValue.serverTimestamp()
                 )
@@ -557,10 +582,10 @@ class VideoFeedRepository(
             if (video.authorId != uid && video.authorId.isNotBlank()) {
                 socialRepository.sendNotification(
                     recipientId = video.authorId,
-                    senderName = author.displayName.ifBlank { "Someone" },
+                    senderName = serverAuthor.displayName.ifBlank { "Someone" },
                     type = "video_comment",
                     title = "New Video Comment",
-                    body = "${author.displayName} commented on your video: ${trimmed.take(70)}",
+                    body = "${serverAuthor.displayName} commented on your video: ${trimmed.take(70)}",
                     targetId = video.id,
                     eventId = commentId
                 )

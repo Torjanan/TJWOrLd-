@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -107,8 +108,14 @@ class LiveViewModel(
             initialValue = UiState.Loading
         )
 
+    // Live streams and ended replays are separate server queries
+    // (status==live / status==ended) so ended streams can never push a
+    // live stream out of the limit window; merged here for the feed UI.
     val liveStreamsState: StateFlow<UiState<List<LiveStream>>> =
-        liveRepository.observePublicLiveStreams(currentUserId)
+        combine(
+            liveRepository.observePublicLiveStreams(currentUserId),
+            liveRepository.observeEndedLiveStreams(currentUserId)
+        ) { live, ended -> live + ended }
             .toUiStateFlow("Failed to load LIVE streams")
 
     val followingIdsState: StateFlow<UiState<Set<String>>> =
@@ -177,6 +184,15 @@ class LiveViewModel(
         onStarted: (String) -> Unit
     ) {
         viewModelScope.launch {
+            // Identity gate first: LIVE create is locked to the server
+            // profile; fail clearly before uploading a cover.
+            val profileResult = liveRepository.requireServerProfile()
+            val serverHost = profileResult.getOrNull()
+            if (serverHost == null) {
+                _statusMessage.value = profileResult.exceptionOrNull()?.message
+                    ?: "Profile server par confirm nahi hua. Dobara try karo."
+                return@launch
+            }
             // Cover goes to Cloudinary first (coverUrl); if that upload
             // fails the LIVE still starts without a cover and the host is
             // told plainly — cover is decoration, never Firestore base64.
@@ -191,7 +207,7 @@ class LiveViewModel(
                 )
             }
             val result = liveRepository.startLiveStream(
-                host = host,
+                host = serverHost,
                 title = title,
                 category = category,
                 coverUrl = coverUrl,

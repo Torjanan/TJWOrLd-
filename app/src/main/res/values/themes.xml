@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.TJChatt" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Creamy window background so the pre-Compose frame matches the
+         creamy splash/default theme (no white/black startup flash). -->
+    <style name="Theme.TJChatt" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/tj_cream</item>
+    </style>
 </resources>

@@ -15,6 +15,7 @@ import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.AppNotification
 import com.torjanan.tjchatt.data.model.HeartReaction
+import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.CallSession
 import com.torjanan.tjchatt.data.model.ChatMessage
 import com.torjanan.tjchatt.data.model.Conversation
@@ -31,6 +32,7 @@ import com.torjanan.tjchatt.data.model.StoryExpiry
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.data.repository.ChatAndCallRepository
+import com.torjanan.tjchatt.data.repository.LiveRepository
 import com.torjanan.tjchatt.data.repository.CursorPager
 import com.torjanan.tjchatt.data.repository.PagedPage
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
@@ -65,6 +67,21 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
+ * One profile's own content from authorId/hostId server queries
+ * (posts/videos/reels/stories/live), not filtered from the global
+ * first-page feeds. [authorUid] guards against showing the previous
+ * profile's content while a new profile loads.
+ */
+data class ProfileContent(
+    val authorUid: String = "",
+    val posts: List<Post> = emptyList(),
+    val videos: List<VideoPost> = emptyList(),
+    val reels: List<ReelItem> = emptyList(),
+    val stories: List<Story> = emptyList(),
+    val liveStreams: List<LiveStream> = emptyList()
+)
+
+/**
  * Primary ViewModel scoped to the authenticated user's UID.
  * Coordinates real-time Firestore streams, offline-queued mutations, and call signaling.
  */
@@ -74,6 +91,7 @@ class MainViewModel(
     private val chatAndCallRepository: ChatAndCallRepository,
     private val videoFeedRepository: VideoFeedRepository,
     private val reelsRepository: ReelsRepository,
+    private val liveRepository: LiveRepository,
     private val preferencesManager: PreferencesManager,
     val currentUserId: String
 ) : ViewModel() {
@@ -453,6 +471,43 @@ class MainViewModel(
         reelsRepository.observeReels(currentUserId).paged(reelsPager)
             .toUiStateFlow(TAG, "Failed to load Reels")
 
+    // Profile author content: set by loadProfileContent() when a profile
+    // screen opens, cleared on dispose so the five author listeners do
+    // not stay subscribed for the whole session.
+    private val _profileAuthorUid = MutableStateFlow<String?>(null)
+
+    fun loadProfileContent(authorUid: String) {
+        if (authorUid.isNotBlank()) _profileAuthorUid.value = authorUid
+    }
+
+    fun clearProfileContent(authorUid: String) {
+        if (_profileAuthorUid.value == authorUid) _profileAuthorUid.value = null
+    }
+
+    val profileContentState: StateFlow<UiState<ProfileContent>> =
+        _profileAuthorUid.flatMapLatest { authorUid ->
+            if (authorUid.isNullOrBlank()) {
+                flowOf(ProfileContent())
+            } else {
+                combine(
+                    socialRepository.observeAuthorPosts(currentUserId, authorUid),
+                    videoFeedRepository.observeAuthorVideos(currentUserId, authorUid),
+                    reelsRepository.observeAuthorReels(currentUserId, authorUid),
+                    socialRepository.observeAuthorStories(currentUserId, authorUid),
+                    liveRepository.observeAuthorLiveStreams(currentUserId, authorUid)
+                ) { posts, videos, reels, stories, liveStreams ->
+                    ProfileContent(
+                        authorUid = authorUid,
+                        posts = posts,
+                        videos = videos,
+                        reels = reels,
+                        stories = stories,
+                        liveStreams = liveStreams
+                    )
+                }
+            }
+        }.toUiStateFlow(TAG, "Failed to load profile content")
+
     val likedReelIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
         reelsRepository.observeLikedReelIds(currentUserId)
             .toUiStateFlow(TAG, "Failed to load liked Reels")
@@ -567,6 +622,13 @@ class MainViewModel(
         val appContext = context.applicationContext
         videoUploadJob = viewModelScope.launch {
             try {
+                val serverAuthor = serverProfileOrNull() ?: run {
+                    _videoUploadState.value = VideoUploadState.Error(
+                        _statusMessage.value
+                            ?: "Profile server par confirm nahi hua. Dobara try karo."
+                    )
+                    return@launch
+                }
                 _videoUploadState.value = VideoUploadState.Preparing
                 val metadataResult = if (cachedMetadata != null) {
                     Result.success(cachedMetadata)
@@ -594,7 +656,7 @@ class MainViewModel(
 
                 val result = videoFeedRepository.uploadVideo(
                     context = appContext,
-                    author = currentProfileOrDefault(),
+                    author = serverAuthor,
                     videoUri = videoUri,
                     metadata = metadata,
                     caption = caption,
@@ -640,7 +702,8 @@ class MainViewModel(
 
     fun addVideoComment(video: VideoPost, text: String) {
         viewModelScope.launch {
-            val result = videoFeedRepository.addVideoComment(video, currentProfileOrDefault(), text)
+            val serverAuthor = serverProfileOrNull() ?: return@launch
+            val result = videoFeedRepository.addVideoComment(video, serverAuthor, text)
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to post comment."
             }
@@ -738,6 +801,13 @@ class MainViewModel(
         val appContext = context.applicationContext
         reelUploadJob = viewModelScope.launch {
             try {
+                val serverAuthor = serverProfileOrNull() ?: run {
+                    _reelUploadState.value = VideoUploadState.Error(
+                        _statusMessage.value
+                            ?: "Profile server par confirm nahi hua. Dobara try karo."
+                    )
+                    return@launch
+                }
                 _reelUploadState.value = VideoUploadState.Preparing
                 val metadataResult = if (cachedMetadata != null) {
                     Result.success(cachedMetadata)
@@ -770,7 +840,7 @@ class MainViewModel(
 
                 val result = reelsRepository.uploadReel(
                     context = appContext,
-                    author = currentProfileOrDefault(),
+                    author = serverAuthor,
                     videoUri = videoUri,
                     metadata = metadata,
                     caption = caption,
@@ -817,7 +887,8 @@ class MainViewModel(
 
     fun addReelComment(reel: ReelItem, text: String) {
         viewModelScope.launch {
-            val result = reelsRepository.addReelComment(reel, currentProfileOrDefault(), text)
+            val serverAuthor = serverProfileOrNull() ?: return@launch
+            val result = reelsRepository.addReelComment(reel, serverAuthor, text)
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to post Reel comment."
             }
@@ -877,6 +948,24 @@ class MainViewModel(
         }
     }
 
+    /**
+     * Server-confirmed profile for content creates, or null after showing
+     * a clear error. Content creates are identity-locked in rules to the
+     * real public_profiles doc, so they must never use the client-side
+     * fallback profile below.
+     */
+    private suspend fun serverProfileOrNull(): PublicProfile? {
+        val result = socialRepository.requireServerProfile()
+        result.onFailure { err ->
+            _statusMessage.value = err.message
+                ?: "Profile server par confirm nahi hua. Dobara try karo."
+        }
+        return result.getOrNull()
+    }
+
+    // Display/actor-name fallback only (reactions, chat sender name).
+    // Never for content creates — those go through serverProfileOrNull()
+    // here and requireServerProfile() again in the repositories.
     private fun currentProfileOrDefault(): PublicProfile {
         val current = (myProfileState.value as? UiState.Success)?.data
         if (current != null) return current
@@ -902,9 +991,11 @@ class MainViewModel(
                 _statusMessage.value = "Photo upload nahi hui. Dobara try karo."
                 return@launch
             }
+            val serverAuthor = serverProfileOrNull() ?: return@launch
             val result = socialRepository.createPost(
-                currentProfileOrDefault(), content, photoUrl = photoUrl
+                serverAuthor, content, photoUrl = photoUrl
             )
+
             _statusMessage.value = result.fold(
                 onSuccess = { if (hd && imageUri != null) "HD Post shared!" else "Post shared!" },
                 onFailure = { it.localizedMessage ?: "Failed to create post." }
@@ -928,7 +1019,8 @@ class MainViewModel(
 
     fun addComment(post: Post, text: String) {
         viewModelScope.launch {
-            val result = socialRepository.addComment(post, currentProfileOrDefault(), text)
+            val serverAuthor = serverProfileOrNull() ?: return@launch
+            val result = socialRepository.addComment(post, serverAuthor, text)
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to post comment."
             }
@@ -974,8 +1066,9 @@ class MainViewModel(
                 _statusMessage.value = "Story photo upload nahi hui. Dobara try karo."
                 return@launch
             }
+            val serverAuthor = serverProfileOrNull() ?: return@launch
             val result = socialRepository.createStory(
-                author = currentProfileOrDefault(),
+                author = serverAuthor,
                 caption = caption,
                 backgroundHex = backgroundHex,
                 photoUrl = photoUrl
@@ -1018,6 +1111,13 @@ class MainViewModel(
         val appContext = context.applicationContext
         storyUploadJob = viewModelScope.launch {
             try {
+                val serverAuthor = serverProfileOrNull() ?: run {
+                    _storyUploadState.value = VideoUploadState.Error(
+                        _statusMessage.value
+                            ?: "Profile server par confirm nahi hua. Dobara try karo."
+                    )
+                    return@launch
+                }
                 _storyUploadState.value = VideoUploadState.Preparing
                 val metadataResult = if (cachedMetadata != null) {
                     Result.success(cachedMetadata)
@@ -1037,7 +1137,7 @@ class MainViewModel(
 
                 val result = socialRepository.createVideoStory(
                     context = appContext,
-                    author = currentProfileOrDefault(),
+                    author = serverAuthor,
                     caption = caption,
                     backgroundHex = backgroundHex,
                     videoUri = videoUri,
@@ -1084,7 +1184,8 @@ class MainViewModel(
 
     fun sendFriendRequest(target: PublicProfile) {
         viewModelScope.launch {
-            val result = socialRepository.sendFriendRequest(currentProfileOrDefault(), target)
+            val serverAuthor = serverProfileOrNull() ?: return@launch
+            val result = socialRepository.sendFriendRequest(serverAuthor, target)
             _statusMessage.value = result.fold(
                 onSuccess = { "Friend request sent to ${target.displayName}" },
                 onFailure = { it.localizedMessage ?: "Failed to send request." }

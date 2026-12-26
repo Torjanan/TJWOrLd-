@@ -46,7 +46,7 @@ import coil.compose.AsyncImage
 import com.torjanan.tjchatt.core.ImageSourceKind
 import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.data.model.PublicProfile
-import com.torjanan.tjchatt.ui.theme.SkyCyan
+import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
@@ -132,7 +132,7 @@ fun tjGlassContainerColor(
 @Composable
 fun tjGlassBorder(
     isDark: Boolean = MaterialTheme.colorScheme.isDark,
-    accentColor: Color = SkyCyan,
+    accentColor: Color = RoseSoft,
     width: Dp = 0.9.dp
 ): BorderStroke {
     val colors = if (isDark) {
@@ -163,8 +163,9 @@ fun rememberShimmerBrush(): Brush {
         ),
         label = "tj_shimmer_offset"
     )
-    val base = if (isDark) Color(0xFF17223F) else Color(0xFFE1E9F4)
-    val highlight = if (isDark) Color(0xFF283A66) else Color(0xFFF3F7FC)
+    // Creamy shimmer (warm plum-brown in dark), never blue-grey.
+    val base = if (isDark) Color(0xFF33202A) else Color(0xFFF3E3C8)
+    val highlight = if (isDark) Color(0xFF45303A) else Color(0xFFFFFBF2)
     return Brush.linearGradient(
         colors = listOf(base, highlight, base),
         start = Offset(translate - 280f, 0f),
@@ -242,7 +243,7 @@ fun ShimmerFeedSkeletonList(
 @Composable
 fun ShimmerCompactList(
     itemCount: Int = 5,
-    accentColor: Color = SkyCyan,
+    accentColor: Color = RoseSoft,
     contentPadding: PaddingValues = PaddingValues(12.dp),
     modifier: Modifier = Modifier
 ) {

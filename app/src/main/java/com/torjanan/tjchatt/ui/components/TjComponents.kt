@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -76,6 +78,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -95,6 +98,8 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.ImageUtils
+import com.torjanan.tjchatt.core.MediaDownloadHelper
+import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
@@ -106,25 +111,17 @@ import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveRose
 import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.ElectricBlue
-import com.torjanan.tjchatt.ui.theme.EmeraldBright
-import com.torjanan.tjchatt.ui.theme.EmeraldDark
-import com.torjanan.tjchatt.ui.theme.EmeraldDeep
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.EmeraldTeal
+import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.GoldenAmber
-import com.torjanan.tjchatt.ui.theme.NeonCyan
 import com.torjanan.tjchatt.ui.theme.OutfitFontFamily
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.SkyCyan
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RosePrimary
+import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.UniverseGlassLight
-import com.torjanan.tjchatt.ui.theme.UniverseVoid
-import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.accent
 import com.google.firebase.Timestamp
@@ -170,8 +167,8 @@ fun UniverseOrbitalLogo(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        SkyCyan.copy(alpha = 0.42f),
-                        RoyalPurple.copy(alpha = 0.28f),
+                        RoseSoft.copy(alpha = 0.42f),
+                        RosePrimary.copy(alpha = 0.28f),
                         CosmicPink.copy(alpha = 0.12f),
                         Color.Transparent
                     ),
@@ -186,7 +183,7 @@ fun UniverseOrbitalLogo(
             rotate(degrees = orbitAngle * 0.6f, pivot = center) {
                 drawOval(
                     brush = Brush.linearGradient(
-                        colors = listOf(NeonCyan, RoyalPurple, CosmicPink, YellowHeartGold)
+                        colors = listOf(RoseSoft, RosePrimary, CosmicPink, YellowHeartGold)
                     ),
                     topLeft = Offset(center.x - radius * 0.94f, center.y - radius * 0.36f),
                     size = Size(radius * 1.88f, radius * 0.72f),
@@ -198,7 +195,7 @@ fun UniverseOrbitalLogo(
             rotate(degrees = -orbitAngle * 0.45f - 48f, pivot = center) {
                 drawOval(
                     brush = Brush.linearGradient(
-                        colors = listOf(EmeraldNeon, SkyCyan, VioletNeon)
+                        colors = listOf(GoldSoft, RoseSoft, RosePrimary)
                     ),
                     topLeft = Offset(center.x - radius * 0.86f, center.y - radius * 0.32f),
                     size = Size(radius * 1.72f, radius * 0.64f),
@@ -229,7 +226,7 @@ fun UniverseOrbitalLogo(
 @Composable
 fun TjBrandOrb(
     size: Dp = 96.dp,
-    accentColors: List<Color> = listOf(VioletNeon, RoyalPurple, CosmicPink),
+    accentColors: List<Color> = listOf(RoseSoft, RosePrimary, GoldSoft),
     modifier: Modifier = Modifier
 ) {
     val photoSize = size * 0.80f
@@ -294,7 +291,7 @@ fun TjBrandOrb(
                 .align(Alignment.BottomEnd)
                 .clip(RoundedCornerShape(50))
                 .background(
-                    Brush.horizontalGradient(listOf(UniverseVoid, EmeraldDark))
+                    Brush.horizontalGradient(listOf(Color(0xFF3A222B), RoseDeep))
                 )
                 .border(1.3.dp, accentColors.first(), RoundedCornerShape(50))
                 .padding(horizontal = (size.value * 0.06f).dp.coerceAtLeast(4.dp), vertical = 1.dp),
@@ -346,8 +343,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            RoyalPurple.copy(alpha = 0.20f),
-                            ElectricBlue.copy(alpha = 0.05f),
+                            RosePrimary.copy(alpha = 0.16f),
+                            GoldSoft.copy(alpha = 0.06f),
                             Color.Transparent
                         ),
                         center = Offset(w * (0.10f + 0.10f * auroraPhase), h * 0.12f),
@@ -359,8 +356,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            VioletNeon.copy(alpha = 0.07f),
-                            RoyalPurple.copy(alpha = 0.04f),
+                            RoseSoft.copy(alpha = 0.08f),
+                            RosePrimary.copy(alpha = 0.05f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.88f, h * 0.56f),
@@ -392,7 +389,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            VioletNeon.copy(alpha = 0.08f),
+                            RoseSoft.copy(alpha = 0.22f),
+                            GoldSoft.copy(alpha = 0.10f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.85f, h * 0.10f),
@@ -404,7 +402,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            RoyalPurple.copy(alpha = 0.06f),
+                            GoldSoft.copy(alpha = 0.18f),
+                            RoseSoft.copy(alpha = 0.08f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.15f, h * 0.75f),
@@ -425,7 +424,7 @@ fun SpatialBackdrop(
 @Composable
 fun UniverseGlassCard(
     modifier: Modifier = Modifier,
-    borderColors: List<Color> = listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.30f), SpecularWhiteLow),
+    borderColors: List<Color> = listOf(SpecularWhiteHigh, RoseSoft.copy(alpha = 0.35f), SpecularWhiteLow),
     cornerRadius: Dp = 24.dp,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -458,7 +457,8 @@ fun EmeraldHeaderBar(
     section: TjUniverseSection = TjUniverseSection.HOME,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    val themeAccent = section.accent()
+    val isDarkHeader = MaterialTheme.colorScheme.background.red < 0.2f
+    val themeAccent = section.accent(isDark = isDarkHeader)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -480,7 +480,7 @@ fun EmeraldHeaderBar(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
-                        tint = Color.White,
+                        tint = LocalContentColor.current,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -489,7 +489,7 @@ fun EmeraldHeaderBar(
             if (showLogo) {
                 TjBrandOrb(
                     size = if (showBack) 34.dp else 40.dp,
-                    accentColors = listOf(themeAccent.accentSecondary, themeAccent.accent, VioletNeon)
+                    accentColors = listOf(themeAccent.accentSecondary, themeAccent.accent, RoseSoft)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
             }
@@ -498,7 +498,7 @@ fun EmeraldHeaderBar(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = MaterialTheme.colorScheme.onSurface,
                     letterSpacing = 0.3.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -507,7 +507,7 @@ fun EmeraldHeaderBar(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = themeAccent.accentSecondary.copy(alpha = 0.92f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -527,10 +527,10 @@ fun EmeraldHeaderBar(
                     Brush.horizontalGradient(
                         listOf(
                             Color.Transparent,
-                            Color.White.copy(alpha = 0.18f),
+                            themeAccent.accentSecondary.copy(alpha = 0.35f),
                             themeAccent.accent.copy(alpha = 0.55f),
                             themeAccent.accentSecondary.copy(alpha = 0.55f),
-                            Color.White.copy(alpha = 0.15f),
+                            themeAccent.accent.copy(alpha = 0.30f),
                             Color.Transparent
                         )
                     )
@@ -557,7 +557,7 @@ fun TjSegmentedTabs(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 8.dp),
         shape = RoundedCornerShape(50),
-        color = if (isDark) Color(0xA60E152B) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+        color = if (isDark) Color(0xA62E1D24) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
         border = BorderStroke(
             width = 0.9.dp,
             brush = Brush.verticalGradient(
@@ -724,8 +724,8 @@ fun HeartReactionButton(
             }
         } else {
             val bgColor = when {
-                current != null && darkBackdrop -> RoyalPurple.copy(alpha = 0.55f)
-                current != null -> RoyalPurple.copy(alpha = 0.20f)
+                current != null && darkBackdrop -> RosePrimary.copy(alpha = 0.55f)
+                current != null -> RosePrimary.copy(alpha = 0.20f)
                 darkBackdrop -> Color.Black.copy(alpha = 0.45f)
                 else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f)
             }
@@ -734,7 +734,7 @@ fun HeartReactionButton(
                 color = bgColor,
                 border = BorderStroke(
                     1.dp,
-                    if (current != null) RoyalPurple.copy(alpha = 0.55f) else Color.Transparent
+                    if (current != null) RosePrimary.copy(alpha = 0.55f) else Color.Transparent
                 ),
                 modifier = Modifier
                     .tjPressDepth(pressSource)
@@ -800,7 +800,7 @@ fun HeartReactionButton(
                     Surface(
                         shape = CircleShape,
                         color = if (reaction == current) {
-                            RoyalPurple.copy(alpha = 0.22f)
+                            RosePrimary.copy(alpha = 0.22f)
                         } else {
                             Color.Transparent
                         },
@@ -840,7 +840,7 @@ fun UserAvatar(
     size: Dp = 44.dp,
     isOnline: Boolean = false,
     showVerifiedBadge: Boolean = false,
-    ringColors: List<Color> = listOf(RoyalPurple, VioletNeon, CosmicPink),
+    ringColors: List<Color> = listOf(RosePrimary, RoseSoft, CosmicPink),
     modifier: Modifier = Modifier
 ) {
     // Cloudinary avatarUrl wins; legacy avatarBase64 is only the fallback.
@@ -898,7 +898,7 @@ fun UserAvatar(
                     .align(Alignment.BottomEnd)
                     .size((size.value * 0.28f).dp.coerceAtLeast(10.dp))
                     .clip(CircleShape)
-                    .background(EmeraldNeon)
+                    .background(Color(0xFF2E9E6B))
                     .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
             )
         }
@@ -906,7 +906,7 @@ fun UserAvatar(
             Icon(
                 imageVector = Icons.Filled.CheckCircle,
                 contentDescription = "Verified",
-                tint = SkyCyan,
+                tint = RosePrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size((size.value * 0.30f).dp.coerceAtLeast(14.dp))
@@ -921,7 +921,7 @@ fun OfflineBanner(isOffline: Boolean) {
     if (!isOffline) return
     val strings = LocalAppStrings.current
     Surface(
-        color = EmeraldDark,
+        color = Color(0xFF3A222B), // warm plum banner, white writing both modes
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -955,12 +955,12 @@ fun OnlineSyncPill(
     val strings = LocalAppStrings.current
     val (icon, text, tint) = when {
         isOffline -> Triple(Icons.Filled.CloudOff, strings.offlineQueued, YellowHeartGold)
-        isSyncing -> Triple(Icons.Filled.CloudSync, strings.syncingNow, SkyCyan)
-        else -> Triple(Icons.Filled.CloudDone, strings.onlineSynced, EmeraldNeon)
+        isSyncing -> Triple(Icons.Filled.CloudSync, strings.syncingNow, RosePrimary)
+        else -> Triple(Icons.Filled.CloudDone, strings.onlineSynced, Color(0xFF2E9E6B))
     }
     Surface(
-        color = Color.White.copy(alpha = 0.10f),
-        border = BorderStroke(0.85.dp, Color.White.copy(alpha = 0.22f)),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+        border = BorderStroke(0.85.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
         shape = RoundedCornerShape(50)
     ) {
         Row(
@@ -977,7 +977,7 @@ fun OnlineSyncPill(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White.copy(alpha = 0.94f),
+                color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1
             )
         }
@@ -995,7 +995,7 @@ fun HdQualityToggleChip(
 ) {
     val containerColor by animateColorAsState(
         targetValue = if (hdEnabled) {
-            ElectricBlue.copy(alpha = 0.16f)
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
         } else {
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
         },
@@ -1003,7 +1003,7 @@ fun HdQualityToggleChip(
     )
     val borderColor by animateColorAsState(
         targetValue = if (hdEnabled) {
-            NeonCyan
+            MaterialTheme.colorScheme.primary
         } else {
             MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
         },
@@ -1027,14 +1027,14 @@ fun HdQualityToggleChip(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (hdEnabled) ElectricBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))
+                    .background(if (hdEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))
                     .padding(horizontal = 5.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Filled.Hd,
                     contentDescription = if (hdEnabled) "HD quality enabled" else "Standard quality",
-                    tint = if (hdEnabled) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (hdEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -1043,7 +1043,7 @@ fun HdQualityToggleChip(
                     text = if (hdEnabled) "HD Quality • ON" else "Standard Quality",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (hdEnabled) SkyCyan else MaterialTheme.colorScheme.onSurface
+                    color = if (hdEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
                 val subtitle = buildString {
                     append(if (hdEnabled) "High clarity upload" else "Faster upload")
@@ -1154,8 +1154,12 @@ fun PostCard(
     isSaved: Boolean = false,
     onSaveClick: (() -> Unit)? = null,
     isAuthorLive: Boolean = false,
-    onLiveBadgeClick: (() -> Unit)? = null
+    onLiveBadgeClick: (() -> Unit)? = null,
+    // False where the viewer must not save this media (e.g. blocked author
+    // profile); the Download item is then not offered at all.
+    canDownloadMedia: Boolean = true
 ) {
+    val downloadMedia = rememberTjMediaDownloader()
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
@@ -1186,14 +1190,14 @@ fun PostCard(
                 if (isDark) {
                     listOf(
                         SpecularWhiteHigh,
-                        RoyalPurple.copy(alpha = 0.28f),
-                        VioletNeon.copy(alpha = 0.12f),
+                        RosePrimary.copy(alpha = 0.28f),
+                        RoseSoft.copy(alpha = 0.12f),
                         SpecularWhiteLow
                     )
                 } else {
                     listOf(
-                        RoyalPurple.copy(alpha = 0.22f),
-                        VioletNeon.copy(alpha = 0.16f),
+                        RosePrimary.copy(alpha = 0.22f),
+                        RoseSoft.copy(alpha = 0.16f),
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
                     )
                 }
@@ -1224,7 +1228,7 @@ fun PostCard(
                         ringColors = if (isAuthorLive) {
                             listOf(LiveCrimson, LiveRose, GoldenAmber)
                         } else {
-                            listOf(RoyalPurple, VioletNeon, CosmicPink)
+                            listOf(RosePrimary, RoseSoft, CosmicPink)
                         }
                     )
                     Spacer(modifier = Modifier.width(11.dp))
@@ -1276,7 +1280,11 @@ fun PostCard(
                         )
                     }
                 }
-                if (isOwnPost || onBlockAuthorClick != null || onSaveClick != null) {
+                val hasDownloadablePhoto = canDownloadMedia &&
+                    (post.photoUrl.isNotBlank() || post.photoBase64.isNotBlank())
+                if (isOwnPost || onBlockAuthorClick != null || onSaveClick != null ||
+                    hasDownloadablePhoto
+                ) {
                     Box {
                         TjGlassIconButton(onClick = { menuExpanded = true }) {
                             Icon(
@@ -1289,6 +1297,19 @@ fun PostCard(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
+                            if (hasDownloadablePhoto) {
+                                TjDownloadMenuItem(label = "Download Photo") {
+                                    menuExpanded = false
+                                    downloadMedia(
+                                        TjDownloadRequest(
+                                            url = post.photoUrl,
+                                            base64 = post.photoBase64,
+                                            kind = TjDownloadKind.IMAGE,
+                                            suggestedName = "TJCHATT_${resolvedName}_photo"
+                                        )
+                                    )
+                                }
+                            }
                             if (onSaveClick != null) {
                                 DropdownMenuItem(
                                     text = { Text(if (isSaved) "Remove from Saved" else "Save Post") },
@@ -1381,8 +1402,8 @@ fun PostCard(
                 Surface(
                     onClick = onCommentClick,
                     shape = RoundedCornerShape(50),
-                    color = RoyalPurple.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(VioletNeon.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
+                    color = RosePrimary.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(RoseSoft.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -1391,7 +1412,7 @@ fun PostCard(
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = "Comment on post",
-                            tint = VioletNeon,
+                            tint = RoseSoft,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1408,8 +1429,8 @@ fun PostCard(
                 Surface(
                     onClick = onShareClick,
                     shape = RoundedCornerShape(50),
-                    color = RoyalPurple.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(VioletNeon.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
+                    color = RosePrimary.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(RoseSoft.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
@@ -1436,6 +1457,8 @@ fun PostCard(
     if (showFullScreenUrlPhoto) {
         FullScreenPhotoUrlDialog(
             photoUrl = post.photoUrl,
+            photoBase64 = post.photoBase64,
+            canDownload = canDownloadMedia,
             title = "Photo by $resolvedName",
             onDismiss = { showFullScreenUrlPhoto = false }
         )
@@ -1488,8 +1511,16 @@ fun PostCard(
 fun FullScreenPhotoDialog(
     bitmap: ImageBitmap,
     title: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // Original media for full-quality download when known; the decoded
+    // bitmap is the fallback. canDownload=false hides the button entirely
+    // (blocked/private content the viewer may see but must not save).
+    downloadUrl: String = "",
+    downloadBase64: String = "",
+    canDownload: Boolean = true
 ) {
+    val downloadMedia = rememberTjMediaDownloader()
+    val context = LocalContext.current
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1522,11 +1553,59 @@ fun FullScreenPhotoDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (canDownload) {
+                    TjGlassIconButton(
+                        onClick = {
+                            if (downloadUrl.isNotBlank() || downloadBase64.isNotBlank()) {
+                                downloadMedia(
+                                    TjDownloadRequest(
+                                        url = downloadUrl,
+                                        base64 = downloadBase64,
+                                        kind = TjDownloadKind.IMAGE
+                                    )
+                                )
+                            } else {
+                                MediaDownloadHelper.downloadBitmapInBackground(
+                                    context = context,
+                                    bitmap = bitmap.asAndroidBitmap()
+                                )
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "Download photo",
+                            tint = Color.White
+                        )
+                    }
+                }
+                if (canDownload &&
+                    (MediaDownloadHelper.isAllowedDownloadUrl(photoUrl) ||
+                        photoBase64.isNotBlank())
+                ) {
+                    TjGlassIconButton(
+                        onClick = {
+                            downloadMedia(
+                                TjDownloadRequest(
+                                    url = photoUrl,
+                                    base64 = photoBase64,
+                                    kind = TjDownloadKind.IMAGE
+                                )
+                            )
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "Download photo",
+                            tint = Color.White
+                        )
+                    }
+                }
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close photo",
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
             }
@@ -1538,8 +1617,11 @@ fun FullScreenPhotoDialog(
 fun FullScreenPhotoUrlDialog(
     photoUrl: String,
     title: String,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    photoBase64: String = "",
+    canDownload: Boolean = true
 ) {
+    val downloadMedia = rememberTjMediaDownloader()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1576,7 +1658,7 @@ fun FullScreenPhotoUrlDialog(
                     Icon(
                         imageVector = Icons.Filled.Close,
                         contentDescription = "Close photo",
-                        tint = Color.White
+                        tint = LocalContentColor.current
                     )
                 }
             }
@@ -1657,7 +1739,7 @@ fun SharePostDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (conv.groupChat) {
-                                    Icon(Icons.Filled.Group, contentDescription = name, tint = ElectricBlue)
+                                    Icon(Icons.Filled.Group, contentDescription = name, tint = RosePrimary)
                                 } else {
                                     UserAvatar(
                                         displayName = name,

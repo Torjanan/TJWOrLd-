@@ -130,14 +130,26 @@ class TjRealtimeNotificationService : Service() {
                         return@launch
                     }
 
-                    val newest = items.firstOrNull { !it.read && it.type != "call" && it.id !in seenNotificationIds }
+                    // Every new unread event alerts (oldest first so the
+                    // grouped MessagingStyle lines stay chronological);
+                    // the helper's canonical dedup key stops FCM/in-app
+                    // duplicates of the same event.
+                    val fresh = items
+                        .filter { !it.read && it.type != "call" && it.id !in seenNotificationIds }
+                        .sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                        .takeLast(10)
                     items.forEach { if (it.id.isNotBlank()) seenNotificationIds.add(it.id) }
                     if (seenNotificationIds.size > 200) {
                         val keep = items.map { it.id }.toSet()
                         seenNotificationIds.retainAll(keep)
                     }
-                    if (newest != null && prefsEnabled.isNotificationsEnabledNow(uid)) {
-                        TjNotificationHelper.showActivityNotification(applicationContext, newest)
+                    if (fresh.isNotEmpty() && prefsEnabled.isNotificationsEnabledNow(uid)) {
+                        fresh.forEach { notif ->
+                            TjNotificationHelper.showActivityNotification(
+                                applicationContext,
+                                notif
+                            )
+                        }
                     }
                 }
             }
