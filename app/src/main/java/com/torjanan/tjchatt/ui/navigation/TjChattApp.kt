@@ -1165,6 +1165,22 @@ private fun AuthenticatedTjShell(
                 containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 contentWindowInsets = WindowInsets.navigationBars,
+                // TJ AI floating button: wahi jagah jahan pehle floating +
+                // chipka hota tha (right side, bottom dock se thora upar),
+                // ab us ki jagah TJ AI hai. Sirf main screens par dikhta hai
+                // (showPrimaryNav), ek tap par TJ AI khulta hai. Wide screen
+                // par rail mein TJ AI pehle se hai, wahan yeh nahi aata.
+                floatingActionButton = {
+                    if (!isWideScreen && showPrimaryNav) {
+                        FloatingTjAiButton(
+                            onOpenAi = {
+                                navController.navigate(TjRoutes.AI) {
+                                    launchSingleTop = true
+                                }
+                            }
+                        )
+                    }
+                },
                 bottomBar = {
                     if (!isWideScreen && showPrimaryNav) {
                         val isDarkTheme = accountPrefs.darkMode
@@ -1228,20 +1244,46 @@ private fun AuthenticatedTjShell(
                                         )
                                     }
 
-                                    // Center rose pill: + (create hub, as before)
-                                    // beside TJ AI, so TJ AI opens in one tap
-                                    // from every primary screen and the create
-                                    // route stays exactly where it was.
-                                    CenterCreateAiPill(
-                                        createLabel = strings.tabCreate,
-                                        onCreate = { showCreateHubSheet = true },
-                                        onOpenAi = {
-                                            navController.navigate(TjRoutes.AI) {
-                                                launchSingleTop = true
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1.55f)
-                                    )
+                                    // Center Floating Cosmic Create Orb:
+                                    // sirf + hai, uploading/create yahin se
+                                    // khulta hai jaisa pehle tha. TJ AI is
+                                    // dock mein nahi, woh screen par floating
+                                    // button hai (upar floatingActionButton).
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.weight(0.92f)
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .shadow(14.dp, CircleShape)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.linearGradient(
+                                                        listOf(
+                                                            RosePrimary,
+                                                            RoseDeep,
+                                                            Color(0xFFA62B52)
+                                                        )
+                                                    )
+                                                )
+                                                .border(
+                                                    1.2.dp,
+                                                    Color.White.copy(alpha = 0.72f),
+                                                    CircleShape
+                                                )
+                                                .clickable { showCreateHubSheet = true }
+                                                .testTag("nav_create")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Add,
+                                                contentDescription = strings.tabCreate,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(25.dp)
+                                            )
+                                        }
+                                    }
 
                                     // Right tabs: LIVE | Reels | Explore
                                     primaryTabs.drop(2).forEach { tab ->
@@ -2602,26 +2644,24 @@ private fun CreateHubActionTile(
 }
 
 /**
- * Centre of the bottom dock: one creamy-rose pill split in two halves.
- * Left half is the familiar + that opens the create hub (post / story /
- * reel / video / LIVE); right half is TJ AI (sparkles + "AI"), one tap
- * straight into the single TJ AI chat. Both halves are full-height tap
- * targets with their own labels, so neither action hides behind the other.
+ * TJ AI floating button, screen ke right side bottom dock se thora upar —
+ * bilkul wahi jagah jahan pehle floating + post ke upar chipka hota tha.
+ * Woh + khatam hai; uploading/create bottom dock ke centre + se hi hota hai.
+ * Yeh chhota sa creamy-rose pill hai (sparkles + "TJ AI") taake content ko
+ * zyada na dhake, aur ek tap par seedha TJ AI chat khulta hai.
  */
 @Composable
-private fun CenterCreateAiPill(
-    createLabel: String,
-    onCreate: () -> Unit,
+private fun FloatingTjAiButton(
     onOpenAi: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pillShape = RoundedCornerShape(24.dp)
+    val pillShape = RoundedCornerShape(22.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         modifier = modifier
-            .padding(horizontal = 2.dp)
-            .height(48.dp)
-            .shadow(14.dp, pillShape)
+            .height(44.dp)
+            .shadow(12.dp, pillShape)
             .clip(pillShape)
             .background(
                 Brush.linearGradient(
@@ -2637,57 +2677,24 @@ private fun CenterCreateAiPill(
                 Color.White.copy(alpha = 0.72f),
                 pillShape
             )
+            .clickable(role = Role.Button, onClick = onOpenAi)
+            .semantics(mergeDescendants = true) { contentDescription = "TJ AI" }
+            .padding(horizontal = 14.dp)
+            .testTag("nav_ai")
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clickable(role = Role.Button, onClick = onCreate)
-                .semantics { contentDescription = createLabel }
-                .testTag("nav_create")
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(24.dp)
-            )
-        }
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(26.dp)
-                .background(Color.White.copy(alpha = 0.38f))
+        Icon(
+            imageVector = Icons.Filled.AutoAwesome,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(18.dp)
         )
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .weight(1.3f)
-                .fillMaxHeight()
-                .clickable(role = Role.Button, onClick = onOpenAi)
-                .semantics { contentDescription = "TJ AI" }
-                .testTag("nav_ai")
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = "AI",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-            }
-        }
+        Text(
+            text = "TJ AI",
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
     }
 }
 
