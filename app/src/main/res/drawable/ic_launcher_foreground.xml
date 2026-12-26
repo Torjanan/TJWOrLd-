@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Poora gulab foreground: bloom, dono kaliyan, stem, kaante, patte —
-     kuch kata nahi. 58dp height, thora chota (Abdul, 2026-12-27), zoomed out inside the 72dp mask viewport ke andar hai.
+     kuch kata nahi. 70dp height, thora zoom (Abdul, 2026-12-27), poora dikhta hai inside the 72dp mask viewport ke andar hai.
      (Launcher aur Android 12 splash @mipmap/ic_launcher_foreground
      bitmaps use karte hain; yeh usi artwork ka equivalent hai.) -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:width="35dp"
-        android:height="58dp"
+        android:width="42dp"
+        android:height="70dp"
         android:drawable="@drawable/rose_full"
         android:gravity="center" />
 </layer-list>
