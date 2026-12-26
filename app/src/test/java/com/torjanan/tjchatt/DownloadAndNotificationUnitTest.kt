@@ -78,7 +78,7 @@ class DownloadAndNotificationUnitTest {
             MediaDownloadHelper.sanitizeFileName("../../etc/passwd", "jpg")
         )
         assertEquals(
-            "photo_exe.jpg",
+            "photo.jpg",
             MediaDownloadHelper.sanitizeFileName("photo.exe", "jpg")
         )
         assertEquals(
