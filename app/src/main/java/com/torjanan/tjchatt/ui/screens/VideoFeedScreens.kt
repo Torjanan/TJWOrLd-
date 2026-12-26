@@ -65,7 +65,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -122,6 +121,8 @@ import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.ChangePrivacyDialog
 import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.components.TjDownloadMenuItem
+import com.torjanan.tjchatt.ui.components.TjDownloadPill
+import com.torjanan.tjchatt.ui.components.TjUploadProgressCard
 import com.torjanan.tjchatt.ui.components.TjDownloadRequest
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.UserAvatar
@@ -924,8 +925,13 @@ fun FullScreenMediaVideoDialog(
     title: String,
     subtitle: String? = null,
     isHd: Boolean = false,
+    // Only media the viewer may already watch; canDownload=false hides
+    // the pill entirely (blocked/private lock stays intact).
+    canDownload: Boolean = true,
+    downloadName: String? = null,
     onDismiss: () -> Unit
 ) {
+    val downloadMedia = rememberTjMediaDownloader()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -985,6 +991,22 @@ fun FullScreenMediaVideoDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+                if (canDownload && videoUrl.isNotBlank()) {
+                    TjDownloadPill(
+                        onClick = {
+                            downloadMedia(
+                                TjDownloadRequest(
+                                    url = videoUrl,
+                                    base64 = null,
+                                    kind = TjDownloadKind.VIDEO,
+                                    suggestedName = downloadName
+                                )
+                            )
+                        },
+                        testTag = "fullscreen_video_download_button"
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
@@ -1322,77 +1344,34 @@ fun UploadVideoDialog(
                         .testTag("video_description_input")
                 )
 
-                // Upload progress or error status
-                when (uploadState) {
-                    is VideoUploadState.Preparing -> {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LinearProgressIndicator(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = EmeraldPrimary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Preparing video & thumbnail...",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    is VideoUploadState.Uploading -> {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        val pct = (uploadState.progress * 100).toInt().coerceIn(0, 100)
-                        LinearProgressIndicator(
-                            progress = { uploadState.progress.coerceIn(0f, 1f) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("video_upload_progress_bar"),
-                            color = EmeraldPrimary
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "${uploadState.stageLabel} $pct%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = EmeraldPrimary
-                            )
-                            Text(
-                                text = "${VideoUtils.formatFileSizeMb(uploadState.bytesTransferred)} / ${VideoUtils.formatFileSizeMb(uploadState.totalBytes)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    is VideoUploadState.Error -> {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Surface(
-                            color = CallDeclineRed.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.ErrorOutline,
-                                    contentDescription = "Upload error",
-                                    tint = CallDeclineRed,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = uploadState.message,
-                                    color = CallDeclineRed,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
+                // Premium creamy rose uploading card: progress, cancel,
+                // retry — one shared page style for every upload.
+                if (uploadState is VideoUploadState.Preparing ||
+                    uploadState is VideoUploadState.Uploading ||
+                    uploadState is VideoUploadState.Error
+                ) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    TjUploadProgressCard(
+                        state = uploadState,
+                        title = "Uploading your video",
+                        onCancel = {
+                            if (isUploading) onCancelUpload()
+                            else {
+                                onResetUploadState()
+                                onDismiss()
                             }
-                        }
-                    }
-                    else -> {}
+                        },
+                        onRetry = {
+                            val uri = selectedVideoUri
+                            if (uri != null && caption.trim().isNotEmpty() && !isInspecting && inspectError == null) {
+                                onUpload(uri, caption, description, customThumbnailUri, inspectedMeta, sendInHd, visibility, allowShare)
+                            }
+                        },
+                        cancelTestTag = "cancel_video_upload_button",
+                        retryTestTag = "retry_video_upload_button",
+                        progressTestTag = "video_upload_progress_bar"
+                    )
                 }
-
                 Spacer(modifier = Modifier.height(14.dp))
                 PrivacyChoiceSection(
                     visibility = visibility,
@@ -1407,13 +1386,8 @@ fun UploadVideoDialog(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (isUploading) {
-                        TjGlassButton(tone = TjGlassTone.DANGER,
-                            onClick = onCancelUpload,
-                            modifier = Modifier.testTag("cancel_video_upload_button")
-                        ) {
-                            Text("Cancel Upload")
-                        }
+                    if (isUploading || uploadState is VideoUploadState.Error) {
+                        // Cancel / Retry are on the uploading card above.
                     } else {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {

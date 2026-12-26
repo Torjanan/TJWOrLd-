@@ -78,7 +78,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -137,7 +136,10 @@ import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
+import com.torjanan.tjchatt.ui.components.TjDownloadPill
 import com.torjanan.tjchatt.ui.components.TjDownloadRequest
+import com.torjanan.tjchatt.ui.components.TjUploadProgressCard
+import com.torjanan.tjchatt.ui.components.chatMessageDownloadRequest
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.OnlineSyncPill
@@ -164,6 +166,7 @@ import com.torjanan.tjchatt.ui.theme.SunsetOrange
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
@@ -1061,7 +1064,7 @@ fun ChatDetailScreen(
     var isRecordingAudio by remember { mutableStateOf(false) }
     var recordingSeconds by remember { mutableIntStateOf(0) }
     var playingMessageId by remember { mutableStateOf<String?>(null) }
-    var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
+    var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, ChatMessage>?>(null) }
     var fullScreenVideoPayload by remember { mutableStateOf<Pair<ChatVideoPayload, String>?>(null) }
     var actionTargetMessage by remember { mutableStateOf<ChatMessage?>(null) }
     val downloadMedia = rememberTjMediaDownloader()
@@ -1073,6 +1076,7 @@ fun ChatDetailScreen(
     var showGroupInfoDialog by remember { mutableStateOf(false) }
     var micNotice by remember { mutableStateOf<String?>(null) }
     var isUploadingPhoto by remember { mutableStateOf(false) }
+    var photoUploadJob by remember { mutableStateOf<Job?>(null) }
 
     // Fire-and-forget push to every other participant (silent if unconfigured).
     fun notifyMessagePush(preview: String) {
@@ -1519,9 +1523,10 @@ fun ChatDetailScreen(
                                             playingMessageId = activeId
                                         }
                                     },
-                                    onPhotoClick = { bmp -> fullScreenPhoto = bmp to msg.senderName },
+                                    onPhotoClick = { bmp -> fullScreenPhoto = bmp to msg },
                                     onVideoClick = { payload -> fullScreenVideoPayload = payload to msg.senderName },
                                     onLongClick = { actionTargetMessage = msg },
+                                    onDownloadClick = { request -> downloadMedia(request) },
                                     onAuthorClick = onAuthorClick
                                 )
                             }
@@ -1657,7 +1662,7 @@ fun ChatDetailScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                val chatUploadErr = videoInspectError ?: (chatVideoUploadState as? VideoUploadState.Error)?.message
+                val chatUploadErr = videoInspectError
                 if (!chatUploadErr.isNullOrBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -1675,42 +1680,36 @@ fun ChatDetailScreen(
                     }
                 }
 
-                when (chatVideoUploadState) {
-                    is VideoUploadState.Preparing -> {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = EmeraldPrimary)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Preparing video...", style = MaterialTheme.typography.labelSmall)
-                            TjGlassButton(tone = TjGlassTone.DANGER, compact = true, onClick = onCancelVideoUpload) {
-                                Text("Cancel", color = CallDeclineRed)
+                if (chatVideoUploadState is VideoUploadState.Preparing ||
+                    chatVideoUploadState is VideoUploadState.Uploading ||
+                    chatVideoUploadState is VideoUploadState.Error
+                ) {
+                    TjUploadProgressCard(
+                        state = chatVideoUploadState,
+                        title = "Sending your video",
+                        onCancel = onCancelVideoUpload,
+                        onRetry = {
+                            val uri = pendingVideoUri
+                            if (uri != null && pendingVideoMeta != null && videoInspectError == null) {
+                                onSendVideoMessage(uri, messageInput, sendInHd, pendingVideoMeta)
                             }
-                        }
-                    }
-                    is VideoUploadState.Uploading -> {
-                        LinearProgressIndicator(
-                            progress = { chatVideoUploadState.progress.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = EmeraldPrimary
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "${chatVideoUploadState.stageLabel} ${(chatVideoUploadState.progress * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldPrimary
-                            )
-                            TjGlassButton(tone = TjGlassTone.DANGER, compact = true, onClick = onCancelVideoUpload) {
-                                Text("Cancel", color = CallDeclineRed)
-                            }
-                        }
-                    }
-                    else -> {}
+                        },
+                        cancelTestTag = "chat_cancel_video_upload_button",
+                        retryTestTag = "chat_retry_video_upload_button",
+                        progressTestTag = "chat_video_upload_progress"
+                    )
+                }
+                if (isUploadingPhoto) {
+                    TjUploadProgressCard(
+                        state = VideoUploadState.Preparing,
+                        title = "Sending your photo",
+                        onCancel = {
+                            photoUploadJob?.cancel()
+                            photoUploadJob = null
+                            isUploadingPhoto = false
+                        },
+                        progressTestTag = "chat_photo_upload_progress"
+                    )
                 }
             }
         }
@@ -1958,7 +1957,7 @@ fun ChatDetailScreen(
                                     // composer intact, no silent base64 fallback.
                                     isUploadingPhoto = true
                                     micNotice = null
-                                    scope.launch {
+                                    photoUploadJob = scope.launch {
                                         tjUploadPhoto(context, photoUri, hd = sendInHd).fold(
                                             onSuccess = { photoUrl ->
                                                 isUploadingPhoto = false
@@ -2009,10 +2008,12 @@ fun ChatDetailScreen(
         }
     }
 
-    fullScreenPhoto?.let { (bmp, owner) ->
+    fullScreenPhoto?.let { (bmp, photoMsg) ->
         FullScreenPhotoDialog(
             bitmap = bmp,
-            title = "Photo from $owner",
+            title = "Photo from ${photoMsg.senderName}",
+            downloadUrl = photoMsg.photoUrl,
+            downloadBase64 = photoMsg.photoBase64,
             onDismiss = { fullScreenPhoto = null }
         )
     }
@@ -2049,38 +2050,9 @@ fun ChatDetailScreen(
                         Text("Reply", style = MaterialTheme.typography.titleSmall)
                     }
                     // Download: only media this chat already shows the
-                    // user (photo / chat video / voice note).
-                    val chatVideo = if (msg.messageType == "text" ||
-                        msg.messageType.isBlank()
-                    ) {
-                        VideoUtils.parseChatVideoText(msg.text)
-                    } else {
-                        null
-                    }
-                    val downloadRequest = when {
-                        chatVideo != null -> TjDownloadRequest(
-                            url = chatVideo.videoUrl,
-                            base64 = null,
-                            kind = TjDownloadKind.VIDEO,
-                            suggestedName = "TJCHATT_${msg.senderName}_video"
-                        )
-                        msg.photoUrl.isNotBlank() || msg.photoBase64.isNotBlank() ->
-                            TjDownloadRequest(
-                                url = msg.photoUrl,
-                                base64 = msg.photoBase64,
-                                kind = TjDownloadKind.IMAGE,
-                                suggestedName = "TJCHATT_${msg.senderName}_photo"
-                            )
-                        msg.messageType == "voice_note" &&
-                            (msg.audioUrl.isNotBlank() || msg.audioBase64.isNotBlank()) ->
-                            TjDownloadRequest(
-                                url = msg.audioUrl,
-                                base64 = msg.audioBase64,
-                                kind = TjDownloadKind.AUDIO,
-                                suggestedName = "TJCHATT_${msg.senderName}_voice"
-                            )
-                        else -> null
-                    }
+                    // user (photo / chat video / voice note). The same
+                    // option is also a visible pill on the media itself.
+                    val downloadRequest = chatMessageDownloadRequest(msg)
                     if (downloadRequest != null) {
                         Row(
                             modifier = Modifier
@@ -2099,7 +2071,14 @@ fun ChatDetailScreen(
                                 tint = EmeraldPrimary
                             )
                             Spacer(modifier = Modifier.width(12.dp))
-                            Text("Download", style = MaterialTheme.typography.titleSmall)
+                            Column {
+                                Text("Download to Gallery", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "Saved in the TJ CHATT album",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
                     if (allConversations.isNotEmpty() && msg.messageType != "voice_note") {
@@ -2429,8 +2408,11 @@ private fun ChatMessageBubble(
     onPhotoClick: (ImageBitmap) -> Unit,
     onVideoClick: (ChatVideoPayload) -> Unit,
     onLongClick: () -> Unit,
+    onDownloadClick: (TjDownloadRequest) -> Unit = {},
     onAuthorClick: (String) -> Unit = {}
 ) {
+    // Visible download for exactly the media this bubble shows.
+    val downloadRequest = remember(message) { chatMessageDownloadRequest(message) }
     val photoBitmap = rememberBase64Bitmap(message.photoUrl, message.photoBase64)
     var showFullScreenUrlPhoto by remember { mutableStateOf(false) }
     val videoPayload = remember(message.text, message.messageType) {
@@ -2491,23 +2473,37 @@ private fun ChatMessageBubble(
                     Spacer(modifier = Modifier.height(2.dp))
                 }
                 if (message.photoUrl.isNotBlank() || photoBitmap != null) {
-                    TjPhotoImage(
-                        photoUrl = message.photoUrl,
-                        photoBase64 = message.photoBase64,
-                        contentDescription = "Chat image",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(170.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                if (message.photoUrl.isNotBlank()) {
-                                    showFullScreenUrlPhoto = true
-                                } else if (photoBitmap != null) {
-                                    onPhotoClick(photoBitmap)
-                                }
-                            }
-                    )
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        TjPhotoImage(
+                            photoUrl = message.photoUrl,
+                            photoBase64 = message.photoBase64,
+                            contentDescription = "Chat image",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(170.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .combinedClickable(
+                                    onClick = {
+                                        if (message.photoUrl.isNotBlank()) {
+                                            showFullScreenUrlPhoto = true
+                                        } else if (photoBitmap != null) {
+                                            onPhotoClick(photoBitmap)
+                                        }
+                                    },
+                                    onLongClick = onLongClick
+                                )
+                        )
+                        if (downloadRequest?.kind == TjDownloadKind.IMAGE) {
+                            TjDownloadPill(
+                                onClick = { onDownloadClick(downloadRequest) },
+                                testTag = "chat_photo_download_button",
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(8.dp)
+                            )
+                        }
+                    }
                     if (message.text.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                     }
@@ -2517,8 +2513,13 @@ private fun ChatMessageBubble(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
+                                .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = message.hasPlayableVoice) { onPlayAudioClick() }
+                                .combinedClickable(
+                                    enabled = message.hasPlayableVoice,
+                                    onClick = { onPlayAudioClick() },
+                                    onLongClick = onLongClick
+                                )
                                 .padding(vertical = 2.dp)
                         ) {
                             Box(
@@ -2543,7 +2544,7 @@ private fun ChatMessageBubble(
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (isPlayingAudio) "Playing voice note..." else "Voice Message",
                                     style = MaterialTheme.typography.bodyMedium,
@@ -2553,6 +2554,13 @@ private fun ChatMessageBubble(
                                     text = "0:%02d".format(message.durationSec.coerceAtLeast(1L)),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isMine) Color.White.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (downloadRequest?.kind == TjDownloadKind.AUDIO) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                TjDownloadPill(
+                                    onClick = { onDownloadClick(downloadRequest) },
+                                    testTag = "chat_voice_download_button"
                                 )
                             }
                         }
@@ -2582,7 +2590,10 @@ private fun ChatMessageBubble(
                                         .height(176.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(EmeraldDeep)
-                                        .clickable { onVideoClick(videoPayload) }
+                                        .combinedClickable(
+                                            onClick = { onVideoClick(videoPayload) },
+                                            onLongClick = onLongClick
+                                        )
                                 ) {
                                     if (videoPayload.thumbnailUrl.isNotBlank()) {
                                         AsyncImage(
@@ -2639,6 +2650,15 @@ private fun ChatMessageBubble(
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                                             )
                                         }
+                                    }
+                                    if (downloadRequest?.kind == TjDownloadKind.VIDEO) {
+                                        TjDownloadPill(
+                                            onClick = { onDownloadClick(downloadRequest) },
+                                            testTag = "chat_video_download_button",
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(8.dp)
+                                        )
                                     }
                                 }
                                 if (videoPayload.caption.isNotBlank()) {

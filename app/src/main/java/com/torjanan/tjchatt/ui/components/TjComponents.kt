@@ -1577,7 +1577,7 @@ fun FullScreenPhotoDialog(
                     modifier = Modifier.weight(1f)
                 )
                 if (canDownload) {
-                    TjGlassIconButton(
+                    TjDownloadPill(
                         onClick = {
                             if (downloadUrl.isNotBlank() || downloadBase64.isNotBlank()) {
                                 downloadMedia(
@@ -1593,14 +1593,10 @@ fun FullScreenPhotoDialog(
                                     bitmap = bitmap.asAndroidBitmap()
                                 )
                             }
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Download,
-                            contentDescription = "Download photo",
-                            tint = Color.White
-                        )
-                    }
+                        },
+                        testTag = "fullscreen_photo_download_button"
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
@@ -1655,6 +1651,21 @@ fun FullScreenPhotoUrlDialog(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                if (canDownload && (photoUrl.isNotBlank() || photoBase64.isNotBlank())) {
+                    TjDownloadPill(
+                        onClick = {
+                            downloadMedia(
+                                TjDownloadRequest(
+                                    url = photoUrl,
+                                    base64 = photoBase64,
+                                    kind = TjDownloadKind.IMAGE
+                                )
+                            )
+                        },
+                        testTag = "fullscreen_photo_url_download_button"
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,

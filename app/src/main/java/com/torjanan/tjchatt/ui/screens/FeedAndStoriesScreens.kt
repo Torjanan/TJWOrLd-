@@ -80,7 +80,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -156,6 +155,7 @@ import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
 import com.torjanan.tjchatt.ui.components.TjDownloadRequest
+import com.torjanan.tjchatt.ui.components.TjUploadProgressCard
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.OnlineSyncPill
@@ -2208,8 +2208,7 @@ private fun CreateStoryDialog(
                     }
                 }
 
-                val errorToShow = inspectError ?: (uploadState as? VideoUploadState.Error)?.message
-                if (!errorToShow.isNullOrBlank()) {
+                inspectError?.let { err ->
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.12f),
@@ -2217,7 +2216,7 @@ private fun CreateStoryDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = errorToShow,
+                            text = err,
                             style = MaterialTheme.typography.bodySmall,
                             color = CallDeclineRed,
                             modifier = Modifier.padding(10.dp)
@@ -2225,29 +2224,35 @@ private fun CreateStoryDialog(
                     }
                 }
 
-                if (uploadState is VideoUploadState.Preparing) {
+                if (uploadState is VideoUploadState.Preparing ||
+                    uploadState is VideoUploadState.Uploading ||
+                    uploadState is VideoUploadState.Error
+                ) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = EmeraldPrimary)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text("Preparing Story video...", style = MaterialTheme.typography.labelMedium)
-                } else if (uploadState is VideoUploadState.Uploading) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { uploadState.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = EmeraldPrimary
+                    TjUploadProgressCard(
+                        state = uploadState,
+                        title = "Uploading your Story",
+                        onCancel = {
+                            if (inFlight) onCancelUpload()
+                            else {
+                                onResetUploadState()
+                                onDismiss()
+                            }
+                        },
+                        onRetry = {
+                            val uri = selectedVideoUri
+                            if (uri != null && inspectedVideoMeta != null && inspectError == null && !isInspecting) {
+                                onPublishVideo(
+                                    uri, caption.trim(), selectedHex, inspectedVideoMeta, sendInHd,
+                                    visibility, allowShare
+                                )
+                            }
+                        },
+                        cancelTestTag = "story_cancel_upload_button",
+                        retryTestTag = "story_retry_upload_button",
+                        progressTestTag = "story_upload_progress"
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(uploadState.stageLabel, style = MaterialTheme.typography.labelMedium)
-                        Text("${(uploadState.progress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
-                    }
                 }
-
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2325,13 +2330,8 @@ private fun CreateStoryDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    if (inFlight) {
-                        TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
-                            onClick = onCancelUpload,
-                            modifier = Modifier.testTag("story_cancel_upload_button")
-                        ) {
-                            Text("Cancel Upload", color = CallDeclineRed)
-                        }
+                    if (inFlight || uploadState is VideoUploadState.Error) {
+                        // Cancel / Retry are on the uploading card above.
                     } else {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
                         Spacer(modifier = Modifier.width(8.dp))

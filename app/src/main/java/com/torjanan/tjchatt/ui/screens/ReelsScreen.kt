@@ -87,7 +87,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -156,6 +155,7 @@ import com.torjanan.tjchatt.ui.components.ChangePrivacyDialog
 import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.TjDownloadMenuItem
+import com.torjanan.tjchatt.ui.components.TjUploadProgressCard
 import com.torjanan.tjchatt.ui.components.TjDownloadRequest
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.FlowerReactionIcon
@@ -2003,15 +2003,14 @@ private fun UploadReelDialog(
                     )
                 }
 
-                val errorToShow = inspectError ?: (uploadState as? VideoUploadState.Error)?.message
-                if (!errorToShow.isNullOrBlank()) {
+                inspectError?.let { err ->
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = errorToShow,
+                            text = err,
                             style = MaterialTheme.typography.bodySmall,
                             color = CallDeclineRed,
                             modifier = Modifier.padding(10.dp)
@@ -2019,23 +2018,42 @@ private fun UploadReelDialog(
                     }
                 }
 
-                if (uploadState is VideoUploadState.Preparing) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = EmeraldPrimary)
-                    Text("Preparing Reel...", style = MaterialTheme.typography.labelMedium)
-                } else if (uploadState is VideoUploadState.Uploading) {
-                    LinearProgressIndicator(
-                        progress = { uploadState.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = EmeraldPrimary
+                if (uploadState is VideoUploadState.Preparing ||
+                    uploadState is VideoUploadState.Uploading ||
+                    uploadState is VideoUploadState.Error
+                ) {
+                    TjUploadProgressCard(
+                        state = uploadState,
+                        title = "Uploading your Reel",
+                        onCancel = {
+                            if (inFlight) onCancelUpload()
+                            else {
+                                onResetUploadState()
+                                onDismiss()
+                            }
+                        },
+                        onRetry = {
+                            val uri = selectedVideoUri
+                            if (uri != null && inspectedMetadata != null && inspectError == null &&
+                                caption.trim().isNotEmpty() && !isInspecting
+                            ) {
+                                onUpload(
+                                    uri,
+                                    caption.trim(),
+                                    musicTitle.trim(),
+                                    musicArtist.trim(),
+                                    customThumbUri,
+                                    inspectedMetadata,
+                                    sendInHd,
+                                    visibility,
+                                    allowShare
+                                )
+                            }
+                        },
+                        cancelTestTag = "reel_cancel_upload_button",
+                        retryTestTag = "reel_retry_upload_button",
+                        progressTestTag = "reel_upload_progress"
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(uploadState.stageLabel, style = MaterialTheme.typography.labelMedium)
-                        Text("${(uploadState.progress * 100).toInt()}%", style = MaterialTheme.typography.labelMedium)
-                    }
                 }
 
                 PrivacyChoiceSection(
@@ -2049,13 +2067,8 @@ private fun UploadReelDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    if (inFlight) {
-                        TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
-                            onClick = onCancelUpload,
-                            modifier = Modifier.testTag("reel_cancel_upload_button")
-                        ) {
-                            Text("Cancel Upload", color = CallDeclineRed)
-                        }
+                    if (inFlight || uploadState is VideoUploadState.Error) {
+                        // Cancel / Retry are on the uploading card above.
                     } else {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) {
                             Text("Cancel")

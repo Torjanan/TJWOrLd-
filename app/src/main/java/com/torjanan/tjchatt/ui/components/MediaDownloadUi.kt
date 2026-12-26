@@ -7,17 +7,43 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.core.MediaDownloadHelper
 import com.torjanan.tjchatt.core.TjDownloadKind
+import com.torjanan.tjchatt.core.VideoUtils
+import com.torjanan.tjchatt.data.model.ChatMessage
+import com.torjanan.tjchatt.ui.theme.CreamSoft
+import com.torjanan.tjchatt.ui.theme.GoldSoft
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RosePrimary
+import com.torjanan.tjchatt.ui.theme.RoseSoft
 
 /** One download request from a menu / viewer button. */
 data class TjDownloadRequest(
@@ -95,4 +121,83 @@ fun TjDownloadMenuItem(
         },
         onClick = onClick
     )
+}
+
+/**
+ * Download request for a chat message, or null when the message carries
+ * no downloadable media. Only media this chat already shows the user is
+ * offered (photo / chat video / voice note); the actual save still goes
+ * through [MediaDownloadHelper]'s https + CDN-host allowlist, so a
+ * blocked/private item that is not shown here never gains a download.
+ */
+fun chatMessageDownloadRequest(message: ChatMessage): TjDownloadRequest? {
+    val chatVideo = if (message.messageType == "text" || message.messageType.isBlank()) {
+        VideoUtils.parseChatVideoText(message.text)
+    } else {
+        null
+    }
+    return when {
+        chatVideo != null && chatVideo.videoUrl.isNotBlank() -> TjDownloadRequest(
+            url = chatVideo.videoUrl,
+            base64 = null,
+            kind = TjDownloadKind.VIDEO,
+            suggestedName = "TJCHATT_${message.senderName}_video"
+        )
+        message.photoUrl.isNotBlank() || message.photoBase64.isNotBlank() ->
+            TjDownloadRequest(
+                url = message.photoUrl,
+                base64 = message.photoBase64,
+                kind = TjDownloadKind.IMAGE,
+                suggestedName = "TJCHATT_${message.senderName}_photo"
+            )
+        message.messageType == "voice_note" &&
+            (message.audioUrl.isNotBlank() || message.audioBase64.isNotBlank()) ->
+            TjDownloadRequest(
+                url = message.audioUrl,
+                base64 = message.audioBase64,
+                kind = TjDownloadKind.AUDIO,
+                suggestedName = "TJCHATT_${message.senderName}_voice"
+            )
+        else -> null
+    }
+}
+
+/**
+ * Always-visible creamy rose "Download" pill (Abdul: chat video par
+ * download option nazar nahi aata tha — sirf long-press ke peeche tha).
+ * Sits on the media itself / in the viewer, label + icon, dark writing
+ * on cream so it reads over any photo or video frame.
+ */
+@Composable
+fun TjDownloadPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Download",
+    testTag: String? = null
+) {
+    Row(
+        modifier = modifier
+            .heightIn(min = 36.dp)
+            .shadow(8.dp, RoundedCornerShape(50), ambientColor = RosePrimary, spotColor = RosePrimary)
+            .clip(RoundedCornerShape(50))
+            .background(Brush.horizontalGradient(listOf(CreamSoft, RoseSoft, GoldSoft)))
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Download,
+            contentDescription = label,
+            tint = RoseDeep,
+            modifier = Modifier.size(17.dp)
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF3A1F28)
+        )
+    }
 }
