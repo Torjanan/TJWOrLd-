@@ -995,7 +995,9 @@ private fun AuthenticatedTjShell(
                     Image(
                         painter = painterResource(id = R.drawable.rose_full),
                         contentDescription = null,
-                        modifier = Modifier.size(120.dp)
+                        modifier = Modifier
+                            .width(150.dp)
+                            .height(248.dp)
                     )
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(

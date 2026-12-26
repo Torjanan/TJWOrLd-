@@ -20,22 +20,22 @@
     </item>
     <!-- Soft golden halo behind the rose (dream-entry medallion echo) -->
     <item
-        android:width="196dp"
-        android:height="196dp"
+        android:width="260dp"
+        android:height="260dp"
         android:gravity="center">
         <shape android:shape="oval">
             <gradient
                 android:startColor="#FFF7D9A8"
                 android:endColor="#00F7D9A8"
-                android:gradientRadius="98dp"
+                android:gradientRadius="130dp"
                 android:type="radial" />
         </shape>
     </item>
     <!-- Pink rose logo, centred where the dream-entry medallion lands -->
     <!-- Poora gulab: stem, kaante, kaliyan, patte sab dikhen, kata kuch nahi -->
     <item
-        android:width="148dp"
-        android:height="240dp"
+        android:width="193dp"
+        android:height="320dp"
         android:drawable="@drawable/rose_full"
         android:gravity="center" />
 </layer-list>

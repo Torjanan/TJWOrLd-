@@ -141,6 +141,14 @@ const FREE_XKIRO_IMAGE_MODELS = new Set([XKIRO_IMAGE_MODEL]);
 const WORKERS_AI_CHAT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
 const FEEDBACK_ADMIN_EMAIL = "bazygrbazigar@gmail.com";
 const FEEDBACK_CATEGORIES = new Set(["bug", "idea", "ai", "general"]);
+// Feedback ping locks (Agent 4 audit 2026-12-26): one feedback doc may
+// ping Abdul at most once ever (durable dedupe claim), only while the
+// doc is fresh, and daily caps bound a sender/global flood even with
+// many distinct feedback docs. Firestore rules already cap new docs at
+// 5/day/user; these caps bound the PUSH side, including replays.
+const FEEDBACK_PING_MAX_AGE_SECONDS = 15 * 60;
+const FEEDBACK_PING_DAILY_LIMIT_PER_SENDER = 5;
+const FEEDBACK_PING_DAILY_LIMIT_GLOBAL = 50;
 const AI_SYSTEM_PROMPT =
   "You are TJ AI Assistant inside TJ CHATT DIGITAL UNIVERSE, a futuristic social, " +
   "communication, and creative workspace platform. Help users write posts and messages, " +
@@ -3743,10 +3751,18 @@ export function createWorkerHandler({
         if (!doc || doc.authorId !== decoded.uid || doc.category !== category) {
           return jsonResponse({ error: "Feedback not found.", code: "FEEDBACK_NOT_FOUND" }, 404);
         }
+        // Replay lock: only a fresh doc may ping. An old feedbackId
+        // resent later (the audit's spam route) never pings again.
+        if (!isRecentEvent(doc.createdAt, nowSeconds, FEEDBACK_PING_MAX_AGE_SECONDS)) {
+          return jsonResponse({ ok: true, notified: false }, 200);
+        }
 
         // Admin uid: explicit env wins; otherwise resolve Abdul's
         // account by the admin email in his private account doc
-        // (service-account read, never client-supplied).
+        // (service-account read, never client-supplied). Fail closed
+        // on ambiguity: the private doc carries no email_verified, so
+        // if two accounts ever claim the admin email the ping goes
+        // nowhere rather than to a possible impostor.
         let adminUid = String(env.FEEDBACK_ADMIN_UID || "").trim();
         if (!adminUid) {
           const rows = await firestoreRunQuery(
@@ -3757,32 +3773,116 @@ export function createWorkerHandler({
             null,
             true
           );
+          const candidates = new Set();
           for (const row of rows) {
             const parts = row.name.split("/");
             const usersIdx = parts.indexOf("users");
             if (usersIdx >= 0 && parts[usersIdx + 1]) {
-              adminUid = parts[usersIdx + 1];
-              break;
+              candidates.add(parts[usersIdx + 1]);
             }
           }
+          if (candidates.size !== 1) {
+            return jsonResponse({ ok: true, notified: false }, 200);
+          }
+          adminUid = [...candidates][0];
         }
         if (!adminUid || adminUid === decoded.uid) {
           return jsonResponse({ ok: true, notified: false }, 200);
         }
         const gate = await recipientPushGate(ctx, adminUid, decoded.uid);
         if (gate) return jsonResponse({ ok: true, notified: false }, 200);
-        const delivered = await deliverPushToRecipient(
-          ctx,
-          adminUid,
+
+        // One feedback doc -> at most one ping, claimed durably before
+        // sending (same create-if-absent claim as /push/send), with an
+        // in-memory fast path/fallback per isolate.
+        const dedupeKey = `feedback:${feedbackId}:${adminUid}`;
+        let claimPath = null;
+        if (pushEventIds.has(dedupeKey)) {
+          return jsonResponse({ ok: true, notified: false }, 200);
+        }
+        try {
+          const claim = await claimPushEventDurable(ctx, dedupeKey, nowSeconds);
+          if (!claim.claimed) {
+            return jsonResponse({ ok: true, notified: false }, 200);
+          }
+          claimPath = claim.path;
+        } catch (err) {
+          console.warn(`Durable feedback dedupe unavailable: ${err.message}`);
+        }
+        if (pushEventIds.size > 10000) pushEventIds.clear();
+        pushEventIds.add(dedupeKey);
+        const releaseClaim = async () => {
+          pushEventIds.delete(dedupeKey);
+          await releasePushEventClaim(ctx, claimPath);
+        };
+
+        // Daily ping caps, claimed atomically (durable counters, memory
+        // fallback). Released when nothing was actually delivered so a
+        // tokenless admin does not burn the sender's quota; the dedupe
+        // claim is released too so a later retry can still ping once.
+        const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
+        const caps = [
           {
-            type: "feedback",
-            title: "TJ CHATT Feedback",
-            body: `Naya ${category} feedback aaya hai`,
-            feedbackId,
-            senderUid: decoded.uid,
+            key: `feedback-ping-sender:${decoded.uid}`,
+            limit: FEEDBACK_PING_DAILY_LIMIT_PER_SENDER,
           },
-          "feedback"
-        );
+          { key: "feedback-ping-global", limit: FEEDBACK_PING_DAILY_LIMIT_GLOBAL },
+        ];
+        let capsDurable = true;
+        try {
+          const result = await claimDailyCapsDurable(ctx, {
+            caps,
+            dayKey,
+            nowSeconds,
+          });
+          if (!result.allowed) {
+            return jsonResponse({ ok: true, notified: false }, 200);
+          }
+        } catch (err) {
+          console.warn(`Durable feedback cap claim unavailable: ${err.message}`);
+          capsDurable = false;
+          if (
+            caps.some((c) => dailyLimitReached(pushDailyLimits, c.key, c.limit, dayKey, 1))
+          ) {
+            return jsonResponse({ ok: true, notified: false }, 200);
+          }
+          for (const cap of caps) recordDailyUse(pushDailyLimits, cap.key, dayKey, 1);
+        }
+        const releaseCaps = async () => {
+          if (!capsDurable) {
+            for (const cap of caps) releaseDailyUse(pushDailyLimits, cap.key, dayKey, 1);
+            return;
+          }
+          try {
+            await releaseDailyCapsDurable(ctx, { caps, dayKey, nowSeconds });
+          } catch (err) {
+            console.warn(`Durable feedback cap release unavailable: ${err.message}`);
+          }
+        };
+
+        let delivered;
+        try {
+          delivered = await deliverPushToRecipient(
+            ctx,
+            adminUid,
+            {
+              type: "feedback",
+              title: "TJ CHATT Feedback",
+              body: `Naya ${category} feedback aaya hai`,
+              feedbackId,
+              senderUid: decoded.uid,
+            },
+            "feedback"
+          );
+        } catch (err) {
+          await releaseCaps();
+          await releaseClaim();
+          throw err;
+        }
+        if (!(delivered.sent > 0)) {
+          await releaseCaps();
+          await releaseClaim();
+        }
         return jsonResponse({ ok: true, notified: delivered.sent > 0 }, 200);
       } catch (err) {
         if (err instanceof BodyTooLargeError || err?.statusCode === 413) {

@@ -232,14 +232,21 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                 .padding(horizontal = 24.dp)
                 .scale(dream.portalStartScale + (1f - dream.portalStartScale) * portal)
         ) {
-            IlluminatedPersonalMedallion(
-                size = 148.dp,
-                pulseScale = pulse,
-                showSuspensionRing = false,
-                showFlower = true,
-                modifier = Modifier.testTag("splash_personal_logo")
+            // Poora gulab, bina kisi gol ghairay ke: phool, dono kaliyan,
+            // patte, kaante aur poora stem — kuch kata nahi (Abdul ki photo
+            // jaisa). Tall box is liye hai ke gulab lamba hai; square box
+            // mein woh chhota lagta tha aur ghaira kata hua mehsoos hota tha.
+            Image(
+                painter = painterResource(id = R.drawable.rose_full),
+                contentDescription = "TJ CHATT pink rose",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .width(193.dp)
+                    .height(320.dp)
+                    .scale(pulse)
+                    .testTag("splash_personal_logo")
             )
-            Spacer(modifier = Modifier.height(22.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             HangingWorldTypography(
                 fontSizeSp = 40f,
                 modifier = Modifier.testTag("splash_title")

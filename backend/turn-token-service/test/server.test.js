@@ -1107,6 +1107,9 @@ function mockFirestoreFetch(store, captured, tokenDocs) {
       const matched = [...store.docs.entries()]
         .filter(([path]) => {
           const parts = path.split("/");
+          if (query.from[0].allDescendants) {
+            return parts.length >= 2 && parts[parts.length - 2] === collection;
+          }
           return parts.length === 2 && parts[0] === collection;
         })
         .map(([path, fields]) => ({
@@ -4502,3 +4505,78 @@ test("POST /feedback validates payload and stays best-effort without service acc
   assert.equal(ok.status, 200);
   assert.deepEqual(await ok.json(), { ok: true, notified: false });
 });
+
+function feedbackRequest(feedbackId, category = "bug") {
+  return new Request("https://worker.example/feedback", {
+    method: "POST",
+    headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+    body: JSON.stringify({ feedbackId, category }),
+  });
+}
+
+const FEEDBACK_DOCS = {
+  "users/recipient1/private/account": { blockedUserIds: [], notificationsEnabled: true },
+  "feedback/fb_1": { authorId: "sender1", category: "bug", createdAt: PUSH_RECENT_ISO },
+};
+
+test("POST /feedback pings once per feedback doc; replay and old doc never ping again", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const adminEnv = { ...env, FEEDBACK_ADMIN_UID: "recipient1" };
+  const { handler, captured } = makePushHandler({
+    docs: {
+      ...FEEDBACK_DOCS,
+      "feedback/fb_old": { authorId: "sender1", category: "bug", createdAt: "2026-12-20T00:00:00Z" },
+    },
+  });
+  const first = await handler(feedbackRequest("fb_1"), adminEnv);
+  assert.deepEqual(await first.json(), { ok: true, notified: true });
+  assert.equal(captured.fcm.length, 1);
+  assert.equal(captured.fcm[0].body.message.data.type, "feedback");
+  const replay = await handler(feedbackRequest("fb_1"), adminEnv);
+  assert.deepEqual(await replay.json(), { ok: true, notified: false });
+  assert.equal(captured.fcm.length, 1);
+  const old = await handler(feedbackRequest("fb_old"), adminEnv);
+  assert.deepEqual(await old.json(), { ok: true, notified: false });
+  assert.equal(captured.fcm.length, 1);
+});
+
+test("POST /feedback admin email lookup fails closed when two accounts claim it", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const docs = {
+    ...FEEDBACK_DOCS,
+    "users/recipient1/private/account": {
+      blockedUserIds: [], notificationsEnabled: true, email: "bazygrbazigar@gmail.com",
+    },
+    "users/impostor1/private/account": {
+      blockedUserIds: [], notificationsEnabled: true, email: "bazygrbazigar@gmail.com",
+    },
+  };
+  const ambiguous = makePushHandler({ docs });
+  const res = await ambiguous.handler(feedbackRequest("fb_1"), env);
+  assert.deepEqual(await res.json(), { ok: true, notified: false });
+  assert.equal(ambiguous.captured.fcm.length, 0);
+  const singleDocs = { ...docs };
+  delete singleDocs["users/impostor1/private/account"];
+  const single = makePushHandler({ docs: singleDocs });
+  const ok = await single.handler(feedbackRequest("fb_1"), env);
+  assert.deepEqual(await ok.json(), { ok: true, notified: true });
+  assert.equal(single.captured.fcm.length, 1);
+});
+
+test("POST /feedback daily ping cap stops a sender flood of distinct docs", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const adminEnv = { ...env, FEEDBACK_ADMIN_UID: "recipient1" };
+  const docs = { ...FEEDBACK_DOCS };
+  for (let i = 2; i <= 6; i++) {
+    docs[`feedback/fb_${i}`] = { authorId: "sender1", category: "bug", createdAt: PUSH_RECENT_ISO };
+  }
+  const { handler, captured } = makePushHandler({ docs });
+  for (let i = 1; i <= 5; i++) {
+    const res = await handler(feedbackRequest(`fb_${i}`), adminEnv);
+    assert.deepEqual(await res.json(), { ok: true, notified: true });
+  }
+  const sixth = await handler(feedbackRequest("fb_6"), adminEnv);
+  assert.deepEqual(await sixth.json(), { ok: true, notified: false });
+  assert.equal(captured.fcm.length, 5);
+});
+
