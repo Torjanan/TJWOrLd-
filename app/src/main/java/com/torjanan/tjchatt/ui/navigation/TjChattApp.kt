@@ -296,7 +296,7 @@ fun TjChattRoot(
             onUnauthenticated = {},
             scope = scope
         )
-        delay(1800L)
+        delay(3300L) // Splash 3.3s (Abdul, 2026-12-27: 1.5s barhaya); tap se skip
         splashComplete = true
     }
 

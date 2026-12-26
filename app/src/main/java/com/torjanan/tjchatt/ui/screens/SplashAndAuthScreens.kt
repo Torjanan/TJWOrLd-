@@ -125,7 +125,7 @@ private val RopeHighlight = Color(0xFFFFE49E)
 fun SplashScreen(onSkip: () -> Unit = {}) {
     // Unpredictable dream entry: fresh variant every launch (aurora palette,
     // shooting-star timing/path, fireflies, portal jitter), all inside the
-    // 1.8s splash budget, tap anywhere skips, no sound, TJ identity kept.
+    // 3.3s splash budget, tap anywhere skips, no sound, TJ identity kept.
     val dream = remember { DreamEntryPlanner.plan(DreamEntryPlanner.launchSeed()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var isLifecycleActive by remember { mutableStateOf(true) }
@@ -176,7 +176,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
         animationSpec = tween(dream.portalDurationMs, easing = LinearEasing),
         label = "dream_portal"
     )
-    // Elapsed clock for the variant shooting star, capped at the 1.8s budget.
+    // Elapsed clock for the variant shooting star, capped at the 3.3s budget.
     val dreamElapsed by animateFloatAsState(
         targetValue = if (portalStarted) DreamEntryPlanner.SPLASH_BUDGET_MS.toFloat() else 0f,
         animationSpec = tween(DreamEntryPlanner.SPLASH_BUDGET_MS, easing = LinearEasing),
@@ -241,8 +241,8 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                 contentDescription = "TJ CHATT pink rose",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .width(193.dp)
-                    .height(320.dp)
+                    .width(212.dp)
+                    .height(352.dp)
                     .scale(pulse)
                     .testTag("splash_personal_logo")
             )
@@ -1355,7 +1355,7 @@ private fun DrawScope.drawVariantFireflies(
     }
 }
 
-/** Variant shooting star: seeded start time and path inside the 1.8s budget. */
+/** Variant shooting star: seeded start time and path inside the 3.3s budget. */
 private fun DrawScope.drawVariantShootingStar(
     variant: DreamEntryPlanner.DreamVariant,
     elapsedMs: Float

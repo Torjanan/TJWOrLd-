@@ -34,8 +34,8 @@
     <!-- Pink rose logo, centred where the dream-entry medallion lands -->
     <!-- Poora gulab: stem, kaante, kaliyan, patte sab dikhen, kata kuch nahi -->
     <item
-        android:width="193dp"
-        android:height="320dp"
+        android:width="212dp"
+        android:height="352dp"
         android:drawable="@drawable/rose_full"
         android:gravity="center" />
 </layer-list>

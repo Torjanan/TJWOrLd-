@@ -6,13 +6,13 @@ import kotlin.random.Random
  * Pure per-launch variant planner for the dream-world splash entry.
  * Every launch seeds from System.nanoTime (plus a random salt) so the
  * aurora palette, shooting star, fireflies and portal timing differ each
- * time, while staying inside the fixed 1.8s splash budget and keeping the
+ * time, while staying inside the fixed 3.3s splash budget (Abdul, 2026-12-27: +1.5s) and keeping the
  * TJ violet/pink identity. No Android/Compose types here: fully unit-testable.
  */
 object DreamEntryPlanner {
 
     /** Total splash budget; the portal must finish inside it. */
-    const val SPLASH_BUDGET_MS = 1800
+    const val SPLASH_BUDGET_MS = 3300
 
     /** Aurora hue families, all inside the TJ violet/pink/gold identity. */
     enum class AuroraPalette { VIOLET_PINK, INDIGO_MAGENTA, PURPLE_GOLD, VIOLET_CYAN }
@@ -94,7 +94,7 @@ object DreamEntryPlanner {
             auroraSpeed = random.nextFloatIn(0.8f, 1.3f),
             shootingStar = shootingStar,
             fireflies = fireflies,
-            portalDurationMs = random.nextInt(1150, SPLASH_BUDGET_MS - 250),
+            portalDurationMs = random.nextInt(1800, SPLASH_BUDGET_MS - 250),
             portalStartScale = random.nextFloatIn(0.78f, 0.88f),
             pulsePeriodMs = random.nextInt(1300, 1901)
         )
