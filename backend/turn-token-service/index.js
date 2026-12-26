@@ -60,12 +60,24 @@
  *   (worker_push_dedupe). Without the secret the route returns 501 and the app falls
  *   back silently.
  * - Brokers LIVE streaming through the Cloudflare Realtime SFU (POST /live/session,
- *   /live/publish, /live/subscribe, /live/renegotiate, /live/close). The SFU app
+ *   /live/publish, /live/subscribe, /live/renegotiate, /live/close, /live/kick).
+ *   The SFU app
  *   secret (CLOUDFLARE_SFU_APP_SECRET) never leaves the Worker; the host session id
  *   viewers subscribe to is read from the Firestore live_streams doc (written by
  *   this Worker on publish), never from the client. Every session is bound to its
  *   uid/stream/role in a Worker-only worker_live_sessions doc, so one user cannot
- *   publish/renegotiate/close another user's SFU session. Money lock: the SFU
+ *   publish/renegotiate/close another user's SFU session. Viewer access is
+ *   re-verified from Firestore on session/subscribe/renegotiate (stream
+ *   visibility public/friends/private, accepted-friendship doc for friends,
+ *   host block list, kicked list), so knowing a streamId never grants video
+ *   the Firestore rules would deny; a viewer who loses access mid-stream has
+ *   their SFU tracks closed and ownership doc deleted. /live/kick lets the
+ *   host close a kicked viewer's SFU session immediately. /live/close deletes
+ *   the ownership doc, so a closed session cannot rejoin inside its 24h doc
+ *   TTL without a fresh session (and a fresh budget count). The 100-viewer
+ *   cap is rechecked at subscribe and backed by a Worker-side subscribed-slot
+ *   counter, because viewerCount alone is only incremented by honest clients.
+ *   Money lock: the SFU
  *   free tier is 1000 GB egress/month, so successful host publishes and viewer
  *   subscribes are counted in a durable monthly counter (live-viewer-joins,
  *   hard cap 800/month) and LIVE returns 429 LIVE_BUDGET_EXHAUSTED before the
@@ -296,6 +308,7 @@ const LIVE_PATHS = new Set([
   "/live/subscribe",
   "/live/renegotiate",
   "/live/close",
+  "/live/kick",
 ]);
 
 class BodyTooLargeError extends Error {
@@ -4159,9 +4172,11 @@ export function createWorkerHandler({
       //   POST /live/subscribe   { streamId, sessionId } -> { sessionDescription, tracks }
       //   POST /live/renegotiate { streamId, sessionId, sdp } -> { ok: true }
       //   POST /live/close       { streamId, sessionId, mids } -> { ok: true }
+      //   POST /live/kick        { streamId, targetUid } -> { ok: true, closedSessions }
       // Locks: Firebase auth + trusted account (S10) + uid/IP minute limits;
-      // the stream doc is read with the service account (host/kicked/cap
-      // checks are server-side, never client claims); the host session a
+      // the stream doc is read with the service account (host/kicked/cap/
+      // visibility/block checks are server-side, never client claims); the
+      // host session a
       // viewer subscribes to comes from that doc, never from the client;
       // every SFU session is bound to uid+streamId+role in a Worker-only
       // worker_live_sessions doc (Firestore rules deny all client access to
@@ -4199,10 +4214,21 @@ export function createWorkerHandler({
         let sdp = null;
         let publishTracks = null;
         let closeMids = null;
+        let kickTargetUid = null;
         if (path === "/live/session") {
           role = body.role;
           if (role !== "host" && role !== "viewer") {
             return liveError(400, "LIVE_BAD_REQUEST", "role must be 'host' or 'viewer'.");
+          }
+        } else if (path === "/live/kick") {
+          kickTargetUid =
+            typeof body.targetUid === "string"
+              ? body.targetUid.trim()
+              : typeof body.targetUserId === "string"
+                ? body.targetUserId.trim()
+                : "";
+          if (!SAFE_UID_PATTERN.test(kickTargetUid)) {
+            return liveError(400, "LIVE_BAD_REQUEST", "Invalid or missing targetUid.");
           }
         } else {
           sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
@@ -4365,6 +4391,200 @@ export function createWorkerHandler({
           ]);
         };
 
+        // Viewer access, verified from Firestore (never client claims) and
+        // rechecked on session/subscribe/renegotiate: a private stream is
+        // host-only, a friends stream needs the accepted sorted-pair
+        // friendship doc (same semantics as firestore.rules), and a viewer
+        // on the host's block list (users/<host>/private/account) or the
+        // stream's kicked list never gets video. Legacy streams without a
+        // visibility field read as public; an unknown non-empty value fails
+        // closed, matching the rules read lock. Any Firestore read failure
+        // fails closed with 502 instead of letting the viewer in.
+        const viewerAccessError = async (stream) => {
+          const hostId = typeof stream?.hostId === "string" ? stream.hostId : "";
+          if (hostId === decoded.uid) {
+            return liveError(403, "LIVE_FORBIDDEN", "The host cannot join as a viewer.");
+          }
+          if (
+            Array.isArray(stream?.kickedUserIds) &&
+            stream.kickedUserIds.includes(decoded.uid)
+          ) {
+            return liveError(403, "LIVE_FORBIDDEN", "You were removed from this live stream.");
+          }
+          if (!SAFE_UID_PATTERN.test(hostId)) {
+            return liveError(403, "LIVE_FORBIDDEN", "You cannot join this live stream.");
+          }
+          const visibility =
+            typeof stream.visibility === "string" && stream.visibility.trim()
+              ? stream.visibility.trim().toLowerCase()
+              : "public";
+          if (visibility === "private") {
+            return liveError(403, "LIVE_FORBIDDEN", "This live stream is private.");
+          }
+          if (visibility !== "public" && visibility !== "friends") {
+            return liveError(403, "LIVE_FORBIDDEN", "You cannot join this live stream.");
+          }
+          try {
+            if (visibility === "friends") {
+              const [first, second] =
+                hostId < decoded.uid ? [hostId, decoded.uid] : [decoded.uid, hostId];
+              const friendship = await firestoreGetDoc(
+                ctx,
+                `friendships/${first}_${second}`
+              );
+              const isFriend =
+                friendship?.status === "accepted" &&
+                Array.isArray(friendship.participantUids) &&
+                friendship.participantUids.includes(hostId) &&
+                friendship.participantUids.includes(decoded.uid);
+              if (!isFriend) {
+                return liveError(
+                  403,
+                  "LIVE_FORBIDDEN",
+                  "This live stream is for the host's friends only."
+                );
+              }
+            }
+            const hostPrivate = await firestoreGetDoc(
+              ctx,
+              `users/${hostId}/private/account`
+            );
+            const blocked = Array.isArray(hostPrivate?.blockedUserIds)
+              ? hostPrivate.blockedUserIds
+              : [];
+            if (blocked.includes(decoded.uid)) {
+              // Generic wording: do not confirm the block to the viewer.
+              return liveError(403, "LIVE_FORBIDDEN", "You cannot join this live stream.");
+            }
+          } catch (err) {
+            console.warn(`LIVE viewer access read unavailable: ${err.message}`);
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+          return null;
+        };
+        // Mids the Worker itself registered for a session (comma-joined on
+        // the ownership doc at publish/subscribe success), so close/kick can
+        // shut the SFU tracks down without trusting client-supplied mids.
+        const storedTrackMids = (doc) => {
+          const raw = [doc?.subscribedMids, doc?.publishedMids]
+            .filter((value) => typeof value === "string" && value)
+            .join(",");
+          return [...new Set(raw.split(","))].filter((mid) =>
+            SAFE_MID_PATTERN.test(mid)
+          ).slice(0, 8);
+        };
+        // One SFU tracks/close; 404 (session already gone) counts as closed.
+        const closeSfuTracks = async (targetSessionId, mids) => {
+          if (mids.length === 0) return { ok: true };
+          try {
+            const result = await callSfuApi(
+              sfuConfig,
+              fetchFn,
+              "PUT",
+              `/sessions/${encodeURIComponent(targetSessionId)}/tracks/close`,
+              { tracks: mids.map((mid) => ({ mid })), force: true }
+            );
+            if (result.ok || result.status === 404) return { ok: true };
+            console.warn(`SFU upstream HTTP ${result.status} on live tracks/close`);
+            return { ok: false, status: result.status };
+          } catch (err) {
+            console.warn(`SFU upstream unreachable on live tracks/close: ${err.message}`);
+            return { ok: false, status: 0 };
+          }
+        };
+        // Deletes the ownership doc (one retry): after this the session id
+        // is dead at the Worker even though its 24h expireAt has not passed,
+        // so it cannot subscribe/renegotiate/rejoin for free.
+        const deleteLiveSessionDoc = async (targetSessionId) => {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              await firestoreCommit(ctx, [
+                {
+                  delete: `${firestoreDatabaseRoot(ctx)}/${WORKER_LIVE_SESSIONS_COLLECTION}/${targetSessionId}`,
+                },
+              ]);
+              return true;
+            } catch (err) {
+              console.warn(`LIVE session ownership delete failed: ${err.message}`);
+            }
+          }
+          return false;
+        };
+        // Viewer-slot counter (see claimViewerSlot below): one durable
+        // counter per stream, claimed at first successful subscribe path
+        // and released when that session closes/is kicked/loses access.
+        const viewerSlotCaps = (amount = 1) => [
+          { key: `live-viewer-slot:${streamId}`, limit: LIVE_VIEWER_CAP, amount },
+        ];
+        const viewerSlotDayKey = `live-stream-${streamId}`;
+        const releaseViewerSlots = async (amount) => {
+          if (!amount || amount <= 0) return;
+          try {
+            await releaseDailyCapsDurable(ctx, {
+              caps: viewerSlotCaps(amount),
+              dayKey: viewerSlotDayKey,
+              nowSeconds: nowSecondsFn(),
+            });
+          } catch (err) {
+            // A failed release stays claimed (conservative side of the cap).
+            console.warn(`LIVE viewer slot release unavailable: ${err.message}`);
+          }
+        };
+        // Ends one viewer SFU session for good: close its tracks (stored
+        // mids; legacy sessions without them get the usual viewer mids
+        // 0/1 as a best effort), delete the ownership doc, give the viewer
+        // slot back. Used by kick and by access-loss on subscribe/
+        // renegotiate, so kicked/blocked/private video actually stops
+        // instead of only blocking the next join.
+        const terminateViewerSession = async (targetSessionId, ownershipDoc) => {
+          const mids = storedTrackMids(ownershipDoc);
+          const closed = await closeSfuTracks(
+            targetSessionId,
+            mids.length > 0 ? mids : ["0", "1"]
+          );
+          if (!closed.ok) {
+            // Keep the ownership doc (and viewer slot) when the SFU close
+            // failed: the viewer is access-blocked either way, and a
+            // repeated kick / next subscribe-renegotiate can retry the
+            // track close instead of losing track of the session.
+            return { sfuClosed: false, sfuStatus: closed.status || 0, deleted: false };
+          }
+          const deleted = await deleteLiveSessionDoc(targetSessionId);
+          if (typeof ownershipDoc?.subscribedMids === "string" && ownershipDoc.subscribedMids) {
+            await releaseViewerSlots(1);
+          }
+          return { sfuClosed: true, sfuStatus: 0, deleted };
+        };
+        // 100-viewer cap from the stream doc, rechecked at session AND
+        // subscribe (sessions created while the room had space must not
+        // all subscribe past the cap). The viewer who is already counted
+        // in viewerCount (their viewers/<uid> doc exists, count == cap)
+        // is the legitimate last seat, not an overflow; an already-
+        // subscribed session is already inside and is never re-capped.
+        const viewerCapError = async (stream, ownershipDoc = null) => {
+          if (
+            typeof ownershipDoc?.subscribedMids === "string" &&
+            ownershipDoc.subscribedMids
+          ) {
+            return null;
+          }
+          const count = Number(stream?.viewerCount) || 0;
+          if (count < LIVE_VIEWER_CAP) return null;
+          if (count === LIVE_VIEWER_CAP) {
+            try {
+              const viewerDoc = await firestoreGetDoc(
+                ctx,
+                `live_streams/${streamId}/viewers/${decoded.uid}`
+              );
+              if (viewerDoc?.userId === decoded.uid) return null;
+            } catch (err) {
+              console.warn(`LIVE viewer doc read unavailable: ${err.message}`);
+              return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+            }
+          }
+          return liveError(409, "LIVE_FULL", "This live stream is full right now.");
+        };
+
         // Cap claims for this request. Claimed BEFORE the SFU call they guard
         // (so no egress spend starts uncounted or past the budget) and
         // released on any failure, so only a successful publish/subscribe
@@ -4432,21 +4652,64 @@ export function createWorkerHandler({
             monthKey
           );
         };
-        const markLiveBudgetCounted = async () => {
-          try {
-            await firestoreCommit(ctx, [
-              {
-                update: {
-                  name: `${firestoreDatabaseRoot(ctx)}/${WORKER_LIVE_SESSIONS_COLLECTION}/${sessionId}`,
-                  fields: encodeFirestoreFields({ budgetMonth: monthKey }),
+        // Marks the ownership doc after a successful publish/subscribe:
+        // budgetMonth stops a repeat call double-counting the monthly
+        // budget, subscribedMids/publishedMids let close/kick shut the
+        // exact SFU tracks down and prove a viewer slot is held. One
+        // retry; a failed marker stays conservative (a repeat call may
+        // count/claim once more, never free).
+        const markLiveSession = async (fields) => {
+          if (Object.keys(fields).length === 0) return;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              await firestoreCommit(ctx, [
+                {
+                  update: {
+                    name: `${firestoreDatabaseRoot(ctx)}/${WORKER_LIVE_SESSIONS_COLLECTION}/${sessionId}`,
+                    fields: encodeFirestoreFields(fields),
+                  },
+                  updateMask: { fieldPaths: Object.keys(fields) },
                 },
-                updateMask: { fieldPaths: ["budgetMonth"] },
-              },
-            ]);
+              ]);
+              return;
+            } catch (err) {
+              console.warn(`LIVE session marker write failed: ${err.message}`);
+            }
+          }
+        };
+        // Worker-side viewer-slot claim: viewerCount is only incremented
+        // by honest clients (joinAsViewer), so a client that skips it
+        // could subscribe past 100 on the stream-doc check alone. This
+        // durable per-stream counter counts actual subscribed sessions,
+        // claimed transactionally just before the subscribe SFU call and
+        // released on subscribe failure, close, kick, or access loss.
+        // Fail-closed: if the durable store is unreachable the subscribe
+        // does not proceed uncounted. An already-subscribed session holds
+        // its slot and never claims a second one.
+        const claimViewerSlot = async (ownershipDoc) => {
+          if (
+            typeof ownershipDoc?.subscribedMids === "string" &&
+            ownershipDoc.subscribedMids
+          ) {
+            return { allowed: true, alreadyHeld: true };
+          }
+          try {
+            const result = await claimDailyCapsDurable(ctx, {
+              caps: viewerSlotCaps(1),
+              dayKey: viewerSlotDayKey,
+              nowSeconds,
+            });
+            if (result.allowed) {
+              claimedCaps.push({
+                caps: viewerSlotCaps(1),
+                dayKey: viewerSlotDayKey,
+                durable: true,
+              });
+            }
+            return result;
           } catch (err) {
-            // The count stays claimed either way; worst case a repeat call
-            // on this session counts once more (conservative, never free).
-            console.warn(`LIVE budget marker write failed: ${err.message}`);
+            console.warn(`LIVE viewer slot claim unavailable: ${err.message}`);
+            return { allowed: false, unavailable: true };
           }
         };
         const liveBudgetExhausted = () =>
@@ -4465,18 +4728,13 @@ export function createWorkerHandler({
               return liveError(403, "LIVE_FORBIDDEN", "Only the host can start this live session.");
             }
           } else {
-            if (stream.hostId === decoded.uid) {
-              return liveError(403, "LIVE_FORBIDDEN", "The host cannot join as a viewer.");
-            }
-            if (
-              Array.isArray(stream.kickedUserIds) &&
-              stream.kickedUserIds.includes(decoded.uid)
-            ) {
-              return liveError(403, "LIVE_FORBIDDEN", "You were removed from this live stream.");
-            }
-            if ((Number(stream.viewerCount) || 0) >= LIVE_VIEWER_CAP) {
-              return liveError(409, "LIVE_FULL", "This live stream is full right now.");
-            }
+            // Visibility (public/friends/private) + host block list +
+            // kicked list, verified from Firestore before any SFU
+            // session exists for this viewer.
+            const accessError = await viewerAccessError(stream);
+            if (accessError) return accessError;
+            const capError = await viewerCapError(stream);
+            if (capError) return capError;
           }
 
           // Per-user daily session cap only, claimed before the SFU session
@@ -4624,8 +4882,14 @@ export function createWorkerHandler({
           }
 
           // Publish is live and registered: keep the budget count, and mark
-          // the session so a repeat publish does not count again.
-          if (!budgetCap.alreadyCounted) await markLiveBudgetCounted();
+          // the session so a repeat publish does not count again and close
+          // can shut the exact published tracks down.
+          await markLiveSession({
+            ...(budgetCap.alreadyCounted ? {} : { budgetMonth: monthKey }),
+            ...(accepted.length > 0
+              ? { publishedMids: accepted.map((track) => track.mid).join(",") }
+              : {}),
+          });
           return jsonResponse({
             sessionDescription: {
               type: data.sessionDescription.type,
@@ -4642,15 +4906,21 @@ export function createWorkerHandler({
           const stream = await readStream();
           const gate = streamGateError(stream);
           if (gate) return gate;
-          if (stream.hostId === decoded.uid) {
-            return liveError(403, "LIVE_FORBIDDEN", "The host cannot join as a viewer.");
+          // Access is rechecked at subscribe, not only at session
+          // creation: kicked/blocked/visibility-changed since the session
+          // was created means no media, and any tracks this session
+          // already holds are closed so the video actually stops.
+          const accessError = await viewerAccessError(stream);
+          if (accessError) {
+            if (accessError.status === 403) {
+              await terminateViewerSession(sessionId, ownership.doc);
+            }
+            return accessError;
           }
-          if (
-            Array.isArray(stream.kickedUserIds) &&
-            stream.kickedUserIds.includes(decoded.uid)
-          ) {
-            return liveError(403, "LIVE_FORBIDDEN", "You were removed from this live stream.");
-          }
+          // Viewer cap rechecked at subscribe: sessions created while the
+          // room had space must not all subscribe past 100.
+          const capError = await viewerCapError(stream, ownership.doc);
+          if (capError) return capError;
           // Host session comes from the stream doc only — a client-supplied
           // host session id is never read, so viewers cannot subscribe to
           // arbitrary SFU sessions/tracks.
@@ -4674,6 +4944,19 @@ export function createWorkerHandler({
           // failure path below, including tracks-gone LIVE_NOT_PUBLISHING.
           const budgetCap = await claimLiveBudget(ownership.doc);
           if (!budgetCap.allowed) return liveBudgetExhausted();
+
+          // Worker-side viewer slot (actual subscribed sessions, not the
+          // client-maintained viewerCount): the 101st subscribed session
+          // is refused even if it never incremented viewerCount. Released
+          // with the budget claim on every failure path below.
+          const slotCap = await claimViewerSlot(ownership.doc);
+          if (!slotCap.allowed) {
+            await releaseLiveCaps();
+            if (slotCap.unavailable) {
+              return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+            }
+            return liveError(409, "LIVE_FULL", "This live stream is full right now.");
+          }
 
           const subscribed = await sfuCall(
             "POST",
@@ -4712,9 +4995,14 @@ export function createWorkerHandler({
             return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
           }
 
-          // Media will flow: keep the budget count, and mark the session so
-          // a repeat subscribe does not count again.
-          if (!budgetCap.alreadyCounted) await markLiveBudgetCounted();
+          // Media will flow: keep the budget count and viewer slot, and
+          // mark the session (budget month + subscribed mids) so a repeat
+          // subscribe counts/claims nothing again and close/kick can shut
+          // these exact tracks down.
+          await markLiveSession({
+            ...(budgetCap.alreadyCounted ? {} : { budgetMonth: monthKey }),
+            subscribedMids: accepted.map((track) => track.mid).join(","),
+          });
           return jsonResponse({
             sessionDescription: {
               type: data.sessionDescription.type,
@@ -4728,6 +5016,33 @@ export function createWorkerHandler({
         if (path === "/live/renegotiate") {
           const ownership = await verifySessionOwnership(["host", "viewer"]);
           if (ownership.response) return ownership.response;
+          // Renegotiate is the step that actually starts viewer media
+          // after subscribe, so access is rechecked here too: a viewer
+          // kicked/blocked (or a stream turned private/friends) between
+          // subscribe and renegotiate gets their SFU tracks closed and
+          // session deleted instead of a working answer. The host must
+          // still be the host of a still-live stream.
+          const stream = await readStream();
+          const gate = streamGateError(stream);
+          if (gate) {
+            if (ownership.doc.role === "viewer" && gate.status !== 502) {
+              await terminateViewerSession(sessionId, ownership.doc);
+            }
+            return gate;
+          }
+          if (ownership.doc.role === "host") {
+            if (stream.hostId !== decoded.uid) {
+              return liveError(403, "LIVE_FORBIDDEN", "Only the host can publish to this live stream.");
+            }
+          } else {
+            const accessError = await viewerAccessError(stream);
+            if (accessError) {
+              if (accessError.status === 403) {
+                await terminateViewerSession(sessionId, ownership.doc);
+              }
+              return accessError;
+            }
+          }
           const renegotiated = await sfuCall(
             "PUT",
             `/sessions/${encodeURIComponent(sessionId)}/renegotiate`,
@@ -4738,28 +5053,93 @@ export function createWorkerHandler({
           return jsonResponse({ ok: true });
         }
 
+        if (path === "/live/kick") {
+          // Host-only SFU teardown for a viewer the host has already
+          // kicked in Firestore (kickedUserIds is the source of truth;
+          // this route refuses to close anyone not on that list, so it
+          // cannot be used as a generic session-killer). Closes every
+          // viewer SFU session the target holds on this stream, deletes
+          // the ownership docs, and returns their viewer slots — kicked
+          // video stops now, not at the viewer's next request.
+          const stream = await readStream();
+          if (stream === undefined) {
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+          if (!stream) {
+            return liveError(404, "LIVE_NOT_FOUND", "This live stream does not exist.");
+          }
+          if (stream.hostId !== decoded.uid) {
+            return liveError(403, "LIVE_FORBIDDEN", "Only the host can remove viewers from this live stream.");
+          }
+          if (kickTargetUid === decoded.uid) {
+            return liveError(400, "LIVE_BAD_REQUEST", "The host cannot kick themselves.");
+          }
+          if (
+            !Array.isArray(stream.kickedUserIds) ||
+            !stream.kickedUserIds.includes(kickTargetUid)
+          ) {
+            return liveError(
+              403,
+              "LIVE_FORBIDDEN",
+              "This viewer has not been removed from the live stream."
+            );
+          }
+          // Query by uid (viewer sessions are daily-capped, so this stays
+          // small) and filter to this stream in code: single-field index,
+          // no composite index needed.
+          let targetSessions;
+          try {
+            targetSessions = await firestoreRunQuery(
+              ctx,
+              WORKER_LIVE_SESSIONS_COLLECTION,
+              [["uid", kickTargetUid]],
+              200
+            );
+          } catch (err) {
+            console.warn(`LIVE kick session query unavailable: ${err.message}`);
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+          const viewerSessions = targetSessions.filter(
+            (doc) =>
+              doc.fields?.streamId === streamId &&
+              doc.fields?.role === "viewer" &&
+              SAFE_SFU_SESSION_ID_PATTERN.test(doc.id)
+          );
+          let closedSessions = 0;
+          let sfuFailed = false;
+          for (const doc of viewerSessions) {
+            const result = await terminateViewerSession(doc.id, doc.fields);
+            if (result.sfuClosed) closedSessions += 1;
+            else sfuFailed = true;
+          }
+          if (sfuFailed) {
+            // The kicked viewer is access-blocked from rejoining/
+            // renegotiating either way, and the kept ownership doc lets
+            // a repeated kick retry the SFU track close; surface the
+            // partial failure honestly instead of claiming tracks are down.
+            return liveError(
+              502,
+              "LIVE_UPSTREAM",
+              "Viewer removed, but closing their video failed. Please try again.",
+              { closedSessions }
+            );
+          }
+          return jsonResponse({ ok: true, closedSessions });
+        }
+
         // POST /live/close
         const ownership = await verifySessionOwnership(["host", "viewer"]);
         if (ownership.response) return ownership.response;
-        if (closeMids.length > 0) {
-          // Idempotent cleanup: an SFU 404 (session already gone) is success.
-          try {
-            const result = await callSfuApi(
-              sfuConfig,
-              fetchFn,
-              "PUT",
-              `/sessions/${encodeURIComponent(sessionId)}/tracks/close`,
-              { tracks: closeMids.map((mid) => ({ mid })), force: true }
-            );
-            if (!result.ok && result.status !== 404) {
-              console.warn(`SFU upstream HTTP ${result.status} on live/close`);
-              return sfuUpstreamErrorResponse(result.status, { sessionScoped: true });
-            }
-          } catch (err) {
-            console.warn(`SFU upstream unreachable on live/close: ${err.message}`);
-            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
-          }
-        }
+        // Close ends the session for good: SFU tracks are closed (client
+        // mids, or the Worker-stored mids when the client sends none) and
+        // the ownership doc is deleted, so the same session id cannot
+        // subscribe again inside its 24h TTL without a fresh session and
+        // a fresh budget count. The ownership delete + slot release run
+        // even when the SFU close fails — a dead-at-the-Worker session
+        // cannot rejoin either way.
+        const effectiveCloseMids =
+          closeMids.length > 0 ? closeMids : storedTrackMids(ownership.doc);
+        const sfuClose = await closeSfuTracks(sessionId, effectiveCloseMids);
         if (ownership.doc.role === "host") {
           // Clear the registered host session (only if it is still this
           // one — a reconnect may already have published a newer session)
@@ -4772,6 +5152,22 @@ export function createWorkerHandler({
           } catch (err) {
             console.warn(`LIVE host session clear failed: ${err.message}`);
           }
+        }
+        const sessionDeleted = await deleteLiveSessionDoc(sessionId);
+        if (
+          ownership.doc.role === "viewer" &&
+          typeof ownership.doc.subscribedMids === "string" &&
+          ownership.doc.subscribedMids
+        ) {
+          await releaseViewerSlots(1);
+        }
+        if (!sfuClose.ok) {
+          return sfuClose.status
+            ? sfuUpstreamErrorResponse(sfuClose.status, { sessionScoped: true })
+            : liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+        }
+        if (!sessionDeleted) {
+          return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
         }
         return jsonResponse({ ok: true });
       } catch (err) {

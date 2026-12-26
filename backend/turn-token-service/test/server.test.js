@@ -3772,6 +3772,436 @@ test("LIVE publish per-track errorCode: all tracks failed -> 502 LIVE_TRACK_ERRO
   assert.equal(retry.status, 200);
 });
 
+test("LIVE visibility + host block list: private/friends/blocked strangers get no session, subscribe rechecks", async () => {
+  const docs = {
+    "live_streams/stream_priv": {
+      hostId: "host1", status: "live", visibility: "private",
+      viewerCount: 0, kickedUserIds: [], sfuSessionId: "hostsession1",
+    },
+    "live_streams/stream_friends": {
+      hostId: "host1", status: "live", visibility: "friends",
+      viewerCount: 0, kickedUserIds: [], sfuSessionId: "hostsession1",
+    },
+    "live_streams/stream_pub": {
+      hostId: "host1", status: "live", visibility: "public",
+      viewerCount: 0, kickedUserIds: [], sfuSessionId: "hostsession1",
+    },
+    // Sorted-pair friendship docs, exactly as firestore.rules reads them.
+    "friendships/friend1_host1": {
+      status: "accepted", participantUids: ["friend1", "host1"],
+    },
+    "friendships/host1_pending1": {
+      status: "pending", participantUids: ["host1", "pending1"],
+    },
+    "users/host1/private/account": { blockedUserIds: ["blocked1"] },
+  };
+  const { handler, captured, store } = makeLiveHandler({ docs });
+  const env = await liveEnv();
+  const session = (uid, streamId, role = "viewer") =>
+    handler(liveRequest("/live/session", uid, { streamId, role }), env);
+
+  // Private: stranger AND accepted friend are refused; only the host.
+  for (const uid of ["stranger1", "friend1"]) {
+    const res = await session(uid, "stream_priv");
+    assert.equal(res.status, 403, uid);
+    assert.equal((await res.json()).code, "LIVE_FORBIDDEN");
+  }
+  assert.equal((await session("host1", "stream_priv", "host")).status, 200);
+
+  // Friends: stranger and pending request refused, accepted friend in.
+  for (const uid of ["stranger1", "pending1"]) {
+    assert.equal((await session(uid, "stream_friends")).status, 403, uid);
+  }
+  assert.equal((await session("friend1", "stream_friends")).status, 200);
+
+  // Host block list applies even on a public stream; others unaffected.
+  assert.equal((await session("blocked1", "stream_pub")).status, 403);
+  const viewerSession = await (await session("viewer1", "stream_pub")).json();
+  assert.ok(viewerSession.sessionId);
+
+  // Recheck at subscribe: stream turned private after session creation.
+  const pub = decodeMockFields(store.docs.get("live_streams/stream_pub"));
+  store.docs.set(
+    "live_streams/stream_pub",
+    encodeFirestoreFields({ ...pub, visibility: "private" })
+  );
+  const subscribe = await handler(
+    liveRequest("/live/subscribe", "viewer1", {
+      streamId: "stream_pub",
+      sessionId: viewerSession.sessionId,
+    }),
+    env
+  );
+  assert.equal(subscribe.status, 403);
+  // Session terminated: ownership gone, SFU tracks close attempted.
+  assert.equal(store.docs.has(`worker_live_sessions/${viewerSession.sessionId}`), false);
+  assert.equal(
+    captured.sfu.some(
+      (c) => c.url.includes(viewerSession.sessionId) && c.url.endsWith("/tracks/close")
+    ),
+    true
+  );
+});
+
+test("LIVE kick closes the kicked viewer's SFU session; renegotiate rechecks kick", async () => {
+  const { handler, captured, store } = makeLiveHandler();
+  const env = await liveEnv();
+  const session = async (uid, role) => {
+    const res = await handler(
+      liveRequest("/live/session", uid, { streamId: "stream1", role }),
+      env
+    );
+    assert.equal(res.status, 200);
+    return (await res.json()).sessionId;
+  };
+  const hostSession = await session("host1", "host");
+  assert.equal(
+    (
+      await handler(
+        liveRequest("/live/publish", "host1", {
+          streamId: "stream1",
+          sessionId: hostSession,
+          sdp: "v=0\r\nhost-offer",
+          tracks: [{ mid: "0", trackName: "video" }],
+        }),
+        env
+      )
+    ).status,
+    200
+  );
+  const viewer1Session = await session("viewer1", "viewer");
+  const viewer2Session = await session("viewer2", "viewer");
+  for (const [uid, sessionId] of [
+    ["viewer1", viewer1Session],
+    ["viewer2", viewer2Session],
+  ]) {
+    assert.equal(
+      (
+        await handler(
+          liveRequest("/live/subscribe", uid, { streamId: "stream1", sessionId }),
+          env
+        )
+      ).status,
+      200
+    );
+  }
+  const slotCount = () => {
+    for (const [path, fields] of store.docs) {
+      const plain = decodeMockFields(fields);
+      if (path.startsWith("worker_daily_counters/") && plain.scope === "live-viewer-slot:stream1") {
+        return plain.count;
+      }
+    }
+    return null;
+  };
+  assert.equal(slotCount(), 2);
+
+  // Host kicks viewer1 in Firestore first (source of truth), then the
+  // Worker closes their SFU session.
+  const setKicked = (ids) => {
+    const stream = decodeMockFields(store.docs.get("live_streams/stream1"));
+    store.docs.set(
+      "live_streams/stream1",
+      encodeFirestoreFields({ ...stream, kickedUserIds: ids })
+    );
+  };
+  setKicked(["kicked1", "viewer1"]);
+
+  // Non-host cannot kick; host cannot kick someone not on the kicked list.
+  assert.equal(
+    (
+      await handler(
+        liveRequest("/live/kick", "viewer2", { streamId: "stream1", targetUid: "viewer1" }),
+        env
+      )
+    ).status,
+    403
+  );
+  assert.equal(
+    (
+      await handler(
+        liveRequest("/live/kick", "host1", { streamId: "stream1", targetUid: "viewer2" }),
+        env
+      )
+    ).status,
+    403
+  );
+
+  const kick = await handler(
+    liveRequest("/live/kick", "host1", { streamId: "stream1", targetUid: "viewer1" }),
+    env
+  );
+  assert.equal(kick.status, 200);
+  assert.deepEqual(await kick.json(), { ok: true, closedSessions: 1 });
+  // Exact subscribed tracks closed on the SFU, ownership deleted, slot back.
+  const closeCall = captured.sfu.find(
+    (c) => c.url.includes(viewer1Session) && c.url.endsWith("/tracks/close")
+  );
+  assert.deepEqual(closeCall.body, {
+    tracks: [{ mid: "0" }, { mid: "1" }],
+    force: true,
+  });
+  assert.equal(store.docs.has(`worker_live_sessions/${viewer1Session}`), false);
+  assert.equal(slotCount(), 1);
+  // Kicked viewer cannot renegotiate/subscribe/rejoin with the old session.
+  for (const [path, body] of [
+    ["/live/renegotiate", { streamId: "stream1", sessionId: viewer1Session, sdp: "v=0\r\nanswer" }],
+    ["/live/subscribe", { streamId: "stream1", sessionId: viewer1Session }],
+  ]) {
+    const res = await handler(liveRequest(path, "viewer1", body), env);
+    assert.equal(res.status, 403, path);
+  }
+  assert.equal(
+    (
+      await handler(
+        liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+        env
+      )
+    ).status,
+    403
+  );
+
+  // Even without /live/kick, renegotiate rechecks: viewer2 kicked after
+  // subscribing gets tracks closed + session deleted at renegotiate.
+  setKicked(["kicked1", "viewer1", "viewer2"]);
+  const reneg = await handler(
+    liveRequest("/live/renegotiate", "viewer2", {
+      streamId: "stream1",
+      sessionId: viewer2Session,
+      sdp: "v=0\r\nanswer",
+    }),
+    env
+  );
+  assert.equal(reneg.status, 403);
+  assert.equal((await reneg.json()).code, "LIVE_FORBIDDEN");
+  assert.equal(
+    captured.sfu.some(
+      (c) => c.url.includes(viewer2Session) && c.url.endsWith("/tracks/close")
+    ),
+    true
+  );
+  assert.equal(store.docs.has(`worker_live_sessions/${viewer2Session}`), false);
+  assert.equal(slotCount(), 0);
+});
+
+test("LIVE kick SFU close failure keeps the session doc so a repeated kick retries", async () => {
+  let failClose = true;
+  const { handler, store } = makeLiveHandler({
+    docs: {
+      "live_streams/stream1": {
+        hostId: "host1", status: "live", visibility: "public",
+        viewerCount: 1, kickedUserIds: ["viewer1"], sfuSessionId: "hostsession1",
+      },
+      "worker_live_sessions/viewersession1": {
+        uid: "viewer1", streamId: "stream1", role: "viewer",
+        subscribedMids: "0,1",
+        expireAt: "2026-12-27T00:00:00.000Z",
+      },
+    },
+    sfuResponder: async (url, opts, fallback) => {
+      if (url.endsWith("/tracks/close") && failClose) {
+        return liveJson({ error: "boom" }, 500);
+      }
+      return fallback(url, opts);
+    },
+  });
+  const env = await liveEnv();
+  const kick = () =>
+    handler(
+      liveRequest("/live/kick", "host1", { streamId: "stream1", targetUid: "viewer1" }),
+      env
+    );
+  const first = await kick();
+  assert.equal(first.status, 502);
+  assert.equal((await first.json()).closedSessions, 0);
+  // Doc kept for retry; viewer is still access-blocked meanwhile.
+  assert.equal(store.docs.has("worker_live_sessions/viewersession1"), true);
+  failClose = false;
+  const second = await kick();
+  assert.equal(second.status, 200);
+  assert.deepEqual(await second.json(), { ok: true, closedSessions: 1 });
+  assert.equal(store.docs.has("worker_live_sessions/viewersession1"), false);
+});
+
+test("LIVE close ends the session: no free rejoin on the same session id", async () => {
+  const { handler, store } = makeLiveHandler();
+  // Cap 2 = host publish + one viewer subscribe, exactly.
+  const env = await liveEnv({ LIVE_MONTHLY_VIEWER_JOIN_CAP: "2" });
+  const session = async (uid, role) => {
+    const res = await handler(
+      liveRequest("/live/session", uid, { streamId: "stream1", role }),
+      env
+    );
+    assert.equal(res.status, 200);
+    return (await res.json()).sessionId;
+  };
+  const hostSession = await session("host1", "host");
+  const viewerSession = await session("viewer1", "viewer");
+  assert.equal(
+    (
+      await handler(
+        liveRequest("/live/publish", "host1", {
+          streamId: "stream1",
+          sessionId: hostSession,
+          sdp: "v=0\r\nhost-offer",
+          tracks: [{ mid: "0", trackName: "video" }],
+        }),
+        env
+      )
+    ).status,
+    200
+  );
+  const subscribe = (uid, sessionId) =>
+    handler(liveRequest("/live/subscribe", uid, { streamId: "stream1", sessionId }), env);
+  assert.equal((await subscribe("viewer1", viewerSession)).status, 200);
+
+  // Viewer closes: ownership doc deleted despite the 24h TTL.
+  assert.equal(
+    (
+      await handler(
+        liveRequest("/live/close", "viewer1", {
+          streamId: "stream1",
+          sessionId: viewerSession,
+          mids: ["0", "1"],
+        }),
+        env
+      )
+    ).status,
+    200
+  );
+  assert.equal(store.docs.has(`worker_live_sessions/${viewerSession}`), false);
+
+  // Same session id cannot subscribe again for free...
+  const rejoin = await subscribe("viewer1", viewerSession);
+  assert.equal(rejoin.status, 403);
+  assert.equal((await rejoin.json()).code, "LIVE_SESSION_FORBIDDEN");
+  // ...and a fresh session counts against the (now full) monthly budget.
+  const freshSession = await session("viewer1", "viewer");
+  const freshSubscribe = await subscribe("viewer1", freshSession);
+  assert.equal(freshSubscribe.status, 429);
+  assert.equal((await freshSubscribe.json()).code, "LIVE_BUDGET_EXHAUSTED");
+
+  // Host close likewise kills the host session (no free re-publish).
+  assert.equal(
+    (
+      await handler(
+        liveRequest("/live/close", "host1", {
+          streamId: "stream1",
+          sessionId: hostSession,
+          mids: ["0"],
+        }),
+        env
+      )
+    ).status,
+    200
+  );
+  assert.equal(store.docs.has(`worker_live_sessions/${hostSession}`), false);
+  const republish = await handler(
+    liveRequest("/live/publish", "host1", {
+      streamId: "stream1",
+      sessionId: hostSession,
+      sdp: "v=0\r\nhost-offer",
+      tracks: [{ mid: "0", trackName: "video" }],
+    }),
+    env
+  );
+  assert.equal(republish.status, 403);
+});
+
+test("LIVE viewer cap 100 rechecked at subscribe; Worker slot counter stops viewerCount bypass", async () => {
+  const docs = {
+    "live_streams/stream1": {
+      hostId: "host1", status: "live", visibility: "public",
+      viewerCount: 99, kickedUserIds: [], sfuSessionId: "hostsession1",
+    },
+  };
+  const { handler, captured, store } = makeLiveHandler({ docs });
+  const env = await liveEnv();
+  const viewerSession = await (
+    await handler(
+      liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+      env
+    )
+  ).json();
+  const subscribe = () =>
+    handler(
+      liveRequest("/live/subscribe", "viewer1", {
+        streamId: "stream1",
+        sessionId: viewerSession.sessionId,
+      }),
+      env
+    );
+
+  // Room filled to 100 after the session was created: subscribe refused,
+  // and the SFU was never asked for tracks.
+  const stream = decodeMockFields(store.docs.get("live_streams/stream1"));
+  store.docs.set(
+    "live_streams/stream1",
+    encodeFirestoreFields({ ...stream, viewerCount: 100 })
+  );
+  const full = await subscribe();
+  assert.equal(full.status, 409);
+  assert.equal((await full.json()).code, "LIVE_FULL");
+  assert.equal(
+    captured.sfu.some(
+      (c) => c.url.includes(viewerSession.sessionId) && c.url.endsWith("/tracks/new")
+    ),
+    false
+  );
+
+  // But the viewer already counted in the 100 (viewers/<uid> doc exists)
+  // is the legitimate last seat and subscribes fine.
+  store.docs.set(
+    "live_streams/stream1/viewers/viewer1",
+    encodeFirestoreFields({ userId: "viewer1", streamId: "stream1" })
+  );
+  assert.equal((await subscribe()).status, 200);
+  // Repeat subscribe on the already-inside session is not re-capped.
+  assert.equal((await subscribe()).status, 200);
+
+  // Slot counter: 100 subscribed sessions already held, viewerCount low
+  // (clients that never incremented it) — subscribe still refused, and
+  // the budget claim is released (retry is LIVE_FULL again, not budget).
+  const hashBuffer = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("live-viewer-slot:stream1")
+  );
+  const hash = [...new Uint8Array(hashBuffer)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  const seeded = makeLiveHandler({
+    docs: {
+      "live_streams/stream1": {
+        hostId: "host1", status: "live", visibility: "public",
+        viewerCount: 3, kickedUserIds: [], sfuSessionId: "hostsession1",
+      },
+      [`worker_daily_counters/live-stream-stream1__${hash}`]: {
+        count: 100,
+        dayKey: "live-stream-stream1",
+        scope: "live-viewer-slot:stream1",
+      },
+    },
+  });
+  const seededEnv = await liveEnv({ LIVE_MONTHLY_VIEWER_JOIN_CAP: "1" });
+  const seededSession = await (
+    await seeded.handler(
+      liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+      seededEnv
+    )
+  ).json();
+  for (let i = 0; i < 2; i++) {
+    const res = await seeded.handler(
+      liveRequest("/live/subscribe", "viewer1", {
+        streamId: "stream1",
+        sessionId: seededSession.sessionId,
+      }),
+      seededEnv
+    );
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).code, "LIVE_FULL");
+  }
+});
+
 // --- Expired Worker-doc self-cleanup (free TTL replacement) ----------------
 
 test("expired-doc sweep deletes only expireAt < now, bounded batch, one collection", async () => {

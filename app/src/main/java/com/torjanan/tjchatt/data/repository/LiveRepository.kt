@@ -15,6 +15,7 @@ import com.torjanan.tjchatt.data.model.LiveGuestRequest
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.LiveViewer
 import com.torjanan.tjchatt.data.model.PublicProfile
+import com.torjanan.tjchatt.live.LiveWorkerClient
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -45,7 +46,8 @@ import java.util.UUID
 class LiveRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth,
-    private val socialRepository: SocialRepository = SocialRepository(db, auth)
+    private val socialRepository: SocialRepository = SocialRepository(db, auth),
+    private val liveWorkerClient: LiveWorkerClient = LiveWorkerClient()
 ) {
     /**
      * Server-confirmed own profile for identity-locked LIVE creates
@@ -490,6 +492,15 @@ class LiveRepository(
                 if (uid in kicked) return@runTransaction null
 
                 val viewerSnap = tx.get(viewerRef)
+                // 100-viewer cap at join too: a new viewer beyond the cap
+                // gets no viewer doc and does not inflate viewerCount past
+                // 100 (the Worker rechecks the same cap at subscribe and
+                // counts actual subscribed sessions). Already-joined
+                // viewers and the host are unaffected.
+                val currentCount = streamSnap.getLong("viewerCount") ?: 0L
+                if (uid != hostId && !viewerSnap.exists() && currentCount >= MAX_LIVE_VIEWERS) {
+                    return@runTransaction null
+                }
                 val viewerPayload = mutableMapOf<String, Any>(
                     "streamId" to streamId,
                     "streamVisibility" to ContentVisibility.normalize(
@@ -508,7 +519,6 @@ class LiveRepository(
                 tx.set(viewerRef, viewerPayload)
 
                 if (uid != hostId && !viewerSnap.exists()) {
-                    val currentCount = streamSnap.getLong("viewerCount") ?: 0L
                     val currentPeak = streamSnap.getLong("peakViewerCount") ?: 0L
                     val nextCount = currentCount + 1L
                     val nextPeak = maxOf(currentPeak, nextCount)
@@ -798,6 +808,11 @@ class LiveRepository(
             )
             batch.delete(streamRef.collection("viewers").document(targetUserId))
             batch.commit().await()
+            // Firestore kick stands first; now ask the Worker to close the
+            // kicked viewer's SFU tracks so their video stops immediately
+            // (best-effort: the Worker also rechecks kickedUserIds on the
+            // viewer's next subscribe/renegotiate and terminates there).
+            liveWorkerClient.kickViewerQuietly(stream.id, targetUserId)
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1092,5 +1107,10 @@ class LiveRepository(
             handleFirestoreError(e, OperationType.CREATE, postPath)
             Result.failure(e)
         }
+    }
+
+    companion object {
+        /** Concurrent viewer cap; the Worker enforces the same 100 at subscribe. */
+        const val MAX_LIVE_VIEWERS = 100L
     }
 }

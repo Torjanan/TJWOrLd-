@@ -5,7 +5,7 @@ This free-tier **Cloudflare Worker** serves authenticated endpoints for TJ CHATT
 2. **Cloudinary Signing (`POST /cloudinary/sign-upload` and `POST /cloudinary/delete`)**: Scopes assets strictly to the caller's UID — videos/thumbnails under `tj_chatt/videos/<uid>/<videoId>/...`, standalone images under `tj_chatt/images/<uid>/<imageId>` — generates a short-lived SHA-1 upload signature, and deletes owner assets without ever exposing `CLOUDINARY_API_SECRET` in the Android APK.
 3. **TJ AI (`POST /ai/chat`, `POST /ai/image`)**: xKiro free-tier chat and image generation with server-fixed models/prompts and daily caps (see below).
 4. **FCM Push (`POST /push/send`)**: Fixed server-side notification templates; recipient tokens and sender/recipient relationship are verified in Firestore with a service account (see below). The `FIREBASE_SERVICE_ACCOUNT_JSON` secret was added on 2026-12-25, so push is configured; `501 PUSH_NOT_CONFIGURED` is returned only if that secret is missing/invalid, and the app then falls back silently.
-5. **LIVE streaming (`POST /live/session`, `/live/publish`, `/live/subscribe`, `/live/renegotiate`, `/live/close`)**: Brokers Cloudflare Realtime SFU sessions for live streams; the SFU app secret never leaves the Worker (see below). Without the SFU env/service account the routes return `503 LIVE_NOT_CONFIGURED` and the app falls back to the chat-room live.
+5. **LIVE streaming (`POST /live/session`, `/live/publish`, `/live/subscribe`, `/live/renegotiate`, `/live/close`, `/live/kick`)**: Brokers Cloudflare Realtime SFU sessions for live streams; the SFU app secret never leaves the Worker (see below). Without the SFU env/service account the routes return `503 LIVE_NOT_CONFIGURED` and the app falls back to the chat-room live.
 
 ## Deploy / Update from Mobile Browser (Cloudflare Dashboard — Beginner Guide)
 
@@ -227,14 +227,32 @@ require Firebase auth + a trusted account (S10) and answer JSON errors as
 | `POST /live/subscribe` | `{ streamId, sessionId }` | `{ sessionDescription: { type: "offer", sdp }, tracks: [{ mid, trackName }] }` |
 | `POST /live/renegotiate` | `{ streamId, sessionId, sdp }` | `{ ok: true }` |
 | `POST /live/close` | `{ streamId, sessionId, mids: [...] }` | `{ ok: true }` |
+| `POST /live/kick` | `{ streamId, targetUid }` | `{ ok: true, closedSessions }` |
 
 Security / money locks:
 
 - The stream document (`live_streams/<streamId>`) is read with the service
   account on every route: host role requires `uid == hostId` and
-  `status == "live"`; viewers must not be the host, must not be in
-  `kickedUserIds`, and `viewerCount` must be under the 100-viewer cap
-  (`409 LIVE_FULL`).
+  `status == "live"`. Viewer access is verified from Firestore and
+  rechecked on session/subscribe/renegotiate: viewers must not be the
+  host, must not be in `kickedUserIds`, must not be on the host's block
+  list (`users/<hostId>/private/account.blockedUserIds`), and the stream
+  `visibility` must allow them (`private` = host only, `friends` = accepted
+  sorted-pair friendship doc, `public`/legacy-missing = any signed-in
+  viewer; unknown values fail closed). Knowing a streamId alone never
+  grants video. A viewer who loses access mid-stream has their SFU tracks
+  closed and session doc deleted at the next subscribe/renegotiate, and
+  `POST /live/kick` (host only, target must already be in
+  `kickedUserIds`) closes a kicked viewer's SFU session immediately.
+- The 100-viewer cap is rechecked at subscribe (`viewerCount`, with the
+  already-counted last seat allowed) and backed by a Worker-side durable
+  per-stream subscribed-slot counter, because `viewerCount` is only
+  incremented by honest clients; the 101st subscribed session gets
+  `409 LIVE_FULL` even if it never incremented `viewerCount`. Slots are
+  released on close/kick/access-loss.
+- `POST /live/close` closes the SFU tracks and deletes the session
+  ownership doc, so a closed session id cannot rejoin inside its 24h doc
+  TTL without a fresh session and a fresh budget count.
 - On publish the Worker writes `sfuSessionId` + `sfuUpdatedAt` onto the
   stream doc (service account only — Firestore rules key allowlists exclude
   these fields, so clients cannot forge them). Subscribe reads the host

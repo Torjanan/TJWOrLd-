@@ -97,6 +97,7 @@ class LiveWorkerException(
  *                          -> {sessionDescription:{type,sdp}, tracks:[{mid,trackName}]}
  * - POST /live/renegotiate {streamId, sessionId, sdp} -> {ok:true}
  * - POST /live/close       {streamId, sessionId, mids} -> {ok:true}
+ * - POST /live/kick        {streamId, targetUid} -> {ok:true, closedSessions}
  *
  * Every failure is a [LiveWorkerException] with the Worker's `code` field
  * preserved; nothing here throws raw JSON/IO exceptions at the UI layer.
@@ -193,6 +194,30 @@ class LiveWorkerClient(
         }
     }
 
+    /**
+     * Best-effort SFU teardown for a viewer the host just kicked in
+     * Firestore (kickedUserIds is written first; the Worker verifies the
+     * caller is the host and the target is on that list, then closes the
+     * target's SFU tracks so their video stops immediately instead of
+     * playing on). Never throws (except coroutine cancellation): the
+     * Firestore kick already stands even if this call fails, and the
+     * Worker rechecks the kicked list on the viewer's next
+     * subscribe/renegotiate and terminates the session there.
+     */
+    suspend fun kickViewerQuietly(streamId: String, targetUid: String) {
+        try {
+            post(
+                path = PATH_KICK,
+                payload = buildKickPayload(streamId, targetUid),
+                client = closeHttpClient
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Best effort only — see KDoc.
+        }
+    }
+
     private suspend fun post(
         path: String,
         payload: JSONObject,
@@ -262,6 +287,7 @@ class LiveWorkerClient(
         const val PATH_SUBSCRIBE = "/live/subscribe"
         const val PATH_RENEGOTIATE = "/live/renegotiate"
         const val PATH_CLOSE = "/live/close"
+        const val PATH_KICK = "/live/kick"
 
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
@@ -291,6 +317,11 @@ class LiveWorkerClient(
                 .put("sdp", sdp)
                 .put("tracks", tracksJson)
         }
+
+        internal fun buildKickPayload(streamId: String, targetUid: String): JSONObject =
+            JSONObject()
+                .put("streamId", streamId)
+                .put("targetUid", targetUid)
 
         internal fun parseSession(bodyText: String): LiveSession {
             val json = parseJsonObject(bodyText)

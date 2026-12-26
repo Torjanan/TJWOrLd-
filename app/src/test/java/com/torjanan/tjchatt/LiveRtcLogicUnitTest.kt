@@ -47,6 +47,10 @@ class LiveRtcLogicUnitTest {
             "https://tj-chatt.example.workers.dev/live/close",
             LiveWorkerClient.deriveLiveUrl(turnEndpoint, LiveWorkerClient.PATH_CLOSE)
         )
+        assertEquals(
+            "https://tj-chatt.example.workers.dev/live/kick",
+            LiveWorkerClient.deriveLiveUrl(turnEndpoint, LiveWorkerClient.PATH_KICK)
+        )
     }
 
     @Test
@@ -83,6 +87,19 @@ class LiveRtcLogicUnitTest {
         assertEquals("video", tracks.getJSONObject(0).getString("trackName"))
         assertEquals("1", tracks.getJSONObject(1).getString("mid"))
         assertEquals("audio", tracks.getJSONObject(1).getString("trackName"))
+    }
+
+    @Test
+    fun buildKickPayload_carriesStreamAndTargetUidOnly() {
+        val parsed = JSONObject(
+            LiveWorkerClient.buildKickPayload(
+                streamId = "stream123",
+                targetUid = "viewer456"
+            ).toString()
+        )
+        assertEquals("stream123", parsed.getString("streamId"))
+        assertEquals("viewer456", parsed.getString("targetUid"))
+        assertEquals(2, parsed.length())
     }
 
     // --------------------------------------------------------------- parsing
