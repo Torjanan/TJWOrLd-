@@ -1361,6 +1361,7 @@ private fun AuthenticatedTjShell(
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
+                                onChangePrivacy = { collection, id, visibility, allowShare -> mainViewModel.changeContentPrivacy(collection, id, visibility, allowShare) },
                                 onUploadVideo = { videoUri, caption, desc, customThumbUri, cachedMeta, hd, visibility, allowShare ->
                                     mainViewModel.uploadVideo(
                                         context = context,
@@ -1751,6 +1752,7 @@ private fun AuthenticatedTjShell(
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
+                                onChangePrivacy = { collection, id, visibility, allowShare -> mainViewModel.changeContentPrivacy(collection, id, visibility, allowShare) },
                                 onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
@@ -1816,6 +1818,7 @@ private fun AuthenticatedTjShell(
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
+                                onChangePrivacy = { collection, id, visibility, allowShare -> mainViewModel.changeContentPrivacy(collection, id, visibility, allowShare) },
                                 onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },
@@ -1904,6 +1907,7 @@ private fun AuthenticatedTjShell(
                                 onShareReelExternal = { reel -> mainViewModel.incrementReelShare(reel.id) },
                                 onShareReelToChat = { reel, conv -> mainViewModel.shareReelToConversation(reel, conv) },
                                 onDeleteReel = { reel -> mainViewModel.deleteReel(reel) },
+                                onChangePrivacy = { collection, id, visibility, allowShare -> mainViewModel.changeContentPrivacy(collection, id, visibility, allowShare) },
                                 onBlockUser = { targetUid ->
                                     mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
                                 },
@@ -2122,6 +2126,7 @@ private fun AuthenticatedTjShell(
                                 onShareExternal = { post -> mainViewModel.incrementShare(post.id) },
                                 onShareToChat = { post, conv -> mainViewModel.sharePostToConversation(post, conv) },
                                 onDeletePost = { postId -> mainViewModel.deletePost(postId) },
+                                onChangePrivacy = { collection, id, visibility, allowShare -> mainViewModel.changeContentPrivacy(collection, id, visibility, allowShare) },
                                 onToggleVideoLike = { video, current, target -> mainViewModel.reactToVideo(video, current, target) },
                                 onOpenVideoComments = { video -> mainViewModel.selectVideoForComments(video.id) },
                                 onCloseVideoComments = { mainViewModel.selectVideoForComments(null) },

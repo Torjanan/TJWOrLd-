@@ -5,32 +5,48 @@ package com.torjanan.tjchatt.data.model
  * then the app's own Posts / Saved) plus the pure filtering behind
  * them. Kept Android-free so unit tests can pin the rules.
  *
- * Visibility: author queries already ask Firestore for
- * visibility == "public" only; this filter is the second lock at the
- * UI layer. Anything not public is shown only to its own author, so
- * if a future privacy change adds "followers"/"private" values, a
- * profile can never render them to someone else just because a
- * merged global-feed copy slipped in.
+ * Visibility mirrors firestore.rules (ContentVisibility.canView):
+ * public for everyone, friends only for an accepted friend, private
+ * only for the author. Unknown/legacy values normalize to public,
+ * matching the rules. This filter is the second lock at the UI layer
+ * so a merged global-feed copy can never render friends/private
+ * content to the wrong viewer.
  */
 object ProfileContentLogic {
 
     /** Tab order on another member's profile. */
-    val USER_PROFILE_TABS = listOf("Videos", "Reels", "Reposts", "Photos", "Posts")
+    val USER_PROFILE_TABS = listOf("Videos", "Reels", "Most Shared", "Photos", "Posts")
 
     /** Tab order on the signed-in member's own profile (Saved last). */
-    val OWN_PROFILE_TABS = listOf("Videos", "Reels", "Reposts", "Photos", "Posts", "Saved")
+    val OWN_PROFILE_TABS = listOf("Videos", "Reels", "Most Shared", "Photos", "Posts", "Saved")
 
-    fun isVisibleTo(visibility: String, authorId: String, viewerId: String): Boolean =
-        visibility == "public" || (authorId.isNotBlank() && authorId == viewerId)
+    fun isVisibleTo(
+        visibility: String,
+        authorId: String,
+        viewerId: String,
+        isAcceptedFriend: Boolean = false
+    ): Boolean = ContentVisibility.canView(visibility, authorId, viewerId, isAcceptedFriend)
 
-    fun visiblePosts(posts: List<Post>, viewerId: String): List<Post> =
-        posts.filter { isVisibleTo(it.visibility, it.authorId, viewerId) }
+    fun visiblePosts(
+        posts: List<Post>,
+        viewerId: String,
+        isAcceptedFriend: Boolean = false
+    ): List<Post> =
+        posts.filter { isVisibleTo(it.visibility, it.authorId, viewerId, isAcceptedFriend) }
 
-    fun visibleVideos(videos: List<VideoPost>, viewerId: String): List<VideoPost> =
-        videos.filter { isVisibleTo(it.visibility, it.authorId, viewerId) }
+    fun visibleVideos(
+        videos: List<VideoPost>,
+        viewerId: String,
+        isAcceptedFriend: Boolean = false
+    ): List<VideoPost> =
+        videos.filter { isVisibleTo(it.visibility, it.authorId, viewerId, isAcceptedFriend) }
 
-    fun visibleReels(reels: List<ReelItem>, viewerId: String): List<ReelItem> =
-        reels.filter { isVisibleTo(it.visibility, it.authorId, viewerId) }
+    fun visibleReels(
+        reels: List<ReelItem>,
+        viewerId: String,
+        isAcceptedFriend: Boolean = false
+    ): List<ReelItem> =
+        reels.filter { isVisibleTo(it.visibility, it.authorId, viewerId, isAcceptedFriend) }
 
     /** Photos tab = posts that actually carry a photo. */
     fun photoPosts(posts: List<Post>): List<Post> =
@@ -39,11 +55,12 @@ object ProfileContentLogic {
     enum class RepostKind { POST, VIDEO, REEL }
 
     /**
-     * One row of the Reposts tab. There is no repost model in the app:
-     * sharing writes a private per-user marker under the content
-     * (shares/{uid}, list denied by rules), so "what X reposted" is
-     * not queryable for anyone. The honest fallback is the author's
-     * own most-shared content, driven by the public sharesCount.
+     * One row of the "Most Shared" tab. There is no repost model in
+     * the app: sharing writes a private per-user marker under the
+     * content (shares/{uid}, list denied by rules), so "what X
+     * reposted" is not queryable for anyone. The tab is therefore
+     * named honestly for what it shows: the author's own most-shared
+     * content, driven by the public sharesCount.
      */
     data class RepostEntry(
         val kind: RepostKind,

@@ -77,11 +77,11 @@ class FeedbackAndProfileTabsUnitTest {
     @Test
     fun profileTabs_tiktokOrderFirst() {
         assertEquals(
-            listOf("Videos", "Reels", "Reposts", "Photos"),
+            listOf("Videos", "Reels", "Most Shared", "Photos"),
             ProfileContentLogic.USER_PROFILE_TABS.take(4)
         )
         assertEquals(
-            listOf("Videos", "Reels", "Reposts", "Photos"),
+            listOf("Videos", "Reels", "Most Shared", "Photos"),
             ProfileContentLogic.OWN_PROFILE_TABS.take(4)
         )
         assertEquals("Saved", ProfileContentLogic.OWN_PROFILE_TABS.last())
@@ -94,8 +94,9 @@ class FeedbackAndProfileTabsUnitTest {
         val followersPost = Post(id = "p3", authorId = "author", visibility = "followers")
         val posts = listOf(publicPost, privatePost, followersPost)
 
+        // Legacy/unknown visibility normalizes to public (rules parity).
         assertEquals(
-            listOf("p1"),
+            listOf("p1", "p3"),
             ProfileContentLogic.visiblePosts(posts, viewerId = "someone-else").map { it.id }
         )
         assertEquals(
@@ -110,6 +111,37 @@ class FeedbackAndProfileTabsUnitTest {
         )
         assertTrue(
             ProfileContentLogic.visibleReels(listOf(privateReel), "someone-else").isEmpty()
+        )
+    }
+
+    @Test
+    fun profileVisibility_friendsOnlyForAcceptedFriend() {
+        val friendsPost = Post(id = "pf", authorId = "author", visibility = "friends")
+        val privatePost = Post(id = "pp", authorId = "author", visibility = "private")
+        val posts = listOf(friendsPost, privatePost)
+        // Stranger: neither friends nor private content.
+        assertTrue(
+            ProfileContentLogic.visiblePosts(posts, "stranger", isAcceptedFriend = false)
+                .isEmpty()
+        )
+        // Accepted friend: friends content yes, private never.
+        assertEquals(
+            listOf("pf"),
+            ProfileContentLogic.visiblePosts(posts, "friend", isAcceptedFriend = true)
+                .map { it.id }
+        )
+        val friendsVideo = VideoPost(id = "vf", authorId = "author", visibility = "friends")
+        val friendsReel = ReelItem(id = "rf", authorId = "author", visibility = "friends")
+        assertEquals(
+            listOf("vf"),
+            ProfileContentLogic.visibleVideos(listOf(friendsVideo), "friend", true).map { it.id }
+        )
+        assertEquals(
+            listOf("rf"),
+            ProfileContentLogic.visibleReels(listOf(friendsReel), "friend", true).map { it.id }
+        )
+        assertTrue(
+            ProfileContentLogic.visibleVideos(listOf(friendsVideo), "stranger", false).isEmpty()
         )
     }
 

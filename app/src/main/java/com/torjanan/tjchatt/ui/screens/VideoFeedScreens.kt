@@ -119,6 +119,7 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
+import com.torjanan.tjchatt.ui.components.ChangePrivacyDialog
 import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.components.TjDownloadMenuItem
 import com.torjanan.tjchatt.ui.components.TjDownloadRequest
@@ -156,12 +157,14 @@ fun VideoFeedCard(
     onDeleteClick: () -> Unit,
     onAuthorClick: () -> Unit = {},
     onBlockAuthorClick: (() -> Unit)? = null,
-    canDownloadMedia: Boolean = true
+    canDownloadMedia: Boolean = true,
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
     val downloadMedia = rememberTjMediaDownloader()
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     var descriptionExpanded by remember { mutableStateOf(false) }
 
     val resolvedName = authorProfile?.displayName?.ifBlank { video.authorName } ?: video.authorName
@@ -248,6 +251,15 @@ fun VideoFeedCard(
                                         )
                                     )
                                 }
+                            }
+                            if (isOwnVideo && onChangePrivacy != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Privacy badlo") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showPrivacyDialog = true
+                                    }
+                                )
                             }
                             if (isOwnVideo) {
                                 DropdownMenuItem(
@@ -544,6 +556,17 @@ fun VideoFeedCard(
                 }
             }
         }
+    }
+
+    if (showPrivacyDialog && onChangePrivacy != null) {
+        ChangePrivacyDialog(
+            initialVisibility = video.visibility,
+            initialAllowShare = video.allowShare,
+            onDismiss = { showPrivacyDialog = false },
+            onSave = { visibility, allowShare ->
+                onChangePrivacy("videos", video.id, visibility, allowShare)
+            }
+        )
     }
 
     if (showDeleteConfirm) {

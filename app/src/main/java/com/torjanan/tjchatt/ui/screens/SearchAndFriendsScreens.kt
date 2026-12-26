@@ -158,7 +158,8 @@ fun SearchScreen(
     onQueryChange: (String) -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
     onLoadMoreVideoComments: () -> Unit = {},
-    onLoadMoreProfiles: () -> Unit = {}
+    onLoadMoreProfiles: () -> Unit = {},
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -425,6 +426,7 @@ fun SearchScreen(
                                         },
                                         onShareClick = { shareTargetPost = post },
                                         onDeleteClick = { onDeletePost(post.id) },
+                                        onChangePrivacy = onChangePrivacy,
                                         onAuthorClick = { onAuthorClick(post.authorId) },
                                         onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName },
                                         onBlockAuthorClick = if (post.authorId != currentUserId) {
@@ -471,6 +473,7 @@ fun SearchScreen(
                                             }
                                             onDeleteVideo(video)
                                         },
+                                        onChangePrivacy = onChangePrivacy,
                                         onAuthorClick = { onAuthorClick(video.authorId) },
                                         onBlockAuthorClick = if (video.authorId != currentUserId) {
                                             { onBlockUser(video.authorId) }

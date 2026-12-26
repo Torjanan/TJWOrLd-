@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -253,6 +254,7 @@ fun HomeFeedScreen(
     onCancelStoryUpload: () -> Unit = {},
     onResetStoryUploadState: () -> Unit = {},
     onDeleteStory: (Story) -> Unit = {},
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
     onMarkStoryViewed: (String) -> Unit,
     savedPostIds: Set<String> = emptySet(),
     onToggleSavePost: ((String) -> Unit)? = null,
@@ -1058,6 +1060,7 @@ fun HomeFeedScreen(
                                                 onOpenVideoComments(video)
                                             },
                                             onShareClick = { shareTargetVideo = video },
+                                            onChangePrivacy = onChangePrivacy,
                                             onDeleteClick = {
                                                 if (activeInlineVideoId == video.id) {
                                                     activeInlineVideoId = null
@@ -1181,6 +1184,7 @@ fun HomeFeedScreen(
                                                 onOpenComments(post)
                                             },
                                             onShareClick = { shareTargetPost = post },
+                                            onChangePrivacy = onChangePrivacy,
                                             onDeleteClick = { onDeletePost(post.id) },
                                             onAuthorClick = { onAuthorClick(post.authorId) },
                                             onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName },
@@ -1294,6 +1298,7 @@ fun HomeFeedScreen(
                 onDeleteStory(story)
                 activeStory = null
             },
+            onChangePrivacy = onChangePrivacy,
             onDismiss = { activeStory = null }
         )
     }
@@ -2413,7 +2418,8 @@ private fun StoryViewerDialog(
     isOwner: Boolean,
     onAuthorClick: (String) -> Unit = {},
     onDelete: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -2432,6 +2438,7 @@ private fun StoryViewerDialog(
     var userPaused by remember { mutableStateOf(false) }
     var showTapFeedback by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(story.id) {
         if (isVideoStory) {
@@ -2741,6 +2748,15 @@ private fun StoryViewerDialog(
                         )
                     }
                 }
+                if (isOwner && onChangePrivacy != null) {
+                    TjGlassIconButton(onClick = { showPrivacyDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Lock,
+                            contentDescription = "Privacy badlo",
+                            tint = LocalContentColor.current
+                        )
+                    }
+                }
                 if (isOwner) {
                     TjGlassIconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(
@@ -2799,6 +2815,17 @@ private fun StoryViewerDialog(
                 }
             }
         }
+    }
+
+    if (showPrivacyDialog && onChangePrivacy != null) {
+        com.torjanan.tjchatt.ui.components.ChangePrivacyDialog(
+            initialVisibility = story.visibility,
+            initialAllowShare = story.allowShare,
+            onDismiss = { showPrivacyDialog = false },
+            onSave = { visibility, allowShare ->
+                onChangePrivacy("stories", story.id, visibility, allowShare)
+            }
+        )
     }
 
     if (showDeleteConfirm) {

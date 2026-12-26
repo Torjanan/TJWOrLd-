@@ -24,3 +24,7 @@ TURN_TTL_SECONDS = "3600"
 # - LIVE_MONTHLY_VIEWER_JOIN_CAP (monthly LIVE join budget; default 800,
 #   hard maximum 800 in code — can only lower the cap, never raise it past
 #   the SFU free-egress allowance)
+
+# Workers AI backup for TJ AI chat (free pool, no key): env.AI binding.
+[ai]
+binding = "AI"

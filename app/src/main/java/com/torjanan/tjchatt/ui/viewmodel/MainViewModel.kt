@@ -1338,6 +1338,23 @@ class MainViewModel(
         }
     }
 
+    fun changeContentPrivacy(
+        collection: String,
+        contentId: String,
+        visibility: String,
+        allowShare: Boolean
+    ) {
+        viewModelScope.launch {
+            val result = socialRepository.updateContentPrivacy(
+                collection, contentId, visibility, allowShare
+            )
+            _statusMessage.value = result.fold(
+                onSuccess = { "Privacy badal gayi." },
+                onFailure = { it.localizedMessage ?: "Privacy nahi badli, dobara try karo." }
+            )
+        }
+    }
+
     fun deletePost(postId: String) {
         viewModelScope.launch {
             val result = socialRepository.deletePost(postId)

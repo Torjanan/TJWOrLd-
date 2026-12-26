@@ -174,3 +174,55 @@ fun PrivacyChoiceSection(
         )
     }
 }
+
+/**
+ * Change-privacy dialog for already-published own content
+ * (post/video/reel/story). Owner-only in the UI; firestore.rules
+ * re-checks ownership + valid visibility, so this can never loosen
+ * someone else's content. Tightening takes effect immediately,
+ * including for existing comments (rules read the live parent).
+ */
+@androidx.compose.runtime.Composable
+fun ChangePrivacyDialog(
+    initialVisibility: String,
+    initialAllowShare: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (visibility: String, allowShare: Boolean) -> Unit
+) {
+    var visibility by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(ContentVisibility.normalize(initialVisibility))
+    }
+    var allowShare by androidx.compose.runtime.remember {
+        androidx.compose.runtime.mutableStateOf(initialAllowShare)
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Privacy badlo") },
+        text = {
+            Column {
+                PrivacyChoiceSection(
+                    visibility = visibility,
+                    onVisibilityChange = { visibility = it },
+                    allowShare = allowShare,
+                    onAllowShareChange = { allowShare = it }
+                )
+            }
+        },
+        confirmButton = {
+            TjGlassButton(
+                tone = TjGlassTone.PRIMARY,
+                compact = true,
+                onClick = {
+                    onSave(visibility, allowShare)
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("change_privacy_save")
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}

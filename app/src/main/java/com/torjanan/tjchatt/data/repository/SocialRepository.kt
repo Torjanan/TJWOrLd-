@@ -1302,6 +1302,45 @@ class SocialRepository(
         }
     }
 
+    /**
+     * Change privacy of already-published own content. Collection is
+     * allowlisted here and firestore.rules re-checks ownership +
+     * valid visibility (author-update functions), so nobody can
+     * loosen or tighten someone else's content. Stories have no
+     * updatedAt field in their author-update rule, so it is omitted
+     * there.
+     */
+    suspend fun updateContentPrivacy(
+        collection: String,
+        contentId: String,
+        visibility: String,
+        allowShare: Boolean
+    ): Result<Unit> {
+        val path = "$collection/$contentId"
+        return try {
+            requireUserId()
+            require(collection in setOf("posts", "videos", "reels", "stories")) {
+                "Unknown content type."
+            }
+            require(ContentVisibility.isValid(visibility)) { "Invalid visibility." }
+            require(contentId.isNotBlank()) { "Missing content id." }
+            val updates = mutableMapOf<String, Any>(
+                "visibility" to visibility,
+                "allowShare" to allowShare
+            )
+            if (collection != "stories") {
+                updates["updatedAt"] = FieldValue.serverTimestamp()
+            }
+            db.collection(collection).document(contentId).update(updates).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deletePost(postId: String): Result<Unit> {
         val path = "posts/$postId"
         return try {

@@ -1157,13 +1157,15 @@ fun PostCard(
     onLiveBadgeClick: (() -> Unit)? = null,
     // False where the viewer must not save this media (e.g. blocked author
     // profile); the Download item is then not offered at all.
-    canDownloadMedia: Boolean = true
+    canDownloadMedia: Boolean = true,
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
     val downloadMedia = rememberTjMediaDownloader()
     val canSharePost = post.allowShare || isOwnPost
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     // URL wins: no base64 decode when Coil will load photoUrl.
     val photoBitmap = rememberBase64Bitmap(post.photoUrl, post.photoBase64)
     // Cloudinary photoUrl preferred over legacy photoBase64 (Models contract).
@@ -1322,6 +1324,15 @@ fun PostCard(
                                     }
                                 )
                             }
+                            if (isOwnPost && onChangePrivacy != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Privacy badlo") },
+                                    onClick = {
+                                        menuExpanded = false
+                                        showPrivacyDialog = true
+                                    }
+                                )
+                            }
                             if (isOwnPost) {
                                 DropdownMenuItem(
                                     text = { Text("Delete Post") },
@@ -1466,6 +1477,17 @@ fun PostCard(
             canDownload = canDownloadMedia && (isOwnPost || post.allowShare),
             title = "Photo by $resolvedName",
             onDismiss = { showFullScreenUrlPhoto = false }
+        )
+    }
+
+    if (showPrivacyDialog && onChangePrivacy != null) {
+        ChangePrivacyDialog(
+            initialVisibility = post.visibility,
+            initialAllowShare = post.allowShare,
+            onDismiss = { showPrivacyDialog = false },
+            onSave = { visibility, allowShare ->
+                onChangePrivacy("posts", post.id, visibility, allowShare)
+            }
         )
     }
 

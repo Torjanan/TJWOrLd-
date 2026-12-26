@@ -119,6 +119,16 @@ const FALLBACK_XKIRO_MODEL = "qwen/qwen3.5-flash:free";
 const FREE_XKIRO_CHAT_MODELS = new Set([DEFAULT_XKIRO_MODEL, FALLBACK_XKIRO_MODEL]);
 // Same lock for image: XKIRO_IMAGE_MODEL env may only name this free model.
 const FREE_XKIRO_IMAGE_MODELS = new Set([XKIRO_IMAGE_MODEL]);
+// AI backup (Abdul, 2026-12-26): Cloudflare Workers AI on the same
+// account, reached only through the Worker AI binding (env.AI) — no
+// API key exists to leak and nothing goes in the app. Fixed small
+// model on purpose: the free pool is 10,000 Neurons/day shared by
+// all users, and the existing per-user/global caps above still gate
+// every request before either provider is called. On the Workers
+// Free plan an exhausted pool errors, it never bills.
+const WORKERS_AI_CHAT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
+const FEEDBACK_ADMIN_EMAIL = "bazygrbazigar@gmail.com";
+const FEEDBACK_CATEGORIES = new Set(["bug", "idea", "ai", "general"]);
 const AI_SYSTEM_PROMPT =
   "You are TJ AI Assistant inside TJ CHATT DIGITAL UNIVERSE, a futuristic social, " +
   "communication, and creative workspace platform. Help users write posts and messages, " +
@@ -1410,6 +1420,28 @@ async function callXkiroChat(env, fetchFn, messages) {
   throw err;
 }
 
+// Workers AI fallback: same fixed system prompt + validated messages
+// as xKiro, same output cap. Returns null when the binding is absent
+// (older deploy / tests) so the caller can surface the xKiro error.
+async function callWorkersAiChat(env, messages) {
+  if (!env || !env.AI || typeof env.AI.run !== "function") return null;
+  const out = await env.AI.run(WORKERS_AI_CHAT_MODEL, {
+    messages: [{ role: "system", content: AI_SYSTEM_PROMPT }, ...messages],
+    max_tokens: AI_MAX_OUTPUT_TOKENS,
+    temperature: 0.7,
+  });
+  const reply =
+    (typeof out?.response === "string" && out.response) ||
+    out?.choices?.[0]?.message?.content ||
+    "";
+  if (typeof reply !== "string" || !reply.trim()) {
+    const err = new Error("Workers AI returned an empty reply");
+    err.statusCode = 502;
+    throw err;
+  }
+  return { reply: reply.trim(), model: WORKERS_AI_CHAT_MODEL };
+}
+
 function validateAiImagePrompt(body) {
   if (!body || typeof body.prompt !== "string") return null;
   const prompt = body.prompt.trim();
@@ -1833,10 +1865,10 @@ const FIRESTORE_QUERY_OPS = new Set([
   "GREATER_THAN",
   "GREATER_THAN_OR_EQUAL",
 ]);
-async function firestoreRunQuery(ctx, collectionId, filters, limit = 5, orderByField = null) {
+async function firestoreRunQuery(ctx, collectionId, filters, limit = 5, orderByField = null, allDescendants = false) {
   const url = `${FIRESTORE_API_BASE}/projects/${encodeURIComponent(ctx.projectId)}/databases/${encodeURIComponent(ctx.databaseId)}/documents:runQuery`;
   const structuredQuery = {
-    from: [{ collectionId }],
+    from: [{ collectionId, ...(allDescendants ? { allDescendants: true } : {}) }],
     where: {
       compositeFilter: {
         op: "AND",
@@ -2686,6 +2718,7 @@ export function createWorkerHandler({
       path === "/ai/chat" ||
       path === "/ai/image" ||
       path === "/push/send" ||
+      path === "/feedback" ||
       LIVE_PATHS.has(path);
     if (isProtectedRoute) {
       // Only Cloudflare's own header is trusted for the per-IP limit:
@@ -3447,7 +3480,9 @@ export function createWorkerHandler({
         const untrusted = await requireTrustedAccount(decoded);
         if (untrusted) return untrusted;
 
-        if (!String(env.XKIRO_API_KEY || "").trim()) {
+        const hasXkiro = Boolean(String(env.XKIRO_API_KEY || "").trim());
+        const hasWorkersAi = Boolean(env.AI && typeof env.AI.run === "function");
+        if (!hasXkiro && !hasWorkersAi) {
           return jsonResponse(
             {
               error:
@@ -3502,7 +3537,27 @@ export function createWorkerHandler({
           );
         }
 
-        const result = await callXkiroChat(env, fetchFn, messages);
+        let result = null;
+        let xkiroError = null;
+        if (hasXkiro) {
+          try {
+            result = await callXkiroChat(env, fetchFn, messages);
+          } catch (err) {
+            xkiroError = err;
+          }
+        }
+        if (!result) {
+          // xKiro quota/upstream down (or not configured): Workers AI
+          // backup answers instead, under the same caps already
+          // claimed above. If the backup also fails, the original
+          // xKiro error wins so quota stays a friendly 429.
+          try {
+            result = await callWorkersAiChat(env, messages);
+          } catch {
+            result = null;
+          }
+          if (!result) throw xkiroError || new Error("AI unavailable");
+        }
         return jsonResponse(
           { reply: result.reply, model: result.model, remainingToday: userCheck.remaining },
           200
@@ -3636,6 +3691,98 @@ export function createWorkerHandler({
           { error: "Image nahi ban saki. Dobara try karo.", code: "AI_IMAGE_UPSTREAM" },
           502
         );
+      }
+    }
+
+    if (path === "/feedback" && method === "POST") {
+      try {
+        const decoded = await authenticateRequest(request, env, {
+          verifyToken,
+          getKeyForKid,
+          nowSecondsFn,
+        });
+        const retryAfter = checkRateLimit(
+          uidRateLimits,
+          `feedback:${decoded.uid}`,
+          10,
+          Date.now()
+        );
+        if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+
+        const body = await readJsonBodySafe(request);
+        const feedbackId = typeof body?.feedbackId === "string" ? body.feedbackId : "";
+        const category = typeof body?.category === "string" ? body.category : "";
+        if (
+          !/^[a-zA-Z0-9_-]{1,128}$/.test(feedbackId) ||
+          !FEEDBACK_CATEGORIES.has(category)
+        ) {
+          return jsonResponse({ error: "Invalid feedback.", code: "FEEDBACK_BAD_REQUEST" }, 400);
+        }
+
+        // The Firestore doc is the source of truth (rules cap it at
+        // 5/day/user); this route only pings Abdul. Verify the real
+        // doc belongs to the caller so nobody can fake pings, and
+        // never put feedback text in the push.
+        const nowSeconds = nowSecondsFn();
+        const ctx = await getFirestoreCtxOrNull(env, fetchFn, googleOAuthCache, nowSeconds);
+        if (!ctx) return jsonResponse({ ok: true, notified: false }, 200);
+        const doc = await firestoreGetDoc(ctx, `feedback/${feedbackId}`);
+        if (!doc || doc.authorId !== decoded.uid || doc.category !== category) {
+          return jsonResponse({ error: "Feedback not found.", code: "FEEDBACK_NOT_FOUND" }, 404);
+        }
+
+        // Admin uid: explicit env wins; otherwise resolve Abdul's
+        // account by the admin email in his private account doc
+        // (service-account read, never client-supplied).
+        let adminUid = String(env.FEEDBACK_ADMIN_UID || "").trim();
+        if (!adminUid) {
+          const rows = await firestoreRunQuery(
+            ctx,
+            "private",
+            [["email", FEEDBACK_ADMIN_EMAIL]],
+            2,
+            null,
+            true
+          );
+          for (const row of rows) {
+            const parts = row.name.split("/");
+            const usersIdx = parts.indexOf("users");
+            if (usersIdx >= 0 && parts[usersIdx + 1]) {
+              adminUid = parts[usersIdx + 1];
+              break;
+            }
+          }
+        }
+        if (!adminUid || adminUid === decoded.uid) {
+          return jsonResponse({ ok: true, notified: false }, 200);
+        }
+        const gate = await recipientPushGate(ctx, adminUid, decoded.uid);
+        if (gate) return jsonResponse({ ok: true, notified: false }, 200);
+        const delivered = await deliverPushToRecipient(
+          ctx,
+          adminUid,
+          {
+            type: "feedback",
+            title: "TJ CHATT Feedback",
+            body: `Naya ${category} feedback aaya hai`,
+            feedbackId,
+            senderUid: decoded.uid,
+          },
+          "feedback"
+        );
+        return jsonResponse({ ok: true, notified: delivered.sent > 0 }, 200);
+      } catch (err) {
+        if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
+          return jsonResponse({ error: "Request body too large." }, 413);
+        }
+        if (err instanceof FirebaseAuthError || err?.statusCode === 401) {
+          return jsonResponse(
+            { error: "Unauthorized: invalid or expired Firebase token" },
+            401
+          );
+        }
+        // Push is best-effort; feedback itself is already stored.
+        return jsonResponse({ ok: true, notified: false }, 200);
       }
     }
 
@@ -4676,6 +4823,8 @@ export {
   DEFAULT_XKIRO_MODEL,
   FALLBACK_XKIRO_MODEL,
   XKIRO_IMAGE_MODEL,
+  WORKERS_AI_CHAT_MODEL,
+  callWorkersAiChat,
   resolveXkiroChatModel,
   resolveXkiroImageModel,
   claimsAreTrusted,

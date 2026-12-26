@@ -4007,3 +4007,68 @@ test("sweep skipped silently without service account / on probability miss; fail
     assert.equal(store.docs.has("worker_daily_counters/expired"), true);
   }
 });
+
+test("POST /ai/chat falls back to Workers AI binding when xKiro quota fails", async () => {
+  let aiCalls = 0;
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "fallback-user", emailVerified: true, signInProvider: "google.com" }),
+    fetchFn: async () =>
+      new Response(JSON.stringify({ error: "quota" }), {
+        status: 429,
+        headers: { "Content-Type": "application/json" },
+      }),
+  });
+  const env = {
+    XKIRO_API_KEY: "sk-test-secret",
+    AI: {
+      run: async (model, input) => {
+        aiCalls += 1;
+        assert.equal(model, "@cf/meta/llama-3.1-8b-instruct-fp8-fast");
+        assert.equal(input.messages[0].role, "system");
+        assert.equal(input.messages[1].content, "Salam");
+        return { response: "Wa alaikum salam, backup se!" };
+      },
+    },
+  };
+  const res = await handler(
+    new Request("https://worker.example/ai/chat", {
+      method: "POST",
+      headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "Salam" }] }),
+    }),
+    env
+  );
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.reply, "Wa alaikum salam, backup se!");
+  assert.equal(aiCalls, 1);
+  assert.equal(JSON.stringify(body).includes("sk-test-secret"), false);
+});
+
+test("POST /feedback validates payload and stays best-effort without service account", async () => {
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "fb-user", emailVerified: true, signInProvider: "google.com" }),
+    fetchFn: async () => {
+      throw new Error("no upstream expected");
+    },
+  });
+  const bad = await handler(
+    new Request("https://worker.example/feedback", {
+      method: "POST",
+      headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+      body: JSON.stringify({ feedbackId: "../evil", category: "bug" }),
+    }),
+    {}
+  );
+  assert.equal(bad.status, 400);
+  const ok = await handler(
+    new Request("https://worker.example/feedback", {
+      method: "POST",
+      headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+      body: JSON.stringify({ feedbackId: "fb_abc123", category: "bug" }),
+    }),
+    {}
+  );
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { ok: true, notified: false });
+});

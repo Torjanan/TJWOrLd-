@@ -152,6 +152,7 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.ReelComment
 import com.torjanan.tjchatt.data.model.ReelItem
 import com.torjanan.tjchatt.data.repository.ReelsRepository
+import com.torjanan.tjchatt.ui.components.ChangePrivacyDialog
 import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.TjDownloadMenuItem
@@ -213,7 +214,8 @@ fun ReelsScreen(
     onExternalCreateConsumed: () -> Unit = {},
     onRetryReels: () -> Unit = {},
     onLoadMoreReels: () -> Unit = {},
-    onLoadMoreReelComments: () -> Unit = {}
+    onLoadMoreReelComments: () -> Unit = {},
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
     BackHandler { onBack() }
 
@@ -543,7 +545,8 @@ fun ReelsScreen(
                             onBlockCreatorClick = {
                                 onBlockUser(reel.authorId)
                             },
-                            onAuthorClick = { onAuthorClick(reel.authorId) }
+                            onAuthorClick = { onAuthorClick(reel.authorId) },
+                            onChangePrivacy = onChangePrivacy
                         )
                     }
                 }
@@ -806,13 +809,15 @@ private fun ReelPagerPage(
     onToggleResizeMode: () -> Unit,
     onDeleteClick: () -> Unit,
     onBlockCreatorClick: () -> Unit,
-    onAuthorClick: () -> Unit
+    onAuthorClick: () -> Unit,
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val downloadMedia = rememberTjMediaDownloader()
     var captionExpanded by remember(reel.id) { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
+    var showPrivacyDialog by remember { mutableStateOf(false) }
     var showDoubleTapHeart by remember { mutableStateOf(false) }
 
     val resolvedName = authorProfile?.displayName?.ifBlank { reel.authorName } ?: reel.authorName
@@ -1146,6 +1151,15 @@ private fun ReelPagerPage(
                             onToggleResizeMode()
                         }
                     )
+                    if (isOwnReel && onChangePrivacy != null) {
+                        DropdownMenuItem(
+                            text = { Text("Privacy badlo") },
+                            onClick = {
+                                menuExpanded = false
+                                showPrivacyDialog = true
+                            }
+                        )
+                    }
                     if (isOwnReel) {
                         DropdownMenuItem(
                             text = { Text("Delete Reel", color = CallDeclineRed) },
@@ -1174,6 +1188,17 @@ private fun ReelPagerPage(
                         )
                     }
                 }
+            }
+
+            if (showPrivacyDialog && onChangePrivacy != null) {
+                ChangePrivacyDialog(
+                    initialVisibility = reel.visibility,
+                    initialAllowShare = reel.allowShare,
+                    onDismiss = { showPrivacyDialog = false },
+                    onSave = { visibility, allowShare ->
+                        onChangePrivacy("reels", reel.id, visibility, allowShare)
+                    }
+                )
             }
 
             if (showBlockConfirm) {

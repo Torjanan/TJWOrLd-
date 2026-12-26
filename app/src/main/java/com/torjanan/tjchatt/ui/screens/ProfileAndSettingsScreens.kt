@@ -209,7 +209,8 @@ fun ProfileScreen(
     onWatchLive: (String) -> Unit = {},
     onGoLive: () -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
-    onLoadMoreVideoComments: () -> Unit = {}
+    onLoadMoreVideoComments: () -> Unit = {},
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -534,6 +535,7 @@ fun ProfileScreen(
                                     },
                                     onShareClick = { shareTargetPost = post },
                                     onDeleteClick = { onDeletePost(post.id) },
+                                    onChangePrivacy = onChangePrivacy,
                                     onAuthorClick = { onAuthorClick(post.authorId) },
                                     onPhotoClick = { bmp -> fullScreenPhoto = bmp to displayName }
                                 )
@@ -626,12 +628,13 @@ fun ProfileScreen(
                                         }
                                         onDeleteVideo(video)
                                     },
+                                    onChangePrivacy = onChangePrivacy,
                                     onAuthorClick = { onAuthorClick(video.authorId) }
                                 )
                             }
                         }
                     }
-                    "Reposts" -> {
+                    "Most Shared" -> {
                         profileRepostItems(
                             entries = repostEntries,
                             totalShares = totalShares,
@@ -666,6 +669,7 @@ fun ProfileScreen(
                                     },
                                     onShareClick = { shareTargetPost = post },
                                     onDeleteClick = { onDeletePost(post.id) },
+                                    onChangePrivacy = onChangePrivacy,
                                     onAuthorClick = { onAuthorClick(post.authorId) },
                                     onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName }
                                 )
@@ -873,7 +877,8 @@ fun UserProfileScreen(
     onLoadMoreComments: () -> Unit = {},
     onLoadMoreVideoComments: () -> Unit = {},
     userReels: List<ReelItem> = emptyList(),
-    onOpenReels: () -> Unit = {}
+    onOpenReels: () -> Unit = {},
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
     val profile = targetProfile ?: PublicProfile(userId = targetUserId, displayName = "TJ Member")
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
@@ -890,16 +895,20 @@ fun UserProfileScreen(
     var fullScreenPhotoUrl by remember { mutableStateOf<String?>(null) }
     var showAvatarPhoto by remember { mutableStateOf(false) }
     val avatarBitmap = rememberBase64Bitmap(profile.avatarUrl, profile.avatarBase64)
-    // TikTok-style tabs, visibility-filtered (non-public content only
-    // ever renders for its own author; see ProfileContentLogic).
-    val tabPosts = remember(userPosts, currentUserId) {
-        ProfileContentLogic.visiblePosts(userPosts, currentUserId)
+    // TikTok-style tabs, visibility-filtered like the rules: public
+    // for everyone, friends only for an accepted friend, private
+    // only for the author (see ProfileContentLogic).
+    val isAcceptedFriend = friendship?.status == "accepted" &&
+        currentUserId in (friendship?.participantUids ?: emptyList()) &&
+        targetUserId in (friendship?.participantUids ?: emptyList())
+    val tabPosts = remember(userPosts, currentUserId, isAcceptedFriend) {
+        ProfileContentLogic.visiblePosts(userPosts, currentUserId, isAcceptedFriend)
     }
-    val tabVideos = remember(userVideos, currentUserId) {
-        ProfileContentLogic.visibleVideos(userVideos, currentUserId)
+    val tabVideos = remember(userVideos, currentUserId, isAcceptedFriend) {
+        ProfileContentLogic.visibleVideos(userVideos, currentUserId, isAcceptedFriend)
     }
-    val tabReels = remember(userReels, currentUserId) {
-        ProfileContentLogic.visibleReels(userReels, currentUserId)
+    val tabReels = remember(userReels, currentUserId, isAcceptedFriend) {
+        ProfileContentLogic.visibleReels(userReels, currentUserId, isAcceptedFriend)
     }
     val photoPosts = remember(tabPosts) { ProfileContentLogic.photoPosts(tabPosts) }
     val repostEntries = remember(tabPosts, tabVideos, tabReels) {
@@ -1248,6 +1257,7 @@ fun UserProfileScreen(
                             },
                             onShareClick = { shareTargetPost = post },
                             onDeleteClick = { onDeletePost(post.id) },
+                            onChangePrivacy = onChangePrivacy,
                             onAuthorClick = { onAuthorClick(post.authorId) },
                             onPhotoClick = { bmp -> fullScreenPhoto = bmp to profile.displayName },
                             canDownloadMedia = !isBlocked
@@ -1290,6 +1300,7 @@ fun UserProfileScreen(
                                 }
                                 onDeleteVideo(video)
                             },
+                            onChangePrivacy = onChangePrivacy,
                             onAuthorClick = { onAuthorClick(video.authorId) },
                             canDownloadMedia = !isBlocked
                         )
@@ -1312,7 +1323,7 @@ fun UserProfileScreen(
                         }
                     }
                 }
-                "Reposts" -> {
+                "Most Shared" -> {
                     profileRepostItems(
                         entries = repostEntries,
                         totalShares = totalShares,
@@ -1537,10 +1548,10 @@ private fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
 }
 
 /**
- * Reposts tab rows. No repost model exists (share markers are private
- * per-user docs), so this lists the author's most-shared content by
- * the public sharesCount — labelled as such, never faked as reposts
- * the author made of other people.
+ * "Most Shared" tab rows. No repost model exists (share markers are
+ * private per-user docs), so this lists the author's most-shared
+ * content by the public sharesCount — named honestly, never faked
+ * as reposts the author made of other people.
  */
 private fun LazyListScope.profileRepostItems(
     entries: List<ProfileContentLogic.RepostEntry>,
@@ -1560,7 +1571,7 @@ private fun LazyListScope.profileRepostItems(
         item {
             EmptyStateCard(
                 icon = Icons.Filled.Repeat,
-                title = "No reposts yet",
+                title = "Nothing shared yet",
                 description = "Jab log $ownerName ki posts, videos ya reels share karenge, woh yahan dikhengi.",
                 accentColor = CosmicPink
             )
