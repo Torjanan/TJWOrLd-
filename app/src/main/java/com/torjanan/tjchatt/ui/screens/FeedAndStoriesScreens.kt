@@ -1224,25 +1224,8 @@ fun HomeFeedScreen(
             }
         }
 
-        TjGlassIconButton(
-            icon = if (selectedFeedTab == 2) Icons.Filled.Videocam else Icons.Filled.Add,
-            contentDescription = if (selectedFeedTab == 2) "Upload video" else "Create post",
-            onClick = {
-                if (selectedFeedTab == 2) {
-                    onResetVideoUploadState()
-                    showUploadVideoDialog = true
-                } else {
-                    showCreatePostDialog = true
-                }
-            },
-            tone = TjGlassTone.PRIMARY,
-            size = 56.dp,
-            shape = RoundedCornerShape(18.dp),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(16.dp)
-                .testTag(if (selectedFeedTab == 2) "upload_video_fab" else "create_post_fab")
-        )
+        // No floating + here: it sat on top of posts. Create lives in
+        // the bottom dock centre button and the composer card.
     }
 
     if (showCreatePostDialog) {
@@ -1707,6 +1690,7 @@ private fun StoriesStrip(
                 Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = strings.addStory,
+                    color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -1819,6 +1803,7 @@ private fun StoriesStrip(
                 Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = story.authorName.substringBefore(" "),
+                    color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,

@@ -114,6 +114,7 @@ import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.GoldenAmber
 import com.torjanan.tjchatt.ui.theme.OutfitFontFamily
+import com.torjanan.tjchatt.ui.theme.CreamDeep
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.RoseSoft
@@ -840,7 +841,7 @@ fun UserAvatar(
     size: Dp = 44.dp,
     isOnline: Boolean = false,
     showVerifiedBadge: Boolean = false,
-    ringColors: List<Color> = listOf(RosePrimary, RoseSoft, CosmicPink),
+    ringColors: List<Color> = listOf(CreamDeep, RoseSoft, RosePrimary),
     modifier: Modifier = Modifier
 ) {
     // Cloudinary avatarUrl wins; legacy avatarBase64 is only the fallback.
@@ -884,7 +885,7 @@ fun UserAvatar(
                         .ifBlank { "TJ" }
                     Text(
                         text = initials,
-                        color = Color.White,
+                        color = RoseDeep,
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = (size.value * 0.36f).sp
@@ -973,13 +974,8 @@ fun OnlineSyncPill(
                 tint = tint,
                 modifier = Modifier.size(12.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
+            // Icon only: the full "Online - Synced" text squeezed the
+            // header name into "Vi...". Status stays in contentDescription.
         }
     }
 }

@@ -30,6 +30,7 @@ data class LocalAppPreferences(
  */
 class PreferencesManager(private val context: Context) {
     private fun darkModeKey(uid: String) = booleanPreferencesKey("${uid}_dark_mode")
+    private fun creamyDefaultKey(uid: String) = booleanPreferencesKey("${uid}_creamy_default_v2")
     private fun notificationsKey(uid: String) = booleanPreferencesKey("${uid}_notifications_enabled")
     private fun languageKey(uid: String) = stringPreferencesKey("${uid}_language")
     private fun turnRelayOnlyKey(uid: String) = booleanPreferencesKey("${uid}_turn_relay_only_test")
@@ -47,7 +48,10 @@ class PreferencesManager(private val context: Context) {
 
     fun preferencesFor(uid: String): Flow<LocalAppPreferences> = context.tjDataStore.data.map { prefs ->
         LocalAppPreferences(
-            darkMode = prefs[darkModeKey(uid)] ?: false,
+            // One-time reset: old builds stored dark=true as default, so
+            // existing users were stuck dark. Creamy opens first; dark
+            // only when the user chooses it after this reset.
+            darkMode = if (prefs[creamyDefaultKey(uid)] == true) prefs[darkModeKey(uid)] ?: false else false,
             notificationsEnabled = prefs[notificationsKey(uid)] ?: true,
             language = prefs[languageKey(uid)] ?: "English",
             turnRelayOnlyTest = prefs[turnRelayOnlyKey(uid)] ?: false,
@@ -63,7 +67,10 @@ class PreferencesManager(private val context: Context) {
     }
 
     suspend fun setDarkMode(uid: String, enabled: Boolean) {
-        context.tjDataStore.edit { it[darkModeKey(uid)] = enabled }
+        context.tjDataStore.edit {
+            it[darkModeKey(uid)] = enabled
+            it[creamyDefaultKey(uid)] = true
+        }
     }
 
     suspend fun setNotificationsEnabled(uid: String, enabled: Boolean) {
@@ -108,7 +115,14 @@ class PreferencesManager(private val context: Context) {
         language: String
     ) {
         context.tjDataStore.edit { prefs ->
-            prefs[darkModeKey(uid)] = darkMode
+            // Server may still hold the old dark default; do not let it
+            // override the creamy reset until the user chooses dark here.
+            if (prefs[creamyDefaultKey(uid)] == true) {
+                prefs[darkModeKey(uid)] = darkMode
+            } else {
+                prefs[darkModeKey(uid)] = false
+                prefs[creamyDefaultKey(uid)] = true
+            }
             prefs[notificationsKey(uid)] = notificationsEnabled
             if (language.isNotBlank()) {
                 prefs[languageKey(uid)] = language
