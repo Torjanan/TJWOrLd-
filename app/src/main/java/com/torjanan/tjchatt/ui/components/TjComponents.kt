@@ -1579,8 +1579,6 @@ fun FullScreenPhotoDialog(
                         )
                     }
                 }
-                    }
-                }
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
