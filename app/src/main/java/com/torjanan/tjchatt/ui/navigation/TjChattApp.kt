@@ -112,9 +112,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -1224,42 +1228,20 @@ private fun AuthenticatedTjShell(
                                         )
                                     }
 
-                                    // Center Floating Cosmic Create Orb
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.weight(0.92f)
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .shadow(14.dp, CircleShape)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    Brush.linearGradient(
-                                                        listOf(
-                                                            RosePrimary,
-                                                            RoseDeep,
-                                                            Color(0xFFA62B52)
-                                                        )
-                                                    )
-                                                )
-                                                .border(
-                                                    1.2.dp,
-                                                    Color.White.copy(alpha = 0.72f),
-                                                    CircleShape
-                                                )
-                                                .clickable { showCreateHubSheet = true }
-                                                .testTag("nav_create")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Add,
-                                                contentDescription = strings.tabCreate,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(25.dp)
-                                            )
-                                        }
-                                    }
+                                    // Center rose pill: + (create hub, as before)
+                                    // beside TJ AI, so TJ AI opens in one tap
+                                    // from every primary screen and the create
+                                    // route stays exactly where it was.
+                                    CenterCreateAiPill(
+                                        createLabel = strings.tabCreate,
+                                        onCreate = { showCreateHubSheet = true },
+                                        onOpenAi = {
+                                            navController.navigate(TjRoutes.AI) {
+                                                launchSingleTop = true
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1.55f)
+                                    )
 
                                     // Right tabs: LIVE | Reels | Explore
                                     primaryTabs.drop(2).forEach { tab ->
@@ -2613,6 +2595,96 @@ private fun CreateHubActionTile(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Centre of the bottom dock: one creamy-rose pill split in two halves.
+ * Left half is the familiar + that opens the create hub (post / story /
+ * reel / video / LIVE); right half is TJ AI (sparkles + "AI"), one tap
+ * straight into the single TJ AI chat. Both halves are full-height tap
+ * targets with their own labels, so neither action hides behind the other.
+ */
+@Composable
+private fun CenterCreateAiPill(
+    createLabel: String,
+    onCreate: () -> Unit,
+    onOpenAi: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pillShape = RoundedCornerShape(24.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .padding(horizontal = 2.dp)
+            .height(48.dp)
+            .shadow(14.dp, pillShape)
+            .clip(pillShape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        RosePrimary,
+                        RoseDeep,
+                        Color(0xFFA62B52)
+                    )
+                )
+            )
+            .border(
+                1.2.dp,
+                Color.White.copy(alpha = 0.72f),
+                pillShape
+            )
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clickable(role = Role.Button, onClick = onCreate)
+                .semantics { contentDescription = createLabel }
+                .testTag("nav_create")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Add,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(26.dp)
+                .background(Color.White.copy(alpha = 0.38f))
+        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .weight(1.3f)
+                .fillMaxHeight()
+                .clickable(role = Role.Button, onClick = onOpenAi)
+                .semantics { contentDescription = "TJ AI" }
+                .testTag("nav_ai")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "AI",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
         }
