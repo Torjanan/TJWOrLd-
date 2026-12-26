@@ -1029,7 +1029,9 @@ private fun ReelPagerPage(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .statusBarsPadding()
-                .padding(top = 74.dp, end = 10.dp, bottom = 14.dp)
+                // Bottom 76dp: TJ AI floating pill (44dp + margin) rail ke
+                // aakhri button ko na dhake.
+                .padding(top = 74.dp, end = 10.dp, bottom = 76.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)

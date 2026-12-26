@@ -15,7 +15,38 @@ class AiAssistantLogicUnitTest {
         assertEquals("gemini-4-hydrogen", AiAssistantRepository.PRIMARY_MODEL_NAME)
         assertEquals("gemini-3.5-flash-lite", AiAssistantRepository.FALLBACK_MODEL_NAME)
         // No in-app image model: images go through the Worker free route.
-        assertEquals("gemini-3.1-flash-live-preview", AiAssistantRepository.LIVE_MODEL_NAME)
+        assertEquals("gemini-4-live", AiAssistantRepository.LIVE_MODEL_NAME)
+    }
+
+    @Test
+    fun liveVoice_capSessionAndPresets() {
+        assertFalse(AiAssistantRepository.isLiveDailyCapReached(0))
+        assertFalse(
+            AiAssistantRepository.isLiveDailyCapReached(
+                AiAssistantRepository.LIVE_DAILY_SESSION_CAP - 1
+            )
+        )
+        assertTrue(
+            AiAssistantRepository.isLiveDailyCapReached(
+                AiAssistantRepository.LIVE_DAILY_SESSION_CAP
+            )
+        )
+        assertEquals(10 * 60 * 1000L, AiAssistantRepository.LIVE_SESSION_MAX_MS)
+        assertEquals(
+            "live_sessions_uid1_2026-12-26",
+            AiAssistantRepository.liveUsageKey("uid1", "2026-12-26")
+        )
+        // Voice presets: maloom naam waisa hi, ajnabi par pehla preset.
+        AiAssistantRepository.LIVE_VOICE_PRESETS.forEach { preset ->
+            assertEquals(
+                preset.id,
+                AiAssistantRepository.resolveLiveVoicePreset(preset.id)
+            )
+        }
+        assertEquals(
+            AiAssistantRepository.LIVE_VOICE_PRESETS.first().id,
+            AiAssistantRepository.resolveLiveVoicePreset("NoSuchVoice")
+        )
     }
 
     @Test

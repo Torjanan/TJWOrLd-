@@ -134,7 +134,9 @@ fun AiAssistantScreen(
     onVerifyAppCheck: () -> Unit = {},
     onCancel: () -> Unit,
     onDismissError: () -> Unit,
-    onDismissLiveError: () -> Unit = {}
+    onDismissLiveError: () -> Unit = {},
+    openFeedbackInbox: Boolean = false,
+    onFeedbackInboxConsumed: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.isDark
@@ -145,6 +147,13 @@ fun AiAssistantScreen(
     // Feedback assistant is a separate sheet; it never touches the
     // chat/image/file/mic/Live Voice state above.
     var showFeedbackSheet by rememberSaveable { mutableStateOf(false) }
+    // Feedback push tap seedha admin inbox khole (sheet ke andar hai).
+    LaunchedEffect(openFeedbackInbox) {
+        if (openFeedbackInbox) {
+            showFeedbackSheet = true
+            onFeedbackInboxConsumed()
+        }
+    }
     val listState = rememberLazyListState()
     val isGenerating = uiState is AiUiState.Generating
 

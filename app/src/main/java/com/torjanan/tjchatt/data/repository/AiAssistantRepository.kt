@@ -144,7 +144,7 @@ class AiAssistantRepository {
 
         val liveConfig = liveGenerationConfig {
             responseModality = ResponseModality.AUDIO
-            speechConfig = SpeechConfig(voice = Voice(voiceName))
+            speechConfig = SpeechConfig(voice = Voice(resolveLiveVoicePreset(voiceName)))
             inputAudioTranscription = AudioTranscriptionConfig()
             outputAudioTranscription = AudioTranscriptionConfig()
         }
@@ -482,7 +482,28 @@ class AiAssistantRepository {
         // Image generation model lives server-side in the Worker
         // (sensenova/sensenova-u1.5-lite, free allowance). No image model
         // is called from the app, so no paid Gemini image path exists.
-        const val LIVE_MODEL_NAME = "gemini-3.1-flash-live-preview"
+        // Stable Live model (Agent 2 verified 2026-12-26: Firebase AI Logic
+        // supported, Gemini Developer API free tier, no card). Preview model
+        // hata diya: woh band ho sakta tha aur billing mang sakta tha.
+        const val LIVE_MODEL_NAME = "gemini-4-live"
+        // Free tier quota poore project par shared hai (per-user nahi), is
+        // liye app-side lock: ek user roz itni sessions, ek session itni
+        // lambi. Security note: ye client cap hai, reinstall se reset ho
+        // sakta hai; asal taala Spark free tier hai (billing link nahi,
+        // quota khatam to request rukti hai, bill nahi aata).
+        const val LIVE_DAILY_SESSION_CAP = 10
+        const val LIVE_SESSION_MAX_MS = 10 * 60 * 1000L
+
+        fun isLiveDailyCapReached(sessionsToday: Int): Boolean =
+            sessionsToday >= LIVE_DAILY_SESSION_CAP
+
+        fun liveUsageKey(uid: String, dayKey: String): String =
+            "live_sessions_${uid}_$dayKey"
+
+        /** Sirf maloom preset chalega; ajnabi naam par pehla preset. */
+        fun resolveLiveVoicePreset(voiceName: String): String =
+            LIVE_VOICE_PRESETS.firstOrNull { it.id == voiceName }?.id
+                ?: LIVE_VOICE_PRESETS.first().id
         private const val PRIMARY_TIMEOUT_MS = 25_000L
         private const val DOC_PRIMARY_TIMEOUT_MS = 32_000L
         private const val FALLBACK_TIMEOUT_MS = 40_000L

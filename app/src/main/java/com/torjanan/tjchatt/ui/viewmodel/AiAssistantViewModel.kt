@@ -20,6 +20,10 @@ import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.data.repository.AiAssistantRepository
 import com.google.firebase.ai.type.LiveSession
 import com.google.firebase.ai.type.PublicPreviewAPI
+import com.google.firebase.auth.FirebaseAuth
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -31,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -115,6 +120,7 @@ class AiAssistantViewModel(
     private var generationJob: Job? = null
     private var activeAssistantMsgId: String? = null
     private var liveSessionJob: Job? = null
+    private var liveTimeoutJob: Job? = null
     private var activeLiveSession: LiveSession? = null
     private var lastAttemptFailedAppCheck: Boolean = false
     private var pendingUserTurnBuffer: String = ""
@@ -480,6 +486,7 @@ class AiAssistantViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        liveTimeoutJob?.cancel()
         liveSessionJob?.cancel()
         val session = activeLiveSession
         activeLiveSession = null
@@ -497,8 +504,22 @@ class AiAssistantViewModel(
             return
         }
 
+        // Per-user daily cap: free quota poore project par shared hai,
+        // ek banda sab ka hissa na kha jaye.
+        val livePrefs = context.getSharedPreferences(LIVE_USAGE_PREFS, Context.MODE_PRIVATE)
+        val liveUid = FirebaseAuth.getInstance().currentUser?.uid ?: "signed-out"
+        val liveDay = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val liveKey = AiAssistantRepository.liveUsageKey(liveUid, liveDay)
+        if (AiAssistantRepository.isLiveDailyCapReached(livePrefs.getInt(liveKey, 0))) {
+            _liveState.value = LiveAiUiState.Error(
+                message = "Aaj ki Live Voice limit poori ho gayi hai " +
+                    "(${AiAssistantRepository.LIVE_DAILY_SESSION_CAP} sessions). Kal dobara try karo."
+            )
+            return
+        }
+
         AudioNotePlayer.stop()
-        val voice = _selectedLiveVoice.value
+        val voice = AiAssistantRepository.resolveLiveVoicePreset(_selectedLiveVoice.value)
         val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
         pendingUserTurnBuffer = ""
         pendingAiTurnBuffer = ""
@@ -515,7 +536,27 @@ class AiAssistantViewModel(
                 }
                 activeLiveSession = session
                 lastAttemptFailedAppCheck = false
+                livePrefs.edit()
+                    .putInt(liveKey, livePrefs.getInt(liveKey, 0) + 1)
+                    .apply()
                 _liveState.value = LiveAiUiState.Active(voiceName = voice)
+                // Session ki max muddat: waqt poora ho to khud band,
+                // taake bhooli hui session quota na khaati rahe.
+                liveTimeoutJob?.cancel()
+                liveTimeoutJob = viewModelScope.launch {
+                    delay(AiAssistantRepository.LIVE_SESSION_MAX_MS)
+                    if (_liveState.value is LiveAiUiState.Active) {
+                        flushPendingLiveTurns()
+                        liveSessionJob?.cancel()
+                        liveSessionJob = null
+                        cleanupLiveSessionInternal()
+                        _liveState.value = LiveAiUiState.Error(
+                            message = "Live Voice session ki max muddat " +
+                                "(${AiAssistantRepository.LIVE_SESSION_MAX_MS / 60000} minute) poori ho gayi. " +
+                                "Chaho to dobara start kar lo."
+                        )
+                    }
+                }
                 session.startAudioConversation(
                     functionCallHandler = null,
                     transcriptHandler = { input, output ->
@@ -553,6 +594,8 @@ class AiAssistantViewModel(
 
     fun stopLiveSession() {
         flushPendingLiveTurns()
+        liveTimeoutJob?.cancel()
+        liveTimeoutJob = null
         liveSessionJob?.cancel()
         liveSessionJob = null
         viewModelScope.launch(NonCancellable) {
@@ -781,6 +824,7 @@ class AiAssistantViewModel(
 
     internal companion object {
         private const val TAG = "AiAssistantVM"
+        private const val LIVE_USAGE_PREFS = "tj_live_voice_usage"
 
         private val IMAGE_NOUNS = listOf(
             "image", "photo", "picture", "tasveer", "tasvir", "pic", "poster",

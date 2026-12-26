@@ -554,6 +554,8 @@ private fun AuthenticatedTjShell(
     var requestedReelId by remember { mutableStateOf<String?>(null) }
     var requestedPostId by remember { mutableStateOf<String?>(null) }
     var requestedVideoId by remember { mutableStateOf<String?>(null) }
+    // Feedback push tap: TJ AI khule aur admin feedback inbox sheet bhi.
+    var requestedFeedbackInbox by remember { mutableStateOf(false) }
 
     // Saved posts are fetched by id (older saved posts included),
     // not filtered from whichever feed page happens to be loaded.
@@ -891,6 +893,10 @@ private fun AuthenticatedTjShell(
                     navController.navigate(TjRoutes.LIVE_FEED) { launchSingleTop = true }
                 }
             }
+            "feedback" -> {
+                requestedFeedbackInbox = true
+                navController.navigate(TjRoutes.AI) { launchSingleTop = true }
+            }
             else -> {
                 // Unknown type: land somewhere useful, never nowhere.
                 navController.navigate(TjRoutes.NOTIFICATIONS) { launchSingleTop = true }
@@ -949,6 +955,10 @@ private fun AuthenticatedTjShell(
                 } else {
                     navController.navigate(TjRoutes.LIVE_FEED) { launchSingleTop = true }
                 }
+            }
+            "feedback" -> {
+                requestedFeedbackInbox = true
+                navController.navigate(TjRoutes.AI) { launchSingleTop = true }
             }
             else -> {
                 // Unknown type: sender profile if we have one, else feed.
@@ -1705,7 +1715,9 @@ private fun AuthenticatedTjShell(
                                 onVerifyAppCheck = { aiViewModel.refreshAppCheckDiagnostic(context, forceRefresh = true) },
                                 onCancel = { aiViewModel.cancelGeneration() },
                                 onDismissError = { aiViewModel.clearError() },
-                                onDismissLiveError = { aiViewModel.clearLiveError() }
+                                onDismissLiveError = { aiViewModel.clearLiveError() },
+                                openFeedbackInbox = requestedFeedbackInbox,
+                                onFeedbackInboxConsumed = { requestedFeedbackInbox = false }
                             )
                         }
 
