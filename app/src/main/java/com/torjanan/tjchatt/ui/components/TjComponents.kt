@@ -1145,7 +1145,11 @@ fun PostCard(
     onShareClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onAuthorClick: () -> Unit = {},
-    onPhotoClick: (ImageBitmap) -> Unit = {},
+    // Second value is the download lock for the fullscreen view:
+    // canDownloadMedia && (isOwnPost || post.allowShare). Callers must
+    // pass it to FullScreenPhotoDialog so a don't-share photo cannot
+    // be saved from fullscreen (security: lock travels with the photo).
+    onPhotoClick: (ImageBitmap, Boolean) -> Unit = { _, _ -> },
     onBlockAuthorClick: (() -> Unit)? = null,
     isSaved: Boolean = false,
     onSaveClick: (() -> Unit)? = null,
@@ -1380,7 +1384,7 @@ fun PostCard(
                             if (photoSource.kind == com.torjanan.tjchatt.core.ImageSourceKind.URL) {
                                 showFullScreenUrlPhoto = true
                             } else if (photoBitmap != null) {
-                                onPhotoClick(photoBitmap)
+                                onPhotoClick(photoBitmap, canDownloadMedia && canSharePost)
                             }
                         }
                 )
@@ -1540,7 +1544,9 @@ fun FullScreenPhotoDialog(
     // (blocked/private content the viewer may see but must not save).
     downloadUrl: String = "",
     downloadBase64: String = "",
-    canDownload: Boolean = true
+    // Fail-closed default: a caller that forgets the lock gets no
+    // download button, never an unlocked one.
+    canDownload: Boolean = false
 ) {
     val downloadMedia = rememberTjMediaDownloader()
     val context = LocalContext.current
@@ -1616,7 +1622,8 @@ fun FullScreenPhotoUrlDialog(
     title: String,
     onDismiss: () -> Unit,
     photoBase64: String = "",
-    canDownload: Boolean = true
+    // Fail-closed default, same as FullScreenPhotoDialog.
+    canDownload: Boolean = false
 ) {
     val downloadMedia = rememberTjMediaDownloader()
     Dialog(

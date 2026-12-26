@@ -2014,6 +2014,7 @@ fun ChatDetailScreen(
             title = "Photo from ${photoMsg.senderName}",
             downloadUrl = photoMsg.photoUrl,
             downloadBase64 = photoMsg.photoBase64,
+            canDownload = true,
             onDismiss = { fullScreenPhoto = null }
         )
     }
@@ -2024,6 +2025,7 @@ fun ChatDetailScreen(
             title = "Video from $owner",
             subtitle = payload.caption.takeIf { it.isNotBlank() },
             isHd = payload.hd,
+            canDownload = true,
             onDismiss = { fullScreenVideoPayload = null }
         )
     }
@@ -2727,6 +2729,7 @@ private fun ChatMessageBubble(
             photoUrl = message.photoUrl,
             photoBase64 = message.photoBase64,
             title = "Photo from ${message.senderName}",
+            canDownload = true,
             onDismiss = { showFullScreenUrlPhoto = false }
         )
     }

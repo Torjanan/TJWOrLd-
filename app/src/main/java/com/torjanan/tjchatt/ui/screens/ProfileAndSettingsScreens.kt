@@ -222,7 +222,7 @@ fun ProfileScreen(
     var fullScreenVideo by remember { mutableStateOf<VideoPost?>(null) }
     var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
     var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
-    var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
+    var fullScreenPhoto by remember { mutableStateOf<Triple<ImageBitmap, String, Boolean>?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
 
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
@@ -256,7 +256,7 @@ fun ProfileScreen(
     val totalShares = remember(tabPosts, tabVideos, tabReels) {
         ProfileContentLogic.totalShares(tabPosts, tabVideos, tabReels)
     }
-    var fullScreenPhotoUrl by remember { mutableStateOf<String?>(null) }
+    var fullScreenPhotoUrl by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var showAvatarPhoto by remember { mutableStateOf(false) }
     val avatarBitmap = rememberBase64Bitmap(
         profile?.avatarUrl.orEmpty(),
@@ -537,7 +537,7 @@ fun ProfileScreen(
                                     onDeleteClick = { onDeletePost(post.id) },
                                     onChangePrivacy = onChangePrivacy,
                                     onAuthorClick = { onAuthorClick(post.authorId) },
-                                    onPhotoClick = { bmp -> fullScreenPhoto = bmp to displayName }
+                                    onPhotoClick = { bmp, canDownload -> fullScreenPhoto = Triple(bmp, displayName, canDownload) }
                                 )
                             }
                         }
@@ -582,10 +582,12 @@ fun ProfileScreen(
                                         .height(210.dp)
                                         .clip(RoundedCornerShape(16.dp))
                                         .clickable {
+                                            val canDownloadPhoto =
+                                                post.authorId == currentUserId || post.allowShare
                                             if (post.photoUrl.isNotBlank()) {
-                                                fullScreenPhotoUrl = post.photoUrl
+                                                fullScreenPhotoUrl = post.photoUrl to canDownloadPhoto
                                             } else if (bmp != null) {
-                                                fullScreenPhoto = bmp to displayName
+                                                fullScreenPhoto = Triple(bmp, displayName, canDownloadPhoto)
                                             }
                                         }
                                 )
@@ -671,7 +673,7 @@ fun ProfileScreen(
                                     onDeleteClick = { onDeletePost(post.id) },
                                     onChangePrivacy = onChangePrivacy,
                                     onAuthorClick = { onAuthorClick(post.authorId) },
-                                    onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName }
+                                    onPhotoClick = { bmp, canDownload -> fullScreenPhoto = Triple(bmp, post.authorName, canDownload) }
                                 )
                             }
                         }
@@ -681,10 +683,11 @@ fun ProfileScreen(
         }
     }
 
-    fullScreenPhotoUrl?.let { url ->
+    fullScreenPhotoUrl?.let { (url, canDownload) ->
         FullScreenPhotoUrlDialog(
             photoUrl = url,
             title = "Photo by $displayName",
+            canDownload = canDownload,
             onDismiss = { fullScreenPhotoUrl = null }
         )
     }
@@ -697,6 +700,7 @@ fun ProfileScreen(
                 bitmap = avatarBitmap,
                 title = displayName,
                 downloadBase64 = ownAvatarBase64,
+                canDownload = true,
                 onDismiss = { showAvatarPhoto = false }
             )
         } else if (ownAvatarUrl.isNotBlank() || ownAvatarBase64.isNotBlank()) {
@@ -704,6 +708,7 @@ fun ProfileScreen(
                 photoUrl = ownAvatarUrl,
                 photoBase64 = ownAvatarBase64,
                 title = displayName,
+                canDownload = true,
                 onDismiss = { showAvatarPhoto = false }
             )
         }
@@ -821,10 +826,11 @@ fun ProfileScreen(
         )
     }
 
-    fullScreenPhoto?.let { (bmp, owner) ->
+    fullScreenPhoto?.let { (bmp, owner, canDownload) ->
         FullScreenPhotoDialog(
             bitmap = bmp,
             title = "Photo by $owner",
+            canDownload = canDownload,
             onDismiss = { fullScreenPhoto = null }
         )
     }
@@ -891,8 +897,8 @@ fun UserProfileScreen(
     var fullScreenVideo by remember { mutableStateOf<VideoPost?>(null) }
     var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
     var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
-    var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
-    var fullScreenPhotoUrl by remember { mutableStateOf<String?>(null) }
+    var fullScreenPhoto by remember { mutableStateOf<Triple<ImageBitmap, String, Boolean>?>(null) }
+    var fullScreenPhotoUrl by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var showAvatarPhoto by remember { mutableStateOf(false) }
     val avatarBitmap = rememberBase64Bitmap(profile.avatarUrl, profile.avatarBase64)
     // TikTok-style tabs, visibility-filtered like the rules: public
@@ -1259,7 +1265,7 @@ fun UserProfileScreen(
                             onDeleteClick = { onDeletePost(post.id) },
                             onChangePrivacy = onChangePrivacy,
                             onAuthorClick = { onAuthorClick(post.authorId) },
-                            onPhotoClick = { bmp -> fullScreenPhoto = bmp to profile.displayName },
+                            onPhotoClick = { bmp, canDownload -> fullScreenPhoto = Triple(bmp, profile.displayName, canDownload) },
                             canDownloadMedia = !isBlocked
                         )
                     }
@@ -1355,10 +1361,13 @@ fun UserProfileScreen(
                                     .height(210.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .clickable {
+                                        val canDownloadPhoto = !isBlocked &&
+                                            (post.authorId == currentUserId || post.allowShare)
                                         if (post.photoUrl.isNotBlank()) {
-                                            fullScreenPhotoUrl = post.photoUrl
+                                            fullScreenPhotoUrl = post.photoUrl to canDownloadPhoto
                                         } else if (bmp != null) {
-                                            fullScreenPhoto = bmp to profile.displayName
+                                            fullScreenPhoto =
+                                                Triple(bmp, profile.displayName, canDownloadPhoto)
                                         }
                                     }
                             )
@@ -1464,20 +1473,20 @@ fun UserProfileScreen(
         )
     }
 
-    fullScreenPhoto?.let { (bmp, owner) ->
+    fullScreenPhoto?.let { (bmp, owner, canDownload) ->
         FullScreenPhotoDialog(
             bitmap = bmp,
             title = "Photo by $owner",
-            canDownload = !isBlocked,
+            canDownload = canDownload && !isBlocked,
             onDismiss = { fullScreenPhoto = null }
         )
     }
 
-    fullScreenPhotoUrl?.let { url ->
+    fullScreenPhotoUrl?.let { (url, canDownload) ->
         FullScreenPhotoUrlDialog(
             photoUrl = url,
             title = "Photo by ${profile.displayName}",
-            canDownload = !isBlocked,
+            canDownload = canDownload && !isBlocked,
             onDismiss = { fullScreenPhotoUrl = null }
         )
     }
@@ -1488,6 +1497,7 @@ fun UserProfileScreen(
                 bitmap = avatarBitmap,
                 title = profile.displayName,
                 downloadBase64 = profile.avatarBase64,
+                canDownload = !isBlocked,
                 onDismiss = { showAvatarPhoto = false }
             )
         } else if (profile.avatarUrl.isNotBlank() || profile.avatarBase64.isNotBlank()) {
@@ -1495,6 +1505,7 @@ fun UserProfileScreen(
                 photoUrl = profile.avatarUrl,
                 photoBase64 = profile.avatarBase64,
                 title = profile.displayName,
+                canDownload = !isBlocked,
                 onDismiss = { showAvatarPhoto = false }
             )
         }

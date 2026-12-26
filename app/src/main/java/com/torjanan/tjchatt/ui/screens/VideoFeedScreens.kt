@@ -927,7 +927,8 @@ fun FullScreenMediaVideoDialog(
     isHd: Boolean = false,
     // Only media the viewer may already watch; canDownload=false hides
     // the pill entirely (blocked/private lock stays intact).
-    canDownload: Boolean = true,
+    // Fail-closed default, same as the photo dialogs.
+    canDownload: Boolean = false,
     downloadName: String? = null,
     onDismiss: () -> Unit
 ) {

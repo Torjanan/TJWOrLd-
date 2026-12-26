@@ -171,7 +171,7 @@ fun SearchScreen(
     var fullScreenVideo by remember { mutableStateOf<VideoPost?>(null) }
     var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
     var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
-    var fullScreenPhoto by remember { mutableStateOf<Pair<ImageBitmap, String>?>(null) }
+    var fullScreenPhoto by remember { mutableStateOf<Triple<ImageBitmap, String, Boolean>?>(null) }
     val tabs = listOf("Users", "Posts", "Videos", "Groups")
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
     val searchListState = rememberLazyListState()
@@ -428,7 +428,7 @@ fun SearchScreen(
                                         onDeleteClick = { onDeletePost(post.id) },
                                         onChangePrivacy = onChangePrivacy,
                                         onAuthorClick = { onAuthorClick(post.authorId) },
-                                        onPhotoClick = { bmp -> fullScreenPhoto = bmp to post.authorName },
+                                        onPhotoClick = { bmp, canDownload -> fullScreenPhoto = Triple(bmp, post.authorName, canDownload) },
                                         onBlockAuthorClick = if (post.authorId != currentUserId) {
                                             { onBlockUser(post.authorId) }
                                         } else null,
@@ -630,10 +630,11 @@ fun SearchScreen(
         )
     }
 
-    fullScreenPhoto?.let { (bmp, owner) ->
+    fullScreenPhoto?.let { (bmp, owner, canDownload) ->
         FullScreenPhotoDialog(
             bitmap = bmp,
             title = "Photo by $owner",
+            canDownload = canDownload,
             onDismiss = { fullScreenPhoto = null }
         )
     }
