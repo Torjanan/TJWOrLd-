@@ -254,7 +254,7 @@ fun LiveFeedScreen(
                             EmptyStateCard(
                                 icon = Icons.Default.LiveTv,
                                 title = if (selectedCategory == "Following") "No followed creators LIVE" else "No LIVE rooms right now",
-                                description = "Start a LIVE chat room with co-host slots, hearts and live chat. Host video streaming is coming soon."
+                                description = "Start a LIVE room with real host video, co-host slots, roses, gifts and live chat."
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             TjGlassButton(tone = TjGlassTone.DANGER,

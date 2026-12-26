@@ -15,3 +15,12 @@ TURN_TTL_SECONDS = "3600"
 # - CLOUDINARY_API_SECRET
 # - XKIRO_API_KEY
 # - FIREBASE_SERVICE_ACCOUNT_JSON
+# - CLOUDFLARE_SFU_APP_SECRET (LIVE streaming SFU app secret)
+#
+# Optional Text variables:
+# - CLOUDFLARE_SFU_APP_ID (LIVE streaming SFU app id; required for /live/*,
+#   together with the CLOUDFLARE_SFU_APP_SECRET secret above — without both,
+#   /live/* returns 503 LIVE_NOT_CONFIGURED and the app falls back)
+# - LIVE_MONTHLY_VIEWER_JOIN_CAP (monthly LIVE join budget; default 800,
+#   hard maximum 800 in code — can only lower the cap, never raise it past
+#   the SFU free-egress allowance)

@@ -47,6 +47,21 @@
  *   produces at most one push per recipient via a durable dedupe claim
  *   (worker_push_dedupe). Without the secret the route returns 501 and the app falls
  *   back silently.
+ * - Brokers LIVE streaming through the Cloudflare Realtime SFU (POST /live/session,
+ *   /live/publish, /live/subscribe, /live/renegotiate, /live/close). The SFU app
+ *   secret (CLOUDFLARE_SFU_APP_SECRET) never leaves the Worker; the host session id
+ *   viewers subscribe to is read from the Firestore live_streams doc (written by
+ *   this Worker on publish), never from the client. Every session is bound to its
+ *   uid/stream/role in a Worker-only worker_live_sessions doc, so one user cannot
+ *   publish/renegotiate/close another user's SFU session. Money lock: the SFU
+ *   free tier is 1000 GB egress/month, so successful host publishes and viewer
+ *   subscribes are counted in a durable monthly counter (live-viewer-joins,
+ *   hard cap 800/month) and LIVE returns 429 LIVE_BUDGET_EXHAUSTED before the
+ *   free allowance can be crossed. Session creation alone never counts: the
+ *   Android viewer retries LIVE_NOT_PUBLISHING with a fresh session, and those
+ *   retries must not burn the budget before any media flows. Without
+ *   the SFU env or the service account the routes return 503 LIVE_NOT_CONFIGURED
+ *   and the app falls back to the chat-room live.
  * - Upload size boundary: Direct media uploads go straight from the Android client to api.cloudinary.com,
  *   and Cloudinary's Upload API signature does not enforce a byte-size cap. Therefore, this Worker does NOT
  *   enforce actual uploaded file sizes (100 MB video / 10 MB image / 2 MB thumbnail). The required declared
@@ -209,6 +224,37 @@ const PUSH_MAX_DEVICES_PER_RECIPIENT = 5;
 const PUSH_LIVE_FANOUT_MAX_FOLLOWERS = 12;
 const SAFE_UID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const SAFE_TARGET_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+
+// LIVE SFU (Cloudflare Realtime). The app secret stays in Worker Secrets;
+// Android only ever talks to the /live/* routes below.
+// Budget lock: SFU egress is free for the first 1000 GB/month and billed
+// after that. A 720p viewer costs roughly 0.54 GB per viewer-hour, so
+// capping successful publish/subscribe joins at 800/month keeps worst-case
+// egress (~432 GB at one hour per join, ~864 GB at two) inside the free
+// allowance. The env
+// override LIVE_MONTHLY_VIEWER_JOIN_CAP can only lower the cap: 800 is a
+// hard maximum in code, so a config mistake cannot reopen billing.
+const LIVE_SFU_API_BASE = "https://rtc.live.cloudflare.com/v1";
+const MAX_LIVE_JSON_BODY_BYTES = 65536; // SDP offers/answers are a few KB
+const LIVE_VIEWER_CAP = 100; // concurrent viewers per stream (viewerCount)
+const LIVE_MONTHLY_VIEWER_JOIN_CAP_DEFAULT = 800;
+const LIVE_MONTHLY_VIEWER_JOIN_CAP_HARD_MAX = 800;
+const LIVE_HOST_SESSION_DAILY_LIMIT = 10;
+const LIVE_VIEWER_SESSION_DAILY_LIMIT = 50;
+// Ownership docs (worker_live_sessions) outlive any real stream; expireAt
+// lets a future Firestore TTL policy clean them up.
+const LIVE_SESSION_DOC_TTL_SECONDS = 24 * 60 * 60;
+const WORKER_LIVE_SESSIONS_COLLECTION = "worker_live_sessions";
+const LIVE_TRACK_NAMES = new Set(["video", "audio"]);
+const SAFE_SFU_SESSION_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+const SAFE_MID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
+const LIVE_PATHS = new Set([
+  "/live/session",
+  "/live/publish",
+  "/live/subscribe",
+  "/live/renegotiate",
+  "/live/close",
+]);
 
 class BodyTooLargeError extends Error {
   constructor() {
@@ -837,6 +883,21 @@ function counterDocPath(dayKey, key, hashedKey) {
   return `${WORKER_COUNTERS_COLLECTION}/${dayKey}__${hashedKey}`;
 }
 
+// Counter docs carry expireAt for a future Firestore TTL policy. Daily
+// counters expire 3 days after last use; a monthly counter (dayKey
+// "YYYY-MM", the LIVE budget) must survive its whole month or a TTL policy
+// would reset the budget mid-month, so it expires 3 days into next month.
+function counterExpireAt(dayKey, nowSeconds) {
+  const monthMatch = /^(\d{4})-(\d{2})$/.exec(String(dayKey || ""));
+  if (monthMatch) {
+    return new Date(
+      Date.UTC(Number(monthMatch[1]), Number(monthMatch[2]), 1) +
+        3 * 24 * 60 * 60 * 1000
+    );
+  }
+  return new Date((nowSeconds + 3 * 24 * 60 * 60) * 1000);
+}
+
 // Atomically checks every cap and increments them all, or none. With a
 // grantKey, the first sign for that grant on that day counts; same-day
 // retries of the same grant are allowed without counting again (the signed
@@ -853,7 +914,7 @@ async function claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey =
   const grantPath = grantHash
     ? `${WORKER_SIGN_GRANTS_COLLECTION}/${dayKey}__${grantHash}`
     : null;
-  const expireAt = new Date((nowSeconds + 3 * 24 * 60 * 60) * 1000);
+  const expireAt = counterExpireAt(dayKey, nowSeconds);
 
   for (let attempt = 0; attempt < 3; attempt++) {
     const transaction = await firestoreBeginTransaction(ctx);
@@ -967,7 +1028,7 @@ async function releaseDailyCapsDurable(ctx, { caps, dayKey, nowSeconds }) {
   for (const cap of caps) {
     hashedCaps.push({ ...cap, amount: cap.amount || 1, hash: await sha256Hex(cap.key) });
   }
-  const expireAt = new Date((nowSeconds + 3 * 24 * 60 * 60) * 1000);
+  const expireAt = counterExpireAt(dayKey, nowSeconds);
   for (let attempt = 0; attempt < 3; attempt++) {
     const transaction = await firestoreBeginTransaction(ctx);
     try {
@@ -2208,6 +2269,127 @@ async function sendFcmMessage(ctx, deviceToken, notification, data, type) {
   return { ok: false, unregistered: res.status === 404 || status === "UNREGISTERED" };
 }
 
+// --- LIVE SFU (Cloudflare Realtime) ----------------------------------------
+// The Worker is the only holder of CLOUDFLARE_SFU_APP_SECRET. Android gets
+// an SFU session id + SDP answers/offers through the /live/* routes; it can
+// never call the SFU API itself, choose which host session to subscribe to,
+// or touch another user's session (worker_live_sessions ownership docs).
+
+function getSfuConfig(env = {}) {
+  const appId = String(env.CLOUDFLARE_SFU_APP_ID || "").trim();
+  const appSecret = String(env.CLOUDFLARE_SFU_APP_SECRET || "").trim();
+  if (!appId || !appSecret) return null;
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(appId)) return null;
+  return { appId, appSecret };
+}
+
+function liveError(status, code, error, extra = {}) {
+  return jsonResponse({ error, code, ...extra }, status);
+}
+
+function liveNotConfiguredResponse() {
+  return liveError(
+    503,
+    "LIVE_NOT_CONFIGURED",
+    "Live streaming is not configured on the server right now."
+  );
+}
+
+// One SFU API call. The secret goes only in the Authorization header and is
+// never logged or returned. Throws on network/timeout; HTTP errors come
+// back as { ok: false, status, data } for the caller to map.
+async function callSfuApi(config, fetchFn, method, pathSuffix, body = null) {
+  const url = `${LIVE_SFU_API_BASE}/apps/${encodeURIComponent(config.appId)}${pathSuffix}`;
+  const res = await fetchWithTimeout(
+    fetchFn,
+    url,
+    {
+      method,
+      headers: {
+        Authorization: `Bearer ${config.appSecret}`,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    },
+    10000
+  );
+  const data = await res.json().catch(() => null);
+  return { ok: res.ok, status: res.status, data };
+}
+
+// Maps an SFU HTTP error to a client response without leaking upstream
+// detail. 401/403 mean our app secret is wrong/missing and a 404 on
+// session creation means the app id is wrong: both are server config, so
+// the app gets 503 LIVE_NOT_CONFIGURED and falls back to chat-room live.
+// A 404 on a session-scoped call means that SFU session is gone.
+function sfuUpstreamErrorResponse(status, { sessionScoped = false } = {}) {
+  if (status === 401 || status === 403 || (status === 404 && !sessionScoped)) {
+    return liveNotConfiguredResponse();
+  }
+  if (status === 404 && sessionScoped) {
+    return liveError(
+      409,
+      "LIVE_SESSION_EXPIRED",
+      "This live session has expired. Please rejoin the stream."
+    );
+  }
+  return liveError(
+    502,
+    "LIVE_UPSTREAM",
+    "Live streaming service error. Please try again."
+  );
+}
+
+// Per-track errors from a tracks/new response, sanitized for the client
+// (errorCode is an SFU enum string, never secret material).
+function sfuTrackErrors(data) {
+  if (!Array.isArray(data?.tracks)) return [];
+  const errors = [];
+  for (const track of data.tracks) {
+    if (!track || typeof track !== "object" || !track.errorCode) continue;
+    if (typeof track.errorCode !== "string" && typeof track.errorCode !== "number") {
+      continue;
+    }
+    errors.push({
+      mid:
+        typeof track.mid === "string" && SAFE_MID_PATTERN.test(track.mid)
+          ? track.mid
+          : "",
+      trackName: LIVE_TRACK_NAMES.has(track.trackName) ? track.trackName : "",
+      errorCode: String(track.errorCode)
+        .replace(/[^a-zA-Z0-9_-]/g, "")
+        .slice(0, 64),
+    });
+  }
+  return errors;
+}
+
+// Tracks the SFU accepted, reduced to the contract shape { mid, trackName }.
+function sfuAcceptedTracks(data) {
+  if (!Array.isArray(data?.tracks)) return [];
+  const accepted = [];
+  for (const track of data.tracks) {
+    if (!track || typeof track !== "object" || track.errorCode) continue;
+    if (typeof track.mid !== "string" || !SAFE_MID_PATTERN.test(track.mid)) continue;
+    if (!LIVE_TRACK_NAMES.has(track.trackName)) continue;
+    accepted.push({ mid: track.mid, trackName: track.trackName });
+  }
+  return accepted;
+}
+
+function isValidSdp(sdp) {
+  return typeof sdp === "string" && sdp.length >= 10 && sdp.length <= 60000;
+}
+
+function isValidSessionDescription(value, expectedType) {
+  return (
+    value &&
+    typeof value === "object" &&
+    value.type === expectedType &&
+    isValidSdp(value.sdp)
+  );
+}
+
 export function createWorkerHandler({
   fetchFn = fetch,
   verifyToken = null,
@@ -2231,6 +2413,7 @@ export function createWorkerHandler({
   const pushEventIds = new Set(); // dedupe keys claimed in this isolate
   const turnDailyLimits = new Map();
   const voiceSignDailyLimits = new Map();
+  const liveDailyLimits = new Map(); // LIVE session/budget cap fallback
   const accountTrustCache = new Map(); // uid -> trusted-until epoch seconds
   const googleOAuthCache = { accessToken: null, clientEmail: null, expiresAtSeconds: 0 };
 
@@ -2250,7 +2433,8 @@ export function createWorkerHandler({
       path === "/cloudinary/delete" ||
       path === "/ai/chat" ||
       path === "/ai/image" ||
-      path === "/push/send";
+      path === "/push/send" ||
+      LIVE_PATHS.has(path);
     if (isProtectedRoute) {
       // Only Cloudflare's own header is trusted for the per-IP limit:
       // x-forwarded-for is client-supplied and rotating it would evade the
@@ -3545,6 +3729,643 @@ export function createWorkerHandler({
           { error: "Push could not be sent right now.", code: "PUSH_UPSTREAM" },
           502
         );
+      }
+    }
+
+    if (LIVE_PATHS.has(path) && method === "POST") {
+      // LIVE SFU broker. Contract (Android builds on exactly this):
+      //   POST /live/session     { streamId, role } -> { sessionId, iceServers }
+      //   POST /live/publish     { streamId, sessionId, sdp, tracks } -> { sessionDescription }
+      //   POST /live/subscribe   { streamId, sessionId } -> { sessionDescription, tracks }
+      //   POST /live/renegotiate { streamId, sessionId, sdp } -> { ok: true }
+      //   POST /live/close       { streamId, sessionId, mids } -> { ok: true }
+      // Locks: Firebase auth + trusted account (S10) + uid/IP minute limits;
+      // the stream doc is read with the service account (host/kicked/cap
+      // checks are server-side, never client claims); the host session a
+      // viewer subscribes to comes from that doc, never from the client;
+      // every SFU session is bound to uid+streamId+role in a Worker-only
+      // worker_live_sessions doc (Firestore rules deny all client access to
+      // it via the catch-all deny) and re-verified on every later route, so
+      // nobody can publish/renegotiate/close another user's session. The
+      // monthly budget is claimed at publish/subscribe (just before that SFU
+      // call, released on any failure), never at session creation, so
+      // LIVE_NOT_PUBLISHING retries with fresh sessions cost nothing; the
+      // per-user daily session caps stay on /live/session.
+      try {
+        const decoded = await authenticateRequest(request, env, {
+          verifyToken,
+          getKeyForKid,
+          nowSecondsFn,
+        });
+        const retryAfter = uidRetryAfter(decoded.uid, "live");
+        if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+
+        // S10: fresh/unverified accounts cannot spend SFU egress quota.
+        const untrusted = await requireTrustedAccount(decoded);
+        if (untrusted) return untrusted;
+
+        const body = await readJsonBodySafe(request, MAX_LIVE_JSON_BODY_BYTES);
+        if (!body) {
+          return liveError(400, "LIVE_BAD_REQUEST", "Invalid JSON request body.");
+        }
+        const streamId = typeof body.streamId === "string" ? body.streamId.trim() : "";
+        if (!SAFE_TARGET_ID_PATTERN.test(streamId)) {
+          return liveError(400, "LIVE_BAD_REQUEST", "Invalid or missing streamId.");
+        }
+
+        // Route-specific field validation (pure, before any config/Firestore).
+        let role = null;
+        let sessionId = null;
+        let sdp = null;
+        let publishTracks = null;
+        let closeMids = null;
+        if (path === "/live/session") {
+          role = body.role;
+          if (role !== "host" && role !== "viewer") {
+            return liveError(400, "LIVE_BAD_REQUEST", "role must be 'host' or 'viewer'.");
+          }
+        } else {
+          sessionId = typeof body.sessionId === "string" ? body.sessionId.trim() : "";
+          if (!SAFE_SFU_SESSION_ID_PATTERN.test(sessionId)) {
+            return liveError(400, "LIVE_BAD_REQUEST", "Invalid or missing sessionId.");
+          }
+          if (path === "/live/publish" || path === "/live/renegotiate") {
+            sdp = body.sdp;
+            if (!isValidSdp(sdp)) {
+              return liveError(400, "LIVE_BAD_REQUEST", "Invalid or missing sdp.");
+            }
+          }
+          if (path === "/live/publish") {
+            if (!Array.isArray(body.tracks) || body.tracks.length < 1 || body.tracks.length > 2) {
+              return liveError(
+                400,
+                "LIVE_BAD_REQUEST",
+                "tracks must contain 1 or 2 entries (video/audio)."
+              );
+            }
+            const seenMids = new Set();
+            const seenNames = new Set();
+            publishTracks = [];
+            for (const track of body.tracks) {
+              const mid = track && typeof track === "object" ? track.mid : null;
+              const trackName = track && typeof track === "object" ? track.trackName : null;
+              if (typeof mid !== "string" || !SAFE_MID_PATTERN.test(mid)) {
+                return liveError(400, "LIVE_BAD_REQUEST", "Invalid track mid.");
+              }
+              if (!LIVE_TRACK_NAMES.has(trackName)) {
+                return liveError(
+                  400,
+                  "LIVE_BAD_REQUEST",
+                  "trackName must be 'video' or 'audio'."
+                );
+              }
+              if (seenMids.has(mid) || seenNames.has(trackName)) {
+                return liveError(400, "LIVE_BAD_REQUEST", "Duplicate track mid/trackName.");
+              }
+              seenMids.add(mid);
+              seenNames.add(trackName);
+              publishTracks.push({ location: "local", mid, trackName });
+            }
+          }
+          if (path === "/live/close") {
+            if (!Array.isArray(body.mids) || body.mids.length > 8) {
+              return liveError(400, "LIVE_BAD_REQUEST", "mids must be an array of at most 8.");
+            }
+            closeMids = [];
+            for (const mid of body.mids) {
+              if (typeof mid !== "string" || !SAFE_MID_PATTERN.test(mid)) {
+                return liveError(400, "LIVE_BAD_REQUEST", "Invalid mid in mids.");
+              }
+              if (!closeMids.includes(mid)) closeMids.push(mid);
+            }
+          }
+        }
+
+        // SFU env or service account missing: 503 so the app falls back to
+        // the chat-room live instead of showing a broken stream.
+        const sfuConfig = getSfuConfig(env);
+        const nowSeconds = nowSecondsFn();
+        const ctx = sfuConfig
+          ? await getFirestoreCtxOrNull(env, fetchFn, googleOAuthCache, nowSeconds)
+          : null;
+        if (!sfuConfig || !ctx) return liveNotConfiguredResponse();
+
+        // Reads the stream doc server-side. undefined = Firestore infra
+        // error (502), null = no such stream (404).
+        const readStream = async () => {
+          try {
+            return await firestoreGetDoc(ctx, `live_streams/${streamId}`);
+          } catch (err) {
+            console.warn(`LIVE stream read unavailable: ${err.message}`);
+            return undefined;
+          }
+        };
+        const streamGateError = (stream) => {
+          if (stream === undefined) {
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+          if (!stream) {
+            return liveError(404, "LIVE_NOT_FOUND", "This live stream does not exist.");
+          }
+          if (stream.status !== "live") {
+            return liveError(409, "LIVE_NOT_LIVE", "This live stream has ended.");
+          }
+          return null;
+        };
+        // Session ownership: the doc written at /live/session creation is
+        // the only proof a session belongs to this uid/stream/role.
+        const verifySessionOwnership = async (allowedRoles) => {
+          let doc = null;
+          try {
+            doc = await firestoreGetDoc(
+              ctx,
+              `${WORKER_LIVE_SESSIONS_COLLECTION}/${sessionId}`
+            );
+          } catch (err) {
+            console.warn(`LIVE session ownership read unavailable: ${err.message}`);
+            return {
+              response: liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again."),
+            };
+          }
+          if (
+            !doc ||
+            doc.uid !== decoded.uid ||
+            doc.streamId !== streamId ||
+            !allowedRoles.includes(doc.role)
+          ) {
+            return {
+              response: liveError(
+                403,
+                "LIVE_SESSION_FORBIDDEN",
+                "This live session does not belong to you."
+              ),
+            };
+          }
+          const expireAtSeconds = firestoreTimestampSeconds(doc.expireAt);
+          if (expireAtSeconds !== null && expireAtSeconds <= nowSeconds) {
+            return {
+              response: liveError(
+                409,
+                "LIVE_SESSION_EXPIRED",
+                "This live session has expired. Please rejoin the stream."
+              ),
+            };
+          }
+          return { doc };
+        };
+        // SFU call with error mapping; label is a route name only (never a
+        // session id or secret) for the server log.
+        const sfuCall = async (sfuMethod, pathSuffix, payload = null, opts = {}) => {
+          try {
+            const result = await callSfuApi(sfuConfig, fetchFn, sfuMethod, pathSuffix, payload);
+            if (!result.ok) {
+              console.warn(`SFU upstream HTTP ${result.status} on ${opts.label || path}`);
+              return { response: sfuUpstreamErrorResponse(result.status, opts) };
+            }
+            return { result };
+          } catch (err) {
+            console.warn(`SFU upstream unreachable on ${opts.label || path}: ${err.message}`);
+            return {
+              response: liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again."),
+            };
+          }
+        };
+        const patchStreamSfuSession = async (value) => {
+          await firestoreCommit(ctx, [
+            {
+              update: {
+                name: `${firestoreDatabaseRoot(ctx)}/live_streams/${streamId}`,
+                fields: encodeFirestoreFields({
+                  sfuSessionId: value,
+                  sfuUpdatedAt: new Date(nowSecondsFn() * 1000),
+                }),
+              },
+              updateMask: { fieldPaths: ["sfuSessionId", "sfuUpdatedAt"] },
+            },
+          ]);
+        };
+
+        // Cap claims for this request. Claimed BEFORE the SFU call they guard
+        // (so no egress spend starts uncounted or past the budget) and
+        // released on any failure, so only a successful publish/subscribe
+        // keeps its monthly budget count and only a created session keeps
+        // its per-user daily count. A failed release stays claimed
+        // (conservative side of the money lock).
+        const isoNow = new Date(nowSeconds * 1000).toISOString();
+        const dayKey = isoNow.slice(0, 10);
+        const monthKey = isoNow.slice(0, 7);
+        const claimedCaps = [];
+        const claimLiveCaps = async (caps, capDayKey) => {
+          const result = await enforceDailyCaps({
+            env,
+            fetchFn,
+            googleOAuthCache,
+            nowSeconds,
+            dayKey: capDayKey,
+            caps,
+            memoryStore: liveDailyLimits,
+            memoryGrants: signGrantsMemory,
+          });
+          if (result.allowed) {
+            claimedCaps.push({ caps, dayKey: capDayKey, durable: result.durable });
+          }
+          return result;
+        };
+        const releaseLiveCaps = async () => {
+          for (const claim of claimedCaps.splice(0)) {
+            try {
+              if (claim.durable) {
+                await releaseDailyCapsDurable(ctx, {
+                  caps: claim.caps,
+                  dayKey: claim.dayKey,
+                  nowSeconds: nowSecondsFn(),
+                });
+              } else {
+                for (const cap of claim.caps) {
+                  releaseDailyUse(liveDailyLimits, cap.key, claim.dayKey, cap.amount || 1);
+                }
+              }
+            } catch (err) {
+              console.warn(`LIVE cap release unavailable: ${err.message}`);
+            }
+          }
+        };
+        // Monthly budget (dayKey YYYY-MM). Host publishes count 1 too
+        // (conservative). A session already counted this month — marked on
+        // its ownership doc after its first successful publish/subscribe —
+        // is not counted again on a repeat call.
+        const claimLiveBudget = async (ownershipDoc) => {
+          if (ownershipDoc?.budgetMonth === monthKey) {
+            return { allowed: true, alreadyCounted: true };
+          }
+          return claimLiveCaps(
+            [
+              {
+                key: "live-viewer-joins",
+                limit: parsePositiveIntEnv(
+                  env.LIVE_MONTHLY_VIEWER_JOIN_CAP,
+                  LIVE_MONTHLY_VIEWER_JOIN_CAP_DEFAULT,
+                  LIVE_MONTHLY_VIEWER_JOIN_CAP_HARD_MAX
+                ),
+              },
+            ],
+            monthKey
+          );
+        };
+        const markLiveBudgetCounted = async () => {
+          try {
+            await firestoreCommit(ctx, [
+              {
+                update: {
+                  name: `${firestoreDatabaseRoot(ctx)}/${WORKER_LIVE_SESSIONS_COLLECTION}/${sessionId}`,
+                  fields: encodeFirestoreFields({ budgetMonth: monthKey }),
+                },
+                updateMask: { fieldPaths: ["budgetMonth"] },
+              },
+            ]);
+          } catch (err) {
+            // The count stays claimed either way; worst case a repeat call
+            // on this session counts once more (conservative, never free).
+            console.warn(`LIVE budget marker write failed: ${err.message}`);
+          }
+        };
+        const liveBudgetExhausted = () =>
+          liveError(
+            429,
+            "LIVE_BUDGET_EXHAUSTED",
+            "This month's free live streaming budget is full. Please try again next month."
+          );
+
+        if (path === "/live/session") {
+          const stream = await readStream();
+          const gate = streamGateError(stream);
+          if (gate) return gate;
+          if (role === "host") {
+            if (stream.hostId !== decoded.uid) {
+              return liveError(403, "LIVE_FORBIDDEN", "Only the host can start this live session.");
+            }
+          } else {
+            if (stream.hostId === decoded.uid) {
+              return liveError(403, "LIVE_FORBIDDEN", "The host cannot join as a viewer.");
+            }
+            if (
+              Array.isArray(stream.kickedUserIds) &&
+              stream.kickedUserIds.includes(decoded.uid)
+            ) {
+              return liveError(403, "LIVE_FORBIDDEN", "You were removed from this live stream.");
+            }
+            if ((Number(stream.viewerCount) || 0) >= LIVE_VIEWER_CAP) {
+              return liveError(409, "LIVE_FULL", "This live stream is full right now.");
+            }
+          }
+
+          // Per-user daily session cap only, claimed before the SFU session
+          // exists and released if creation fails. The monthly budget is
+          // NOT counted here: a viewer whose subscribe gets
+          // LIVE_NOT_PUBLISHING retries with a fresh session (up to 15x in
+          // the Android client), and counting sessions would burn the
+          // budget before any media flows. Budget counts at successful
+          // publish/subscribe instead (claimLiveBudget).
+          const userCap = await claimLiveCaps(
+            [
+              {
+                key: `live-${role}-session-user:${decoded.uid}`,
+                limit:
+                  role === "host"
+                    ? LIVE_HOST_SESSION_DAILY_LIMIT
+                    : LIVE_VIEWER_SESSION_DAILY_LIMIT,
+              },
+            ],
+            dayKey
+          );
+          if (!userCap.allowed) {
+            return liveError(
+              429,
+              "LIVE_DAILY_LIMIT",
+              "Daily live session limit reached. Please try again tomorrow."
+            );
+          }
+
+          const created = await sfuCall("POST", "/sessions/new", null, {
+            label: "live/session",
+          });
+          if (created.response) {
+            await releaseLiveCaps();
+            return created.response;
+          }
+          const newSessionId = created.result.data?.sessionId;
+          if (
+            typeof newSessionId !== "string" ||
+            !SAFE_SFU_SESSION_ID_PATTERN.test(newSessionId)
+          ) {
+            await releaseLiveCaps();
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+
+          // Bind the session to uid+stream+role before handing it out.
+          // Create-if-absent: a colliding/replayed id fails closed.
+          try {
+            await firestoreCommit(ctx, [
+              {
+                update: {
+                  name: `${firestoreDatabaseRoot(ctx)}/${WORKER_LIVE_SESSIONS_COLLECTION}/${newSessionId}`,
+                  fields: encodeFirestoreFields({
+                    uid: decoded.uid,
+                    streamId,
+                    role,
+                    createdAt: new Date(nowSeconds * 1000),
+                    expireAt: new Date(
+                      (nowSeconds + LIVE_SESSION_DOC_TTL_SECONDS) * 1000
+                    ),
+                  }),
+                },
+                currentDocument: { exists: false },
+              },
+            ]);
+          } catch (err) {
+            console.warn(`LIVE session ownership write failed: ${err.message}`);
+            await releaseLiveCaps();
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+
+          return jsonResponse({
+            sessionId: newSessionId,
+            iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }],
+          });
+        }
+
+        if (path === "/live/publish") {
+          const ownership = await verifySessionOwnership(["host"]);
+          if (ownership.response) return ownership.response;
+          const stream = await readStream();
+          const gate = streamGateError(stream);
+          if (gate) return gate;
+          if (stream.hostId !== decoded.uid) {
+            return liveError(403, "LIVE_FORBIDDEN", "Only the host can publish to this live stream.");
+          }
+
+          // Monthly budget counts a successful publish only: claim now
+          // (429 before any SFU spend when exhausted), release on every
+          // failure path below.
+          const budgetCap = await claimLiveBudget(ownership.doc);
+          if (!budgetCap.allowed) return liveBudgetExhausted();
+
+          const published = await sfuCall(
+            "POST",
+            `/sessions/${encodeURIComponent(sessionId)}/tracks/new`,
+            {
+              sessionDescription: { type: "offer", sdp },
+              tracks: publishTracks,
+            },
+            { label: "live/publish", sessionScoped: true }
+          );
+          if (published.response) {
+            await releaseLiveCaps();
+            return published.response;
+          }
+          const data = published.result.data;
+          const trackErrors = sfuTrackErrors(data);
+          const accepted = sfuAcceptedTracks(data);
+          if (!isValidSessionDescription(data?.sessionDescription, "answer")) {
+            await releaseLiveCaps();
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+          if (Array.isArray(data?.tracks) && accepted.length === 0 && trackErrors.length > 0) {
+            await releaseLiveCaps();
+            return liveError(
+              502,
+              "LIVE_TRACK_ERROR",
+              "Live tracks could not be published. Please try again.",
+              { tracks: trackErrors }
+            );
+          }
+
+          // Register the host session on the stream doc: this is the only
+          // place viewers' subscribe reads it from. Service-account write,
+          // so clients cannot forge it (rules create/update key allowlists
+          // exclude sfuSessionId). One retry; if it still fails the publish
+          // is not usable by viewers, so fail loudly instead of silently.
+          let patched = false;
+          for (let attempt = 0; attempt < 2 && !patched; attempt++) {
+            try {
+              await patchStreamSfuSession(sessionId);
+              patched = true;
+            } catch (err) {
+              console.warn(`LIVE host session patch failed: ${err.message}`);
+            }
+          }
+          if (!patched) {
+            await releaseLiveCaps();
+            return liveError(
+              502,
+              "LIVE_UPSTREAM",
+              "Live publish could not be registered. Please try again."
+            );
+          }
+
+          // Publish is live and registered: keep the budget count, and mark
+          // the session so a repeat publish does not count again.
+          if (!budgetCap.alreadyCounted) await markLiveBudgetCounted();
+          return jsonResponse({
+            sessionDescription: {
+              type: data.sessionDescription.type,
+              sdp: data.sessionDescription.sdp,
+            },
+            requiresImmediateRenegotiation: data.requiresImmediateRenegotiation === true,
+            ...(trackErrors.length > 0 ? { trackErrors } : {}),
+          });
+        }
+
+        if (path === "/live/subscribe") {
+          const ownership = await verifySessionOwnership(["viewer"]);
+          if (ownership.response) return ownership.response;
+          const stream = await readStream();
+          const gate = streamGateError(stream);
+          if (gate) return gate;
+          if (stream.hostId === decoded.uid) {
+            return liveError(403, "LIVE_FORBIDDEN", "The host cannot join as a viewer.");
+          }
+          if (
+            Array.isArray(stream.kickedUserIds) &&
+            stream.kickedUserIds.includes(decoded.uid)
+          ) {
+            return liveError(403, "LIVE_FORBIDDEN", "You were removed from this live stream.");
+          }
+          // Host session comes from the stream doc only — a client-supplied
+          // host session id is never read, so viewers cannot subscribe to
+          // arbitrary SFU sessions/tracks.
+          const hostSessionId =
+            typeof stream.sfuSessionId === "string" ? stream.sfuSessionId.trim() : "";
+          if (
+            !SAFE_SFU_SESSION_ID_PATTERN.test(hostSessionId) ||
+            hostSessionId === sessionId
+          ) {
+            // Before any budget claim: the client's fresh-session retries
+            // against this response must not burn the monthly budget.
+            return liveError(
+              409,
+              "LIVE_NOT_PUBLISHING",
+              "The host has not started publishing yet. Please retry in a moment."
+            );
+          }
+
+          // Monthly budget counts a successful subscribe only: claim now
+          // (429 before any SFU spend when exhausted), release on every
+          // failure path below, including tracks-gone LIVE_NOT_PUBLISHING.
+          const budgetCap = await claimLiveBudget(ownership.doc);
+          if (!budgetCap.allowed) return liveBudgetExhausted();
+
+          const subscribed = await sfuCall(
+            "POST",
+            `/sessions/${encodeURIComponent(sessionId)}/tracks/new`,
+            {
+              tracks: [
+                { location: "remote", sessionId: hostSessionId, trackName: "video" },
+                { location: "remote", sessionId: hostSessionId, trackName: "audio" },
+              ],
+            },
+            { label: "live/subscribe", sessionScoped: true }
+          );
+          if (subscribed.response) {
+            await releaseLiveCaps();
+            return subscribed.response;
+          }
+          const data = subscribed.result.data;
+          const trackErrors = sfuTrackErrors(data);
+          const accepted = sfuAcceptedTracks(data);
+          if (accepted.length === 0) {
+            await releaseLiveCaps();
+            // Host session exists on paper but has no live tracks (host
+            // dropped/reconnecting): same client handling as not publishing.
+            if (trackErrors.length > 0) {
+              return liveError(
+                409,
+                "LIVE_NOT_PUBLISHING",
+                "The host is not publishing right now. Please retry in a moment.",
+                { tracks: trackErrors }
+              );
+            }
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+          if (!isValidSessionDescription(data?.sessionDescription, "offer")) {
+            await releaseLiveCaps();
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+
+          // Media will flow: keep the budget count, and mark the session so
+          // a repeat subscribe does not count again.
+          if (!budgetCap.alreadyCounted) await markLiveBudgetCounted();
+          return jsonResponse({
+            sessionDescription: {
+              type: data.sessionDescription.type,
+              sdp: data.sessionDescription.sdp,
+            },
+            tracks: accepted,
+            ...(trackErrors.length > 0 ? { trackErrors } : {}),
+          });
+        }
+
+        if (path === "/live/renegotiate") {
+          const ownership = await verifySessionOwnership(["host", "viewer"]);
+          if (ownership.response) return ownership.response;
+          const renegotiated = await sfuCall(
+            "PUT",
+            `/sessions/${encodeURIComponent(sessionId)}/renegotiate`,
+            { sessionDescription: { type: "answer", sdp } },
+            { label: "live/renegotiate", sessionScoped: true }
+          );
+          if (renegotiated.response) return renegotiated.response;
+          return jsonResponse({ ok: true });
+        }
+
+        // POST /live/close
+        const ownership = await verifySessionOwnership(["host", "viewer"]);
+        if (ownership.response) return ownership.response;
+        if (closeMids.length > 0) {
+          // Idempotent cleanup: an SFU 404 (session already gone) is success.
+          try {
+            const result = await callSfuApi(
+              sfuConfig,
+              fetchFn,
+              "PUT",
+              `/sessions/${encodeURIComponent(sessionId)}/tracks/close`,
+              { tracks: closeMids.map((mid) => ({ mid })), force: true }
+            );
+            if (!result.ok && result.status !== 404) {
+              console.warn(`SFU upstream HTTP ${result.status} on live/close`);
+              return sfuUpstreamErrorResponse(result.status, { sessionScoped: true });
+            }
+          } catch (err) {
+            console.warn(`SFU upstream unreachable on live/close: ${err.message}`);
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+        }
+        if (ownership.doc.role === "host") {
+          // Clear the registered host session (only if it is still this
+          // one — a reconnect may already have published a newer session)
+          // so new viewers get LIVE_NOT_PUBLISHING instead of dead tracks.
+          try {
+            const stream = await firestoreGetDoc(ctx, `live_streams/${streamId}`);
+            if (stream?.sfuSessionId === sessionId) {
+              await patchStreamSfuSession("");
+            }
+          } catch (err) {
+            console.warn(`LIVE host session clear failed: ${err.message}`);
+          }
+        }
+        return jsonResponse({ ok: true });
+      } catch (err) {
+        if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
+          return jsonResponse({ error: "Request body too large." }, 413);
+        }
+        if (err instanceof FirebaseAuthError || err?.statusCode === 401) {
+          return jsonResponse(
+            { error: "Unauthorized: invalid or expired Firebase token" },
+            401
+          );
+        }
+        console.warn(`LIVE route failed: ${err?.message || err}`);
+        return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
       }
     }
 

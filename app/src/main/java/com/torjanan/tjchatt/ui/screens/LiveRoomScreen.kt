@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -73,7 +74,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.torjanan.tjchatt.call.TextureViewVideoRenderer
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.LiveComment
@@ -84,11 +87,15 @@ import com.torjanan.tjchatt.data.model.LiveGuestRequest
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.LiveViewer
 import com.torjanan.tjchatt.data.model.PublicProfile
-import com.torjanan.tjchatt.ui.components.CameraXPreviewBox
+import com.torjanan.tjchatt.live.LiveRtcManager
+import com.torjanan.tjchatt.live.LiveRtcPhase
+import com.torjanan.tjchatt.live.LiveRtcRole
+import com.torjanan.tjchatt.live.LiveRtcStatus
 import com.torjanan.tjchatt.ui.components.FlowerReactionIcon
 import com.torjanan.tjchatt.ui.components.EndLiveConfirmationDialog
 import com.torjanan.tjchatt.ui.components.FloatingHeartParticle
 import com.torjanan.tjchatt.ui.components.FloatingHeartsOverlay
+import com.torjanan.tjchatt.ui.components.LiveFilterOverlay
 import com.torjanan.tjchatt.ui.components.LiveGiftCelebrationBanner
 import com.torjanan.tjchatt.ui.components.LiveGiftPickerSheet
 import com.torjanan.tjchatt.ui.components.LiveGuestsAndViewersSheet
@@ -173,6 +180,71 @@ fun LiveRoomScreen(
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
     }
+    val hasMicPermission = remember(context) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    // Real LIVE video (SFU via Worker). Manager lives with the room, exactly
+    // like CallScreen owns its WebRtcCallManager: created once the stream is
+    // known to be live, disposed on leave/end/kick. While a 1-1 call owns
+    // the camera/mic the manager is torn down and recreated afterwards, so
+    // the capturer never fights the call (or GoLivePreScreen's CameraX,
+    // which is already popped off the back stack before the room opens).
+    // Any video failure is a chat-room fallback — the room never closes.
+    var rtcManager by remember(streamId) { mutableStateOf<LiveRtcManager?>(null) }
+    var rtcStatus by remember(streamId) { mutableStateOf(LiveRtcStatus()) }
+    DisposableEffect(
+        streamId,
+        isHost,
+        stream?.status,
+        isPausedByCall,
+        hasCameraPermission,
+        hasMicPermission
+    ) {
+        val liveStream = stream
+        val manager = if (liveStream != null && liveStream.status == "live" && !isPausedByCall) {
+            LiveRtcManager(
+                context = context,
+                streamId = streamId,
+                role = if (isHost) LiveRtcRole.HOST else LiveRtcRole.VIEWER,
+                onStatusChanged = { rtcStatus = it },
+                onCameraFacingChanged = { isFrontCamera = it }
+            ).also { created ->
+                rtcManager = created
+                created.start(
+                    hasCameraPermission = hasCameraPermission,
+                    hasMicPermission = hasMicPermission,
+                    cameraEnabled = liveStream.cameraEnabled,
+                    micEnabled = liveStream.micEnabled,
+                    frontCamera = isFrontCamera
+                )
+            }
+        } else {
+            null
+        }
+        if (manager == null) {
+            rtcManager = null
+            rtcStatus = LiveRtcStatus()
+        }
+        onDispose {
+            manager?.dispose()
+            if (rtcManager === manager) {
+                rtcManager = null
+            }
+        }
+    }
+
+    // Host camera/mic toggles land on the real WebRTC tracks as well as
+    // Firestore (the buttons below also poke the manager for instant effect).
+    LaunchedEffect(rtcManager, stream?.cameraEnabled, stream?.micEnabled) {
+        if (isHost) {
+            stream?.let { liveStream ->
+                rtcManager?.setCameraEnabled(liveStream.cameraEnabled)
+                rtcManager?.setMicEnabled(liveStream.micEnabled)
+            }
+        }
+    }
 
     LaunchedEffect(streamId, currentUser?.userId) {
         onEnterRoom(streamId, currentUser)
@@ -256,33 +328,80 @@ fun LiveRoomScreen(
                     val pendingCount = guestRequests.count { it.status == "pending" }
 
                     // 1. Video / Broadcast Backdrop
-                    if (isHost) {
-                        CameraXPreviewBox(
-                            hasCameraPermission = hasCameraPermission,
-                            cameraEnabled = stream.cameraEnabled,
-                            isFrontCamera = isFrontCamera,
-                            filterPreset = activeFilter,
-                            isPausedByOverlay = isPausedByCall,
-                            hostName = stream.hostName,
-                            hostAvatarUrl = stream.hostAvatarUrl,
-                            coverUrl = stream.coverUrl,
-                            coverBase64 = stream.coverBase64
-                        )
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                    // Host preview and viewer video both render from the real
+                    // WebRTC track; the cover backdrop shows until frames
+                    // arrive (or honestly explains why they cannot).
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        val manager = rtcManager
+                        if (isHost) {
                             LiveStageFallbackBackdrop(
                                 hostName = stream.hostName,
                                 hostAvatarUrl = stream.hostAvatarUrl,
                                 coverUrl = stream.coverUrl,
                                 coverBase64 = stream.coverBase64,
-                                cameraOffReason = if (stream.cameraEnabled) {
-                                    "LIVE chat room • host video streaming coming soon"
-                                } else {
-                                    "LIVE chat room • host video streaming coming soon"
+                                cameraOffReason = when {
+                                    isPausedByCall -> "Camera paused for active call"
+                                    !hasCameraPermission ->
+                                        "Camera permission required for live video"
+                                    !stream.cameraEnabled -> "Camera paused • Audio LIVE"
+                                    else -> "Camera preview aa raha hai…"
                                 }
                             )
-                            com.torjanan.tjchatt.ui.components.LiveFilterOverlay(preset = activeFilter)
+                            if (manager != null && stream.cameraEnabled && hasCameraPermission) {
+                                key(manager) {
+                                    AndroidView(
+                                        factory = { ctx ->
+                                            TextureViewVideoRenderer(ctx).apply {
+                                                manager.attachRenderer(this)
+                                            }
+                                        },
+                                        onRelease = { renderer ->
+                                            manager.detachRenderer(renderer)
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .testTag("live_host_preview")
+                                    )
+                                }
+                            }
+                        } else {
+                            if (manager != null) {
+                                key(manager) {
+                                    AndroidView(
+                                        factory = { ctx ->
+                                            TextureViewVideoRenderer(ctx).apply {
+                                                manager.attachRenderer(this)
+                                            }
+                                        },
+                                        onRelease = { renderer ->
+                                            manager.detachRenderer(renderer)
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .testTag("live_remote_video")
+                                    )
+                                }
+                            }
+                            if (!rtcStatus.hasVideoFrame || !stream.cameraEnabled) {
+                                LiveStageFallbackBackdrop(
+                                    hostName = stream.hostName,
+                                    hostAvatarUrl = stream.hostAvatarUrl,
+                                    coverUrl = stream.coverUrl,
+                                    coverBase64 = stream.coverBase64,
+                                    cameraOffReason = when {
+                                        isPausedByCall ->
+                                            "Call chal raha hai — LIVE video ruka hai, chat chal raha hai."
+                                        !stream.cameraEnabled ->
+                                            "Host ne camera band kiya hai — audio aur chat LIVE hai."
+                                        rtcStatus.phase == LiveRtcPhase.FALLBACK ->
+                                            rtcStatus.message
+                                                ?: "Host video nahi aa raha — LIVE chat chal raha hai."
+                                        else -> "Host video aa raha hai…"
+                                    }
+                                )
+                            }
                         }
+                        LiveFilterOverlay(preset = activeFilter)
                     }
 
                     // Bottom readability scrim
@@ -511,6 +630,26 @@ fun LiveRoomScreen(
                         }
 
                         LiveGiftCelebrationBanner(banner = floatingGift)
+
+                        // Honest host video status: publishing, partial media,
+                        // or chat-room fallback. Viewers get the backdrop text.
+                        if (isHost && (rtcStatus.message != null ||
+                                rtcStatus.phase == LiveRtcPhase.CONNECTING)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Color.Black.copy(alpha = 0.62f),
+                                border = BorderStroke(0.8.dp, LiveGold.copy(alpha = 0.55f)),
+                                modifier = Modifier.testTag("live_host_video_status")
+                            ) {
+                                Text(
+                                    text = rtcStatus.message ?: "Video LIVE ho raha hai…",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
                     }
 
                     // 3. Floating Hearts Particle Layer
@@ -594,21 +733,36 @@ fun LiveRoomScreen(
                                     icon = if (stream.cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
                                     label = if (stream.cameraEnabled) "Cam" else "Cam Off",
                                     active = stream.cameraEnabled,
-                                    onClick = { onUpdateHostMedia(stream.id, !stream.cameraEnabled, null, null) },
+                                    onClick = {
+                                        rtcManager?.setCameraEnabled(!stream.cameraEnabled)
+                                        onUpdateHostMedia(stream.id, !stream.cameraEnabled, null, null)
+                                    },
                                     testTag = "host_toggle_cam"
                                 )
                                 LiveActionPill(
                                     icon = if (stream.micEnabled) Icons.Default.Mic else Icons.Default.MicOff,
                                     label = if (stream.micEnabled) "Mic" else "Muted",
                                     active = stream.micEnabled,
-                                    onClick = { onUpdateHostMedia(stream.id, null, !stream.micEnabled, null) },
+                                    onClick = {
+                                        rtcManager?.setMicEnabled(!stream.micEnabled)
+                                        onUpdateHostMedia(stream.id, null, !stream.micEnabled, null)
+                                    },
                                     testTag = "host_toggle_mic"
                                 )
                                 LiveActionPill(
                                     icon = Icons.Default.Cameraswitch,
                                     label = "Flip",
                                     active = true,
-                                    onClick = { isFrontCamera = !isFrontCamera },
+                                    onClick = {
+                                        val manager = rtcManager
+                                        if (manager != null) {
+                                            // Facing state syncs back via
+                                            // onCameraFacingChanged when done.
+                                            manager.switchCamera()
+                                        } else {
+                                            isFrontCamera = !isFrontCamera
+                                        }
+                                    },
                                     testTag = "host_flip_cam"
                                 )
                                 LiveActionPill(
@@ -870,6 +1024,9 @@ fun LiveRoomScreen(
                             onDismiss = { showEndDialog = false },
                             onConfirmEnd = {
                                 showEndDialog = false
+                                // Close SFU tracks first; dispose is
+                                // idempotent with the room's effect cleanup.
+                                rtcManager?.dispose()
                                 onEndLive(stream.id)
                             }
                         )

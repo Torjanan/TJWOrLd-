@@ -5,6 +5,7 @@ This free-tier **Cloudflare Worker** serves authenticated endpoints for TJ CHATT
 2. **Cloudinary Signing (`POST /cloudinary/sign-upload` and `POST /cloudinary/delete`)**: Scopes assets strictly to the caller's UID — videos/thumbnails under `tj_chatt/videos/<uid>/<videoId>/...`, standalone images under `tj_chatt/images/<uid>/<imageId>` — generates a short-lived SHA-1 upload signature, and deletes owner assets without ever exposing `CLOUDINARY_API_SECRET` in the Android APK.
 3. **TJ AI (`POST /ai/chat`, `POST /ai/image`)**: xKiro free-tier chat and image generation with server-fixed models/prompts and daily caps (see below).
 4. **FCM Push (`POST /push/send`)**: Fixed server-side notification templates; recipient tokens and sender/recipient relationship are verified in Firestore with a service account (see below). The `FIREBASE_SERVICE_ACCOUNT_JSON` secret was added on 2026-12-25, so push is configured; `501 PUSH_NOT_CONFIGURED` is returned only if that secret is missing/invalid, and the app then falls back silently.
+5. **LIVE streaming (`POST /live/session`, `/live/publish`, `/live/subscribe`, `/live/renegotiate`, `/live/close`)**: Brokers Cloudflare Realtime SFU sessions for live streams; the SFU app secret never leaves the Worker (see below). Without the SFU env/service account the routes return `503 LIVE_NOT_CONFIGURED` and the app falls back to the chat-room live.
 
 ## Deploy / Update from Mobile Browser (Cloudflare Dashboard — Beginner Guide)
 
@@ -19,6 +20,8 @@ This free-tier **Cloudflare Worker** serves authenticated endpoints for TJ CHATT
    - `CLOUDINARY_API_SECRET` (Secret — your Cloudinary API Secret)
    - `XKIRO_API_KEY` (Secret — TJ AI chat/image, see below)
    - `FIREBASE_SERVICE_ACCOUNT_JSON` (Secret — FCM push, see below; only Abdul adds this, one step)
+   - `CLOUDFLARE_SFU_APP_ID` (Text — LIVE streaming SFU app id, see below)
+   - `CLOUDFLARE_SFU_APP_SECRET` (Secret — LIVE streaming, see below; only Abdul adds this, one step)
    - *(Optional)* `FIREBASE_PROJECT_ID` (Text — `gen-lang-client-0220970957`, already defaulted inside `index.js`)
    - *(Optional)* `FIRESTORE_DATABASE_ID` (Text — named Firestore database, already defaulted inside `index.js`)
 5. Tap **Save / Deploy** and open `https://<your-worker-domain>/healthz` in your browser to verify it returns `{"ok":true}` (configuration details are intentionally not disclosed).
@@ -203,6 +206,69 @@ and delete the old key in Firebase console.
 
 Never paste that file's contents in chat, GitHub, or the app — it is a master
 key for the project.
+
+## LIVE streaming via Cloudflare Realtime SFU (`POST /live/*`)
+
+The Worker brokers SFU sessions so the SFU app secret
+(`CLOUDFLARE_SFU_APP_SECRET`) never reaches the Android APK. All routes
+require Firebase auth + a trusted account (S10) and answer JSON errors as
+`{ error, code }`:
+
+| Route | Body | Success response |
+|---|---|---|
+| `POST /live/session` | `{ streamId, role: "host"\|"viewer" }` | `{ sessionId, iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] }` |
+| `POST /live/publish` | `{ streamId, sessionId, sdp, tracks: [{ mid, trackName }] }` | `{ sessionDescription: { type: "answer", sdp }, requiresImmediateRenegotiation }` |
+| `POST /live/subscribe` | `{ streamId, sessionId }` | `{ sessionDescription: { type: "offer", sdp }, tracks: [{ mid, trackName }] }` |
+| `POST /live/renegotiate` | `{ streamId, sessionId, sdp }` | `{ ok: true }` |
+| `POST /live/close` | `{ streamId, sessionId, mids: [...] }` | `{ ok: true }` |
+
+Security / money locks:
+
+- The stream document (`live_streams/<streamId>`) is read with the service
+  account on every route: host role requires `uid == hostId` and
+  `status == "live"`; viewers must not be the host, must not be in
+  `kickedUserIds`, and `viewerCount` must be under the 100-viewer cap
+  (`409 LIVE_FULL`).
+- On publish the Worker writes `sfuSessionId` + `sfuUpdatedAt` onto the
+  stream doc (service account only — Firestore rules key allowlists exclude
+  these fields, so clients cannot forge them). Subscribe reads the host
+  session id from that doc, never from the client; no host session yet (or
+  its tracks are gone) → `409 LIVE_NOT_PUBLISHING`.
+- Every SFU session is bound to `uid + streamId + role` in a Worker-only
+  `worker_live_sessions/<sessionId>` doc (Firestore rules catch-all deny
+  blocks all client access) and re-verified on publish/subscribe/
+  renegotiate/close (`403 LIVE_SESSION_FORBIDDEN`), so nobody can touch
+  another user's session. Publish is host-session-only, `trackName` is
+  locked to `video`/`audio`, max 2 tracks.
+- **Budget lock:** SFU egress is free for the first 1000 GB/month and
+  billed after that. A 720p viewer costs ~0.54 GB/viewer-hour, so
+  successful host publishes and viewer subscribes are counted in a durable
+  monthly Firestore counter (`live-viewer-joins`, month key `YYYY-MM`)
+  capped at **800 joins/month** (~432 GB at 1 hour/join) →
+  `429 LIVE_BUDGET_EXHAUSTED`. Host publishes count 1 too (conservative).
+  `LIVE_MONTHLY_VIEWER_JOIN_CAP` (Text) can only lower the cap — 800 is a
+  hard maximum in code. Session creation alone never counts (the Android
+  viewer retries `LIVE_NOT_PUBLISHING` with a fresh session), and the
+  budget claim made just before the publish/subscribe SFU call is released
+  if that call fails, so retries and SFU outages cannot burn the budget; a
+  repeat publish/subscribe on an already-counted session is not counted
+  again. Per-user daily caps stay on `/live/session`: 10 host
+  sessions/day, 50 viewer sessions/day (`429 LIVE_DAILY_LIMIT`), released
+  if session creation fails.
+- SFU upstream errors are mapped without leaking detail or the secret:
+  bad/missing SFU config → `503 LIVE_NOT_CONFIGURED` (app falls back to
+  chat-room live), gone session → `409 LIVE_SESSION_EXPIRED`, other
+  upstream failures → `502 LIVE_UPSTREAM`; per-track `errorCode`s are
+  checked on publish/subscribe (`502 LIVE_TRACK_ERROR` when every track
+  failed; partial success returns the accepted tracks plus `trackErrors`).
+
+To enable (Abdul, phone browser, one step): Cloudflare dashboard →
+**Realtime** → create an SFU app, then Worker → **Settings → Variables
+and Secrets** → add `CLOUDFLARE_SFU_APP_ID` (Text, the app id) and
+`CLOUDFLARE_SFU_APP_SECRET` (Secret, the app secret — paste only there,
+never in chat/GitHub/app). The existing `FIREBASE_SERVICE_ACCOUNT_JSON`
+secret is also required. Until then `/live/*` returns
+`503 LIVE_NOT_CONFIGURED` and the app uses the chat-room live.
 
 ## Auto deploy (Workers Builds)
 

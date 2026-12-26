@@ -2870,3 +2870,812 @@ test("Audit: x-forwarded-for rotation does not evade the per-IP limit", async ()
   // No cf-connecting-ip: one shared bucket, spoofed xff changes nothing.
   assert.equal(lastStatus, 429);
 });
+
+// --- LIVE SFU fixtures -------------------------------------------------------
+// Token string = uid (trusted Google account), except "untrusted" which is a
+// fresh unverified account for the S10 gate. Firestore + SFU are mocked; the
+// service-account OAuth exchange is mocked like the push tests.
+
+const LIVE_SFU_SECRET = "sfu_app_secret_value";
+const LIVE_STREAM_DOCS = {
+  "live_streams/stream1": {
+    hostId: "host1",
+    status: "live",
+    visibility: "public",
+    viewerCount: 3,
+    kickedUserIds: ["kicked1"],
+  },
+  "live_streams/stream_full": {
+    hostId: "host1",
+    status: "live",
+    visibility: "public",
+    viewerCount: 100,
+    kickedUserIds: [],
+  },
+  "live_streams/stream_ended": {
+    hostId: "host1",
+    status: "ended",
+    visibility: "public",
+    viewerCount: 0,
+    kickedUserIds: [],
+  },
+};
+
+function liveJson(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function makeLiveHandler({ docs = null, sfuResponder = null, store = null } = {}) {
+  const captured = {
+    oauth: [],
+    fcm: [],
+    firestorePaths: [],
+    deletes: [],
+    commits: [],
+    sfu: [],
+  };
+  const firestoreStore = store || makeFirestoreStore({ docs: docs ?? LIVE_STREAM_DOCS });
+  const firestoreFetch = mockFirestoreFetch(firestoreStore, captured, null);
+  let sessionCounter = 0;
+  const defaultSfu = async (url, opts = {}) => {
+    if (url.endsWith("/sessions/new")) {
+      sessionCounter += 1;
+      return liveJson({ sessionId: `sfusession${sessionCounter}` });
+    }
+    if (url.endsWith("/tracks/new")) {
+      const body = JSON.parse(opts.body);
+      if (body.sessionDescription) {
+        return liveJson({
+          sessionDescription: { type: "answer", sdp: "v=0\r\nsfu-answer" },
+          tracks: body.tracks.map((t) => ({ mid: t.mid, trackName: t.trackName })),
+          requiresImmediateRenegotiation: false,
+        });
+      }
+      return liveJson({
+        sessionDescription: { type: "offer", sdp: "v=0\r\nsfu-offer" },
+        tracks: body.tracks.map((t, i) => ({
+          mid: String(i),
+          trackName: t.trackName,
+          sessionId: t.sessionId,
+        })),
+      });
+    }
+    if (url.endsWith("/renegotiate") || url.endsWith("/tracks/close")) {
+      return liveJson({});
+    }
+    return liveJson({ error: "unexpected sfu path" }, 404);
+  };
+  const handler = createWorkerHandler({
+    verifyToken: async (token) =>
+      token === "untrusted"
+        ? { uid: "fresh1", emailVerified: false, signInProvider: "password" }
+        : { uid: token, emailVerified: true, signInProvider: "google.com" },
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    pushVerifyDelaysMs: [0, 0],
+    fetchFn: async (url, opts = {}) => {
+      if (url === "https://oauth2.googleapis.com/token") {
+        captured.oauth.push(String(opts.body || ""));
+        return liveJson({ access_token: "ya29.test-access-token", expires_in: 3600 });
+      }
+      if (url.startsWith("https://rtc.live.cloudflare.com/v1/apps/")) {
+        captured.sfu.push({
+          url,
+          method: opts.method || "GET",
+          auth: opts.headers?.Authorization,
+          body: opts.body ? JSON.parse(opts.body) : null,
+        });
+        return sfuResponder ? sfuResponder(url, opts, defaultSfu) : defaultSfu(url, opts);
+      }
+      if (url.startsWith("https://firestore.googleapis.com/")) {
+        return firestoreFetch(url, opts);
+      }
+      throw new Error(`Unexpected fetch to ${url}`);
+    },
+  });
+  return { handler, captured, store: firestoreStore };
+}
+
+async function liveEnv(extra = {}) {
+  const sa = await makeServiceAccountEnv();
+  return {
+    ...sa.env,
+    CLOUDFLARE_SFU_APP_ID: "sfu_app_123",
+    CLOUDFLARE_SFU_APP_SECRET: LIVE_SFU_SECRET,
+    ...extra,
+  };
+}
+
+function liveRequest(path, uid, body) {
+  return new Request(`https://worker.example${path}`, {
+    method: "POST",
+    headers: {
+      ...(uid ? { Authorization: `Bearer ${uid}` } : {}),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+test("LIVE routes require auth + trusted account, 503 LIVE_NOT_CONFIGURED without SFU env or service account", async () => {
+  const { handler } = makeLiveHandler();
+  const env = await liveEnv();
+
+  const noAuth = await handler(
+    liveRequest("/live/session", null, { streamId: "stream1", role: "viewer" }),
+    env
+  );
+  assert.equal(noAuth.status, 401);
+
+  const untrusted = await handler(
+    liveRequest("/live/session", "untrusted", { streamId: "stream1", role: "viewer" }),
+    env
+  );
+  assert.equal(untrusted.status, 403);
+  assert.equal((await untrusted.json()).code, "ACCOUNT_NOT_TRUSTED");
+
+  for (const badEnv of [
+    {},
+    { CLOUDFLARE_SFU_APP_ID: "sfu_app_123", CLOUDFLARE_SFU_APP_SECRET: LIVE_SFU_SECRET },
+    { ...(await liveEnv()), CLOUDFLARE_SFU_APP_SECRET: "" },
+    { ...(await liveEnv()), CLOUDFLARE_SFU_APP_ID: "" },
+  ]) {
+    const res = await handler(
+      liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+      badEnv
+    );
+    assert.equal(res.status, 503);
+    const body = await res.json();
+    assert.equal(body.code, "LIVE_NOT_CONFIGURED");
+    assert.equal(JSON.stringify(body).includes(LIVE_SFU_SECRET), false);
+  }
+});
+
+test("LIVE host publish + viewer subscribe: host session from stream doc, ownership enforced, secret never returned", async () => {
+  const { handler, captured, store } = makeLiveHandler();
+  const env = await liveEnv();
+
+  // Non-host cannot take the host role.
+  const impostor = await handler(
+    liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "host" }),
+    env
+  );
+  assert.equal(impostor.status, 403);
+  assert.equal((await impostor.json()).code, "LIVE_FORBIDDEN");
+
+  const hostSessionRes = await handler(
+    liveRequest("/live/session", "host1", { streamId: "stream1", role: "host" }),
+    env
+  );
+  assert.equal(hostSessionRes.status, 200);
+  const hostSession = await hostSessionRes.json();
+  assert.equal(hostSession.sessionId, "sfusession1");
+  assert.deepEqual(hostSession.iceServers, [
+    { urls: "stun:stun.cloudflare.com:3478" },
+  ]);
+  assert.equal(JSON.stringify(hostSession).includes(LIVE_SFU_SECRET), false);
+
+  // Ownership doc binds session -> uid/stream/role (Worker-only collection).
+  const ownership = decodeMockFields(
+    store.docs.get(`worker_live_sessions/${hostSession.sessionId}`)
+  );
+  assert.equal(ownership.uid, "host1");
+  assert.equal(ownership.streamId, "stream1");
+  assert.equal(ownership.role, "host");
+  assert.equal(typeof ownership.expireAt, "string");
+
+  const viewerSessionRes = await handler(
+    liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+    env
+  );
+  assert.equal(viewerSessionRes.status, 200);
+  const viewerSession = await viewerSessionRes.json();
+
+  // Host-only publish: a viewer session cannot publish, and a viewer cannot
+  // publish on the host's session either (ownership uid mismatch).
+  for (const [uid, sessionId] of [
+    ["viewer1", viewerSession.sessionId],
+    ["viewer1", hostSession.sessionId],
+    ["host1", viewerSession.sessionId],
+  ]) {
+    const res = await handler(
+      liveRequest("/live/publish", uid, {
+        streamId: "stream1",
+        sessionId,
+        sdp: "v=0\r\nhost-offer",
+        tracks: [{ mid: "0", trackName: "video" }],
+      }),
+      env
+    );
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).code, "LIVE_SESSION_FORBIDDEN");
+  }
+
+  const publishRes = await handler(
+    liveRequest("/live/publish", "host1", {
+      streamId: "stream1",
+      sessionId: hostSession.sessionId,
+      sdp: "v=0\r\nhost-offer",
+      tracks: [
+        { mid: "0", trackName: "video" },
+        { mid: "1", trackName: "audio" },
+      ],
+    }),
+    env
+  );
+  assert.equal(publishRes.status, 200);
+  const publish = await publishRes.json();
+  assert.deepEqual(publish.sessionDescription, {
+    type: "answer",
+    sdp: "v=0\r\nsfu-answer",
+  });
+  assert.equal(publish.requiresImmediateRenegotiation, false);
+
+  // Publish registered the host session on the stream doc.
+  const streamDoc = decodeMockFields(store.docs.get("live_streams/stream1"));
+  assert.equal(streamDoc.sfuSessionId, hostSession.sessionId);
+  assert.equal(typeof streamDoc.sfuUpdatedAt, "string");
+
+  // Subscribe: client-supplied host session id is ignored; the Worker reads
+  // it from the stream doc.
+  const subscribeRes = await handler(
+    liveRequest("/live/subscribe", "viewer1", {
+      streamId: "stream1",
+      sessionId: viewerSession.sessionId,
+      hostSessionId: "evil-session",
+      sfuSessionId: "evil-session",
+    }),
+    env
+  );
+  assert.equal(subscribeRes.status, 200);
+  const subscribe = await subscribeRes.json();
+  assert.deepEqual(subscribe.sessionDescription, {
+    type: "offer",
+    sdp: "v=0\r\nsfu-offer",
+  });
+  assert.deepEqual(subscribe.tracks, [
+    { mid: "0", trackName: "video" },
+    { mid: "1", trackName: "audio" },
+  ]);
+  const subscribeCall = captured.sfu.find(
+    (c) => c.url.includes(viewerSession.sessionId) && c.url.endsWith("/tracks/new")
+  );
+  assert.deepEqual(subscribeCall.body, {
+    tracks: [
+      { location: "remote", sessionId: hostSession.sessionId, trackName: "video" },
+      { location: "remote", sessionId: hostSession.sessionId, trackName: "audio" },
+    ],
+  });
+
+  // Renegotiate: own session only, either role.
+  const ownReneg = await handler(
+    liveRequest("/live/renegotiate", "viewer1", {
+      streamId: "stream1",
+      sessionId: viewerSession.sessionId,
+      sdp: "v=0\r\nviewer-answer",
+    }),
+    env
+  );
+  assert.equal(ownReneg.status, 200);
+  assert.deepEqual(await ownReneg.json(), { ok: true });
+  for (const [uid, sessionId] of [
+    ["viewer1", hostSession.sessionId],
+    ["host1", viewerSession.sessionId],
+  ]) {
+    const res = await handler(
+      liveRequest("/live/renegotiate", uid, {
+        streamId: "stream1",
+        sessionId,
+        sdp: "v=0\r\nstolen-answer",
+      }),
+      env
+    );
+    assert.equal(res.status, 403);
+    assert.equal((await res.json()).code, "LIVE_SESSION_FORBIDDEN");
+  }
+
+  // Close: viewer closes own tracks; host close clears sfuSessionId.
+  const viewerClose = await handler(
+    liveRequest("/live/close", "viewer1", {
+      streamId: "stream1",
+      sessionId: viewerSession.sessionId,
+      mids: ["0", "1"],
+    }),
+    env
+  );
+  assert.equal(viewerClose.status, 200);
+  assert.deepEqual(await viewerClose.json(), { ok: true });
+
+  const hostClose = await handler(
+    liveRequest("/live/close", "host1", {
+      streamId: "stream1",
+      sessionId: hostSession.sessionId,
+      mids: ["0", "1"],
+    }),
+    env
+  );
+  assert.equal(hostClose.status, 200);
+  const clearedDoc = decodeMockFields(store.docs.get("live_streams/stream1"));
+  assert.equal(clearedDoc.sfuSessionId, "");
+
+  // Every SFU call carried the secret in the header only, to the app path.
+  assert.equal(captured.sfu.length > 0, true);
+  for (const call of captured.sfu) {
+    assert.equal(call.auth, `Bearer ${LIVE_SFU_SECRET}`);
+    assert.equal(
+      call.url.startsWith("https://rtc.live.cloudflare.com/v1/apps/sfu_app_123/"),
+      true
+    );
+    assert.equal(JSON.stringify(call.body || {}).includes(LIVE_SFU_SECRET), false);
+  }
+});
+
+test("LIVE viewer gates: kicked, host-as-viewer, viewer cap 100, ended/missing stream, subscribe before publish", async () => {
+  const { handler } = makeLiveHandler();
+  const env = await liveEnv();
+
+  const kicked = await handler(
+    liveRequest("/live/session", "kicked1", { streamId: "stream1", role: "viewer" }),
+    env
+  );
+  assert.equal(kicked.status, 403);
+  assert.equal((await kicked.json()).code, "LIVE_FORBIDDEN");
+
+  const hostAsViewer = await handler(
+    liveRequest("/live/session", "host1", { streamId: "stream1", role: "viewer" }),
+    env
+  );
+  assert.equal(hostAsViewer.status, 403);
+
+  const full = await handler(
+    liveRequest("/live/session", "viewer1", { streamId: "stream_full", role: "viewer" }),
+    env
+  );
+  assert.equal(full.status, 409);
+  assert.equal((await full.json()).code, "LIVE_FULL");
+
+  const ended = await handler(
+    liveRequest("/live/session", "viewer1", { streamId: "stream_ended", role: "viewer" }),
+    env
+  );
+  assert.equal(ended.status, 409);
+  assert.equal((await ended.json()).code, "LIVE_NOT_LIVE");
+
+  const missing = await handler(
+    liveRequest("/live/session", "viewer1", { streamId: "nope_stream", role: "viewer" }),
+    env
+  );
+  assert.equal(missing.status, 404);
+  assert.equal((await missing.json()).code, "LIVE_NOT_FOUND");
+
+  // Viewer session exists but host has not published yet.
+  const viewerSession = await (
+    await handler(
+      liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+      env
+    )
+  ).json();
+  const subscribe = await handler(
+    liveRequest("/live/subscribe", "viewer1", {
+      streamId: "stream1",
+      sessionId: viewerSession.sessionId,
+    }),
+    env
+  );
+  assert.equal(subscribe.status, 409);
+  assert.equal((await subscribe.json()).code, "LIVE_NOT_PUBLISHING");
+});
+
+test("LIVE budget cap: counted at successful publish/subscribe (host too), not at session, 429 LIVE_BUDGET_EXHAUSTED, env cannot raise hard max 800", async () => {
+  const { handler } = makeLiveHandler();
+  const env = await liveEnv({ LIVE_MONTHLY_VIEWER_JOIN_CAP: "2" });
+  const session = async (uid, role) => {
+    const res = await handler(
+      liveRequest("/live/session", uid, { streamId: "stream1", role }),
+      env
+    );
+    assert.equal(res.status, 200);
+    return (await res.json()).sessionId;
+  };
+  const publish = (sessionId) =>
+    handler(
+      liveRequest("/live/publish", "host1", {
+        streamId: "stream1",
+        sessionId,
+        sdp: "v=0\r\nhost-offer",
+        tracks: [{ mid: "0", trackName: "video" }],
+      }),
+      env
+    );
+  const subscribe = (uid, sessionId) =>
+    handler(
+      liveRequest("/live/subscribe", uid, { streamId: "stream1", sessionId }),
+      env
+    );
+
+  // Three sessions against a monthly cap of 2: session creation is free,
+  // only successful publish/subscribe count.
+  const hostSession = await session("host1", "host");
+  const viewer1Session = await session("viewer1", "viewer");
+  const viewer2Session = await session("viewer2", "viewer");
+
+  // Subscribe before the host publishes: LIVE_NOT_PUBLISHING, no count.
+  const early = await subscribe("viewer1", viewer1Session);
+  assert.equal(early.status, 409);
+  assert.equal((await early.json()).code, "LIVE_NOT_PUBLISHING");
+
+  // Host publish counts 1 (conservative), viewer1 subscribe counts 2.
+  assert.equal((await publish(hostSession)).status, 200);
+  assert.equal((await subscribe("viewer1", viewer1Session)).status, 200);
+
+  // Budget full: a new viewer's subscribe is blocked (session was fine),
+  // and retrying stays budget-blocked.
+  for (let i = 0; i < 2; i++) {
+    const blocked = await subscribe("viewer2", viewer2Session);
+    assert.equal(blocked.status, 429);
+    assert.equal((await blocked.json()).code, "LIVE_BUDGET_EXHAUSTED");
+  }
+
+  // Repeat publish/subscribe on already-counted sessions: no double count,
+  // so they still succeed with the budget full.
+  assert.equal((await publish(hostSession)).status, 200);
+  assert.equal((await subscribe("viewer1", viewer1Session)).status, 200);
+
+  // Hard max: with 800 joins already counted this month, an env value of
+  // 99999 must not reopen the budget for publish or subscribe.
+  const hashBuffer = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("live-viewer-joins")
+  );
+  const hash = [...new Uint8Array(hashBuffer)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  const seeded = makeLiveHandler({
+    docs: {
+      ...LIVE_STREAM_DOCS,
+      "live_streams/stream1": {
+        ...LIVE_STREAM_DOCS["live_streams/stream1"],
+        sfuSessionId: "hostsession1",
+      },
+      [`worker_daily_counters/2026-12__${hash}`]: {
+        count: 800,
+        dayKey: "2026-12",
+        scope: "live-viewer-joins",
+      },
+    },
+  });
+  const seededEnv = await liveEnv({ LIVE_MONTHLY_VIEWER_JOIN_CAP: "99999" });
+  const seededViewerSession = await (
+    await seeded.handler(
+      liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+      seededEnv
+    )
+  ).json();
+  const blockedSubscribe = await seeded.handler(
+    liveRequest("/live/subscribe", "viewer1", {
+      streamId: "stream1",
+      sessionId: seededViewerSession.sessionId,
+    }),
+    seededEnv
+  );
+  assert.equal(blockedSubscribe.status, 429);
+  assert.equal((await blockedSubscribe.json()).code, "LIVE_BUDGET_EXHAUSTED");
+  const seededHostSession = await (
+    await seeded.handler(
+      liveRequest("/live/session", "host1", { streamId: "stream1", role: "host" }),
+      seededEnv
+    )
+  ).json();
+  const blockedPublish = await seeded.handler(
+    liveRequest("/live/publish", "host1", {
+      streamId: "stream1",
+      sessionId: seededHostSession.sessionId,
+      sdp: "v=0\r\nhost-offer",
+      tracks: [{ mid: "0", trackName: "video" }],
+    }),
+    seededEnv
+  );
+  assert.equal(blockedPublish.status, 429);
+  assert.equal((await blockedPublish.json()).code, "LIVE_BUDGET_EXHAUSTED");
+});
+
+test("LIVE budget: LIVE_NOT_PUBLISHING fresh-session retries and failed publish/subscribe do not burn the budget", async () => {
+  let failPublish = false;
+  let failSubscribeTracks = false;
+  const { handler } = makeLiveHandler({
+    sfuResponder: async (url, opts, fallback) => {
+      if (url.endsWith("/tracks/new")) {
+        const body = JSON.parse(opts.body);
+        // Publish carries an SDP offer; subscribe does not.
+        if (body.sessionDescription && failPublish) {
+          return liveJson({ error: "boom" }, 500);
+        }
+        if (!body.sessionDescription && failSubscribeTracks) {
+          // Host session on paper, tracks gone -> LIVE_NOT_PUBLISHING.
+          return liveJson({
+            sessionDescription: { type: "offer", sdp: "v=0\r\nsfu-offer" },
+            tracks: body.tracks.map((t) => ({
+              mid: "",
+              trackName: t.trackName,
+              errorCode: "sessionNotFound",
+            })),
+          });
+        }
+      }
+      return fallback(url, opts);
+    },
+  });
+  // Cap 2 = exactly one host publish + one viewer subscribe. Any burned
+  // count from the retries/failures below would block the successes.
+  const env = await liveEnv({ LIVE_MONTHLY_VIEWER_JOIN_CAP: "2" });
+  const session = async (uid, role) => {
+    const res = await handler(
+      liveRequest("/live/session", uid, { streamId: "stream1", role }),
+      env
+    );
+    assert.equal(res.status, 200);
+    return (await res.json()).sessionId;
+  };
+  const publish = (sessionId) =>
+    handler(
+      liveRequest("/live/publish", "host1", {
+        streamId: "stream1",
+        sessionId,
+        sdp: "v=0\r\nhost-offer",
+        tracks: [{ mid: "0", trackName: "video" }],
+      }),
+      env
+    );
+  const subscribe = (uid, sessionId) =>
+    handler(
+      liveRequest("/live/subscribe", uid, { streamId: "stream1", sessionId }),
+      env
+    );
+
+  // Android viewer pattern: LIVE_NOT_PUBLISHING -> fresh session -> retry.
+  let viewerSession = null;
+  for (let i = 0; i < 3; i++) {
+    viewerSession = await session("viewer1", "viewer");
+    const res = await subscribe("viewer1", viewerSession);
+    assert.equal(res.status, 409);
+    assert.equal((await res.json()).code, "LIVE_NOT_PUBLISHING");
+  }
+
+  // Failed publish releases its claim; the retry counts the 1st join.
+  const hostSession = await session("host1", "host");
+  failPublish = true;
+  assert.equal((await publish(hostSession)).status, 502);
+  failPublish = false;
+  assert.equal((await publish(hostSession)).status, 200);
+
+  // Tracks-gone subscribe releases its claim; the retry counts the 2nd.
+  failSubscribeTracks = true;
+  const gone = await subscribe("viewer1", viewerSession);
+  assert.equal(gone.status, 409);
+  assert.equal((await gone.json()).code, "LIVE_NOT_PUBLISHING");
+  failSubscribeTracks = false;
+  assert.equal((await subscribe("viewer1", viewerSession)).status, 200);
+
+  // Both joins spent exactly: the next viewer is budget-blocked.
+  const viewer2Session = await session("viewer2", "viewer");
+  const blocked = await subscribe("viewer2", viewer2Session);
+  assert.equal(blocked.status, 429);
+  assert.equal((await blocked.json()).code, "LIVE_BUDGET_EXHAUSTED");
+});
+
+test("LIVE per-user cap: host sessions 10/day, 11th is 429 LIVE_DAILY_LIMIT", async () => {
+  const { handler, captured } = makeLiveHandler();
+  const env = await liveEnv();
+  for (let i = 0; i < 10; i++) {
+    const res = await handler(
+      liveRequest("/live/session", "host1", { streamId: "stream1", role: "host" }),
+      env
+    );
+    assert.equal(res.status, 200);
+  }
+  const eleventh = await handler(
+    liveRequest("/live/session", "host1", { streamId: "stream1", role: "host" }),
+    env
+  );
+  assert.equal(eleventh.status, 429);
+  assert.equal((await eleventh.json()).code, "LIVE_DAILY_LIMIT");
+  // The blocked attempt never reached the SFU.
+  assert.equal(
+    captured.sfu.filter((c) => c.url.endsWith("/sessions/new")).length,
+    10
+  );
+});
+
+test("LIVE validation: role, streamId, sessionId, sdp, trackName/mid/count are strictly checked", async () => {
+  const { handler } = makeLiveHandler();
+  const env = await liveEnv();
+  const hostSession = await (
+    await handler(
+      liveRequest("/live/session", "host1", { streamId: "stream1", role: "host" }),
+      env
+    )
+  ).json();
+
+  const badRequests = [
+    ["/live/session", "viewer1", { streamId: "stream1", role: "guest" }],
+    ["/live/session", "viewer1", { streamId: "../etc", role: "viewer" }],
+    ["/live/session", "viewer1", { role: "viewer" }],
+    [
+      "/live/publish",
+      "host1",
+      {
+        streamId: "stream1",
+        sessionId: hostSession.sessionId,
+        sdp: "v=0\r\noffer",
+        tracks: [{ mid: "0", trackName: "screen" }],
+      },
+    ],
+    [
+      "/live/publish",
+      "host1",
+      {
+        streamId: "stream1",
+        sessionId: hostSession.sessionId,
+        sdp: "v=0\r\noffer",
+        tracks: [
+          { mid: "0", trackName: "video" },
+          { mid: "1", trackName: "audio" },
+          { mid: "2", trackName: "video" },
+        ],
+      },
+    ],
+    [
+      "/live/publish",
+      "host1",
+      {
+        streamId: "stream1",
+        sessionId: hostSession.sessionId,
+        tracks: [{ mid: "0", trackName: "video" }],
+      },
+    ],
+    [
+      "/live/renegotiate",
+      "host1",
+      { streamId: "stream1", sessionId: "../../evil", sdp: "v=0\r\nanswer" },
+    ],
+    [
+      "/live/close",
+      "host1",
+      { streamId: "stream1", sessionId: hostSession.sessionId, mids: ["bad mid!"] },
+    ],
+  ];
+  for (const [path, uid, body] of badRequests) {
+    const res = await handler(liveRequest(path, uid, body), env);
+    assert.equal(res.status, 400, `${path} ${JSON.stringify(body)}`);
+    assert.equal((await res.json()).code, "LIVE_BAD_REQUEST");
+  }
+});
+
+test("LIVE SFU upstream errors map safely; failed/free sessions do not burn the budget, successful publish spends it", async () => {
+  let failMode = "http500";
+  const { handler } = makeLiveHandler({
+    sfuResponder: async (url, opts, fallback) => {
+      if (url.endsWith("/sessions/new") && failMode === "http500") {
+        return liveJson({ error: "boom" }, 500);
+      }
+      if (url.endsWith("/sessions/new") && failMode === "http401") {
+        return liveJson({ error: "bad secret" }, 401);
+      }
+      return fallback(url, opts);
+    },
+  });
+  const env = await liveEnv({ LIVE_MONTHLY_VIEWER_JOIN_CAP: "1" });
+
+  const upstream500 = await handler(
+    liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+    env
+  );
+  assert.equal(upstream500.status, 502);
+  const upstream500Body = await upstream500.json();
+  assert.equal(upstream500Body.code, "LIVE_UPSTREAM");
+  assert.equal(JSON.stringify(upstream500Body).includes(LIVE_SFU_SECRET), false);
+
+  // Sessions (failed or created) never count: the one monthly join is
+  // still available for the host publish.
+  failMode = "ok";
+  const viewerSession = await (
+    await handler(
+      liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+      env
+    )
+  ).json();
+  const hostSession = await (
+    await handler(
+      liveRequest("/live/session", "host1", { streamId: "stream1", role: "host" }),
+      env
+    )
+  ).json();
+  const publish = await handler(
+    liveRequest("/live/publish", "host1", {
+      streamId: "stream1",
+      sessionId: hostSession.sessionId,
+      sdp: "v=0\r\nhost-offer",
+      tracks: [{ mid: "0", trackName: "video" }],
+    }),
+    env
+  );
+  assert.equal(publish.status, 200);
+
+  // Now the single join is spent: viewer subscribe is budget-blocked.
+  const spent = await handler(
+    liveRequest("/live/subscribe", "viewer1", {
+      streamId: "stream1",
+      sessionId: viewerSession.sessionId,
+    }),
+    env
+  );
+  assert.equal(spent.status, 429);
+  assert.equal((await spent.json()).code, "LIVE_BUDGET_EXHAUSTED");
+
+  // SFU auth failure = server config problem -> 503 fallback, no leak.
+  failMode = "http401";
+  const authFail = await handler(
+    liveRequest("/live/session", "viewer3", { streamId: "stream1", role: "viewer" }),
+    await liveEnv()
+  );
+  assert.equal(authFail.status, 503);
+  const authFailBody = await authFail.json();
+  assert.equal(authFailBody.code, "LIVE_NOT_CONFIGURED");
+  assert.equal(JSON.stringify(authFailBody).includes(LIVE_SFU_SECRET), false);
+});
+
+test("LIVE publish per-track errorCode: all tracks failed -> 502 LIVE_TRACK_ERROR, host session not registered, budget released", async () => {
+  let failTracks = true;
+  const { handler, store } = makeLiveHandler({
+    sfuResponder: async (url, opts, fallback) => {
+      if (url.endsWith("/tracks/new") && failTracks) {
+        const body = JSON.parse(opts.body);
+        return liveJson({
+          sessionDescription: { type: "answer", sdp: "v=0\r\nsfu-answer" },
+          tracks: body.tracks.map((t) => ({
+            mid: t.mid,
+            trackName: t.trackName,
+            errorCode: "trackNameAlreadyInUse",
+          })),
+          requiresImmediateRenegotiation: false,
+        });
+      }
+      return fallback(url, opts);
+    },
+  });
+  // Cap 1: if the failed publish kept its budget claim, the retry below
+  // would be 429 LIVE_BUDGET_EXHAUSTED instead of succeeding.
+  const env = await liveEnv({ LIVE_MONTHLY_VIEWER_JOIN_CAP: "1" });
+  const hostSession = await (
+    await handler(
+      liveRequest("/live/session", "host1", { streamId: "stream1", role: "host" }),
+      env
+    )
+  ).json();
+  const publishBody = {
+    streamId: "stream1",
+    sessionId: hostSession.sessionId,
+    sdp: "v=0\r\nhost-offer",
+    tracks: [
+      { mid: "0", trackName: "video" },
+      { mid: "1", trackName: "audio" },
+    ],
+  };
+
+  const publish = await handler(liveRequest("/live/publish", "host1", publishBody), env);
+  assert.equal(publish.status, 502);
+  const body = await publish.json();
+  assert.equal(body.code, "LIVE_TRACK_ERROR");
+  assert.deepEqual(body.tracks, [
+    { mid: "0", trackName: "video", errorCode: "trackNameAlreadyInUse" },
+    { mid: "1", trackName: "audio", errorCode: "trackNameAlreadyInUse" },
+  ]);
+  const streamDoc = decodeMockFields(store.docs.get("live_streams/stream1"));
+  assert.equal(streamDoc.sfuSessionId, undefined);
+
+  failTracks = false;
+  const retry = await handler(liveRequest("/live/publish", "host1", publishBody), env);
+  assert.equal(retry.status, 200);
+});
