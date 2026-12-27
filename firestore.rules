@@ -1966,9 +1966,13 @@ service cloud.firestore {
                        // group may not use the dm_ prefix.
                        (incoming().groupChat == true
                          ? !conversationId.matches('^dm_.*')
-                         : (incoming().participantUids.size() == 2 &&
-                            incoming().participantUids[0] < incoming().participantUids[1] &&
-                            conversationId == 'dm_' + incoming().participantUids[0] + '_' + incoming().participantUids[1])) &&
+                         : ((incoming().participantUids.size() == 2 &&
+                             incoming().participantUids[0] < incoming().participantUids[1] &&
+                             conversationId == 'dm_' + incoming().participantUids[0] + '_' + incoming().participantUids[1]) ||
+                            // Saved Messages self-DM: dm_uid_uid, one member.
+                            (incoming().participantUids.size() == 1 &&
+                             incoming().participantUids[0] == request.auth.uid &&
+                             conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid))) &&
                        request.auth.uid in incoming().participantUids &&
                        incoming().keys().hasAll(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'typingUids', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
