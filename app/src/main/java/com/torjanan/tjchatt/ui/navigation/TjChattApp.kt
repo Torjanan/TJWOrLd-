@@ -1830,6 +1830,11 @@ private fun AuthenticatedTjShell(
                                         restoreState = true
                                     }
                                 },
+                                onOpenReel = { reelId ->
+                                    requestedReelId = reelId.takeIf { it.isNotBlank() }
+                                    requestedReelId?.let { mainViewModel.loadFocusedReel(it) }
+                                    navController.navigate(TjRoutes.REELS) { launchSingleTop = true }
+                                },
                                 onRefresh = { mainViewModel.refreshDirectory() },
                                 activeLiveStream = myActiveLive,
                                 onWatchLive = openLiveRoom,
@@ -2206,6 +2211,11 @@ private fun AuthenticatedTjShell(
                                     navController.navigate(TjRoutes.REELS) {
                                         launchSingleTop = true
                                     }
+                                },
+                                onOpenReel = { reelId ->
+                                    requestedReelId = reelId.takeIf { it.isNotBlank() }
+                                    requestedReelId?.let { mainViewModel.loadFocusedReel(it) }
+                                    navController.navigate(TjRoutes.REELS) { launchSingleTop = true }
                                 }
                             )
                         }

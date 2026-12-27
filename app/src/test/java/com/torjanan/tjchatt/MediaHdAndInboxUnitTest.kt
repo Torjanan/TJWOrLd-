@@ -110,7 +110,7 @@ class MediaHdAndInboxUnitTest {
     }
 
     @Test
-    fun `notification extras preserve call accept action and inbox routing`() {
+    fun `forged call accept action without intent token is dropped`() {
         val callLink = TjNotificationHelper.parseNotificationExtras(
             mapOf(
                 "notif_type" to "call",
@@ -125,7 +125,7 @@ class MediaHdAndInboxUnitTest {
         assertEquals("call_123", callLink.callId)
         assertEquals("caller_1", callLink.targetId)
         assertEquals("callee_2", callLink.recipientId)
-        assertEquals("accept", callLink.action)
+        assertEquals("", callLink.action) // no stamped token = untrusted
     }
 
     @Test

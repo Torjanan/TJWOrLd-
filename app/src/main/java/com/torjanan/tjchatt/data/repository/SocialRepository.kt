@@ -70,6 +70,8 @@ class SocialRepository(
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
     private val searchKeyBackfillAttempted: MutableSet<String> =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+    private val ownStorySweepAttempted: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
 
     private fun requireUserId(): String {
         return auth.currentUser?.uid
@@ -1514,6 +1516,7 @@ class SocialRepository(
                     // Stories expire after 24h: never show expired ones, and
                     // clean up our own expired story docs in the background.
                     cleanupOwnExpiredStories(uid, page.items, nowMs)
+                    sweepOwnExpiredStories(uid, nowMs)
                     storyPageWithinWindow(page, nowMs)
                 }
                 .logAndRethrow(uid, path)
@@ -1583,6 +1586,28 @@ class SocialRepository(
                     throw e
                 } catch (_: Exception) {
                 }
+            }
+        }
+    }
+
+    /** Friends/private own stories never appear in the public query, so
+     *  sweep by authorId once per session or they would live forever. */
+    private fun sweepOwnExpiredStories(uid: String, nowMs: Long) {
+        if (!ownStorySweepAttempted.add(uid)) return
+        backgroundScope.launch {
+            try {
+                val snap = db.collection("stories")
+                    .whereEqualTo("authorId", uid)
+                    .limit(50)
+                    .get().await()
+                val own = snap.documents.mapNotNull { doc ->
+                    runCatching {
+                        doc.toObject(Story::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    }.getOrNull()
+                }
+                cleanupOwnExpiredStories(uid, own, nowMs)
+            } catch (_: Exception) {
+                ownStorySweepAttempted.remove(uid)
             }
         }
     }
@@ -1816,6 +1841,18 @@ class SocialRepository(
                         videoId = story.id,
                         resourceType = targetResource
                     )
+                }
+            }
+
+            // Photo story: remove the Cloudinary image too, or the raw
+            // link keeps working after the story is gone.
+            val photoImageId = Regex("/tj_chatt/images/${Regex.escape(uid)}/([A-Za-z0-9_-]+)")
+                .find(story.photoUrl)?.groupValues?.getOrNull(1)
+            if (!photoImageId.isNullOrBlank()) {
+                runCatching {
+                    withRefreshedTokenOn401 { activeToken ->
+                        cloudinaryClient.deleteImageAsset(activeToken, photoImageId)
+                    }
                 }
             }
 

@@ -75,7 +75,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Reply
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
@@ -714,6 +715,7 @@ fun ReelsScreen(
     shareTargetReel?.let { target ->
         ShareReelDialog(
             reel = target,
+            currentUserId = currentUserId,
             conversations = conversations,
             onDismiss = { shareTargetReel = null },
             onShareExternal = {
@@ -1046,7 +1048,7 @@ private fun ReelPagerPage(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .border(2.dp, CosmicPink, CircleShape)
+                        .border(2.dp, Color(0xFFFFD9C9), CircleShape)
                         .padding(2.dp)
                 ) {
                     UserAvatar(
@@ -1081,7 +1083,7 @@ private fun ReelPagerPage(
 
             // Comment action + count
             ReelRailActionButton(
-                icon = Icons.Outlined.ChatBubbleOutline,
+                icon = Icons.Filled.ChatBubble,
                 iconTint = Color.White,
                 countText = formatCompactCount(reel.commentsCount),
                 contentDescription = "Comments",
@@ -1092,7 +1094,7 @@ private fun ReelPagerPage(
             // Share action + count (hidden when author set don't-share)
             if (isOwnReel || reel.allowShare) {
             ReelRailActionButton(
-                icon = Icons.Outlined.Share,
+                icon = Icons.Filled.Reply,
                 iconTint = Color.White,
                 countText = formatCompactCount(reel.sharesCount),
                 contentDescription = "Share Reel",
@@ -1247,6 +1249,20 @@ private fun ReelPagerPage(
             }
         }
 
+        // Bottom scrim so caption/rail writing stays readable on
+        // bright video (modern TikTok/Facebook standard).
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(240.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color(0xFF1A0812).copy(alpha = 0.72f))
+                    )
+                )
+        )
+
         // Bottom-left creator info, caption, and music metadata HUD
         Column(
             modifier = Modifier
@@ -1345,24 +1361,44 @@ private fun ReelRailActionButton(
     onClick: () -> Unit
 ) {
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        TjGlassIconButton(
-            onClick = onClick,
-            modifier = Modifier.testTag(testTag)
+        // Modern short-video rail: 52dp frosted creamy-rose glass
+        // circle, bold white glyph, readable on any video frame.
+        Box(
+            modifier = Modifier
+                .size(52.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFFFFF3E4).copy(alpha = 0.30f),
+                            Color(0xFF2A1020).copy(alpha = 0.55f)
+                        )
+                    )
+                )
+                .border(1.dp, Color(0xFFFFD9C9).copy(alpha = 0.65f), CircleShape)
+                .clickable { onClick() }
+                .testTag(testTag),
+            contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
-                modifier = iconModifier.size(28.dp)
+                modifier = iconModifier.size(27.dp)
             )
         }
         Text(
             text = countText,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.Black.copy(alpha = 0.38f))
+                .padding(horizontal = 7.dp, vertical = 1.dp)
         )
     }
 }
@@ -1651,6 +1687,7 @@ private fun ReelCommentsBottomSheet(
 @Composable
 private fun ShareReelDialog(
     reel: ReelItem,
+    currentUserId: String,
     conversations: List<Conversation>,
     onDismiss: () -> Unit,
     onShareExternal: () -> Unit,
@@ -1667,7 +1704,12 @@ private fun ShareReelDialog(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                TjGlassButton(tone = TjGlassTone.PRIMARY,
+                val canShare = reel.authorId == currentUserId ||
+                    (reel.visibility == "public" && reel.allowShare)
+                if (!canShare) {
+                    Text("🔒 Yeh reel share nahi ho sakti — owner ne privacy lock lagaya hai.")
+                }
+                if (canShare) TjGlassButton(tone = TjGlassTone.PRIMARY,
                     onClick = onShareExternal,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1678,7 +1720,7 @@ private fun ShareReelDialog(
                     Text("Share Outside TJ CHATT")
                 }
 
-                if (conversations.isNotEmpty()) {
+                if ((reel.authorId == currentUserId || (reel.visibility == "public" && reel.allowShare)) && conversations.isNotEmpty()) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     Text(
                         text = "Send to a TJ CHATT Conversation",

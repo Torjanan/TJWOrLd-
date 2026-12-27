@@ -6,7 +6,6 @@ import android.util.Log
 import com.torjanan.tjchatt.BuildConfig
 import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
@@ -71,15 +70,11 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                     .putString(DEBUG_SECRET_KEY, debugToken)
                     .commit()
                 Log.d(TAG, "App Check debug secret configured successfully.")
-                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
+                installDebugAppCheckFactory()
                 appCheckFactoryInstalled = true
                 Log.d(TAG, "DebugAppCheckProviderFactory installed.")
             } else if (!appCheckFactoryInstalled) {
-                FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
-                    DebugAppCheckProviderFactory.getInstance()
-                )
+                installDebugAppCheckFactory()
                 appCheckFactoryInstalled = true
                 Log.d(TAG, "DebugAppCheckProviderFactory installed.")
             }
@@ -194,5 +189,24 @@ suspend fun diagnoseAppCheck(
             firebaseAppId = appId,
             statusMessage = "$raw $hint"
         )
+    }
+}
+
+/** Debug provider via reflection: the debug artifact is debugImplementation
+ *  only, so release builds never ship it. No-op if absent. */
+private fun installDebugAppCheckFactory() {
+    try {
+        val cls = Class.forName(
+            "com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory"
+        )
+        val instance = cls.getMethod("getInstance").invoke(null)
+        val factoryCls = Class.forName(
+            "com.google.firebase.appcheck.AppCheckProviderFactory"
+        )
+        FirebaseAppCheck::class.java
+            .getMethod("installAppCheckProviderFactory", factoryCls)
+            .invoke(FirebaseAppCheck.getInstance(), instance)
+    } catch (e: Throwable) {
+        Log.w(TAG, "Debug App Check provider unavailable", e)
     }
 }

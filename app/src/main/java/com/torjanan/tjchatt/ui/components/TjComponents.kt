@@ -676,9 +676,17 @@ fun HeartReactionButton(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(52.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.52f))
+                        .background(
+                            androidx.compose.ui.graphics.Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFFFFF3E4).copy(alpha = 0.30f),
+                                    Color(0xFF2A1020).copy(alpha = 0.55f)
+                                )
+                            )
+                        )
+                        .border(1.dp, Color(0xFFFFD9C9).copy(alpha = 0.65f), CircleShape)
                         .tjPressDepth(pressSource)
                         .combinedClickable(
                             interactionSource = pressSource,
@@ -1700,6 +1708,10 @@ fun SharePostDialog(
     launchExternalShare: (Intent, String) -> Unit
 ) {
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
+    // Privacy lock: friends/private or don't-share content may only be
+    // shared by its owner; others never get the raw link/text out.
+    val canShare = post.authorId == currentUserId ||
+        (post.visibility == "public" && post.allowShare)
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -1710,7 +1722,10 @@ fun SharePostDialog(
             Column(modifier = Modifier.padding(20.dp)) {
                 Text("Share Post", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(10.dp))
-                TjGlassButton(tone = TjGlassTone.NEUTRAL,
+                if (!canShare) {
+                    Text("🔒 Yeh post share nahi ho sakti — owner ne privacy lock lagaya hai.")
+                }
+                if (canShare) TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
@@ -1731,7 +1746,7 @@ fun SharePostDialog(
                     Text("Share to Another App")
                 }
 
-                if (conversations.isNotEmpty()) {
+                if (canShare && conversations.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(14.dp))
                     Text("Send to TJ CHATT", style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(6.dp))

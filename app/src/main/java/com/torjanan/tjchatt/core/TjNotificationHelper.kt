@@ -90,6 +90,34 @@ object TjNotificationHelper {
     private const val MAX_SOCIAL_LINES = 5
     private const val MAX_AVATAR_BYTES = 512 * 1024
     private const val PREFS_NAME = "tj_notification_state"
+    private const val PREFS_TOKEN_KEY = "intent_token"
+    private const val EXTRA_INTENT_TOKEN = "tj_intent_token"
+
+    /** Unforgeable per-install token stamped into our own notification
+     *  PendingIntents. MainActivity is exported, so without this any
+     *  other app could forge call_action=accept / feedback extras. */
+    private fun intentToken(context: Context): String {
+        val prefs = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getString(PREFS_TOKEN_KEY, null)?.takeIf { it.length >= 32 }?.let { return it }
+        val token = java.util.UUID.randomUUID().toString() +
+            java.util.UUID.randomUUID().toString()
+        prefs.edit().putString(PREFS_TOKEN_KEY, token).apply()
+        return token
+    }
+
+    private fun hasValidIntentToken(context: Context, extras: Map<String, String>): Boolean {
+        val given = extras[EXTRA_INTENT_TOKEN].orEmpty()
+        if (given.isBlank()) return false
+        val expected = context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(PREFS_TOKEN_KEY, null).orEmpty()
+        return expected.isNotBlank() &&
+            java.security.MessageDigest.isEqual(
+                given.toByteArray(Charsets.UTF_8),
+                expected.toByteArray(Charsets.UTF_8)
+            )
+    }
     private const val PREFS_STATE_KEY = "state_v1"
 
     private data class ChatLine(val sender: String, val text: String, val timestampMs: Long)
@@ -308,7 +336,7 @@ object TjNotificationHelper {
     // Deep-link parsing (notification tap)
     // ------------------------------------------------------------------
 
-    fun parseNotificationIntent(intent: Intent?): NotificationDeepLink? {
+    fun parseNotificationIntent(intent: Intent?, context: Context? = null): NotificationDeepLink? {
         if (intent == null) return null
         val extras = intent.extras ?: return null
         val map = buildMap {
@@ -319,10 +347,10 @@ object TjNotificationHelper {
                 }
             }
         }
-        return parseNotificationExtras(map)
+        return parseNotificationExtras(map, context)
     }
 
-    internal fun parseNotificationExtras(extras: Map<String, String>): NotificationDeepLink? {
+    internal fun parseNotificationExtras(extras: Map<String, String>, context: Context? = null): NotificationDeepLink? {
         if (extras.isEmpty()) return null
         val type = extras["notif_type"]?.takeIf { it.isNotBlank() }
             ?: extras["type"]?.takeIf { it.isNotBlank() }
@@ -347,9 +375,16 @@ object TjNotificationHelper {
         val recipientId = extras["recipient_id"]
             ?: extras["recipientId"]
             ?: ""
-        val action = extras["call_action"]
-            ?: extras["action"]
-            ?: ""
+        val trusted = context != null && hasValidIntentToken(context, extras)
+        // Sensitive routes (call accept, feedback inbox) only from our
+        // own stamped PendingIntent; forged extras from other apps get
+        // a harmless navigation instead.
+        if ((type == "feedback") && !trusted) return null
+        val action = if (trusted) {
+            extras["call_action"] ?: extras["action"] ?: ""
+        } else {
+            ""
+        }
 
         return NotificationDeepLink(
             type = type,
@@ -1220,6 +1255,7 @@ object TjNotificationHelper {
             putExtra("notif_type", "call")
             putExtra("call_id", callId)
             putExtra("call_action", "accept")
+            putExtra(EXTRA_INTENT_TOKEN, intentToken(context))
             if (callerId.isNotBlank()) putExtra("notif_target", callerId)
             if (recipientId.isNotBlank()) putExtra("recipient_id", recipientId)
         }
@@ -1316,6 +1352,7 @@ object TjNotificationHelper {
             for ((key, value) in extras) {
                 if (value.isNotBlank()) putExtra(key, value)
             }
+            putExtra(EXTRA_INTENT_TOKEN, intentToken(context))
         }
         return PendingIntent.getActivity(
             context,

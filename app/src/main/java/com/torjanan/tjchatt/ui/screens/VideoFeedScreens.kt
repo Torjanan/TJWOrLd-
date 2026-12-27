@@ -1621,13 +1621,18 @@ fun ShareVideoDialog(
     launchExternalShare: (Intent, String) -> Unit
 ) {
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
+    val canShare = video.authorId == currentUserId ||
+        (video.visibility == "public" && video.allowShare)
 
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(22.dp)) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("Share Video", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(8.dp))
-                TjGlassButton(tone = TjGlassTone.NEUTRAL,
+                if (!canShare) {
+                    Text("🔒 Yeh video share nahi ho sakti — owner ne privacy lock lagaya hai.")
+                }
+                if (canShare) TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
                         val shareText = buildString {
                             append("${video.authorName} shared a video on TJ CHATT:\n")
@@ -1652,7 +1657,7 @@ fun ShareVideoDialog(
                     Text("Share to Another App")
                 }
 
-                if (conversations.isNotEmpty()) {
+                if (canShare && conversations.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text("Send to TJ CHATT", style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(6.dp))

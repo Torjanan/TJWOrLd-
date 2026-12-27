@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
         // Configure Firebase App Check before Compose UI or any Firebase calls
         configureAppCheck(this, intent)
         TjNotificationHelper.ensureChannels(applicationContext)
-        pendingDeepLink.value = TjNotificationHelper.parseNotificationIntent(intent)
+        pendingDeepLink.value = TjNotificationHelper.parseNotificationIntent(intent, this)
 
         enableEdgeToEdge()
         val preferencesManager = PreferencesManager(applicationContext)
@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         configureAppCheck(this, intent)
-        TjNotificationHelper.parseNotificationIntent(intent)?.let { link ->
+        TjNotificationHelper.parseNotificationIntent(intent, this)?.let { link ->
             pendingDeepLink.value = link
         }
     }

@@ -603,6 +603,28 @@ class CloudinaryUploadClient(
         }
     }
 
+    suspend fun deleteImageAsset(firebaseIdToken: String, imageId: String) =
+        withContext(Dispatchers.IO) {
+            val deleteUrl = deriveCloudinaryDeleteUrl(endpointProvider())
+            require(deleteUrl.isNotBlank()) { "Worker endpoint not configured." }
+            val payloadJson =
+                "{\"purpose\":\"image\",\"imageId\":\"${escapeJson(imageId)}\"}"
+            val request = Request.Builder()
+                .url(deleteUrl)
+                .post(payloadJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .header("Authorization", "Bearer $firebaseIdToken")
+                .header("Accept", "application/json")
+                .build()
+            signingHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw CloudinaryHttpException(
+                        statusCode = response.code,
+                        message = mapHttpFailure(response.code, response.body?.string().orEmpty(), stage = "delete")
+                    )
+                }
+            }
+        }
+
     private class StreamingUriRequestBody(
         private val contentResolver: ContentResolver,
         private val uri: Uri,

@@ -204,6 +204,7 @@ fun ProfileScreen(
     savedPostIds: Set<String> = emptySet(),
     onToggleSavePost: ((String) -> Unit)? = null,
     onOpenReels: () -> Unit = {},
+    onOpenReel: (String) -> Unit = { onOpenReels() },
     onRefresh: () -> Unit = {},
     activeLiveStream: LiveStream? = null,
     onWatchLive: (String) -> Unit = {},
@@ -554,7 +555,7 @@ fun ProfileScreen(
                             }
                         } else {
                             itemsIndexed(tabReels, key = { _, reel -> "pr_${reel.id.ifBlank { "r" }}" }) { _, reel ->
-                                ProfileReelCard(reel = reel, onOpenReels = onOpenReels)
+                                ProfileReelCard(reel = reel, onOpenReels = { onOpenReel(reel.id) })
                             }
                         }
                     }
@@ -641,7 +642,7 @@ fun ProfileScreen(
                             entries = repostEntries,
                             totalShares = totalShares,
                             ownerName = displayName,
-                            onOpenReels = onOpenReels
+                            onOpenReels = onOpenReel
                         )
                     }
                     else -> {
@@ -884,9 +885,48 @@ fun UserProfileScreen(
     onLoadMoreVideoComments: () -> Unit = {},
     userReels: List<ReelItem> = emptyList(),
     onOpenReels: () -> Unit = {},
+    onOpenReel: (String) -> Unit = { onOpenReels() },
     onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
-    val profile = targetProfile ?: PublicProfile(userId = targetUserId, displayName = "TJ Member")
+    if (targetProfile == null) {
+        // Private/friends-only profile (or still loading): never invent a
+        // fake "TJ Member" identity with working buttons. Show a locked
+        // state; only a friend request / accept stays available.
+        Column(modifier = Modifier.fillMaxSize()) {
+            EmeraldHeaderBar(
+                title = "Private Profile",
+                subtitle = "🔒 Yeh profile private hai",
+                showBack = true,
+                onBack = onBack,
+                section = TjUniverseSection.PROFILE
+            )
+            EmptyStateCard(
+                icon = Icons.Filled.Lock,
+                title = "Yeh profile private hai",
+                description = "Dost banne ke baad hi is member ki profile, posts aur reels dikhengi.",
+                accentColor = CosmicPink
+            )
+            when {
+                friendship == null -> TjGlassButton(
+                    tone = TjGlassTone.PRIMARY,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onClick = { onSendFriendRequest(PublicProfile(userId = targetUserId)) }
+                ) { Text("Friend request bhejo") }
+                friendship.status == "pending" &&
+                    friendship.requesterId != currentUserId -> TjGlassButton(
+                    tone = TjGlassTone.PRIMARY,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onClick = { onAcceptRequest(friendship) }
+                ) { Text("Request accept karo") }
+                friendship.status == "pending" -> Text(
+                    "Request bheji hui hai — jawab ka intezaar hai.",
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+        }
+        return
+    }
+    val profile = targetProfile
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
     var showBlockConfirm by remember { mutableStateOf(false) }
     var showRemoveFriendConfirm by remember { mutableStateOf(false) }
@@ -1325,7 +1365,7 @@ fun UserProfileScreen(
                         }
                     } else {
                         itemsIndexed(tabReels, key = { _, reel -> "ur_${reel.id.ifBlank { "r" }}" }) { _, reel ->
-                            ProfileReelCard(reel = reel, onOpenReels = onOpenReels)
+                            ProfileReelCard(reel = reel, onOpenReels = { onOpenReel(reel.id) })
                         }
                     }
                 }
@@ -1334,7 +1374,7 @@ fun UserProfileScreen(
                         entries = repostEntries,
                         totalShares = totalShares,
                         ownerName = profile.displayName,
-                        onOpenReels = onOpenReels
+                        onOpenReels = onOpenReel
                     )
                 }
                 "Photos" -> {
@@ -1568,7 +1608,7 @@ private fun LazyListScope.profileRepostItems(
     entries: List<ProfileContentLogic.RepostEntry>,
     totalShares: Long,
     ownerName: String,
-    onOpenReels: () -> Unit
+    onOpenReels: (String) -> Unit
 ) {
     item {
         Text(
@@ -1598,7 +1638,7 @@ private fun LazyListScope.profileRepostItems(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
                     .then(
                         if (entry.kind == ProfileContentLogic.RepostKind.REEL) {
-                            Modifier.clickable { onOpenReels() }
+                            Modifier.clickable { onOpenReels(entry.id) }
                         } else {
                             Modifier
                         }
