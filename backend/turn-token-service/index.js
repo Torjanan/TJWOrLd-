@@ -193,10 +193,10 @@ const THUMBNAIL_SIGN_DAILY_LIMIT_GLOBAL = 120;
 // Voice-note sign caps. The app records max ~25s AAC (~75 KB); the declared
 // size cap leaves headroom for a longer future recorder while still bounding
 // abuse. Audio uploads use Cloudinary resource_type "video".
-const VOICE_SIGN_DAILY_LIMIT_PER_USER = 100;
-const VOICE_SIGN_DAILY_LIMIT_GLOBAL = 2000;
-const VOICE_ALLOWED_FORMATS = ["m4a", "aac", "mp3", "ogg", "opus", "wav"];
-const MAX_VOICE_BYTES = 2_097_152; // 2 MB declared-size cap
+const VOICE_SIGN_DAILY_LIMIT_PER_USER = 20;
+const VOICE_SIGN_DAILY_LIMIT_GLOBAL = 200;
+const VOICE_ALLOWED_FORMATS = ["m4a", "aac", "mp3", "ogg", "opus"];
+const MAX_VOICE_BYTES = 524_288; // 512 KB declared-size cap (app note ~75 KB)
 // TURN credential daily caps (S10). The Android client caches credentials
 // for their TTL, so a real caller needs only a handful per day; 60/user is
 // generous headroom and still stops credential farming/sharing at scale.
@@ -340,8 +340,10 @@ async function fetchWithTimeout(fetchFn, url, options = {}, timeoutMs = UPSTREAM
 // Fixed-window limiter. Returns 0 when allowed, else seconds until reset.
 function checkRateLimit(store, key, limit, nowMs) {
   if (store.size > 10000) {
+    let scanned = 0;
     for (const [k, v] of store) {
       if (nowMs - v.windowStartMs >= RATE_LIMIT_WINDOW_MS) store.delete(k);
+      if (++scanned >= 500) break;
     }
   }
   const entry = store.get(key);
@@ -1446,11 +1448,16 @@ async function callXkiroChat(env, fetchFn, messages) {
 // (older deploy / tests) so the caller can surface the xKiro error.
 async function callWorkersAiChat(env, messages) {
   if (!env || !env.AI || typeof env.AI.run !== "function") return null;
-  const out = await env.AI.run(WORKERS_AI_CHAT_MODEL, {
-    messages: [{ role: "system", content: AI_SYSTEM_PROMPT }, ...messages],
-    max_tokens: AI_MAX_OUTPUT_TOKENS,
-    temperature: 0.7,
-  });
+  const out = await Promise.race([
+    env.AI.run(WORKERS_AI_CHAT_MODEL, {
+      messages: [{ role: "system", content: AI_SYSTEM_PROMPT }, ...messages],
+      max_tokens: AI_MAX_OUTPUT_TOKENS,
+      temperature: 0.7,
+    }),
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("Workers AI timed out")), AI_UPSTREAM_TIMEOUT_MS)
+    ),
+  ]);
   const reply =
     (typeof out?.response === "string" && out.response) ||
     out?.choices?.[0]?.message?.content ||
@@ -1534,12 +1541,21 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
       err.code = "AI_IMAGE_TIMEOUT";
       throw err;
     }
-    await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+    await new Promise((resolve) =>
+      setTimeout(resolve, Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())))
+    );
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      const err = new Error("xKiro image job timed out");
+      err.statusCode = 504;
+      err.code = "AI_IMAGE_TIMEOUT";
+      throw err;
+    }
     const poll = await fetchWithTimeout(
       fetchFn,
       `${XKIRO_IMAGE_GENERATIONS_URL}/${encodeURIComponent(jobId)}`,
       { method: "GET", headers },
-      AI_UPSTREAM_TIMEOUT_MS
+      Math.min(AI_UPSTREAM_TIMEOUT_MS, remainingMs)
     );
     const data = await poll.json().catch(() => null);
     if (!poll.ok) {
@@ -1954,6 +1970,48 @@ async function firestoreDeleteDocBestEffort(ctx, documentName) {
 // the sweep cannot reset the budget mid-month). Docs without expireAt are
 // never matched by the comparison query and are left alone. Returns the
 // number deleted; throws on Firestore infra errors (caller is best-effort).
+
+// Oversize voice sweep: declared size can lie, so periodically list the
+// newest voice assets and destroy any older than 1h that exceed the cap.
+// Legit notes (~75 KB) can never match. Best-effort, bounded per sweep.
+async function sweepOversizeVoiceAssets(env, fetchFn, nowSeconds) {
+  const creds = getCloudinaryCredentials(env || {});
+  if (!creds) return 0;
+  const auth = btoa(`${creds.apiKey}:${creds.apiSecret}`);
+  const listUrl =
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(creds.cloudName)}` +
+    `/resources/video/upload?prefix=${encodeURIComponent("tj_chatt/voice/")}&max_results=100&direction=desc`;
+  const res = await fetchWithTimeout(fetchFn, listUrl, {
+    headers: { Authorization: `Basic ${auth}` },
+  });
+  if (!res.ok) return 0;
+  const data = await res.json().catch(() => null);
+  const resources = Array.isArray(data?.resources) ? data.resources : [];
+  let deleted = 0;
+  for (const r of resources) {
+    if (deleted >= 20) break;
+    const bytes = Number(r?.bytes || 0);
+    const created = Date.parse(r?.created_at || "") / 1000;
+    if (
+      bytes > MAX_VOICE_BYTES &&
+      Number.isFinite(created) &&
+      created < nowSeconds - 3600 &&
+      typeof r?.public_id === "string" &&
+      r.public_id.startsWith("tj_chatt/voice/")
+    ) {
+      await destroyCloudinaryAsset({
+        ...creds,
+        publicId: r.public_id,
+        resourceType: "video",
+        timestamp: nowSeconds,
+        fetchFn,
+      }).catch(() => {});
+      deleted += 1;
+    }
+  }
+  return deleted;
+}
+
 async function cleanupExpiredWorkerDocs(
   ctx,
   nowSeconds,
@@ -2690,7 +2748,7 @@ export function createWorkerHandler({
   // + one-in-flight, one rotating collection per sweep, and run under
   // waitUntil so no route waits on it. Failures only log; the next sweep
   // retries whatever is left.
-  const maybeScheduleExpiredCleanup = (ctx, nowSeconds, executionCtx) => {
+  const maybeScheduleExpiredCleanup = (ctx, nowSeconds, executionCtx, env = {}) => {
     if (!ctx || expiredCleanupInFlight) return;
     if (nowSeconds - expiredCleanupLastAttemptSeconds < EXPIRED_CLEANUP_MIN_INTERVAL_SECONDS) {
       return;
@@ -2706,6 +2764,7 @@ export function createWorkerHandler({
     const sweep = (async () => {
       try {
         await cleanupExpiredWorkerDocs(ctx, nowSeconds, collectionId);
+        await sweepOversizeVoiceAssets(env, fetchFn, nowSeconds).catch(() => 0);
       } catch (err) {
         console.warn(`Expired-doc cleanup (${collectionId}) skipped: ${err?.message || err}`);
       } finally {
@@ -2771,7 +2830,7 @@ export function createWorkerHandler({
       enforceDailyCaps({
         ...args,
         onDurableClaim: (ctx) =>
-          maybeScheduleExpiredCleanup(ctx, args.nowSeconds, executionCtx),
+          maybeScheduleExpiredCleanup(ctx, args.nowSeconds, executionCtx, args.env),
       });
 
     // S10: quota routes only. Returns a 403 response, or null when trusted.
@@ -2993,7 +3052,7 @@ export function createWorkerHandler({
                 limit: parsePositiveIntEnv(
                   env.VOICE_SIGN_DAILY_LIMIT_PER_USER,
                   VOICE_SIGN_DAILY_LIMIT_PER_USER,
-                  10000
+                  VOICE_SIGN_DAILY_LIMIT_PER_USER
                 ),
               },
               {
@@ -3001,7 +3060,7 @@ export function createWorkerHandler({
                 limit: parsePositiveIntEnv(
                   env.VOICE_SIGN_DAILY_LIMIT_GLOBAL,
                   VOICE_SIGN_DAILY_LIMIT_GLOBAL,
-                  1000000
+                  VOICE_SIGN_DAILY_LIMIT_GLOBAL
                 ),
               },
             ],

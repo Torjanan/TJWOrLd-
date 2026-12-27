@@ -480,7 +480,7 @@ class ChatAndCallRepository(
                         senderName = senderName,
                         type = "message",
                         title = "New Message",
-                        body = "$senderName: ${preview.take(80)}",
+                        body = "$senderName sent you a message",
                         targetId = convId,
                         eventId = msgId
                     )

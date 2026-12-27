@@ -1453,7 +1453,7 @@ class SocialRepository(
                     senderName = serverAuthor.displayName.ifBlank { "Someone" },
                     type = "comment",
                     title = "New Comment",
-                    body = "${serverAuthor.displayName} commented: ${trimmed.take(80)}",
+                    body = "${serverAuthor.displayName} commented on your post",
                     targetId = post.id,
                     eventId = commentId
                 )

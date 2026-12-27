@@ -582,7 +582,7 @@ class VideoFeedRepository(
                     senderName = actorName,
                     type = "video_like",
                     title = "Video Liked",
-                    body = "$actorName reacted ${target!!.flowerEmoji} to your video \"${item.caption.take(40)}\"",
+                    body = "$actorName reacted ${target!!.flowerEmoji} to your video",
                     targetId = itemId,
                     eventId = itemId
                 )
@@ -642,7 +642,7 @@ class VideoFeedRepository(
                     senderName = serverAuthor.displayName.ifBlank { "Someone" },
                     type = "video_comment",
                     title = "New Video Comment",
-                    body = "${serverAuthor.displayName} commented on your video: ${trimmed.take(70)}",
+                    body = "${serverAuthor.displayName} commented on your video",
                     targetId = video.id,
                     eventId = commentId
                 )

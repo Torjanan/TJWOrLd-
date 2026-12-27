@@ -591,7 +591,7 @@ class ReelsRepository(
                     senderName = actorName,
                     type = "reel_like",
                     title = "Reel Liked",
-                    body = "$actorName reacted ${target!!.flowerEmoji} to your Reel \"${item.caption.take(40)}\"",
+                    body = "$actorName reacted ${target!!.flowerEmoji} to your Reel",
                     targetId = itemId,
                     eventId = itemId
                 )
@@ -651,7 +651,7 @@ class ReelsRepository(
                     senderName = serverAuthor.displayName.ifBlank { "Someone" },
                     type = "reel_comment",
                     title = "New Reel Comment",
-                    body = "${serverAuthor.displayName} commented on your Reel: ${trimmed.take(70)}",
+                    body = "${serverAuthor.displayName} commented on your Reel",
                     targetId = reel.id,
                     eventId = commentId
                 )

@@ -2523,12 +2523,12 @@ test("voice sign: audio format lock, size cap, daily cap, retry once, own delete
   assert.equal(body.purpose, "voice");
   assert.equal(body.resourceType, "video");
   assert.equal(body.publicId, "tj_chatt/voice/uid_voice_owner/voice_a1");
-  assert.equal(body.allowedFormats, "m4a,aac,mp3,ogg,opus,wav");
+  assert.equal(body.allowedFormats, "m4a,aac,mp3,ogg,opus");
   assert.equal(body.uploadUrl, "https://api.cloudinary.com/v1_1/tj_cloud/video/upload");
   assert.equal(body.remainingToday, 1);
   const expectedSignature = await signCloudinaryParams(
     {
-      allowed_formats: "m4a,aac,mp3,ogg,opus,wav",
+      allowed_formats: "m4a,aac,mp3,ogg,opus",
       overwrite: "true",
       public_id: "tj_chatt/voice/uid_voice_owner/voice_a1",
       timestamp: String(PUSH_NOW_SECONDS),

@@ -164,11 +164,16 @@ class FeedbackRepository(
         val text = rawText.trim()
         val cleanCategory = FeedbackLogic.normalizedCategory(category)
         val day = FeedbackLogic.utcDayKey(System.currentTimeMillis())
-        val feedbackId = "fb_${UUID.randomUUID().toString().replace("-", "").take(20)}"
-        val feedbackRef = db.collection("feedback").document(feedbackId)
         val limitRef = db.collection("feedback_limits").document(user.uid)
 
-        db.runTransaction { tx ->
+        val profileName = runCatching {
+            db.collection("public_profiles").document(user.uid).get().await()
+                .getString("displayName").orEmpty()
+        }.getOrDefault("")
+        val authorName = profileName.ifBlank { user.displayName.orEmpty() }
+            .take(FeedbackLogic.MAX_NAME_CHARS)
+
+        val feedbackId = db.runTransaction { tx ->
             val limitSnap = tx.get(limitRef)
             val sameDay = limitSnap.exists() && limitSnap.getString("day") == day
             val countToday = if (sameDay) (limitSnap.getLong("count") ?: 0L) else 0L
@@ -186,12 +191,13 @@ class FeedbackRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
+            val feedbackId = "fb_${user.uid}_${day}_${countToday + 1}"
+            val feedbackRef = db.collection("feedback").document(feedbackId)
             tx.set(
                 feedbackRef,
                 mapOf(
                     "authorId" to user.uid,
-                    "authorName" to (user.displayName.orEmpty()
-                        .take(FeedbackLogic.MAX_NAME_CHARS)),
+                    "authorName" to authorName,
                     "authorEmail" to (user.email.orEmpty()
                         .take(FeedbackLogic.MAX_EMAIL_CHARS)),
                     "category" to cleanCategory,

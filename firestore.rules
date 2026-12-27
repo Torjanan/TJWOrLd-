@@ -103,8 +103,13 @@ service cloud.firestore {
 
     function shareParentOk(path) {
       let parent = get(path).data;
+      // Friends/private content must never be forwarded by a non-owner:
+      // the chat copy would outlive the owner's privacy choice. Owner
+      // may share own content; others only public + allowShare.
       return canViewDoc(parent, parent.authorId) &&
-             shareAllowed(parent, parent.authorId);
+             shareAllowed(parent, parent.authorId) &&
+             (parent.authorId == request.auth.uid ||
+              visibilityOf(parent) == 'public');
     }
 
     // live_started notification audience: private stream notifies
@@ -174,7 +179,7 @@ service cloud.firestore {
         (!likedBefore && likedAfter &&
          ((key == reactionAfter && a == b + 1) || (key != reactionAfter && a == b))) ||
         (likedBefore && !likedAfter &&
-         ((key == reactionBefore && (a == b || a == b - 1)) ||
+         ((key == reactionBefore && (a == b - 1 || (b == 0 && a == 0))) ||
           (key != reactionBefore && a == b))) ||
         (likedBefore && likedAfter && reactionBefore == reactionAfter && a == b) ||
         (likedBefore && likedAfter && reactionBefore != reactionAfter &&
@@ -192,8 +197,8 @@ service cloud.firestore {
         ((!likedBefore && !likedAfter && after.likesCount == before.likesCount) ||
          (!likedBefore && likedAfter && after.likesCount == before.likesCount + 1) ||
          (likedBefore && !likedAfter &&
-          after.likesCount >= before.likesCount - 1 &&
-          after.likesCount <= before.likesCount) ||
+          (after.likesCount == before.likesCount - 1 ||
+           (before.likesCount == 0 && after.likesCount == 0))) ||
          (likedBefore && likedAfter && after.likesCount == before.likesCount)) &&
         heartDeltaOk(before, after, 'black', likedBefore, likedAfter, reactionBefore, reactionAfter) &&
         heartDeltaOk(before, after, 'red', likedBefore, likedAfter, reactionBefore, reactionAfter) &&
@@ -204,9 +209,16 @@ service cloud.firestore {
 
     // CDN photo URL (preferred over base64): https only, length capped.
     function isValidPhotoUrl(data) {
-      return !('photoUrl' in data) ||
+      // Own Cloudinary image folder only (signed tj_chatt/images/<uid>/
+      // upload): an arbitrary https host would log every viewer's IP.
+      // Empty stays allowed for text-only docs. Forwarded/shared media
+      // must use sharedContentType/Id references, never a copied raw URL
+      // of someone else's asset.
+      let ownerUid = data.get('authorId', data.get('senderId', ''));
+      return !('photoUrl' in data) || data.photoUrl == '' ||
         (data.photoUrl is string && data.photoUrl.size() >= 9 &&
-         data.photoUrl.size() <= 2048 && data.photoUrl.matches('^https://\\S+$'));
+         data.photoUrl.size() <= 2048 && ownerUid != '' &&
+         data.photoUrl.matches('^https://res\\.cloudinary\\.com/[^/]+/image/upload/(v[0-9]+/)?tj_chatt/images/' + ownerUid + '/\\S+$'));
     }
 
     // Voice notes live on Cloudinary (signed purpose:"voice" upload under
@@ -218,7 +230,7 @@ service cloud.firestore {
       return !('audioUrl' in data) ||
         (data.audioUrl is string && data.audioUrl.size() >= 9 &&
          data.audioUrl.size() <= 2048 &&
-         data.audioUrl.matches('^https://res\\.cloudinary\\.com/\\S+/video/upload/\\S*tj_chatt/voice/\\S+$'));
+         data.audioUrl.matches('^https://res\\.cloudinary\\.com/[^/]+/video/upload/(v[0-9]+/)?tj_chatt/voice/\\S+$'));
     }
 
     // LIVE cover lives on Cloudinary (signed purpose:"image" upload under
@@ -230,7 +242,7 @@ service cloud.firestore {
       return !('coverUrl' in data) ||
         (data.coverUrl is string && data.coverUrl.size() >= 9 &&
          data.coverUrl.size() <= 2048 &&
-         data.coverUrl.matches('^https://res\\.cloudinary\\.com/\\S+/image/upload/\\S*tj_chatt/images/\\S+$'));
+         data.coverUrl.matches('^https://res\\.cloudinary\\.com/[^/]+/image/upload/(v[0-9]+/)?tj_chatt/images/\\S+$'));
     }
 
     // Avatar source lock: a profile avatar may only be our Cloudinary
@@ -238,10 +250,10 @@ service cloud.firestore {
     // Google account photo (googleusercontent). Empty = no avatar. This is
     // enforced on profile create and on avatarUrl change only, so a legacy
     // avatar value never blocks unrelated profile/counter updates.
-    function isValidAvatarSource(value) {
+    function isValidAvatarSource(value, uid) {
       return value is string && value.size() <= 1000 &&
              (value == '' ||
-              value.matches('^https://res\\.cloudinary\\.com/\\S+/image/upload/\\S*tj_chatt/images/\\S+$') ||
+              value.matches('^https://res\\.cloudinary\\.com/[^/]+/image/upload/(v[0-9]+/)?tj_chatt/images/' + uid + '/\\S+$') ||
               value.matches('^https://[a-zA-Z0-9-]+\\.googleusercontent\\.com/\\S+$'));
     }
 
@@ -262,15 +274,15 @@ service cloud.firestore {
     function isValidOwnVideoUrl(data) {
       return data.videoUrl is string && data.videoUrl.size() >= 8 &&
              data.videoUrl.size() <= 2048 &&
-             data.videoUrl.matches('^https://res\\.cloudinary\\.com/\\S+/video/upload/\\S*tj_chatt/videos/' + data.authorId + '/\\S+$');
+             data.videoUrl.matches('^https://res\\.cloudinary\\.com/[^/]+/video/upload/(v[0-9]+/)?tj_chatt/videos/' + data.authorId + '/\\S+$');
     }
 
     function isValidOwnThumbnailUrl(data) {
       return !('thumbnailUrl' in data) || data.thumbnailUrl == '' ||
              (data.thumbnailUrl is string && data.thumbnailUrl.size() >= 8 &&
               data.thumbnailUrl.size() <= 2048 &&
-              (data.thumbnailUrl.matches('^https://res\\.cloudinary\\.com/\\S+/(image|video)/upload/\\S*tj_chatt/videos/' + data.authorId + '/\\S+$') ||
-               data.thumbnailUrl.matches('^https://res\\.cloudinary\\.com/\\S+/image/upload/\\S*tj_chatt/images/' + data.authorId + '/\\S+$')));
+              (data.thumbnailUrl.matches('^https://res\\.cloudinary\\.com/[^/]+/(image|video)/upload/(so_1,f_jpg/)?(v[0-9]+/)?tj_chatt/videos/' + data.authorId + '/\\S+$') ||
+               data.thumbnailUrl.matches('^https://res\\.cloudinary\\.com/[^/]+/image/upload/(v[0-9]+/)?tj_chatt/images/' + data.authorId + '/\\S+$')));
     }
 
     // Base64 media is legacy-read-only: the app uploads to Cloudinary and
@@ -289,6 +301,8 @@ service cloud.firestore {
     // length caps the app applies, so a notification cannot carry
     // arbitrary spam/link text into someone's inbox.
     function isValidNotificationBody(data) {
+      // Fixed templates only: no user text (comment/message/caption) in
+      // a notification body, so a real event cannot carry phishing text.
       return
         (data.type == 'like' &&
          data.body in [data.senderName + ' reacted 🌸 to your post',
@@ -296,24 +310,23 @@ service cloud.firestore {
                        data.senderName + ' reacted 🌺 to your post',
                        data.senderName + ' reacted 🥀 to your post']) ||
         (data.type == 'video_like' &&
-         data.body.split(' reacted ')[0] == data.senderName &&
-         data.body.matches('^[\\s\\S]{1,60} reacted (🌸|🌼|🌺|🥀) to your video "[\\s\\S]{0,40}"$')) ||
+         data.body in [data.senderName + ' reacted 🌸 to your video',
+                       data.senderName + ' reacted 🌼 to your video',
+                       data.senderName + ' reacted 🌺 to your video',
+                       data.senderName + ' reacted 🥀 to your video']) ||
         (data.type == 'reel_like' &&
-         data.body.split(' reacted ')[0] == data.senderName &&
-         data.body.matches('^[\\s\\S]{1,60} reacted (🌸|🌼|🌺|🥀) to your Reel "[\\s\\S]{0,40}"$')) ||
+         data.body in [data.senderName + ' reacted 🌸 to your Reel',
+                       data.senderName + ' reacted 🌼 to your Reel',
+                       data.senderName + ' reacted 🌺 to your Reel',
+                       data.senderName + ' reacted 🥀 to your Reel']) ||
         (data.type == 'comment' &&
-         data.body.split(' commented: ')[0] == data.senderName &&
-         data.body.matches('^[\\s\\S]{1,60} commented: [\\s\\S]{1,80}$')) ||
+         data.body == data.senderName + ' commented on your post') ||
         (data.type == 'video_comment' &&
-         data.body.split(' commented on your video: ')[0] == data.senderName &&
-         data.body.matches('^[\\s\\S]{1,60} commented on your video: [\\s\\S]{1,70}$')) ||
+         data.body == data.senderName + ' commented on your video') ||
         (data.type == 'reel_comment' &&
-         data.body.split(' commented on your Reel: ')[0] == data.senderName &&
-         data.body.matches('^[\\s\\S]{1,60} commented on your Reel: [\\s\\S]{1,70}$')) ||
-        // Message: anchored "Name: preview" pattern only (a display name
-        // may itself contain ': ', so no split-name equality here).
+         data.body == data.senderName + ' commented on your Reel') ||
         (data.type == 'message' &&
-         data.body.matches('^[\\s\\S]{1,60}: [\\s\\S]{1,80}$')) ||
+         data.body == data.senderName + ' sent you a message') ||
         (data.type == 'call' && data.body == data.senderName + ' is calling you') ||
         (data.type == 'friend_request' &&
          data.body == data.senderName + ' sent you a friend request') ||
@@ -321,8 +334,6 @@ service cloud.firestore {
          data.body == data.senderName + ' accepted your friend request') ||
         (data.type == 'live_cohost' &&
          data.body == data.senderName + ' accepted your guest request') ||
-        // live_started body is the stream title; it is bound to the real
-        // stream doc in the notification create rule below.
         (data.type == 'live_started' && data.body.size() >= 1 && data.body.size() <= 100);
     }
 
@@ -360,7 +371,8 @@ service cloud.firestore {
          after.get('lastDeletedCommentId', '') != before.get('lastDeletedCommentId', '') &&
          after.get('lastCommentId', '') == before.get('lastCommentId', '') &&
          exists(deletedPath) && !existsAfter(deletedPath) &&
-         get(deletedPath).data.authorId == request.auth.uid);
+         (get(deletedPath).data.authorId == request.auth.uid ||
+          before.authorId == request.auth.uid));
     }
 
     function docCountBefore(path) {
@@ -487,7 +499,23 @@ service cloud.firestore {
       return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
              participantBlockOkAt(uids, 0) && participantBlockOkAt(uids, 1) &&
-             participantBlockOkAt(uids, 2) && participantBlockOkAt(uids, 3);
+             participantBlockOkAt(uids, 2) && participantBlockOkAt(uids, 3) &&
+             participantBlockOkAt(uids, 4) && participantBlockOkAt(uids, 5) &&
+             participantBlockOkAt(uids, 6) && participantBlockOkAt(uids, 7);
+    }
+
+    function noDuplicateUids(uids) {
+      // Rules have no loop/set-size for lists; bound duplicates by
+      // checking each of the first slots appears once via removeAll.
+      return uids.size() <= 50 &&
+        (uids.size() < 1 || uids.removeAll([uids[0]]).size() == uids.size() - 1) &&
+        (uids.size() < 2 || uids.removeAll([uids[1]]).size() == uids.size() - 1) &&
+        (uids.size() < 3 || uids.removeAll([uids[2]]).size() == uids.size() - 1) &&
+        (uids.size() < 4 || uids.removeAll([uids[3]]).size() == uids.size() - 1) &&
+        (uids.size() < 5 || uids.removeAll([uids[4]]).size() == uids.size() - 1) &&
+        (uids.size() < 6 || uids.removeAll([uids[5]]).size() == uids.size() - 1) &&
+        (uids.size() < 7 || uids.removeAll([uids[6]]).size() == uids.size() - 1) &&
+        (uids.size() < 8 || uids.removeAll([uids[7]]).size() == uids.size() - 1);
     }
 
     // S4 add-member lock: only newly added members are checked.
@@ -517,7 +545,9 @@ service cloud.firestore {
     function groupMessageBlockOk(uids) {
       return
          participantBlockOkAt(uids, 0) && participantBlockOkAt(uids, 1) &&
-         participantBlockOkAt(uids, 2);
+         participantBlockOkAt(uids, 2) && participantBlockOkAt(uids, 3) &&
+         participantBlockOkAt(uids, 4) && participantBlockOkAt(uids, 5) &&
+         participantBlockOkAt(uids, 6) && participantBlockOkAt(uids, 7);
     }
 
     // Don't-share forward lock: a chat message that forwards a
@@ -1247,6 +1277,7 @@ service cloud.firestore {
              incoming().streamVisibility == visibilityOf(stream) &&
              stream.status == 'live' &&
              stream.hostId == incoming().hostId &&
+             notBlockedBy(stream.hostId, request.auth.uid) &&
              !(request.auth.uid in stream.kickedUserIds);
     }
 
@@ -1257,6 +1288,7 @@ service cloud.firestore {
              (!('streamHostId' in incoming()) ||
               incoming().streamHostId == stream.hostId) &&
              stream.status == 'live' &&
+             notBlockedBy(stream.hostId, request.auth.uid) &&
              (request.auth.uid == stream.hostId ||
               !(request.auth.uid in stream.kickedUserIds));
     }
@@ -1265,6 +1297,7 @@ service cloud.firestore {
       let stream = get(/databases/$(database)/documents/live_streams/$(streamId)).data;
       return canViewDoc(stream, stream.hostId) &&
              stream.status == 'live' &&
+             notBlockedBy(stream.hostId, request.auth.uid) &&
              !(request.auth.uid in stream.kickedUserIds);
     }
 
@@ -1283,6 +1316,7 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
                        handleLower.matches('^@[a-z0-9_.\\-]{1,31}$') &&
+                       !(handleLower in ['@admin', '@support', '@tjchatt', '@tj_chatt', '@official', '@moderator', '@system', '@help']) &&
                        incoming().uid == request.auth.uid &&
                        incoming().handle is string &&
                        incoming().handle.lower() == handleLower &&
@@ -1316,7 +1350,7 @@ service cloud.firestore {
         (resource != null && (
           existing().userId == request.auth.uid ||
           visibilityOf(existing()) == 'public' ||
-          (visibilityOf(existing()) == 'friends' && hasFriendshipWith(userId))
+          (visibilityOf(existing()) == 'friends' && isAcceptedFriendOf(userId))
         ))
       );
       allow list: if isSignedIn() && visibilityOf(existing()) == 'public';
@@ -1335,7 +1369,7 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['userId', 'displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'visibility', 'verifiedBadge', 'onlineStatus', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'visibility', 'verifiedBadge', 'onlineStatus', 'friendsCount', 'followersCount', 'followingCount', 'createdAt', 'updatedAt']) &&
-                       isValidAvatarSource(incoming().get('avatarUrl', '')) &&
+                       isValidAvatarSource(incoming().get('avatarUrl', ''), request.auth.uid) &&
                        noNewBase64(incoming(), 'avatarBase64') &&
                        isValidPublicProfile(incoming()) &&
                        // Handle must be claimed for this uid in the same
@@ -1365,7 +1399,7 @@ service cloud.firestore {
                         get(/databases/$(database)/documents/handles/$(existing().handleLower)).data.uid != request.auth.uid ||
                         !existsAfter(/databases/$(database)/documents/handles/$(existing().handleLower))) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['avatarUrl']) ||
-                        isValidAvatarSource(incoming().get('avatarUrl', ''))) &&
+                        isValidAvatarSource(incoming().get('avatarUrl', ''), request.auth.uid)) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['avatarBase64']) ||
                         incoming().get('avatarBase64', '') == '') &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'visibility', 'onlineStatus', 'updatedAt']);
@@ -1374,10 +1408,10 @@ service cloud.firestore {
     }
 
     match /users/{userId}/private/{docId} {
-      allow get: if isSignedIn() && isValidId(docId) && request.auth.uid == userId;
+      allow get: if isSignedIn() && docId == 'account' && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
 
-      allow create: if isSignedIn() && isValidId(docId) &&
+      allow create: if isSignedIn() && docId == 'account' &&
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
                        incoming().createdAt == request.time &&
@@ -1387,7 +1421,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['userId', 'email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'createdAt', 'updatedAt']) &&
                        isValidPrivateAccount(incoming());
 
-      allow update: if isSignedIn() && isValidId(docId) &&
+      allow update: if isSignedIn() && docId == 'account' &&
                        request.auth.uid == userId &&
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
@@ -1396,7 +1430,7 @@ service cloud.firestore {
                         ('email' in request.auth.token && incoming().email == request.auth.token.email)) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(docId) && request.auth.uid == userId;
+      allow delete: if isSignedIn() && docId == 'account' && request.auth.uid == userId;
     }
 
     match /users/{userId}/liked_posts/{postId} {
@@ -1412,7 +1446,9 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['postId', 'reaction', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/posts/$(postId)) &&
-                       canViewParentOk(/databases/$(database)/documents/posts/$(postId));
+                       canViewParentOk(/databases/$(database)/documents/posts/$(postId)) &&
+                       getAfter(/databases/$(database)/documents/posts/$(postId)).data.likesCount ==
+                         get(/databases/$(database)/documents/posts/$(postId)).data.likesCount + 1;
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
                        incoming().postId == existing().postId &&
@@ -1425,7 +1461,12 @@ service cloud.firestore {
                        incoming().get('updatedAt', request.time) == request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(postId) && request.auth.uid == userId;
+      allow delete: if isSignedIn() && isValidId(postId) && request.auth.uid == userId &&
+                       (!exists(/databases/$(database)/documents/posts/$(postId)) ||
+                        getAfter(/databases/$(database)/documents/posts/$(postId)).data.likesCount ==
+                          get(/databases/$(database)/documents/posts/$(postId)).data.likesCount - 1 ||
+                        (get(/databases/$(database)/documents/posts/$(postId)).data.likesCount == 0 &&
+                         getAfter(/databases/$(database)/documents/posts/$(postId)).data.likesCount == 0));
     }
 
     match /users/{userId}/liked_videos/{videoId} {
@@ -1441,7 +1482,9 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['videoId', 'reaction', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/videos/$(videoId)) &&
-                       canViewParentOk(/databases/$(database)/documents/videos/$(videoId));
+                       canViewParentOk(/databases/$(database)/documents/videos/$(videoId)) &&
+                       getAfter(/databases/$(database)/documents/videos/$(videoId)).data.likesCount ==
+                         get(/databases/$(database)/documents/videos/$(videoId)).data.likesCount + 1;
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
                        incoming().videoId == existing().videoId &&
@@ -1454,7 +1497,12 @@ service cloud.firestore {
                        incoming().get('updatedAt', request.time) == request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(videoId) && request.auth.uid == userId;
+      allow delete: if isSignedIn() && isValidId(videoId) && request.auth.uid == userId &&
+                       (!exists(/databases/$(database)/documents/videos/$(videoId)) ||
+                        getAfter(/databases/$(database)/documents/videos/$(videoId)).data.likesCount ==
+                          get(/databases/$(database)/documents/videos/$(videoId)).data.likesCount - 1 ||
+                        (get(/databases/$(database)/documents/videos/$(videoId)).data.likesCount == 0 &&
+                         getAfter(/databases/$(database)/documents/videos/$(videoId)).data.likesCount == 0));
     }
 
     match /users/{userId}/liked_reels/{reelId} {
@@ -1470,7 +1518,9 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['reelId', 'reaction', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/reels/$(reelId)) &&
-                       canViewParentOk(/databases/$(database)/documents/reels/$(reelId));
+                       canViewParentOk(/databases/$(database)/documents/reels/$(reelId)) &&
+                       getAfter(/databases/$(database)/documents/reels/$(reelId)).data.likesCount ==
+                         get(/databases/$(database)/documents/reels/$(reelId)).data.likesCount + 1;
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
                        incoming().reelId == existing().reelId &&
@@ -1483,7 +1533,12 @@ service cloud.firestore {
                        incoming().get('updatedAt', request.time) == request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(reelId) && request.auth.uid == userId;
+      allow delete: if isSignedIn() && isValidId(reelId) && request.auth.uid == userId &&
+                       (!exists(/databases/$(database)/documents/reels/$(reelId)) ||
+                        getAfter(/databases/$(database)/documents/reels/$(reelId)).data.likesCount ==
+                          get(/databases/$(database)/documents/reels/$(reelId)).data.likesCount - 1 ||
+                        (get(/databases/$(database)/documents/reels/$(reelId)).data.likesCount == 0 &&
+                         getAfter(/databases/$(database)/documents/reels/$(reelId)).data.likesCount == 0));
     }
 
     match /users/{userId}/notifications/{notificationId} {
@@ -1509,7 +1564,7 @@ service cloud.firestore {
                         (incoming().type == 'friend_accepted' && incoming().title == 'Request Accepted') ||
                         (incoming().type == 'message' && incoming().title == 'New Message') ||
                         (incoming().type == 'call' && incoming().title in ['Incoming Voice Call', 'Incoming Video Call']) ||
-                        (incoming().type == 'live_started' && incoming().title.matches('^.{1,80} is LIVE now$')) ||
+                        (incoming().type == 'live_started' && incoming().title == incoming().senderName + ' is LIVE now') ||
                         (incoming().type == 'live_cohost' && incoming().title == "You're co-hosting LIVE!")) &&
                        // S3: notification tied to a real event doc, one
                        // deterministic doc id per event (no fake/repeat).
@@ -1641,7 +1696,8 @@ service cloud.firestore {
                          postCommentParentOk(postId, commentId);
 
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
-                         existing().authorId == request.auth.uid &&
+                         (existing().authorId == request.auth.uid ||
+                          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid) &&
                          (getAfter(/databases/$(database)/documents/posts/$(postId)).data.commentsCount ==
                             get(/databases/$(database)/documents/posts/$(postId)).data.commentsCount - 1 ||
                           (get(/databases/$(database)/documents/posts/$(postId)).data.commentsCount == 0 &&
@@ -1706,7 +1762,8 @@ service cloud.firestore {
                          videoCommentParentOk(videoId, commentId);
 
         allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
-                         existing().authorId == request.auth.uid &&
+                         (existing().authorId == request.auth.uid ||
+                          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid) &&
                          getAfter(/databases/$(database)/documents/videos/$(videoId)).data.get('lastDeletedCommentId', '') == commentId &&
                          (getAfter(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount ==
                             get(/databases/$(database)/documents/videos/$(videoId)).data.commentsCount - 1 ||
@@ -1771,7 +1828,8 @@ service cloud.firestore {
                          reelCommentParentOk(reelId, commentId);
 
         allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
-                         existing().authorId == request.auth.uid &&
+                         (existing().authorId == request.auth.uid ||
+                          get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid) &&
                          getAfter(/databases/$(database)/documents/reels/$(reelId)).data.get('lastDeletedCommentId', '') == commentId &&
                          (getAfter(/databases/$(database)/documents/reels/$(reelId)).data.commentsCount ==
                             get(/databases/$(database)/documents/reels/$(reelId)).data.commentsCount - 1 ||
@@ -1851,15 +1909,14 @@ service cloud.firestore {
       // works for other profiles. Pending requests stay participant-only.
       allow get: if isSignedIn() && isValidId(friendshipId) && (
         (resource == null && request.auth.uid in friendshipId.split('_')) ||
-        (resource != null && (request.auth.uid in existing().participantUids ||
-                              existing().status == 'accepted'))
+        (resource != null && request.auth.uid in existing().participantUids)
       );
-      allow list: if isSignedIn() && (request.auth.uid in existing().participantUids ||
-                                      existing().status == 'accepted');
+      allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
 
       allow create: if isSignedIn() && isValidId(friendshipId) &&
                        incoming().requesterId == request.auth.uid &&
                        friendshipId == incoming().participantUids[0] + '_' + incoming().participantUids[1] &&
+                       incoming().participantUids[0] < incoming().participantUids[1] &&
                        exists(/databases/$(database)/documents/public_profiles/$(incoming().recipientId)) &&
                        // A private account accepts no new friend requests
                        // until it switches to friends/public.
@@ -1901,6 +1958,18 @@ service cloud.firestore {
                        incoming().createdBy == request.auth.uid &&
                        incoming().createdAt == request.time &&
                        (incoming().groupChat == true || incoming().participantUids.size() <= 2) &&
+                       // Group size capped at the block-checked slots so
+                       // no participant can hide past the checks.
+                       (incoming().groupChat != true || incoming().participantUids.size() <= 8) &&
+                       noDuplicateUids(incoming().participantUids) &&
+                       // DM id is bound to the sorted participant pair;
+                       // nobody can squat another pair's dm_ id, and a
+                       // group may not use the dm_ prefix.
+                       (incoming().groupChat == true
+                         ? !conversationId.matches('^dm_.*')
+                         : (incoming().participantUids.size() == 2 &&
+                            incoming().participantUids[0] < incoming().participantUids[1] &&
+                            conversationId == 'dm_' + incoming().participantUids[0] + '_' + incoming().participantUids[1])) &&
                        request.auth.uid in incoming().participantUids &&
                        incoming().keys().hasAll(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'typingUids', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
@@ -1928,10 +1997,28 @@ service cloud.firestore {
                           (!incoming().diff(existing()).affectedKeys().hasAny(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt']) ||
                            (incoming().lastMessageSenderId == request.auth.uid &&
                             'lastMessageAt' in incoming() &&
-                            incoming().lastMessageAt == request.time))) ||
+                            incoming().lastMessageAt == request.time)) &&
+                          // Typing list: only your own uid may appear or
+                          // disappear; nobody can fake another's typing.
+                          (!('typingUids' in incoming()) ||
+                           (incoming().typingUids.removeAll([request.auth.uid]) ==
+                              existing().get('typingUids', []).removeAll([request.auth.uid]) &&
+                            incoming().typingUids.size() <= existing().get('typingUids', []).size() + 1))) ||
                          (existing().groupChat == true &&
                           request.auth.uid in incoming().participantUids &&
+                          incoming().participantUids.size() <= 8 &&
+                          noDuplicateUids(incoming().participantUids) &&
                           incoming().participantUids.hasAll(existing().participantUids) &&
+                          // Append-only: existing members keep their slots
+                          // (no reordering a blocker past checked slots).
+                          (existing().participantUids.size() < 1 || incoming().participantUids[0] == existing().participantUids[0]) &&
+                          (existing().participantUids.size() < 2 || incoming().participantUids[1] == existing().participantUids[1]) &&
+                          (existing().participantUids.size() < 3 || incoming().participantUids[2] == existing().participantUids[2]) &&
+                          (existing().participantUids.size() < 4 || incoming().participantUids[3] == existing().participantUids[3]) &&
+                          (existing().participantUids.size() < 5 || incoming().participantUids[4] == existing().participantUids[4]) &&
+                          (existing().participantUids.size() < 6 || incoming().participantUids[5] == existing().participantUids[5]) &&
+                          (existing().participantUids.size() < 7 || incoming().participantUids[6] == existing().participantUids[6]) &&
+                          (existing().participantUids.size() < 8 || incoming().participantUids[7] == existing().participantUids[7]) &&
                           // S4: a newly added member must not have blocked
                           // the adder, nor be blocked by the adder (index
                           // limits in addedMembersBlockOk).
@@ -2057,7 +2144,7 @@ service cloud.firestore {
                          isValidIceCandidate(incoming()) &&
                          incoming().participantUids == get(/databases/$(database)/documents/calls/$(callId)).data.participantUids;
 
-        allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
+        allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && existing().senderId == request.auth.uid;
       }
     }
 
@@ -2077,11 +2164,13 @@ service cloud.firestore {
                        !(exists(/databases/$(database)/documents/users/$(incoming().followingId)/private/account)
                          ? request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().followingId)/private/account).data.get('blockedUserIds', [])
                          : false) &&
+                       exists(/databases/$(database)/documents/public_profiles/$(incoming().followingId)) &&
+                       visibilityOf(get(/databases/$(database)/documents/public_profiles/$(incoming().followingId)).data) != 'private' &&
                        ownIdentityMatches(incoming().followerName, '', '') &&
                        profileIdentityMatches(incoming().followingId, incoming().followingName, '', '') &&
                        isValidFollow(incoming());
 
-      allow delete: if isSignedIn() && isValidId(followId) && existing().followerId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(followId) && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid);
     }
 
     match /live_streams/{streamId} {
@@ -2123,6 +2212,9 @@ service cloud.firestore {
                        incoming().pinnedCommentId == '' &&
                        incoming().pinnedCommentText == '' &&
                        incoming().pinnedCommentAuthor == '' &&
+                       incoming().activeGuestIds.size() == 0 &&
+                       incoming().mutedUserIds.size() == 0 &&
+                       incoming().kickedUserIds.size() == 0 &&
                        noNewBase64(incoming(), 'coverBase64') &&
                        ownIdentityMatches(incoming().hostName, incoming().hostHandle, incoming().get('hostAvatarUrl', '')) &&
                        isValidLiveStream(incoming());
@@ -2196,7 +2288,11 @@ service cloud.firestore {
                             // Status-unchanged updates (mic/answerSdp while
                             // accepted) stay allowed.
                             (incoming().status == existing().status ||
-                             incoming().status in ['pending', 'removed']) &&
+                             incoming().status == 'removed' ||
+                             (incoming().status == 'pending' &&
+                              existing().status == 'pending') ||
+                             (incoming().status == 'pending' &&
+                              existing().updatedAt < request.time - duration.value(10, 'm'))) &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'micMuted', 'answerSdp', 'updatedAt']))
                          );
 
@@ -2287,7 +2383,7 @@ service cloud.firestore {
                            request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.activeGuestIds
                          );
 
-        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(candidateId) && existing().senderId == request.auth.uid;
       }
     }
 
@@ -2355,7 +2451,12 @@ service cloud.firestore {
                        getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.day == feedbackToday() &&
                        getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.updatedAt == request.time &&
                        getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.count >= 1 &&
-                       getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.count <= 5;
+                       getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.count <= 5 &&
+                       // One doc per counter step: a batch cannot mint
+                       // many feedback docs off a single limit bump.
+                       feedbackId == 'fb_' + request.auth.uid + '_' + feedbackToday() + '_' +
+                         string(getAfter(/databases/$(database)/documents/feedback_limits/$(request.auth.uid)).data.count) &&
+                       ownIdentityMatches(incoming().authorName, '', '');
 
       // Admin triage only: status + updatedAt may change, nothing else.
       allow update: if isFeedbackAdmin() && isValidId(feedbackId) &&
@@ -2368,11 +2469,19 @@ service cloud.firestore {
     }
 
     match /live_reports/{reportId} {
-      allow get: if isSignedIn() && isValidId(reportId) && existing().reporterId == request.auth.uid;
-      allow list: if isSignedIn() && existing().reporterId == request.auth.uid;
+      allow get: if isSignedIn() && isValidId(reportId) &&
+                    (existing().reporterId == request.auth.uid || isFeedbackAdmin());
+      allow list: if isSignedIn() &&
+                     (existing().reporterId == request.auth.uid || isFeedbackAdmin());
 
       allow create: if isSignedIn() && isValidId(reportId) &&
                        incoming().reporterId == request.auth.uid &&
+                       // One report per reporter per stream (dedup id),
+                       // stream must exist, no self-report.
+                       reportId == 'rep_' + incoming().streamId + '_' + request.auth.uid &&
+                       incoming().reportedUserId != request.auth.uid &&
+                       exists(/databases/$(database)/documents/live_streams/$(incoming().streamId)) &&
+                       incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['reporterId', 'streamId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
                        incoming().keys().hasOnly(['reporterId', 'streamId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
                        incoming().createdAt == request.time &&

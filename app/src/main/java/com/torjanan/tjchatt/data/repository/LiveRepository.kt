@@ -1021,7 +1021,7 @@ class LiveRepository(
         details: String
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val reportId = "rep_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val reportId = "rep_${streamId.take(80)}_$uid"
         val path = "live_reports/$reportId"
         return try {
             db.collection("live_reports").document(reportId).set(
