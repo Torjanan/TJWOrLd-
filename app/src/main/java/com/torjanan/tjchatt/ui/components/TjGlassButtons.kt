@@ -4,6 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.material3.ripple
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,6 +94,7 @@ fun TjGlassButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     val colors = tone.gradient()
     val padding = contentPadding
         ?: if (compact) PaddingValues(horizontal = 14.dp, vertical = 8.dp)
@@ -121,12 +126,16 @@ fun TjGlassButton(
                 shape
             )
             .semantics { this.selected = selected }
+            .indication(source, ripple(color = colors[1]))
             .clickable(
                 interactionSource = source,
                 indication = null,
                 enabled = enabled && !loading,
                 role = Role.Button
-            ) { onClick() }
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            }
             .padding(padding),
         contentAlignment = Alignment.Center
     ) {
@@ -198,6 +207,7 @@ fun TjGlassIconButton(
     shape: Shape = CircleShape
 ) {
     val source = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     val colors = tone.gradient()
     Box(
         modifier = modifier
@@ -220,12 +230,16 @@ fun TjGlassIconButton(
                 ),
                 shape
             )
+            .indication(source, ripple(color = colors[1]))
             .clickable(
                 interactionSource = source,
                 indication = null,
                 enabled = enabled,
                 role = Role.Button
-            ) { onClick() },
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -255,6 +269,7 @@ fun TjGlassIconButton(
     content: @Composable () -> Unit
 ) {
     val source = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
     val colors = tone.gradient()
     Box(
         modifier = modifier
@@ -284,12 +299,16 @@ fun TjGlassIconButton(
                     Modifier
                 }
             )
+            .indication(source, ripple(color = colors[1]))
             .clickable(
                 interactionSource = source,
                 indication = null,
                 enabled = enabled,
                 role = Role.Button
-            ) { onClick() },
+            ) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onClick()
+            },
         contentAlignment = Alignment.Center
     ) {
         CompositionLocalProvider(
