@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import com.torjanan.tjchatt.core.TjPerf
 
 /**
  * Compose-native 3D press depth (phase-2 VIP pass): while pressed, the
@@ -23,7 +25,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 @Composable
 fun Modifier.tjPressDepth(interactionSource: MutableInteractionSource): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
-    return tjDepthLayer(pressed = pressed, pressedScale = 0.94f, pressedTilt = 7f)
+    val lowEnd = TjPerf.isLowEnd(LocalContext.current)
+    return tjDepthLayer(
+        pressed = pressed,
+        pressedScale = if (lowEnd) 0.97f else 0.94f,
+        pressedTilt = if (lowEnd) 0f else 7f
+    )
 }
 
 /**
