@@ -78,6 +78,12 @@ async function seedProfiles(uids = [ALICE_UID, BOB_UID, CHARLIE_UID, DAVE_UID]) 
   });
 }
 
+async function seedDoc(collection, id, data) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection(collection).doc(id).set(data);
+  });
+}
+
 async function seedFollow(followerId, followingId) {
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().collection("follows")
@@ -194,6 +200,7 @@ test("PublicProfile: owner create/update, public query alignment, and anti-spoof
   await assertSucceeds(
     bobDb.collection("public_profiles").where("visibility", "==", "public").get()
   );
+  await seedDoc("public_profiles", "priv_1", { userId: "priv_1", displayName: "P", handle: "@priv1", visibility: "private" });
   await assertFails(bobDb.collection("public_profiles").get());
 });
 
@@ -253,6 +260,7 @@ test("Posts, Likes & Comments: creation, public list query, engagement updates, 
   );
 
   // Unfiltered list fails; visibility-filtered list succeeds
+  await seedDoc("posts", "post_priv", { authorId: ALICE_UID, visibility: "private" });
   await assertFails(bobDb.collection("posts").get());
   await assertSucceeds(
     bobDb.collection("posts").where("visibility", "==", "public").get()
@@ -870,6 +878,7 @@ test("Video Feed: upload metadata validation, likes, comments, shares, notificat
   );
 
   // Unfiltered list fails; visibility-filtered list succeeds
+  await seedDoc("videos", "vid_priv", { authorId: ALICE_UID, visibility: "private" });
   await assertFails(bobDb.collection("videos").get());
   await assertSucceeds(
     bobDb.collection("videos").where("visibility", "==", "public").get()
@@ -1077,6 +1086,7 @@ test("Reels: short-video metadata validation, music fields, likes, comments, sha
   );
 
   // Unfiltered list fails; visibility-filtered list succeeds
+  await seedDoc("reels", "reel_priv", { authorId: ALICE_UID, visibility: "private" });
   await assertFails(bobDb.collection("reels").get());
   await assertSucceeds(
     bobDb.collection("reels").where("visibility", "==", "public").get()
@@ -1528,6 +1538,7 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
   );
 
   // Query public streams succeeds; unfiltered list fails
+  await seedDoc("live_streams", "live_priv", { hostId: ALICE_UID, visibility: "private", status: "live" });
   await assertFails(bobDb.collection("live_streams").get());
   await assertSucceeds(bobDb.collection("live_streams").where("visibility", "==", "public").get());
 

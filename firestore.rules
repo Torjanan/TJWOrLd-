@@ -487,8 +487,9 @@ service cloud.firestore {
     // Creator-blocked direction reads only the creator's own account doc,
     // so hasAny covers every slot at once. Participant-blocked-creator
     // needs one account doc per participant (Firestore access-call limit),
-    // so only the first 8 slots are checked by index at create; in a group
-    // larger than 8, a participant past slot 7 who blocked the creator is
+    // so only the first 6 slots are checked by index at create (group
+    // size is capped at 6 so every slot is checked within the 10
+    // access-call limit); in a legacy group larger than 6, a participant past slot 7 who blocked the creator is
     // not caught here (group messages re-check the first 7 slots per send).
     function participantBlockOkAt(uids, index) {
       return uids.size() <= index ||
@@ -500,8 +501,7 @@ service cloud.firestore {
                .hasAny(uids.removeAll([request.auth.uid])) &&
              participantBlockOkAt(uids, 0) && participantBlockOkAt(uids, 1) &&
              participantBlockOkAt(uids, 2) && participantBlockOkAt(uids, 3) &&
-             participantBlockOkAt(uids, 4) && participantBlockOkAt(uids, 5) &&
-             participantBlockOkAt(uids, 6) && participantBlockOkAt(uids, 7);
+             participantBlockOkAt(uids, 4) && participantBlockOkAt(uids, 5);
     }
 
     function noDuplicateUids(uids) {
@@ -546,8 +546,7 @@ service cloud.firestore {
       return
          participantBlockOkAt(uids, 0) && participantBlockOkAt(uids, 1) &&
          participantBlockOkAt(uids, 2) && participantBlockOkAt(uids, 3) &&
-         participantBlockOkAt(uids, 4) && participantBlockOkAt(uids, 5) &&
-         participantBlockOkAt(uids, 6) && participantBlockOkAt(uids, 7);
+         participantBlockOkAt(uids, 4) && participantBlockOkAt(uids, 5);
     }
 
     // Don't-share forward lock: a chat message that forwards a
@@ -1960,7 +1959,7 @@ service cloud.firestore {
                        (incoming().groupChat == true || incoming().participantUids.size() <= 2) &&
                        // Group size capped at the block-checked slots so
                        // no participant can hide past the checks.
-                       (incoming().groupChat != true || incoming().participantUids.size() <= 8) &&
+                       (incoming().groupChat != true || incoming().participantUids.size() <= 6) &&
                        noDuplicateUids(incoming().participantUids) &&
                        // DM id is bound to the sorted participant pair;
                        // nobody can squat another pair's dm_ id, and a
@@ -2006,7 +2005,7 @@ service cloud.firestore {
                             incoming().typingUids.size() <= existing().get('typingUids', []).size() + 1))) ||
                          (existing().groupChat == true &&
                           request.auth.uid in incoming().participantUids &&
-                          incoming().participantUids.size() <= 8 &&
+                          incoming().participantUids.size() <= 6 &&
                           noDuplicateUids(incoming().participantUids) &&
                           incoming().participantUids.hasAll(existing().participantUids) &&
                           // Append-only: existing members keep their slots
