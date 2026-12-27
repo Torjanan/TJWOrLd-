@@ -6,7 +6,7 @@ jobs:
     env:
       # Public Worker base URL only (no secret). Without this the APK would
       # have no TURN/AI/upload/feedback/LIVE backend configured.
-      TURN_CREDENTIALS_ENDPOINT: https://tj-chatt-turn-service.vikitj4.workers.dev
+      TURN_CREDENTIALS_ENDPOINT: https://tj-chatt-turn-service.vikitj4.workers.dev/turn-credentials
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
