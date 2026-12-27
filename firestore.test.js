@@ -21,6 +21,76 @@ function pastDate(msOffset = 2000) {
   return new Date(Date.now() - msOffset);
 }
 
+// Current rules require createdAt == request.time on creates and an
+// identity lock (denormalized name/handle/avatar must match the real
+// public_profiles doc), so legit flows use serverTimestamp() and seeded
+// profiles with these canonical identities.
+let FieldValue = null;
+try {
+  require("firebase/compat/firestore");
+  FieldValue = require("firebase/compat/app").firestore.FieldValue;
+} catch (_) {
+  FieldValue = null;
+}
+const serverTs = () =>
+  FieldValue ? FieldValue.serverTimestamp() : new Date();
+const DAVE_UID = "dave_000";
+const IDENTITIES = {
+  [ALICE_UID]: ["Alice Khan", "@alice"],
+  [BOB_UID]: ["Bob", "@bob"],
+  [CHARLIE_UID]: ["Charlie", "@charlie"],
+  [DAVE_UID]: ["Dave", "@dave"],
+};
+
+function profilePayload(uid, name, handle) {
+  return {
+    userId: uid,
+    displayName: name,
+    handle,
+    handleLower: handle.toLowerCase(),
+    nameLower: name.toLowerCase(),
+    bio: "",
+    visibility: "public",
+    verifiedBadge: false,
+    onlineStatus: "online",
+    friendsCount: 0,
+    followersCount: 0,
+    followingCount: 0,
+    createdAt: serverTs(),
+    updatedAt: serverTs(),
+  };
+}
+
+// Seed real profile docs (rules disabled) so identity-locked creates
+// (posts, comments, messages, calls, notifications, ...) can succeed
+// exactly as they do in the app after signup.
+async function seedProfiles(uids = [ALICE_UID, BOB_UID, CHARLIE_UID, DAVE_UID]) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const uid of uids) {
+      const [name, handle] = IDENTITIES[uid];
+      await db.collection("public_profiles").doc(uid).set({
+        ...profilePayload(uid, name, handle),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
+  });
+}
+
+async function seedFollow(followerId, followingId) {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("follows")
+      .doc(`${followerId}_${followingId}`).set({
+        followerId,
+        followingId,
+        followerName: IDENTITIES[followerId][0],
+        followingName: IDENTITIES[followingId][0],
+        createdAt: new Date(),
+      });
+  });
+}
+
 before(async () => {
   const rules = fs.readFileSync("./firestore.rules", "utf8");
   testEnv = await initializeTestEnvironment({
@@ -77,50 +147,37 @@ test("Unauthenticated user: cannot read or write any collection", async () => {
 test("PublicProfile: owner create/update, public query alignment, and anti-spoofing", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastDate(10000);
 
-  // Valid create (no @DocumentId id field, verifiedBadge = false)
-  await assertSucceeds(
-    aliceDb.collection("public_profiles").doc(ALICE_UID).set({
-      userId: ALICE_UID,
-      displayName: "Alice Khan",
-      handle: "@alice",
-      bio: "Connect & Chat",
-      visibility: "public",
-      verifiedBadge: false,
-      onlineStatus: "online",
-      friendsCount: 0,
-      followersCount: 0,
-      followingCount: 0,
-      createdAt: created,
-      updatedAt: created,
-    })
+  // Valid create is atomic: handle claim + profile (handleLower/nameLower,
+  // createdAt == request.time) in one batch, as the app does at signup.
+  const createBatch = aliceDb.batch();
+  createBatch.set(aliceDb.collection("handles").doc("@alice"), {
+    uid: ALICE_UID, handle: "@alice", createdAt: serverTs(),
+  });
+  createBatch.set(
+    aliceDb.collection("public_profiles").doc(ALICE_UID),
+    profilePayload(ALICE_UID, "Alice Khan", "@alice")
   );
+  await assertSucceeds(createBatch.commit());
 
-  // Reject self-assigned verifiedBadge=true or @DocumentId `id`
-  await assertFails(
-    bobDb.collection("public_profiles").doc(BOB_UID).set({
-      userId: BOB_UID,
-      displayName: "Bob",
-      handle: "@bob",
-      bio: "",
-      visibility: "public",
-      verifiedBadge: true,
-      onlineStatus: "online",
-      friendsCount: 0,
-      followersCount: 0,
-      followingCount: 0,
-      createdAt: created,
-      updatedAt: created,
-    })
-  );
+  // Reject self-assigned verifiedBadge=true even with a valid claim batch
+  const bobBatch = bobDb.batch();
+  bobBatch.set(bobDb.collection("handles").doc("@bob"), {
+    uid: BOB_UID, handle: "@bob", createdAt: serverTs(),
+  });
+  bobBatch.set(bobDb.collection("public_profiles").doc(BOB_UID), {
+    ...profilePayload(BOB_UID, "Bob", "@bob"),
+    verifiedBadge: true,
+  });
+  await assertFails(bobBatch.commit());
 
-  // Owner partial update succeeds
+  // Owner partial update succeeds (nameLower must track displayName)
   await assertSucceeds(
     aliceDb.collection("public_profiles").doc(ALICE_UID).update({
       displayName: "Alice K.",
+      nameLower: "alice k.",
       bio: "Updated bio",
-      updatedAt: pastDate(1000),
+      updatedAt: serverTs(),
     })
   );
 
@@ -128,7 +185,8 @@ test("PublicProfile: owner create/update, public query alignment, and anti-spoof
   await assertFails(
     bobDb.collection("public_profiles").doc(ALICE_UID).update({
       displayName: "Hacked",
-      updatedAt: pastDate(1000),
+      nameLower: "hacked",
+      updatedAt: serverTs(),
     })
   );
 
@@ -140,9 +198,11 @@ test("PublicProfile: owner create/update, public query alignment, and anti-spoof
 });
 
 test("PrivateAccount: strictly owner-isolated PII & settings", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  // Email in the private doc must match the auth token email.
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com",
+  }).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastDate(10000);
 
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).collection("private").doc("account").set({
@@ -152,8 +212,8 @@ test("PrivateAccount: strictly owner-isolated PII & settings", async () => {
       notificationsEnabled: true,
       language: "English",
       blockedUserIds: [],
-      createdAt: created,
-      updatedAt: created,
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
 
@@ -167,15 +227,15 @@ test("PrivateAccount: strictly owner-isolated PII & settings", async () => {
   await assertFails(
     bobDb.collection("users").doc(ALICE_UID).collection("private").doc("account").update({
       darkMode: true,
-      updatedAt: pastDate(1000),
+      updatedAt: serverTs(),
     })
   );
 });
 
 test("Posts, Likes & Comments: creation, public list query, engagement updates, and isolation", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastDate(10000);
 
   await assertSucceeds(
     aliceDb.collection("posts").doc("post_1").set({
@@ -187,8 +247,8 @@ test("Posts, Likes & Comments: creation, public list query, engagement updates, 
       likesCount: 0,
       commentsCount: 0,
       sharesCount: 0,
-      createdAt: created,
-      updatedAt: created,
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
 
@@ -198,63 +258,79 @@ test("Posts, Likes & Comments: creation, public list query, engagement updates, 
     bobDb.collection("posts").where("visibility", "==", "public").get()
   );
 
-  // Bob likes Alice's post (liked_posts + counter +1)
-  await assertSucceeds(
-    bobDb.collection("users").doc(BOB_UID).collection("liked_posts").doc("post_1").set({
-      postId: "post_1",
-      createdAt: pastDate(1000),
-    })
-  );
-  await assertSucceeds(
+  // Bob likes Alice's post atomically (liked doc + likesCount/reaction
+  // counter in one batch; a plain counter bump is forged and fails).
+  await assertFails(
     bobDb.collection("posts").doc("post_1").update({
       likesCount: 1,
-      updatedAt: pastDate(1000),
+      updatedAt: serverTs(),
     })
   );
+  const likeBatch = bobDb.batch();
+  likeBatch.set(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_posts").doc("post_1"),
+    { postId: "post_1", reaction: "red", createdAt: serverTs(), updatedAt: serverTs() }
+  );
+  likeBatch.update(bobDb.collection("posts").doc("post_1"), {
+    likesCount: 1,
+    "reactionCounts.red": 1,
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(likeBatch.commit());
 
   // Bob cannot edit Alice's post content or delete Alice's post
   await assertFails(
     bobDb.collection("posts").doc("post_1").update({
       content: "Hijacked content",
-      updatedAt: pastDate(1000),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(bobDb.collection("posts").doc("post_1").delete());
 
-  // Bob can comment on post_1
-  await assertSucceeds(
-    bobDb.collection("posts").doc("post_1").collection("comments").doc("c_1").set({
+  // Bob comments atomically (comment + commentsCount tied by lastCommentId)
+  const commentBatch = bobDb.batch();
+  commentBatch.set(
+    bobDb.collection("posts").doc("post_1").collection("comments").doc("c_1"),
+    {
       postId: "post_1",
       postVisibility: "public",
       authorId: BOB_UID,
       authorName: "Bob",
       authorHandle: "@bob",
       text: "Awesome view!",
-      createdAt: pastDate(1000),
-    })
+      createdAt: serverTs(),
+    }
   );
+  commentBatch.update(bobDb.collection("posts").doc("post_1"), {
+    commentsCount: 1,
+    lastCommentId: "c_1",
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(commentBatch.commit());
   await assertSucceeds(
     aliceDb.collection("posts").doc("post_1").collection("comments").where("postVisibility", "==", "public").get()
   );
 });
 
 test("Conversations & Messages: participant isolation and membership checks", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
-  const created = pastDate(10000);
+  // DM id is bound to the sorted participant pair.
+  const DM = `dm_${ALICE_UID}_${BOB_UID}`;
 
   await assertSucceeds(
-    aliceDb.collection("conversations").doc("dm_alice_bob").set({
+    aliceDb.collection("conversations").doc(DM).set({
       title: "",
       groupChat: false,
       participantUids: [ALICE_UID, BOB_UID],
       createdBy: ALICE_UID,
       lastMessageText: "Hey!",
       lastMessageSenderId: ALICE_UID,
-      lastMessageAt: created,
-      createdAt: created,
-      updatedAt: created,
+      lastMessageAt: serverTs(),
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
 
@@ -262,39 +338,42 @@ test("Conversations & Messages: participant isolation and membership checks", as
   await assertSucceeds(
     bobDb.collection("conversations").where("participantUids", "array-contains", BOB_UID).get()
   );
-  await assertFails(
-    charlieDb.collection("conversations").doc("dm_alice_bob").get()
-  );
+  await assertFails(charlieDb.collection("conversations").doc(DM).get());
 
-  // Bob can send a message in dm_alice_bob and update typingUids
+  // Bob can update typingUids and send a message (seenBy starts [sender])
   await assertSucceeds(
-    bobDb.collection("conversations").doc("dm_alice_bob").update({
+    bobDb.collection("conversations").doc(DM).update({
       typingUids: [BOB_UID],
-      updatedAt: pastDate(1500),
+      updatedAt: serverTs(),
     })
   );
   await assertSucceeds(
-    bobDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_1").set({
-      conversationId: "dm_alice_bob",
+    bobDb.collection("conversations").doc(DM).collection("messages").doc("msg_1").set({
+      conversationId: DM,
       senderId: BOB_UID,
       senderName: "Bob",
       text: "Hi! How are you?",
       messageType: "text",
       participantUids: [ALICE_UID, BOB_UID],
-      createdAt: pastDate(1000),
+      seenBy: [BOB_UID],
+      createdAt: serverTs(),
     })
   );
-  await assertSucceeds(
-    aliceDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_voice").set({
-      conversationId: "dm_alice_bob",
+  // New base64 voice writes are banned (legacy-read-only); the app
+  // uploads voice notes to Cloudinary instead. This old assertSucceeds
+  // was the insecure pre-lock behavior, so it is now assertFails.
+  await assertFails(
+    aliceDb.collection("conversations").doc(DM).collection("messages").doc("msg_voice_b64").set({
+      conversationId: DM,
       senderId: ALICE_UID,
-      senderName: "Alice",
+      senderName: "Alice Khan",
       text: "Voice Message (0:03)",
       messageType: "voice_note",
       audioBase64: "AAAAIGZ0eXBNNEEg",
       durationSec: 3,
       participantUids: [ALICE_UID, BOB_UID],
-      createdAt: pastDate(500),
+      seenBy: [ALICE_UID],
+      createdAt: serverTs(),
     })
   );
 
@@ -302,16 +381,17 @@ test("Conversations & Messages: participant isolation and membership checks", as
   // accepted; arbitrary hosts / non-voice paths / http are rejected so
   // playback can never be pointed at a tracking host.
   const voiceMsg = (id, audioUrl) =>
-    aliceDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc(id).set({
-      conversationId: "dm_alice_bob",
+    aliceDb.collection("conversations").doc(DM).collection("messages").doc(id).set({
+      conversationId: DM,
       senderId: ALICE_UID,
-      senderName: "Alice",
+      senderName: "Alice Khan",
       text: "Voice Message (0:03)",
       messageType: "voice_note",
       audioUrl,
       durationSec: 3,
       participantUids: [ALICE_UID, BOB_UID],
-      createdAt: pastDate(400),
+      seenBy: [ALICE_UID],
+      createdAt: serverTs(),
     });
   await assertSucceeds(
     voiceMsg(
@@ -333,69 +413,70 @@ test("Conversations & Messages: participant isolation and membership checks", as
     )
   );
 
-  // Charlie cannot send a message or list messages in dm_alice_bob
+  // Charlie cannot send a message or list messages in the DM
   await assertFails(
-    charlieDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_2").set({
-      conversationId: "dm_alice_bob",
+    charlieDb.collection("conversations").doc(DM).collection("messages").doc("msg_2").set({
+      conversationId: DM,
       senderId: CHARLIE_UID,
       senderName: "Charlie",
       text: "Intruder",
       messageType: "text",
       participantUids: [ALICE_UID, BOB_UID, CHARLIE_UID],
-      createdAt: pastDate(1000),
+      createdAt: serverTs(),
     })
   );
   // Charlie cannot read msg_1, run an unfiltered list, or query Alice's messages
   await assertFails(
-    charlieDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_1").get()
+    charlieDb.collection("conversations").doc(DM).collection("messages").doc("msg_1").get()
   );
   await assertFails(
-    charlieDb.collection("conversations").doc("dm_alice_bob").collection("messages").get()
+    charlieDb.collection("conversations").doc(DM).collection("messages").get()
   );
   await assertFails(
-    charlieDb.collection("conversations").doc("dm_alice_bob").collection("messages").where("participantUids", "array-contains", ALICE_UID).get()
+    charlieDb.collection("conversations").doc(DM).collection("messages").where("participantUids", "array-contains", ALICE_UID).get()
   );
 
   // Bob's aligned query succeeds
   await assertSucceeds(
-    bobDb.collection("conversations").doc("dm_alice_bob").collection("messages").where("participantUids", "array-contains", BOB_UID).get()
+    bobDb.collection("conversations").doc(DM).collection("messages").where("participantUids", "array-contains", BOB_UID).get()
   );
 
-  // Alice can mark Bob's message as seen; Charlie cannot update seenBy; Alice cannot tamper text
+  // Alice can mark Bob's message as seen (adds only her own uid);
+  // Charlie cannot update seenBy; Alice cannot tamper text
   await assertSucceeds(
-    aliceDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_1").update({
+    aliceDb.collection("conversations").doc(DM).collection("messages").doc("msg_1").update({
       seenBy: [BOB_UID, ALICE_UID],
     })
   );
   await assertFails(
-    charlieDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_1").update({
+    charlieDb.collection("conversations").doc(DM).collection("messages").doc("msg_1").update({
       seenBy: [BOB_UID, CHARLIE_UID],
     })
   );
   await assertFails(
-    aliceDb.collection("conversations").doc("dm_alice_bob").collection("messages").doc("msg_1").update({
+    aliceDb.collection("conversations").doc(DM).collection("messages").doc("msg_1").update({
       text: "Edited",
     })
   );
 });
 
 test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and terminal state locking", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
-  const created = pastDate(5000);
 
   await assertSucceeds(
     aliceDb.collection("calls").doc("call_1").set({
       callerId: ALICE_UID,
-      callerName: "Alice",
+      callerName: "Alice Khan",
       calleeId: BOB_UID,
       calleeName: "Bob",
       participantUids: [ALICE_UID, BOB_UID],
       callType: "video",
       status: "ringing",
-      createdAt: created,
-      updatedAt: created,
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
 
@@ -403,13 +484,13 @@ test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and termin
   await assertSucceeds(
     aliceDb.collection("calls").doc("call_1").update({
       offerSdp: "v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\n",
-      updatedAt: pastDate(4000),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(
     bobDb.collection("calls").doc("call_1").update({
       offerSdp: "tampered",
-      updatedAt: pastDate(3500),
+      updatedAt: serverTs(),
     })
   );
 
@@ -422,7 +503,7 @@ test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and termin
       sdpMid: "0",
       sdpMLineIndex: 0,
       candidate: "candidate:1 1 UDP 2122252543 192.0.2.1 54400 typ host",
-      createdAt: pastDate(3000),
+      createdAt: serverTs(),
     })
   );
 
@@ -434,7 +515,7 @@ test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and termin
       sdpMid: "0",
       sdpMLineIndex: 0,
       candidate: "candidate:1 1 UDP 2122252543 192.0.2.1 54400 typ host",
-      createdAt: pastDate(2800),
+      createdAt: serverTs(),
     })
   );
   await assertSucceeds(
@@ -444,30 +525,30 @@ test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and termin
     charlieDb.collection("calls").doc("call_1").collection("candidates").where("participantUids", "array-contains", ALICE_UID).get()
   );
 
-  // Bob accepts and sends answerSdp; Alice cannot overwrite answerSdp
+  // Bob (callee) accepts and sends answerSdp; Alice cannot overwrite it
   await assertSucceeds(
     bobDb.collection("calls").doc("call_1").update({
       status: "accepted",
-      updatedAt: pastDate(2000),
+      updatedAt: serverTs(),
     })
   );
   await assertSucceeds(
     bobDb.collection("calls").doc("call_1").update({
       answerSdp: "v=0\r\no=- 456 2 IN IP4 127.0.0.1\r\n",
-      updatedAt: pastDate(1500),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(
     aliceDb.collection("calls").doc("call_1").update({
       answerSdp: "tampered",
-      updatedAt: pastDate(1200),
+      updatedAt: serverTs(),
     })
   );
 
   await assertSucceeds(
     aliceDb.collection("calls").doc("call_1").update({
       status: "ended",
-      updatedAt: pastDate(1000),
+      updatedAt: serverTs(),
     })
   );
 
@@ -475,75 +556,83 @@ test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and termin
   await assertFails(
     bobDb.collection("calls").doc("call_1").update({
       status: "ringing",
-      updatedAt: pastDate(500),
+      updatedAt: serverTs(),
     })
   );
 });
 
 test("Friendships & Notifications: cross-user safety and constraints", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastDate(5000);
+  // Sorted-pair friendship id, exactly as the app writes it.
+  const FID = `${ALICE_UID}_${BOB_UID}`;
 
   await assertSucceeds(
-    aliceDb.collection("friendships").doc("alice_123_bob_456").set({
+    aliceDb.collection("friendships").doc(FID).set({
       participantUids: [ALICE_UID, BOB_UID],
       requesterId: ALICE_UID,
-      requesterName: "Alice",
+      requesterName: "Alice Khan",
       requesterHandle: "@alice",
       recipientId: BOB_UID,
       recipientName: "Bob",
       recipientHandle: "@bob",
       status: "pending",
-      createdAt: created,
-      updatedAt: created,
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
+  );
+
+  // Alice notifies Bob while the request is pending: deterministic id
+  // n_<type>_<eventId>, fixed title/body template, real event doc.
+  await assertSucceeds(
+    aliceDb.collection("users").doc(BOB_UID).collection("notifications")
+      .doc(`n_friend_request_${FID}`).set({
+        recipientId: BOB_UID,
+        senderId: ALICE_UID,
+        senderName: "Alice Khan",
+        type: "friend_request",
+        title: "Friend Request",
+        body: "Alice Khan sent you a friend request",
+        targetId: ALICE_UID,
+        eventId: FID,
+        read: false,
+        createdAt: serverTs(),
+      })
   );
 
   // Alice cannot self-accept her own request
   await assertFails(
-    aliceDb.collection("friendships").doc("alice_123_bob_456").update({
+    aliceDb.collection("friendships").doc(FID).update({
       status: "accepted",
-      updatedAt: pastDate(1000),
+      updatedAt: serverTs(),
     })
   );
 
-  // Bob accepts
+  // Bob accepts, then notifies Alice (friend_accepted template)
   await assertSucceeds(
-    bobDb.collection("friendships").doc("alice_123_bob_456").update({
+    bobDb.collection("friendships").doc(FID).update({
       status: "accepted",
-      updatedAt: pastDate(1000),
+      updatedAt: serverTs(),
     })
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications")
+      .doc(`n_friend_accepted_${FID}`).set({
+        recipientId: ALICE_UID,
+        senderId: BOB_UID,
+        senderName: "Bob",
+        type: "friend_accepted",
+        title: "Request Accepted",
+        body: "Bob accepted your friend request",
+        targetId: BOB_UID,
+        eventId: FID,
+        read: false,
+        createdAt: serverTs(),
+      })
   );
 
-  // Alice sends notification to Bob; Bob marks read; Alice cannot read Bob's notifications
-  await assertSucceeds(
-    aliceDb.collection("users").doc(BOB_UID).collection("notifications").doc("n_1").set({
-      recipientId: BOB_UID,
-      senderId: ALICE_UID,
-      senderName: "Alice",
-      type: "friend_request",
-      title: "Friend Request",
-      body: "Alice sent you a friend request",
-      targetId: ALICE_UID,
-      read: false,
-      createdAt: pastDate(1000),
-    })
-  );
-  // Bob notifies Alice when accepting friend request
-  await assertSucceeds(
-    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_2").set({
-      recipientId: ALICE_UID,
-      senderId: BOB_UID,
-      senderName: "Bob",
-      type: "friend_accepted",
-      title: "Request Accepted",
-      body: "Bob accepted your friend request",
-      targetId: BOB_UID,
-      read: false,
-      createdAt: pastDate(800),
-    })
-  );
+  // Neither can list the other's notifications; Bob marks his read
   await assertFails(
     aliceDb.collection("users").doc(BOB_UID).collection("notifications").get()
   );
@@ -551,9 +640,8 @@ test("Friendships & Notifications: cross-user safety and constraints", async () 
     bobDb.collection("users").doc(ALICE_UID).collection("notifications").get()
   );
   await assertSucceeds(
-    bobDb.collection("users").doc(BOB_UID).collection("notifications").doc("n_1").update({
-      read: true,
-    })
+    bobDb.collection("users").doc(BOB_UID).collection("notifications")
+      .doc(`n_friend_request_${FID}`).update({ read: true })
   );
 });
 
@@ -567,7 +655,7 @@ test("FCM tokens: strictly owner-isolated create, update, list, delete and cross
       token: "fcm_device_token_sample_1234567890",
       platform: "android",
       appVersion: "1.6",
-      updatedAt: pastDate(1000),
+      updatedAt: serverTs(),
     })
   );
 
@@ -585,7 +673,7 @@ test("FCM tokens: strictly owner-isolated create, update, list, delete and cross
       userId: BOB_UID,
       token: "spoofed_token_1234567890",
       platform: "android",
-      updatedAt: pastDate(1000),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(
@@ -598,10 +686,16 @@ test("FCM tokens: strictly owner-isolated create, update, list, delete and cross
 });
 
 test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and Sending->Sent->Seen flow", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
+  // Private-doc email must match each account's auth token email.
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "gmail1@example.com",
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "gmail2@example.com",
+  }).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
-  const created = pastDate(8000);
+  const DM = `dm_${ALICE_UID}_${BOB_UID}`;
 
   // Two distinct Gmail accounts create separate private & public records
   await assertSucceeds(
@@ -612,8 +706,8 @@ test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and
       notificationsEnabled: true,
       language: "Urdu",
       blockedUserIds: [CHARLIE_UID],
-      createdAt: created,
-      updatedAt: created,
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
   await assertSucceeds(
@@ -624,8 +718,8 @@ test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and
       notificationsEnabled: true,
       language: "English",
       blockedUserIds: [],
-      createdAt: created,
-      updatedAt: created,
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
 
@@ -637,9 +731,9 @@ test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and
     bobDb.collection("users").doc(ALICE_UID).collection("private").doc("account").get()
   );
 
-  // Separate conversation between Alice & Bob is invisible to Charlie
+  // Separate DM (sorted-pair id) between Alice & Bob is invisible to Charlie
   await assertSucceeds(
-    aliceDb.collection("conversations").doc("dm_alice_123_bob_456").set({
+    aliceDb.collection("conversations").doc(DM).set({
       title: "",
       groupChat: false,
       participantUids: [ALICE_UID, BOB_UID],
@@ -647,27 +741,27 @@ test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and
       lastMessageText: "Hello Bob",
       lastMessageSenderId: ALICE_UID,
       typingUids: [],
-      lastMessageAt: created,
-      createdAt: created,
-      updatedAt: created,
+      lastMessageAt: serverTs(),
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(
     charlieDb.collection("conversations").where("participantUids", "array-contains", ALICE_UID).get()
   );
 
-  // Step 1: Alice sends message -> initial seenBy=[ALICE_UID] (Sent/Delivered, not yet seen by Bob)
-  const msgRefAlice = aliceDb.collection("conversations").doc("dm_alice_123_bob_456").collection("messages").doc("m_receipt_1");
+  // Step 1: Alice sends message -> seenBy=[ALICE_UID] (Sent, not yet seen)
+  const msgRefAlice = aliceDb.collection("conversations").doc(DM).collection("messages").doc("m_receipt_1");
   await assertSucceeds(
     msgRefAlice.set({
-      conversationId: "dm_alice_123_bob_456",
+      conversationId: DM,
       senderId: ALICE_UID,
-      senderName: "Alice",
+      senderName: "Alice Khan",
       text: "Testing receipt state",
       messageType: "text",
       participantUids: [ALICE_UID, BOB_UID],
       seenBy: [ALICE_UID],
-      createdAt: pastDate(2000),
+      createdAt: serverTs(),
     })
   );
 
@@ -676,8 +770,8 @@ test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and
     throw new Error("Expected message NOT to be marked seen by Bob initially");
   }
 
-  // Step 2: Bob opens chat and marks message as seen
-  const msgRefBob = bobDb.collection("conversations").doc("dm_alice_123_bob_456").collection("messages").doc("m_receipt_1");
+  // Step 2: Bob opens chat and marks message as seen (adds only own uid)
+  const msgRefBob = bobDb.collection("conversations").doc(DM).collection("messages").doc("m_receipt_1");
   await assertSucceeds(
     msgRefBob.update({
       seenBy: [ALICE_UID, BOB_UID],
@@ -699,10 +793,10 @@ test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and
 });
 
 test("Video Feed: upload metadata validation, likes, comments, shares, notifications, and owner-only deletion", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastDate(10000);
 
   // Unauthenticated cannot list videos or read liked_videos
   await assertFails(
@@ -730,8 +824,8 @@ test("Video Feed: upload metadata validation, likes, comments, shares, notificat
     likesCount: 0,
     commentsCount: 0,
     sharesCount: 0,
-    createdAt: created,
-    updatedAt: created,
+    createdAt: serverTs(),
+    updatedAt: serverTs(),
   };
 
   await assertFails(
@@ -781,114 +875,126 @@ test("Video Feed: upload metadata validation, likes, comments, shares, notificat
     bobDb.collection("videos").where("visibility", "==", "public").get()
   );
 
-  // Bob likes vid_1 (liked_videos + likesCount +1), then unlikes (likesCount -1)
-  await assertSucceeds(
-    bobDb.collection("users").doc(BOB_UID).collection("liked_videos").doc("vid_1").set({
-      videoId: "vid_1",
-      createdAt: pastDate(4000),
-    })
+  // Bob likes vid_1 atomically (liked doc + counter), then notifies
+  // Alice (deterministic id + fixed template, real liked doc), then
+  // unlikes atomically.
+  const likeBatch = bobDb.batch();
+  likeBatch.set(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_videos").doc("vid_1"),
+    { videoId: "vid_1", reaction: "red", createdAt: serverTs(), updatedAt: serverTs() }
   );
-  await assertSucceeds(
-    bobDb.collection("videos").doc("vid_1").update({
-      likesCount: 1,
-      updatedAt: pastDate(4000),
-    })
-  );
+  likeBatch.update(bobDb.collection("videos").doc("vid_1"), {
+    likesCount: 1,
+    "reactionCounts.red": 1,
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(likeBatch.commit());
   await assertFails(
     aliceDb.collection("users").doc(BOB_UID).collection("liked_videos").get()
   );
-
-  // Bob sends video_like notification to Alice
   await assertSucceeds(
-    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_vlike").set({
-      recipientId: ALICE_UID,
-      senderId: BOB_UID,
-      senderName: "Bob",
-      type: "video_like",
-      title: "Video Liked",
-      body: "Bob liked your video",
-      targetId: "vid_1",
-      read: false,
-      createdAt: pastDate(3500),
-    })
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications")
+      .doc("n_video_like_vid_1").set({
+        recipientId: ALICE_UID,
+        senderId: BOB_UID,
+        senderName: "Bob",
+        type: "video_like",
+        title: "Video Liked",
+        body: "Bob reacted 🌸 to your video",
+        targetId: "vid_1",
+        eventId: "vid_1",
+        read: false,
+        createdAt: serverTs(),
+      })
   );
 
-  // Bob unlikes
-  await assertSucceeds(
-    bobDb.collection("users").doc(BOB_UID).collection("liked_videos").doc("vid_1").delete()
+  const unlikeBatch = bobDb.batch();
+  unlikeBatch.delete(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_videos").doc("vid_1")
   );
-  await assertSucceeds(
-    bobDb.collection("videos").doc("vid_1").update({
-      likesCount: 0,
-      updatedAt: pastDate(3000),
-    })
-  );
+  unlikeBatch.update(bobDb.collection("videos").doc("vid_1"), {
+    likesCount: 0,
+    "reactionCounts.red": 0,
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(unlikeBatch.commit());
 
-  // Bob comments & increments commentsCount, sends video_comment notification, then deletes own comment
-  await assertSucceeds(
-    bobDb.collection("videos").doc("vid_1").collection("comments").doc("vc_1").set({
+  // Bob comments atomically, notifies Alice, then deletes his own
+  // comment atomically (counter -1 tied by lastDeletedCommentId).
+  const commentBatch = bobDb.batch();
+  commentBatch.set(
+    bobDb.collection("videos").doc("vid_1").collection("comments").doc("vc_1"),
+    {
       videoId: "vid_1",
       videoVisibility: "public",
       authorId: BOB_UID,
       authorName: "Bob",
       authorHandle: "@bob",
       text: "Great ride!",
-      createdAt: pastDate(2500),
-    })
+      createdAt: serverTs(),
+    }
   );
-  await assertSucceeds(
-    bobDb.collection("videos").doc("vid_1").update({
-      commentsCount: 1,
-      updatedAt: pastDate(2500),
-    })
-  );
+  commentBatch.update(bobDb.collection("videos").doc("vid_1"), {
+    commentsCount: 1,
+    lastCommentId: "vc_1",
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(commentBatch.commit());
   await assertSucceeds(
     aliceDb.collection("videos").doc("vid_1").collection("comments").where("videoVisibility", "==", "public").get()
   );
   await assertSucceeds(
-    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_vcomment").set({
-      recipientId: ALICE_UID,
-      senderId: BOB_UID,
-      senderName: "Bob",
-      type: "video_comment",
-      title: "New Video Comment",
-      body: "Bob commented on your video",
-      targetId: "vid_1",
-      read: false,
-      createdAt: pastDate(2400),
-    })
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications")
+      .doc("n_video_comment_vc_1").set({
+        recipientId: ALICE_UID,
+        senderId: BOB_UID,
+        senderName: "Bob",
+        type: "video_comment",
+        title: "New Video Comment",
+        body: "Bob commented on your video",
+        targetId: "vid_1",
+        eventId: "vc_1",
+        read: false,
+        createdAt: serverTs(),
+      })
   );
-  // Alice cannot delete Bob's comment; Bob can delete his own comment
+  // Alice cannot delete Bob's comment; Bob deletes his own atomically
   await assertFails(
     aliceDb.collection("videos").doc("vid_1").collection("comments").doc("vc_1").delete()
   );
-  await assertSucceeds(
-    bobDb.collection("videos").doc("vid_1").collection("comments").doc("vc_1").delete()
+  const deleteCommentBatch = bobDb.batch();
+  deleteCommentBatch.delete(
+    bobDb.collection("videos").doc("vid_1").collection("comments").doc("vc_1")
   );
-  await assertSucceeds(
-    bobDb.collection("videos").doc("vid_1").update({
-      commentsCount: 0,
-      updatedAt: pastDate(2200),
-    })
-  );
+  deleteCommentBatch.update(bobDb.collection("videos").doc("vid_1"), {
+    commentsCount: 0,
+    lastDeletedCommentId: "vc_1",
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(deleteCommentBatch.commit());
 
-  // Bob increments share count (+1), cannot tamper caption/storagePath/delete
-  await assertSucceeds(
-    bobDb.collection("videos").doc("vid_1").update({
-      sharesCount: 1,
-      updatedAt: pastDate(2000),
-    })
+  // Bob shares atomically (share marker + sharesCount +1); cannot
+  // tamper caption/storagePath/delete
+  const shareBatch = bobDb.batch();
+  shareBatch.set(
+    bobDb.collection("videos").doc("vid_1").collection("shares").doc(BOB_UID),
+    { userId: BOB_UID, createdAt: serverTs() }
   );
+  shareBatch.update(bobDb.collection("videos").doc("vid_1"), {
+    sharesCount: 1,
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(shareBatch.commit());
   await assertFails(
     bobDb.collection("videos").doc("vid_1").update({
       caption: "Hacked Caption",
-      updatedAt: pastDate(1800),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(
     aliceDb.collection("videos").doc("vid_1").update({
       storagePath: "videos/alice_123/vid_1/other.mp4",
-      updatedAt: pastDate(1800),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(bobDb.collection("videos").doc("vid_1").delete());
@@ -898,17 +1004,17 @@ test("Video Feed: upload metadata validation, likes, comments, shares, notificat
     aliceDb.collection("videos").doc("vid_1").update({
       caption: "Updated Mountain Ride",
       description: "Edited trail description",
-      updatedAt: pastDate(1500),
+      updatedAt: serverTs(),
     })
   );
   await assertSucceeds(aliceDb.collection("videos").doc("vid_1").delete());
 });
 
 test("Reels: short-video metadata validation, music fields, likes, comments, shares, notifications, and owner-only deletion", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastDate(10000);
 
   // Unauthenticated cannot list reels or read liked_reels
   await assertFails(
@@ -936,8 +1042,8 @@ test("Reels: short-video metadata validation, music fields, likes, comments, sha
     likesCount: 0,
     commentsCount: 0,
     sharesCount: 0,
-    createdAt: created,
-    updatedAt: created,
+    createdAt: serverTs(),
+    updatedAt: serverTs(),
   };
 
   // Reject spoofed authorId, over-duration (> 180s), oversized musicTitle, extra id key
@@ -976,94 +1082,107 @@ test("Reels: short-video metadata validation, music fields, likes, comments, sha
     bobDb.collection("reels").where("visibility", "==", "public").get()
   );
 
-  // Bob likes reel_1 (liked_reels + likesCount +1 + reel_like notification)
-  await assertSucceeds(
-    bobDb.collection("users").doc(BOB_UID).collection("liked_reels").doc("reel_1").set({
-      reelId: "reel_1",
-      createdAt: pastDate(4000),
-    })
+  // Bob likes reel_1 atomically + reel_like notification (deterministic
+  // id, fixed template, real liked doc)
+  const likeBatch = bobDb.batch();
+  likeBatch.set(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_reels").doc("reel_1"),
+    { reelId: "reel_1", reaction: "red", createdAt: serverTs(), updatedAt: serverTs() }
   );
-  await assertSucceeds(
-    bobDb.collection("reels").doc("reel_1").update({
-      likesCount: 1,
-      updatedAt: pastDate(4000),
-    })
-  );
+  likeBatch.update(bobDb.collection("reels").doc("reel_1"), {
+    likesCount: 1,
+    "reactionCounts.red": 1,
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(likeBatch.commit());
   await assertFails(
     aliceDb.collection("users").doc(BOB_UID).collection("liked_reels").get()
   );
   await assertSucceeds(
-    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_rlike").set({
-      recipientId: ALICE_UID,
-      senderId: BOB_UID,
-      senderName: "Bob",
-      type: "reel_like",
-      title: "Reel Liked",
-      body: "Bob liked your Reel",
-      targetId: "reel_1",
-      read: false,
-      createdAt: pastDate(3500),
-    })
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications")
+      .doc("n_reel_like_reel_1").set({
+        recipientId: ALICE_UID,
+        senderId: BOB_UID,
+        senderName: "Bob",
+        type: "reel_like",
+        title: "Reel Liked",
+        body: "Bob reacted 🌸 to your Reel",
+        targetId: "reel_1",
+        eventId: "reel_1",
+        read: false,
+        createdAt: serverTs(),
+      })
   );
 
-  // Bob comments on reel_1 & increments commentsCount, sends reel_comment notification, then deletes own comment
-  await assertSucceeds(
-    bobDb.collection("reels").doc("reel_1").collection("comments").doc("rc_1").set({
+  // Bob comments atomically + reel_comment notification, then deletes
+  // his own comment atomically
+  const commentBatch = bobDb.batch();
+  commentBatch.set(
+    bobDb.collection("reels").doc("reel_1").collection("comments").doc("rc_1"),
+    {
       reelId: "reel_1",
       reelVisibility: "public",
       authorId: BOB_UID,
       authorName: "Bob",
       authorHandle: "@bob",
       text: "Amazing Reel!",
-      createdAt: pastDate(2500),
-    })
+      createdAt: serverTs(),
+    }
   );
-  await assertSucceeds(
-    bobDb.collection("reels").doc("reel_1").update({
-      commentsCount: 1,
-      updatedAt: pastDate(2500),
-    })
-  );
+  commentBatch.update(bobDb.collection("reels").doc("reel_1"), {
+    commentsCount: 1,
+    lastCommentId: "rc_1",
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(commentBatch.commit());
   await assertSucceeds(
     aliceDb.collection("reels").doc("reel_1").collection("comments").where("reelVisibility", "==", "public").get()
   );
   await assertSucceeds(
-    bobDb.collection("users").doc(ALICE_UID).collection("notifications").doc("n_rcomment").set({
-      recipientId: ALICE_UID,
-      senderId: BOB_UID,
-      senderName: "Bob",
-      type: "reel_comment",
-      title: "New Reel Comment",
-      body: "Bob commented on your Reel",
-      targetId: "reel_1",
-      read: false,
-      createdAt: pastDate(2400),
-    })
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications")
+      .doc("n_reel_comment_rc_1").set({
+        recipientId: ALICE_UID,
+        senderId: BOB_UID,
+        senderName: "Bob",
+        type: "reel_comment",
+        title: "New Reel Comment",
+        body: "Bob commented on your Reel",
+        targetId: "reel_1",
+        eventId: "rc_1",
+        read: false,
+        createdAt: serverTs(),
+      })
   );
   await assertFails(
     aliceDb.collection("reels").doc("reel_1").collection("comments").doc("rc_1").delete()
   );
-  await assertSucceeds(
-    bobDb.collection("reels").doc("reel_1").collection("comments").doc("rc_1").delete()
+  const deleteCommentBatch = bobDb.batch();
+  deleteCommentBatch.delete(
+    bobDb.collection("reels").doc("reel_1").collection("comments").doc("rc_1")
   );
-  await assertSucceeds(
-    bobDb.collection("reels").doc("reel_1").update({
-      commentsCount: 0,
-      updatedAt: pastDate(2200),
-    })
-  );
+  deleteCommentBatch.update(bobDb.collection("reels").doc("reel_1"), {
+    commentsCount: 0,
+    lastDeletedCommentId: "rc_1",
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(deleteCommentBatch.commit());
 
-  // Bob increments share count (+1), cannot hijack caption or delete reel_1
-  await assertSucceeds(
-    bobDb.collection("reels").doc("reel_1").update({
-      sharesCount: 1,
-      updatedAt: pastDate(2000),
-    })
+  // Bob shares atomically (share marker + sharesCount +1); cannot
+  // hijack caption or delete reel_1
+  const shareBatch = bobDb.batch();
+  shareBatch.set(
+    bobDb.collection("reels").doc("reel_1").collection("shares").doc(BOB_UID),
+    { userId: BOB_UID, createdAt: serverTs() }
   );
+  shareBatch.update(bobDb.collection("reels").doc("reel_1"), {
+    sharesCount: 1,
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(shareBatch.commit());
   await assertFails(
     bobDb.collection("reels").doc("reel_1").update({
       caption: "Hacked Reel",
-      updatedAt: pastDate(1800),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(bobDb.collection("reels").doc("reel_1").delete());
@@ -1073,17 +1192,17 @@ test("Reels: short-video metadata validation, music fields, likes, comments, sha
     aliceDb.collection("reels").doc("reel_1").update({
       caption: "Updated Sunset Reel",
       musicTitle: "Calm Breeze",
-      updatedAt: pastDate(1500),
+      updatedAt: serverTs(),
     })
   );
   await assertSucceeds(aliceDb.collection("reels").doc("reel_1").delete());
 });
 
 test("Stories: text, photo, and video upload metadata validation, viewersCount update, and owner-only deletion", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastDate(8000);
 
   await assertFails(
     unauthDb.collection("stories").where("visibility", "==", "public").get()
@@ -1098,13 +1217,15 @@ test("Stories: text, photo, and video upload metadata validation, viewersCount u
       backgroundHex: "#0E9F4C",
       visibility: "public",
       viewersCount: 0,
-      createdAt: created,
+      createdAt: serverTs(),
     })
   );
 
-  // Photo story with empty caption succeeds
-  await assertSucceeds(
-    aliceDb.collection("stories").doc("story_photo_1").set({
+  // New base64 photo writes are banned (legacy-read-only); the app
+  // uploads to the author's own Cloudinary image folder instead. The
+  // old base64 assertSucceeds was pre-lock behavior, now assertFails.
+  await assertFails(
+    aliceDb.collection("stories").doc("story_photo_b64").set({
       authorId: ALICE_UID,
       authorName: "Alice Khan",
       caption: "",
@@ -1112,14 +1233,39 @@ test("Stories: text, photo, and video upload metadata validation, viewersCount u
       photoBase64: "/9j/4AAQSkZJRgABAQAAAQABAAD/",
       visibility: "public",
       viewersCount: 0,
-      createdAt: created,
+      createdAt: serverTs(),
+    })
+  );
+  // Photo story with own-folder Cloudinary photoUrl, empty caption
+  await assertSucceeds(
+    aliceDb.collection("stories").doc("story_photo_1").set({
+      authorId: ALICE_UID,
+      authorName: "Alice Khan",
+      caption: "",
+      backgroundHex: "#073A1E",
+      photoUrl: "https://res.cloudinary.com/demo/image/upload/v1/tj_chatt/images/alice_123/story_photo_1.jpg",
+      visibility: "public",
+      viewersCount: 0,
+      createdAt: serverTs(),
+    })
+  );
+  // Someone else's Cloudinary folder as photoUrl fails
+  await assertFails(
+    aliceDb.collection("stories").doc("story_photo_other").set({
+      authorId: ALICE_UID,
+      authorName: "Alice Khan",
+      caption: "",
+      backgroundHex: "#073A1E",
+      photoUrl: "https://res.cloudinary.com/demo/image/upload/v1/tj_chatt/images/bob_456/story_photo_1.jpg",
+      visibility: "public",
+      viewersCount: 0,
+      createdAt: serverTs(),
     })
   );
 
   const validVideoStoryPayload = {
     authorId: ALICE_UID,
     authorName: "Alice Khan",
-    authorAvatarUrl: "https://example.com/alice.jpg",
     caption: "",
     backgroundHex: "#0E9F4C",
     videoUrl: "https://res.cloudinary.com/demo/video/upload/v1733450000/tj_chatt/videos/alice_123/story_vid1/video.mp4",
@@ -1131,10 +1277,10 @@ test("Stories: text, photo, and video upload metadata validation, viewersCount u
     durationMs: 18500,
     visibility: "public",
     viewersCount: 0,
-    createdAt: created,
+    createdAt: serverTs(),
   };
 
-  // Reject empty story (no caption, photoBase64, or videoUrl)
+  // Reject empty story (no caption, photoUrl, or videoUrl)
   await assertFails(
     aliceDb.collection("stories").doc("story_empty").set({
       authorId: ALICE_UID,
@@ -1143,7 +1289,7 @@ test("Stories: text, photo, and video upload metadata validation, viewersCount u
       backgroundHex: "#0E9F4C",
       visibility: "public",
       viewersCount: 0,
-      createdAt: created,
+      createdAt: serverTs(),
     })
   );
 
@@ -1195,15 +1341,25 @@ test("Stories: text, photo, and video upload metadata validation, viewersCount u
     })
   );
 
-  // Bob can query public stories and increment viewersCount by +1, cannot tamper caption/videoUrl or delete
+  // Bob can query public stories; a plain viewersCount bump is forged
+  // and fails, the atomic viewer-marker + increment succeeds once.
   await assertSucceeds(
     bobDb.collection("stories").where("visibility", "==", "public").get()
   );
-  await assertSucceeds(
+  await assertFails(
     bobDb.collection("stories").doc("story_vid_1").update({
       viewersCount: 1,
     })
   );
+  const viewBatch = bobDb.batch();
+  viewBatch.set(
+    bobDb.collection("stories").doc("story_vid_1").collection("viewers").doc(BOB_UID),
+    { userId: BOB_UID, createdAt: serverTs() }
+  );
+  viewBatch.update(bobDb.collection("stories").doc("story_vid_1"), {
+    viewersCount: 1,
+  });
+  await assertSucceeds(viewBatch.commit());
   await assertFails(
     bobDb.collection("stories").doc("story_vid_1").update({
       caption: "Tampered",
@@ -1220,11 +1376,11 @@ test("Stories: text, photo, and video upload metadata validation, viewersCount u
 });
 
 test("Follows: directed follow creation, id binding, query filtering, and owner-only unfollow", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const charlieDb = testEnv.authenticatedContext("charlie_789").firestore();
-  const created = pastDate(5000);
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
 
   await assertFails(unauthDb.collection("follows").where("followerId", "==", BOB_UID).get());
 
@@ -1235,7 +1391,7 @@ test("Follows: directed follow creation, id binding, query filtering, and owner-
       followingId: ALICE_UID,
       followerName: "Bob",
       followingName: "Alice Khan",
-      createdAt: created,
+      createdAt: serverTs(),
     })
   );
   await assertFails(
@@ -1244,7 +1400,7 @@ test("Follows: directed follow creation, id binding, query filtering, and owner-
       followingId: BOB_UID,
       followerName: "Bob",
       followingName: "Bob",
-      createdAt: created,
+      createdAt: serverTs(),
     })
   );
   await assertFails(
@@ -1253,41 +1409,48 @@ test("Follows: directed follow creation, id binding, query filtering, and owner-
       followingId: ALICE_UID,
       followerName: "Bob",
       followingName: "Alice Khan",
-      createdAt: created,
+      createdAt: serverTs(),
     })
   );
 
-  // Valid follow succeeds
+  // Valid follow succeeds (identity names must match real profiles)
+  const followDoc = {
+    followerId: BOB_UID,
+    followingId: ALICE_UID,
+    followerName: "Bob",
+    followingName: "Alice Khan",
+    createdAt: serverTs(),
+  };
   await assertSucceeds(
-    bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).set({
-      followerId: BOB_UID,
-      followingId: ALICE_UID,
-      followerName: "Bob",
-      followingName: "Alice Khan",
-      createdAt: created,
-    })
+    bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).set(followDoc)
   );
 
   // Queries scoped to follower or following succeed; unrelated user fails
   await assertSucceeds(bobDb.collection("follows").where("followerId", "==", BOB_UID).get());
   await assertSucceeds(aliceDb.collection("follows").where("followingId", "==", ALICE_UID).get());
   await assertFails(charlieDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).get());
-  await assertFails(aliceDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).delete());
+  // Follower unfollows; after re-following, the followed user may also
+  // remove the follower (rules allow either party to delete).
   await assertSucceeds(bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).delete());
+  await assertSucceeds(
+    bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).set(followDoc)
+  );
+  await assertSucceeds(aliceDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).delete());
 });
 
 test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moderation, notifications, reports, and terminal lock", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
+  // Bob follows Alice, so he is in the live_started audience.
+  await seedFollow(BOB_UID, ALICE_UID);
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const charlieDb = testEnv.authenticatedContext("charlie_789").firestore();
-  const created = pastDate(10000);
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
 
   const validStream = {
     hostId: ALICE_UID,
     hostName: "Alice Khan",
     hostHandle: "@alice",
-    hostAvatarUrl: "https://example.com/alice.jpg",
     title: "Late Night Music & Q&A",
     category: "Music",
     filterPreset: "studio_glow",
@@ -1309,8 +1472,8 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
     mutedUserIds: [],
     kickedUserIds: [],
     activeGuestIds: [],
-    createdAt: created,
-    updatedAt: created,
+    createdAt: serverTs(),
+    updatedAt: serverTs(),
   };
 
   await assertFails(unauthDb.collection("live_streams").where("visibility", "==", "public").get());
@@ -1346,66 +1509,76 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
   );
 
   // Alice starts LIVE stream and sends live_started notification to Bob
+  // (deterministic id, body bound to the real stream title)
   await assertSucceeds(aliceDb.collection("live_streams").doc("live_1").set(validStream));
   await assertSucceeds(
-    aliceDb.collection("users").doc(BOB_UID).collection("notifications").doc("n_live_1").set({
-      recipientId: BOB_UID,
-      senderId: ALICE_UID,
-      senderName: "Alice Khan",
-      type: "live_started",
-      title: "Alice Khan is LIVE now",
-      body: "Late Night Music & Q&A",
-      targetId: "live_1",
-      read: false,
-      createdAt: pastDate(9500),
-    })
+    aliceDb.collection("users").doc(BOB_UID).collection("notifications")
+      .doc("n_live_started_live_1").set({
+        recipientId: BOB_UID,
+        senderId: ALICE_UID,
+        senderName: "Alice Khan",
+        type: "live_started",
+        title: "Alice Khan is LIVE now",
+        body: "Late Night Music & Q&A",
+        targetId: "live_1",
+        eventId: "live_1",
+        read: false,
+        createdAt: serverTs(),
+      })
   );
 
   // Query public streams succeeds; unfiltered list fails
   await assertFails(bobDb.collection("live_streams").get());
   await assertSucceeds(bobDb.collection("live_streams").where("visibility", "==", "public").get());
 
-  // Bob joins as viewer, sends likes & gift, cannot hijack title/moderation
-  await assertSucceeds(
-    bobDb.collection("live_streams").doc("live_1").collection("viewers").doc(BOB_UID).set({
+  // Bob joins as viewer atomically (viewer doc + viewer/peak counters)
+  const joinBatch = bobDb.batch();
+  joinBatch.set(
+    bobDb.collection("live_streams").doc("live_1").collection("viewers").doc(BOB_UID),
+    {
       streamId: "live_1",
       streamVisibility: "public",
       userId: BOB_UID,
       displayName: "Bob",
       handle: "@bob",
-      joinedAt: pastDate(9000),
-      lastActiveAt: pastDate(9000),
-    })
+      joinedAt: serverTs(),
+      lastActiveAt: serverTs(),
+    }
   );
-  await assertSucceeds(
-    bobDb.collection("live_streams").doc("live_1").update({
-      viewerCount: 1,
-      peakViewerCount: 1,
-      updatedAt: pastDate(8800),
-    })
+  joinBatch.update(bobDb.collection("live_streams").doc("live_1"), {
+    viewerCount: 1,
+    peakViewerCount: 1,
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(joinBatch.commit());
+
+  // Likes move only with the per-user like marker (delta must match)
+  const likeBatch = bobDb.batch();
+  likeBatch.set(
+    bobDb.collection("live_streams").doc("live_1").collection("like_marks").doc(BOB_UID),
+    { userId: BOB_UID, count: 5, updatedAt: serverTs() }
   );
-  await assertSucceeds(
-    bobDb.collection("live_streams").doc("live_1").update({
-      likesCount: 5,
-      giftsCount: 1,
-      giftsCoins: 50,
-      updatedAt: pastDate(8600),
-    })
-  );
+  likeBatch.update(bobDb.collection("live_streams").doc("live_1"), {
+    likesCount: 5,
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(likeBatch.commit());
+  // Forged plain likes bump and title hijack fail
   await assertFails(
     bobDb.collection("live_streams").doc("live_1").update({
       likesCount: 99,
-      updatedAt: pastDate(8500),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(
     bobDb.collection("live_streams").doc("live_1").update({
       title: "Hijacked Live",
-      updatedAt: pastDate(8400),
+      updatedAt: serverTs(),
     })
   );
 
-  // Bob comments & sends gift comment; Alice pins Bob's comment
+  // Bob chat-comments; gift comment moves gift counters atomically,
+  // tied by lastGiftCommentId with matching coins.
   await assertSucceeds(
     bobDb.collection("live_streams").doc("live_1").collection("comments").doc("c_1").set({
       streamId: "live_1",
@@ -1415,11 +1588,13 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
       authorHandle: "@bob",
       text: "Great stream!",
       commentType: "chat",
-      createdAt: pastDate(8200),
+      createdAt: serverTs(),
     })
   );
-  await assertSucceeds(
-    bobDb.collection("live_streams").doc("live_1").collection("comments").doc("c_gift").set({
+  const giftBatch = bobDb.batch();
+  giftBatch.set(
+    bobDb.collection("live_streams").doc("live_1").collection("comments").doc("c_gift"),
+    {
       streamId: "live_1",
       streamVisibility: "public",
       authorId: BOB_UID,
@@ -1429,20 +1604,30 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
       commentType: "gift",
       giftName: "Crown",
       giftCoins: 50,
-      createdAt: pastDate(8100),
-    })
+      createdAt: serverTs(),
+    }
   );
+  giftBatch.update(bobDb.collection("live_streams").doc("live_1"), {
+    giftsCount: 1,
+    giftsCoins: 50,
+    lastGiftCommentId: "c_gift",
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(giftBatch.commit());
+
+  // Alice pins Bob's real comment (id+text+author bound)
   await assertSucceeds(
     aliceDb.collection("live_streams").doc("live_1").update({
       pinnedCommentId: "c_1",
       pinnedCommentText: "Great stream!",
       pinnedCommentAuthor: "Bob",
       slowModeSeconds: 15,
-      updatedAt: pastDate(8000),
+      updatedAt: serverTs(),
     })
   );
 
-  // Co-host request flow: Bob requests -> Alice accepts -> Alice adds Bob to activeGuestIds & sends live_cohost notification
+  // Co-host request flow: Bob requests -> Alice accepts -> Alice adds Bob
+  // to activeGuestIds & sends live_cohost notification (fixed template)
   await assertSucceeds(
     bobDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID).set({
       streamId: "live_1",
@@ -1453,8 +1638,8 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
       requesterHandle: "@bob",
       status: "pending",
       micMuted: false,
-      createdAt: pastDate(7800),
-      updatedAt: pastDate(7800),
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
   // S1: guest requests carry WebRTC SDP — a third signed-in user must not
@@ -1486,105 +1671,104 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
   await assertSucceeds(
     aliceDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID).update({
       status: "accepted",
-      updatedAt: pastDate(7600),
+      updatedAt: serverTs(),
     })
   );
   await assertSucceeds(
     aliceDb.collection("live_streams").doc("live_1").update({
       activeGuestIds: [BOB_UID],
-      updatedAt: pastDate(7500),
+      updatedAt: serverTs(),
     })
   );
   await assertSucceeds(
-    aliceDb.collection("users").doc(BOB_UID).collection("notifications").doc("n_cohost_1").set({
-      recipientId: BOB_UID,
-      senderId: ALICE_UID,
-      senderName: "Alice Khan",
-      type: "live_cohost",
-      title: "Co-host invite accepted",
-      body: "You are live as a guest with Alice Khan",
-      targetId: "live_1",
-      read: false,
-      createdAt: pastDate(7400),
-    })
+    aliceDb.collection("users").doc(BOB_UID).collection("notifications")
+      .doc("n_live_cohost_live_1").set({
+        recipientId: BOB_UID,
+        senderId: ALICE_UID,
+        senderName: "Alice Khan",
+        type: "live_cohost",
+        title: "You're co-hosting LIVE!",
+        body: "Alice Khan accepted your guest request",
+        targetId: "live_1",
+        eventId: "live_1",
+        read: false,
+        createdAt: serverTs(),
+      })
   );
 
   // Moderation: Alice mutes and kicks Charlie; Charlie cannot comment or send gifts/likes
   await assertSucceeds(
     aliceDb.collection("live_streams").doc("live_1").update({
-      mutedUserIds: ["charlie_789"],
-      kickedUserIds: ["charlie_789"],
-      updatedAt: pastDate(7000),
+      mutedUserIds: [CHARLIE_UID],
+      kickedUserIds: [CHARLIE_UID],
+      updatedAt: serverTs(),
     })
   );
   await assertFails(
     charlieDb.collection("live_streams").doc("live_1").collection("comments").doc("c_charlie").set({
       streamId: "live_1",
       streamVisibility: "public",
-      authorId: "charlie_789",
+      authorId: CHARLIE_UID,
       authorName: "Charlie",
       authorHandle: "@charlie",
       text: "Blocked chat",
       commentType: "chat",
-      createdAt: pastDate(6900),
+      createdAt: serverTs(),
     })
   );
   await assertFails(
     charlieDb.collection("live_streams").doc("live_1").update({
       likesCount: 6,
-      updatedAt: pastDate(6800),
+      updatedAt: serverTs(),
     })
   );
 
-  // Safety report: Charlie submits report, Bob cannot read Charlie's report
+  // Safety report: deterministic dedup id rep_<streamId>_<reporterUid>;
+  // Bob cannot read Charlie's report
   await assertSucceeds(
-    charlieDb.collection("live_reports").doc("rep_1").set({
-      reporterId: "charlie_789",
+    charlieDb.collection("live_reports").doc(`rep_live_1_${CHARLIE_UID}`).set({
+      reporterId: CHARLIE_UID,
       streamId: "live_1",
       reportedUserId: ALICE_UID,
       reason: "Harassment",
       details: "Test report details",
-      createdAt: pastDate(6500),
+      createdAt: serverTs(),
     })
   );
-  await assertFails(bobDb.collection("live_reports").doc("rep_1").get());
+  await assertFails(bobDb.collection("live_reports").doc(`rep_live_1_${CHARLIE_UID}`).get());
 
   // Alice ends stream -> terminal state allows attaching replayPostId only, blocks reopening or viewer likes
   await assertSucceeds(
     aliceDb.collection("live_streams").doc("live_1").update({
       status: "ended",
-      endedAt: pastDate(6000),
-      updatedAt: pastDate(6000),
+      endedAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(
     aliceDb.collection("live_streams").doc("live_1").update({
       status: "live",
-      updatedAt: pastDate(5800),
+      updatedAt: serverTs(),
     })
   );
   await assertFails(
     bobDb.collection("live_streams").doc("live_1").update({
       likesCount: 6,
-      updatedAt: pastDate(5700),
+      updatedAt: serverTs(),
     })
   );
   await assertSucceeds(
     aliceDb.collection("live_streams").doc("live_1").update({
       replayPostId: "post_replay_1",
-      updatedAt: pastDate(5500),
+      updatedAt: serverTs(),
     })
   );
 });
 
-
-
-
 test("Heart reactions: atomic add/switch/remove, owner-only, no forged counts", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const created = pastDate(10000);
-  const now = () => new Date();
 
   await assertSucceeds(
     aliceDb.collection("posts").doc("post_hearts").set({
@@ -1597,8 +1781,8 @@ test("Heart reactions: atomic add/switch/remove, owner-only, no forged counts", 
       reactionCounts: {},
       commentsCount: 0,
       sharesCount: 0,
-      createdAt: created,
-      updatedAt: created,
+      createdAt: serverTs(),
+      updatedAt: serverTs(),
     })
   );
 
@@ -1607,28 +1791,28 @@ test("Heart reactions: atomic add/switch/remove, owner-only, no forged counts", 
 
   // Add 🖤 atomically (liked doc + likesCount + reactionCounts in one batch)
   const addBatch = bobDb.batch();
-  addBatch.set(likedRef, { postId: "post_hearts", reaction: "black", createdAt: now(), updatedAt: now() });
-  addBatch.update(postRef, { likesCount: 1, "reactionCounts.black": 1, updatedAt: now() });
+  addBatch.set(likedRef, { postId: "post_hearts", reaction: "black", createdAt: serverTs(), updatedAt: serverTs() });
+  addBatch.update(postRef, { likesCount: 1, "reactionCounts.black": 1, updatedAt: serverTs() });
   await assertSucceeds(addBatch.commit());
 
   // Switch 🖤 -> 💔 without changing the total
   const switchBatch = bobDb.batch();
-  switchBatch.update(likedRef, { reaction: "broken", updatedAt: now() });
+  switchBatch.update(likedRef, { reaction: "broken", updatedAt: serverTs() });
   switchBatch.update(postRef, {
     "reactionCounts.black": 0,
     "reactionCounts.broken": 1,
-    updatedAt: now(),
+    updatedAt: serverTs(),
   });
   await assertSucceeds(switchBatch.commit());
 
   // Forged count without a liked-doc transition fails
-  await assertFails(postRef.update({ "reactionCounts.red": 99, updatedAt: now() }));
+  await assertFails(postRef.update({ "reactionCounts.red": 99, updatedAt: serverTs() }));
   // Invalid heart value fails
-  await assertFails(likedRef.update({ reaction: "purple", updatedAt: now() }));
+  await assertFails(likedRef.update({ reaction: "purple", updatedAt: serverTs() }));
   // Alice cannot change Bob's reaction
   await assertFails(
     aliceDb.collection("users").doc(BOB_UID).collection("liked_posts").doc("post_hearts")
-      .update({ reaction: "red", updatedAt: now() })
+      .update({ reaction: "red", updatedAt: serverTs() })
   );
 
   // Remove atomically
@@ -1637,43 +1821,10 @@ test("Heart reactions: atomic add/switch/remove, owner-only, no forged counts", 
   removeBatch.update(postRef, {
     likesCount: 0,
     "reactionCounts.broken": 0,
-    updatedAt: now(),
+    updatedAt: serverTs(),
   });
   await assertSucceeds(removeBatch.commit());
 });
-
-// --- Added 2026-12-24: handle claims, friends count, story expiry,
-// --- marker-tied counters. These use serverTimestamp() because the rules
-// --- require createdAt == request.time on creates (older tests above use
-// --- pastDate() and predate that requirement; CI does not run this file).
-let FieldValue = null;
-try {
-  require("firebase/compat/firestore");
-  FieldValue = require("firebase/compat/app").firestore.FieldValue;
-} catch (_) {
-  FieldValue = null;
-}
-const serverTs = () => FieldValue.serverTimestamp();
-const DAVE_UID = "dave_000";
-
-function profilePayload(uid, name, handle) {
-  return {
-    userId: uid,
-    displayName: name,
-    handle,
-    handleLower: handle.toLowerCase(),
-    nameLower: name.toLowerCase(),
-    bio: "",
-    visibility: "public",
-    verifiedBadge: false,
-    onlineStatus: "online",
-    friendsCount: 0,
-    followersCount: 0,
-    followingCount: 0,
-    createdAt: serverTs(),
-    updatedAt: serverTs(),
-  };
-}
 
 test("Handles: claim + profile create atomic, no stealing, rename releases", async (t) => {
   if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
@@ -1751,7 +1902,7 @@ test("Handles: claim + profile create atomic, no stealing, rename releases", asy
   await assertSucceeds(charlieBatch.commit());
 });
 
-test("Friends count: accepted readable for count, pending private", async (t) => {
+test("Friends count: participants-only list, pending private", async (t) => {
   if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
@@ -1764,17 +1915,37 @@ test("Friends count: accepted readable for count, pending private", async (t) =>
     await mk(ALICE_UID, CHARLIE_UID, "accepted");
     await mk(BOB_UID, CHARLIE_UID, "pending");
   });
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const daveDb = testEnv.authenticatedContext(DAVE_UID).firestore();
-  const snap = await daveDb.collection("friendships")
+  // Participant can list/count own accepted friendships.
+  const snap = await aliceDb.collection("friendships")
     .where("participantUids", "array-contains", ALICE_UID)
     .where("status", "==", "accepted")
     .get();
   if (snap.size !== 2) throw new Error(`expected 2 accepted, got ${snap.size}`);
+  // INVERTED (security change): accepted friendships are no longer
+  // listable/readable by everyone for a public count — friendships are
+  // participants-only now, so a non-participant cannot enumerate
+  // someone else's friend list or read an accepted doc.
+  await assertFails(
+    daveDb.collection("friendships")
+      .where("participantUids", "array-contains", ALICE_UID)
+      .where("status", "==", "accepted")
+      .get()
+  );
+  await assertFails(
+    daveDb.collection("friendships").doc(`${ALICE_UID}_${BOB_UID}`).get()
+  );
+  // Pending requests stay participant-only too.
   await assertFails(
     daveDb.collection("friendships").where("status", "==", "pending").get()
   );
   await assertFails(
     daveDb.collection("friendships").doc(`${BOB_UID}_${CHARLIE_UID}`).get()
+  );
+  await assertSucceeds(
+    bobDb.collection("friendships").doc(`${BOB_UID}_${CHARLIE_UID}`).get()
   );
 });
 
@@ -2100,9 +2271,11 @@ test("S4 block lock: comments, group create/add, group message", async (t) => {
     .set(conv(ALICE_UID, [ALICE_UID, BOB_UID, CHARLIE_UID])));
   await assertSucceeds(aliceDb.collection("conversations").doc("grp_s4_ok")
     .set(conv(ALICE_UID, [ALICE_UID, CHARLIE_UID])));
-  // DM create with a blocker also fails now.
-  await assertFails(bobDb.collection("conversations").doc("dm_s4")
-    .set(conv(BOB_UID, [BOB_UID, ALICE_UID], false)));
+  // DM create with a blocker also fails now (deterministic sorted-pair
+  // id + sorted participants, so the block lock is the failing reason).
+  await assertFails(bobDb.collection("conversations")
+    .doc(`dm_${ALICE_UID}_${BOB_UID}`)
+    .set(conv(BOB_UID, [ALICE_UID, BOB_UID], false)));
 
   // Add member: alice adding bob fails (alice blocked bob); charlie adding
   // bob fails (bob blocked charlie); charlie adding dave succeeds.
@@ -2148,25 +2321,27 @@ test("S4 block lock: comments, group create/add, group message", async (t) => {
     .collection("messages").doc("m_charlie").set(msg("grp_s4_msg", CHARLIE_UID, "Charlie", grpMembers)));
   await assertSucceeds(aliceDb.collection("conversations").doc("grp_s4_msg")
     .collection("messages").doc("m_alice").set(msg("grp_s4_msg", ALICE_UID, "Alice Khan", grpMembers)));
-  // Large group (10 members): create + message stay within rules limits.
+  // Max-size group (8 members = group cap): create + message succeed.
   // Creator-blocked direction covers every slot (hasAny): alice adding a
-  // group that includes bob at slot 9 still fails.
+  // group that includes bob at the last slot still fails, and a 9th
+  // member is over the cap.
   const many = [ALICE_UID, CHARLIE_UID, DAVE_UID, "u4", "u5", "u6", "u7",
-    "u8", "u9", "u10"];
+    "u8"];
   await assertSucceeds(aliceDb.collection("conversations").doc("grp_s4_big")
     .set(conv(ALICE_UID, many)));
   await assertFails(aliceDb.collection("conversations").doc("grp_s4_big2")
-    .set(conv(ALICE_UID, [...many.slice(0, 9), BOB_UID])));
+    .set(conv(ALICE_UID, [...many.slice(0, 7), BOB_UID])));
+  await assertFails(aliceDb.collection("conversations").doc("grp_s4_big3")
+    .set(conv(ALICE_UID, [...many, "u9"])));
   await assertSucceeds(aliceDb.collection("conversations").doc("grp_s4_big")
     .collection("messages").doc("m_big")
     .set(msg("grp_s4_big", ALICE_UID, "Alice Khan", many)));
-  // Known limit: participant-blocked-creator is index-checked only for the
-  // first 4 slots at create / first 3 on message (service-call limit), so
-  // alice (who blocked bob) placed past slot 3 is not caught. Documented
-  // in rules + report.
-  const bobBig = [BOB_UID, "u2", "u3", "u4", "u5", "u6", "u7",
-    "u8", ALICE_UID, "u10"];
-  await assertSucceeds(bobDb.collection("conversations").doc("grp_s4_limit")
+  // INVERTED (security change): the old known limit (blocker hidden past
+  // the index-checked slots in a 10-member group) is gone — groups are
+  // capped at 8 and every slot is block-checked, so alice (who blocked
+  // bob) at the last slot is caught.
+  const bobBig = [BOB_UID, "u2", "u3", "u4", "u5", "u6", "u7", ALICE_UID];
+  await assertFails(bobDb.collection("conversations").doc("grp_s4_limit")
     .set(conv(BOB_UID, bobBig)));
 
   // Existing DM block check still holds.
@@ -2309,11 +2484,13 @@ test("Audit conversation: lastMessage sender/time lock, typing still works", asy
     createdAt: serverTs(), updatedAt: serverTs(),
   });
   // Create naming someone else as last sender fails; own name succeeds.
-  await assertFails(aliceDb.collection("conversations").doc("dm_audit_a")
+  // (Deterministic sorted-pair DM id, as the app writes it.)
+  const DM = `dm_${ALICE_UID}_${BOB_UID}`;
+  await assertFails(aliceDb.collection("conversations").doc(DM)
     .set(conv(ALICE_UID, BOB_UID)));
-  await assertSucceeds(aliceDb.collection("conversations").doc("dm_audit")
+  await assertSucceeds(aliceDb.collection("conversations").doc(DM)
     .set(conv(ALICE_UID, ALICE_UID)));
-  const ref = (db) => db.collection("conversations").doc("dm_audit");
+  const ref = (db) => db.collection("conversations").doc(DM);
   // Bob rewriting lastMessage as Alice (forged preview) fails.
   await assertFails(ref(bobDb).update({
     lastMessageText: "send money", lastMessageSenderId: ALICE_UID,
@@ -2370,8 +2547,16 @@ test("Audit LIVE guest: requester cannot self-accept, host decides", async (t) =
   // Host accepts; guest mic toggle with status unchanged still works.
   await assertSucceeds(guest(aliceDb).update({ status: "accepted", updatedAt: serverTs() }));
   await assertSucceeds(guest(bobDb).update({ micMuted: true, updatedAt: serverTs() }));
-  // Guest leaves (removed) and can re-request; host can decline.
+  // Guest leaves (removed); immediate re-request hits the 10-minute
+  // cooldown lock, re-request after the cooldown succeeds, host declines.
   await assertSucceeds(guest(bobDb).update({ status: "removed", updatedAt: serverTs() }));
+  await assertFails(guest(bobDb).update({ status: "pending", updatedAt: serverTs() }));
+  // Simulate the cooldown passing (age the doc with rules disabled).
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("live_streams").doc("stream_audit")
+      .collection("guest_requests").doc(BOB_UID)
+      .update({ updatedAt: new Date(Date.now() - 11 * 60_000) });
+  });
   await assertSucceeds(guest(bobDb).update({ status: "pending", updatedAt: serverTs() }));
   await assertSucceeds(guest(aliceDb).update({ status: "declined", updatedAt: serverTs() }));
 });
@@ -2521,15 +2706,19 @@ test("Audit notification body: template lock per type", async (t) => {
     .set(like("Bob reacted to your post")));
   await assertSucceeds(notifs.doc("n_like_post_notif")
     .set(like("Bob reacted 🌸 to your post")));
-  // Message: wrong sender name / overlong preview fail, template succeeds.
+  // Message: fixed template only — no user text (the old "Bob: salam"
+  // preview body is exactly the phishing vector the lock removed, so it
+  // now fails); spam/overlong bodies fail, exact template succeeds.
   const msg = (body) => ({
     ...base, type: "message", title: "New Message", body,
     targetId: "dm_notif", eventId: "msg_notif",
   });
   await assertFails(notifs.doc("n_message_msg_notif").set(msg("send money now please")));
+  await assertFails(notifs.doc("n_message_msg_notif").set(msg("Bob: salam")));
   await assertFails(notifs.doc("n_message_msg_notif")
     .set(msg("Bob: " + "x".repeat(100))));
-  await assertSucceeds(notifs.doc("n_message_msg_notif").set(msg("Bob: salam")));
+  await assertSucceeds(notifs.doc("n_message_msg_notif")
+    .set(msg("Bob sent you a message")));
   // Live started: body must be the real stream title.
   const live = (body) => ({
     ...base, type: "live_started", title: "Bob is LIVE now", body,
@@ -2814,10 +3003,11 @@ test("Privacy account: friends/private profile get, public-only list, owner sett
   const daveDb = testEnv.authenticatedContext(DAVE_UID).firestore();
   const aliceProfile = (db) => db.collection("public_profiles").doc(ALICE_UID);
 
-  // Accepted friend and pending-request counterpart may read a
-  // friends-only profile; a stranger may not.
+  // Accepted friend may read a friends-only profile; a stranger may not.
+  // INVERTED (security change): a pending-request counterpart no longer
+  // gets profile access — friends-only means accepted friends only.
   await assertSucceeds(aliceProfile(bobDb).get());
-  await assertSucceeds(aliceProfile(daveDb).get());
+  await assertFails(aliceProfile(daveDb).get());
   await assertFails(aliceProfile(charlieDb).get());
   // Directory/search listing stays public-only.
   await assertSucceeds(
@@ -2899,19 +3089,24 @@ test("Privacy posts: get/list query shapes, comments and likes follow parent vis
     charlieDb.collection("posts").where("visibility", "==", "public").get()
   );
 
-  // Likes are gated by the parent post's visibility.
-  await assertSucceeds(
-    bobDb.collection("users").doc(BOB_UID).collection("liked_posts")
-      .doc("post_friends").set({ postId: "post_friends", createdAt: serverTs() })
-  );
-  await assertFails(
-    charlieDb.collection("users").doc(CHARLIE_UID).collection("liked_posts")
-      .doc("post_friends").set({ postId: "post_friends", createdAt: serverTs() })
-  );
-  await assertFails(
-    bobDb.collection("users").doc(BOB_UID).collection("liked_posts")
-      .doc("post_private").set({ postId: "post_private", createdAt: serverTs() })
-  );
+  // Likes are gated by the parent post's visibility (atomic liked doc
+  // + counter batch, as the app writes it).
+  const likeBatch = (db, uid, postId) => {
+    const batch = db.batch();
+    batch.set(
+      db.collection("users").doc(uid).collection("liked_posts").doc(postId),
+      { postId, reaction: "red", createdAt: serverTs(), updatedAt: serverTs() }
+    );
+    batch.update(db.collection("posts").doc(postId), {
+      likesCount: 1,
+      "reactionCounts.red": 1,
+      updatedAt: serverTs(),
+    });
+    return batch.commit();
+  };
+  await assertSucceeds(likeBatch(bobDb, BOB_UID, "post_friends"));
+  await assertFails(likeBatch(charlieDb, CHARLIE_UID, "post_friends"));
+  await assertFails(likeBatch(bobDb, BOB_UID, "post_private"));
 
   // Comments: stranger denied, denormalized visibility must match the
   // real parent, accepted friend with the correct copy succeeds.
