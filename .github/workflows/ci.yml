@@ -3,16 +3,46 @@ on: [push, pull_request]
 jobs:
   android:
     runs-on: ubuntu-latest
+    env:
+      # Public Worker base URL only (no secret). Without this the APK would
+      # have no TURN/AI/upload/feedback/LIVE backend configured.
+      TURN_CREDENTIALS_ENDPOINT: https://tj-chatt-turn-service.vikitj4.workers.dev
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '21' }
-      - name: Dummy google-services.json for CI
+      - name: google-services.json (real from secret, else dummy for CI)
+        env:
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: |
           mkdir -p app
-          cat > app/google-services.json <<'JSON'
+          if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 -d > app/google-services.json
+            echo "Real google-services.json restored from GitHub secret."
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON_B64 secret is not set, using dummy Firebase config. The APK will install and show the UI, but Google sign-in/Firebase will not work in it. Set the secret (base64 of the real app/google-services.json from AI Studio) to make the downloadable APK fully working."
+            cat > app/google-services.json <<'JSON'
           {"project_info":{"project_number":"000000000000","project_id":"tj-chatt-ci","storage_bucket":"tj-chatt-ci.appspot.com"},"client":[{"client_info":{"mobilesdk_app_id":"1:000000000000:android:0000000000000000000000","android_client_info":{"package_name":"com.torjanan.tjchatt"}},"oauth_client":[{"client_id":"000000000000-ci.apps.googleusercontent.com","client_type":3}],"api_key":[{"current_key":"ci-dummy"}],"services":{"appinvite_service":{"other_platform_oauth_client":[]}}}],"configuration_version":"1"}
           JSON
+          fi
+      # Keep one stable debug signing key across runs (cached, never committed)
+      # so a newer GitHub APK can install over the previous GitHub APK.
+      # It is a debug key only; the release/upload key is never used in CI.
+      - name: Restore cached debug keystore
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: tj-chatt-debug-keystore-v1
+      - name: Create debug keystore if missing
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android -keypass android \
+              -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - name: Unit tests and lint
         run: |
           set +e
@@ -32,6 +62,16 @@ jobs:
             echo "::error::$msg"
           fi
           exit "$code"
+      - name: Build debug APK
+        run: ./gradlew assembleDebug --console=plain
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TJ-CHATT-APK
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
   backend:
     runs-on: ubuntu-latest
     steps:
