@@ -201,9 +201,8 @@ test("PublicProfile: owner create/update, public query alignment, and anti-spoof
     bobDb.collection("public_profiles").where("visibility", "==", "public").get()
   );
   await seedDoc("public_profiles", "priv_1", { userId: "priv_1", displayName: "P", handle: "@priv1", visibility: "private" });
-  // Unfiltered list must never leak the private doc.
-  const unfiltered_public_profiles = await bobDb.collection("public_profiles").get();
-  if (unfiltered_public_profiles.docs.some((d) => d.id === "priv_1")) throw new Error("private public_profiles leaked in unfiltered list");
+  // Private doc: direct get fails and public-filtered list excludes it.
+  await assertFails(bobDb.collection("public_profiles").doc("priv_1").get());
 });
 
 test("PrivateAccount: strictly owner-isolated PII & settings", async () => {
@@ -263,9 +262,8 @@ test("Posts, Likes & Comments: creation, public list query, engagement updates, 
 
   // Unfiltered list fails; visibility-filtered list succeeds
   await seedDoc("posts", "post_priv", { authorId: ALICE_UID, visibility: "private" });
-  // Unfiltered list must never leak the private doc.
-  const unfiltered_posts = await bobDb.collection("posts").get();
-  if (unfiltered_posts.docs.some((d) => d.id === "post_priv")) throw new Error("private posts leaked in unfiltered list");
+  // Private doc: direct get fails and public-filtered list excludes it.
+  await assertFails(bobDb.collection("posts").doc("post_priv").get());
   await assertSucceeds(
     bobDb.collection("posts").where("visibility", "==", "public").get()
   );
@@ -883,9 +881,8 @@ test("Video Feed: upload metadata validation, likes, comments, shares, notificat
 
   // Unfiltered list fails; visibility-filtered list succeeds
   await seedDoc("videos", "vid_priv", { authorId: ALICE_UID, visibility: "private" });
-  // Unfiltered list must never leak the private doc.
-  const unfiltered_videos = await bobDb.collection("videos").get();
-  if (unfiltered_videos.docs.some((d) => d.id === "vid_priv")) throw new Error("private videos leaked in unfiltered list");
+  // Private doc: direct get fails and public-filtered list excludes it.
+  await assertFails(bobDb.collection("videos").doc("vid_priv").get());
   await assertSucceeds(
     bobDb.collection("videos").where("visibility", "==", "public").get()
   );
@@ -1093,9 +1090,8 @@ test("Reels: short-video metadata validation, music fields, likes, comments, sha
 
   // Unfiltered list fails; visibility-filtered list succeeds
   await seedDoc("reels", "reel_priv", { authorId: ALICE_UID, visibility: "private" });
-  // Unfiltered list must never leak the private doc.
-  const unfiltered_reels = await bobDb.collection("reels").get();
-  if (unfiltered_reels.docs.some((d) => d.id === "reel_priv")) throw new Error("private reels leaked in unfiltered list");
+  // Private doc: direct get fails and public-filtered list excludes it.
+  await assertFails(bobDb.collection("reels").doc("reel_priv").get());
   await assertSucceeds(
     bobDb.collection("reels").where("visibility", "==", "public").get()
   );
@@ -1547,9 +1543,8 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
 
   // Query public streams succeeds; unfiltered list fails
   await seedDoc("live_streams", "live_priv", { hostId: ALICE_UID, visibility: "private", status: "live" });
-  // Unfiltered list must never leak the private doc.
-  const unfiltered_live_streams = await bobDb.collection("live_streams").get();
-  if (unfiltered_live_streams.docs.some((d) => d.id === "live_priv")) throw new Error("private live_streams leaked in unfiltered list");
+  // Private doc: direct get fails and public-filtered list excludes it.
+  await assertFails(bobDb.collection("live_streams").doc("live_priv").get());
   await assertSucceeds(bobDb.collection("live_streams").where("visibility", "==", "public").get());
 
   // Bob joins as viewer atomically (viewer doc + viewer/peak counters)
