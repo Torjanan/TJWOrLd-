@@ -1125,13 +1125,22 @@ fun ChatDetailScreen(
         }
     }
 
+    // Typing write sirf state badalne par: har harf par Firestore write
+    // free quota kha jata tha (100 harf = ~100 writes). True aik dafa,
+    // phir 2.5s khamoshi par false.
+    var typingSent by remember(conversation?.id) { mutableStateOf(false) }
     LaunchedEffect(messageInput, conversation?.id) {
         if (conversation == null || conversation.participantUids.size <= 1) return@LaunchedEffect
         if (messageInput.isNotBlank()) {
-            onTypingChanged(true)
+            if (!typingSent) {
+                typingSent = true
+                onTypingChanged(true)
+            }
             delay(2500L)
+            typingSent = false
             onTypingChanged(false)
-        } else {
+        } else if (typingSent) {
+            typingSent = false
             onTypingChanged(false)
         }
     }

@@ -311,9 +311,13 @@ object DocumentParserHelper {
         predicate: (String) -> Boolean
     ): Map<String, ByteArray> {
         val result = LinkedHashMap<String, ByteArray>()
+        // Zip-bomb lock: entries ki tadaad aur kul khula size dono cap,
+        // warna 50 slides x 6MB memory phula kar crash kar sakta tha.
+        var totalUnzipped = 0L
         ZipInputStream(ByteArrayInputStream(rawBytes)).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
+                if (result.size >= 100 || totalUnzipped > 30L * 1024L * 1024L) break
                 if (!entry.isDirectory && predicate(entry.name)) {
                     val out = ByteArrayOutputStream()
                     val buf = ByteArray(4096)
@@ -322,7 +326,9 @@ object DocumentParserHelper {
                         val r = zis.read(buf)
                         if (r <= 0) break
                         entryBytes += r
+                        totalUnzipped += r
                         if (entryBytes > 6L * 1024L * 1024L) break
+                        if (totalUnzipped > 30L * 1024L * 1024L) break
                         out.write(buf, 0, r)
                     }
                     result[entry.name] = out.toByteArray()
