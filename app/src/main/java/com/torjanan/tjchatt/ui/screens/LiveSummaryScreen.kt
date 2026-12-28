@@ -61,6 +61,7 @@ import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.NeonCyan
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.core.LocalAppStrings
 
 @Composable
 fun LiveSummaryScreen(
@@ -71,6 +72,7 @@ fun LiveSummaryScreen(
     onShareReplayToFeed: (LiveStream, PublicProfile, String, (String) -> Unit) -> Unit,
     onDone: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     BackHandler { onDone() }
 
@@ -283,7 +285,7 @@ fun LiveSummaryScreen(
                                 .height(50.dp)
                                 .testTag("live_summary_done_button")
                         ) {
-                            Text("Done", fontWeight = FontWeight.Bold)
+                            Text(strings.done, fontWeight = FontWeight.Bold)
                         }
                     }
                 }

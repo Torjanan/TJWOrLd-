@@ -274,7 +274,7 @@ fun LiveFeedScreen(
                             ) {
                                 Icon(Icons.Default.Sensors, contentDescription = null)
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                Text("Go LIVE Now", fontWeight = FontWeight.Bold)
+                                Text(strings.goLive, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

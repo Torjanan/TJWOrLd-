@@ -117,6 +117,7 @@ import kotlinx.coroutines.delay
 import kotlin.random.Random
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.core.LocalAppStrings
 
 @Composable
 fun LiveRoomScreen(
@@ -158,6 +159,7 @@ fun LiveRoomScreen(
     onAuthorClick: (String) -> Unit = {},
     onExitToFeed: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val stream = (streamState as? UiState.Success)?.data
     val comments = (commentsState as? UiState.Success)?.data.orEmpty()
@@ -998,7 +1000,7 @@ fun LiveRoomScreen(
                             },
                             dismissButton = {
                                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { selectedCommentForHostAction = null }) {
-                                    Text("Cancel")
+                                    Text(strings.cancel)
                                 }
                             }
                         )

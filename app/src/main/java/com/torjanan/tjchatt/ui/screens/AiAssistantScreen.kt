@@ -106,6 +106,7 @@ import com.torjanan.tjchatt.ui.viewmodel.LiveAiUiState
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.core.LocalAppStrings
 
 /**
  * TJ AI — ONE chat section, WhatsApp Meta AI style. Everything happens in
@@ -140,6 +141,7 @@ fun AiAssistantScreen(
     openFeedbackInbox: Boolean = false,
     onFeedbackInboxConsumed: () -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.isDark
     var input by rememberSaveable { mutableStateOf("") }
@@ -595,6 +597,7 @@ private fun AiChatBubble(
     isDark: Boolean,
     uiState: AiUiState
 ) {
+    val strings = LocalAppStrings.current
     val bubbleShape = if (msg.fromUser) {
         RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 22.dp, bottomEnd = 6.dp)
     } else {
@@ -725,7 +728,7 @@ private fun AiChatBubble(
                                 onClick = {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                     cm?.setPrimaryClip(ClipData.newPlainText("TJ AI", msg.text))
-                                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, strings.copied, Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(50),
                                 color = RoyalPurple.copy(alpha = 0.12f)
@@ -907,7 +910,7 @@ internal fun AiErrorBanner(
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                            Text("Retry", style = MaterialTheme.typography.labelSmall)
+                            Text(strings.retry, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
