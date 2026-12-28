@@ -394,7 +394,7 @@ fun SettingsScreen(
             }
 
             item {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 TjGlassButton(tone = TjGlassTone.DANGER,
                     onClick = { showLogoutConfirm = true },
                     shape = RoundedCornerShape(50),
@@ -404,7 +404,7 @@ fun SettingsScreen(
                         .testTag("logout_button")
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = strings.logout)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(strings.logout, style = MaterialTheme.typography.titleSmall)
                 }
             }
@@ -457,7 +457,7 @@ fun SettingsScreen(
                                     showLanguageDialog = false
                                 }
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(lang)
                         }
                     }
@@ -514,7 +514,7 @@ fun SettingsScreen(
                         onVisibilityChange = onAccountVisibilityChange,
                         label = "Account privacy"
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         "Ye setting tumhari profile aur nayi post / photo / video / reel / story / LIVE ka default hai. " +
                             "Purani content ki privacy is se nahi badlegi. Private account search mein nahi ayega aur nayi friend request bhi nahi le sakega. " +
@@ -725,7 +725,7 @@ private fun SettingsActionRow(
                 modifier = Modifier.size(TjPremiumTokens.IconMd)
             )
         }
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
@@ -771,7 +771,7 @@ private fun SettingsToggleRow(
                 modifier = Modifier.size(TjPremiumTokens.IconMd)
             )
         }
-        Spacer(modifier = Modifier.width(14.dp))
+        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
         Column(modifier = Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(

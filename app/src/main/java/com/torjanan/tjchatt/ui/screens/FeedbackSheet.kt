@@ -159,7 +159,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     tint = VioletNeon,
                     modifier = Modifier.size(TjPremiumTokens.IconLg)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 Column {
                     Text(
                         text = "Feedback Assistant",
@@ -174,7 +174,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(FeedbackLogic.CATEGORIES) { cat ->
@@ -203,7 +203,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
             OutlinedTextField(
                 value = text,
@@ -234,7 +234,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
             }
 
             statusMessage?.let { message ->
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
@@ -243,7 +243,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TjGlassButton(
@@ -284,7 +284,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         contentDescription = null,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text("Feedback Bhejo", fontWeight = FontWeight.Bold)
                 }
                 TjGlassButton(
@@ -313,13 +313,13 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         contentDescription = null,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text("Email")
                 }
             }
 
             if (isAdmin) {
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -338,7 +338,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 adminError?.let { error ->
                     Text(
                         text = error,
@@ -346,7 +346,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         color = VioletNeon,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 }
                 if (!adminLoading && adminItems.isEmpty()) {
                     Text(
@@ -386,7 +386,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     if (item.status == "new") {
                                         TjGlassButton(

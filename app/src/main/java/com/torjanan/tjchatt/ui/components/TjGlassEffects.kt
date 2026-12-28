@@ -215,19 +215,19 @@ fun ShimmerFeedSkeletonList(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ShimmerBox(brush, Modifier.size(44.dp), CircleShape)
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             ShimmerBox(brush, Modifier.width(140.dp).height(13.dp))
                             ShimmerBox(brush, Modifier.width(92.dp).height(10.dp))
                         }
                     }
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     ShimmerBox(brush, Modifier.fillMaxWidth(0.92f).height(12.dp))
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     ShimmerBox(brush, Modifier.fillMaxWidth(0.68f).height(12.dp))
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     ShimmerBox(brush, Modifier.fillMaxWidth().height(168.dp), RoundedCornerShape(TjPremiumTokens.RadiusMd))
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ShimmerBox(brush, Modifier.width(74.dp).height(30.dp), RoundedCornerShape(50))
                         ShimmerBox(brush, Modifier.width(74.dp).height(30.dp), RoundedCornerShape(50))
@@ -270,7 +270,7 @@ fun ShimmerCompactList(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ShimmerBox(brush, Modifier.size(48.dp), CircleShape)
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(7.dp)

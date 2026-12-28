@@ -124,7 +124,7 @@ fun LiveFeedScreen(
                         tint = LocalContentColor.current
                     )
                 }
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                 Surface(
                     onClick = onGoLive,
                     shape = RoundedCornerShape(50),
@@ -143,7 +143,7 @@ fun LiveFeedScreen(
                             tint = Color.White,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = strings.goLive,
                             style = MaterialTheme.typography.labelLarge,
@@ -217,13 +217,13 @@ fun LiveFeedScreen(
                                 tint = LiveCrimson,
                                 modifier = Modifier.size(44.dp)
                             )
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = "Unable to load LIVE rooms",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = liveStreamsState.message,
                                 style = MaterialTheme.typography.bodySmall,
@@ -264,7 +264,7 @@ fun LiveFeedScreen(
                                 title = if (selectedCategory == "Following") "No followed creators LIVE" else "No LIVE rooms right now",
                                 description = "Start a LIVE room with real host video, co-host slots, roses, gifts and live chat."
                             )
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
                             TjGlassButton(tone = TjGlassTone.DANGER,
                                 onClick = onGoLive,
                                 shape = RoundedCornerShape(50),
@@ -273,7 +273,7 @@ fun LiveFeedScreen(
                                     .testTag("empty_go_live_button")
                             ) {
                                 Icon(Icons.Default.Sensors, contentDescription = null)
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text("Go LIVE Now", fontWeight = FontWeight.Bold)
                             }
                         }
@@ -326,7 +326,7 @@ fun LiveFeedScreen(
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = "Recent LIVE Summaries",
                                         style = MaterialTheme.typography.titleMedium,
@@ -431,7 +431,7 @@ private fun FeaturedLiveCard(
                                 tint = Color.White,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                             Text(
                                 text = LiveModerationUtils.formatCompactCount(stream.viewerCount),
                                 style = MaterialTheme.typography.labelSmall,
@@ -473,7 +473,7 @@ private fun FeaturedLiveCard(
                         size = TjPremiumTokens.AvatarMd
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stream.title,
@@ -508,7 +508,7 @@ private fun FeaturedLiveCard(
                             tint = Color.White,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(2.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                         Text(
                             text = "Watch",
                             style = MaterialTheme.typography.labelMedium,
@@ -583,7 +583,7 @@ private fun LiveGridCard(
                             tint = Color.White,
                             modifier = Modifier.size(11.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                         Text(
                             text = LiveModerationUtils.formatCompactCount(stream.viewerCount),
                             style = MaterialTheme.typography.labelSmall,
@@ -608,7 +608,7 @@ private fun LiveGridCard(
                         avatarUrl = stream.hostAvatarUrl,
                         size = TjPremiumTokens.AvatarSm
                     )
-                    Spacer(modifier = Modifier.width(7.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = stream.hostName,
                         style = MaterialTheme.typography.labelMedium,
@@ -618,7 +618,7 @@ private fun LiveGridCard(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
                     text = stream.title,
                     style = MaterialTheme.typography.bodyMedium,
@@ -662,7 +662,7 @@ private fun LiveReplaySummaryRow(
                     size = TjPremiumTokens.AvatarMd
                 )
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stream.title,

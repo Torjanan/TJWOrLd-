@@ -139,7 +139,7 @@ fun NotificationsScreen(
                             tint = CoralWarm,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                         Text("Mark all read", color = LocalContentColor.current)
                     }
                 }
@@ -276,7 +276,7 @@ fun NotificationsScreen(
                                                     )
                                                 }
                                             }
-                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                                             Column(modifier = Modifier.weight(1f)) {
                                                 if (notif.senderName.isNotBlank() &&
                                                     notif.senderId.isNotBlank()

@@ -252,7 +252,7 @@ internal fun AiLiveWorkspace(
                                         }
                                     )
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = when (liveState) {
                                     is LiveAiUiState.Active -> if (liveState.isAiSpeaking) "LIVE • AI Speaking" else "LIVE • Listening"
@@ -274,7 +274,7 @@ internal fun AiLiveWorkspace(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
                 // Glowing Live Audio Orb
                 Box(
@@ -341,7 +341,7 @@ internal fun AiLiveWorkspace(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
 
                 Text(
                     text = if (liveActive) {
@@ -353,7 +353,7 @@ internal fun AiLiveWorkspace(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
 
                 // Voice Picker Pills (locked cleanly while active)
                 LazyRow(
@@ -382,7 +382,7 @@ internal fun AiLiveWorkspace(
                                     tint = if (isChosen) Color.White else SkyCyan,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                 Text(
                                     text = preset.label,
                                     style = MaterialTheme.typography.labelMedium,
@@ -394,7 +394,7 @@ internal fun AiLiveWorkspace(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
                 TjGlassButton(tone = TjGlassTone.SUCCESS,
                     onClick = {
@@ -425,7 +425,7 @@ internal fun AiLiveWorkspace(
                         tint = LocalContentColor.current,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = when {
                             liveActive -> "End Live Voice"
@@ -460,7 +460,7 @@ internal fun AiLiveWorkspace(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                             Text(
                                 text = "• Real-time low-latency Gemini Live audio conversation\n• Hands-free interruptions anytime while TJ AI speaks\n• Live input & response transcription captured right here",
                                 style = MaterialTheme.typography.bodySmall,
@@ -543,7 +543,7 @@ private fun LiveTranscriptBubble(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
                     text = text,
                     style = MaterialTheme.typography.bodyMedium,

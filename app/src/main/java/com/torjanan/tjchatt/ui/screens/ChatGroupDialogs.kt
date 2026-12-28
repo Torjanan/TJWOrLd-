@@ -197,7 +197,7 @@ internal fun CreateGroupDialog(
         Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text(strings.createGroup, style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -205,7 +205,7 @@ internal fun CreateGroupDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text("Select Members (zyada se zyada 5, aap samait total 6)", style = MaterialTheme.typography.labelLarge)
                 if (otherUsers.isEmpty()) {
                     Text(
@@ -242,13 +242,13 @@ internal fun CreateGroupDialog(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.cancel) }
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = { onCreate(title, selectedUids.toList()) },
                         enabled = title.isNotBlank()
@@ -284,13 +284,13 @@ internal fun GroupInfoDialog(
         Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text(conversation.title.ifBlank { "Group Chat" }, style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
                     "Members (${conversation.participantUids.size}) — tap a name to see profile",
                     style = MaterialTheme.typography.labelLarge,
                     color = EmeraldPrimary
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 LazyColumn(modifier = Modifier.height(140.dp)) {
                     itemsIndexed(conversation.participantUids.distinct(), key = { _, uid -> "${uid.ifBlank { "uid" }}" }) { _, uid ->
                         val p = profileById[uid]
@@ -316,7 +316,7 @@ internal fun GroupInfoDialog(
                                 avatarBase64 = p?.avatarBase64.orEmpty(),
                                 size = TjPremiumTokens.AvatarSm
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = name,
                                 style = MaterialTheme.typography.bodyMedium
@@ -325,7 +325,7 @@ internal fun GroupInfoDialog(
                     }
                 }
                 if (candidates.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         "Add Members (group full: ${conversation.participantUids.size}/6)",
                         style = MaterialTheme.typography.labelLarge
@@ -362,7 +362,7 @@ internal fun GroupInfoDialog(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 TjGlassButton(
                     tone = TjGlassTone.DANGER,
                     onClick = { showLeaveConfirm = true },
@@ -376,17 +376,17 @@ internal fun GroupInfoDialog(
                         tint = CallDeclineRed,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text("Leave group", color = CallDeclineRed)
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.close) }
                     if (selectedNew.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = { onAddMembers(selectedNew.toList()) }
                         ) {

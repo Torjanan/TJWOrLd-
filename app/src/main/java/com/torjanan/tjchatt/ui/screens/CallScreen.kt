@@ -546,7 +546,7 @@ fun ActiveCallScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = if (mediaStatus.phase == CallMediaPhase.FAILED) Color(0xFFFF8A80) else EmeraldNeon
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
                     text = partnerName,
                     style = MaterialTheme.typography.displaySmall,
@@ -560,7 +560,7 @@ fun ActiveCallScreen(
                     iceResolution != null -> iceResolution?.statusNote ?: "Resolving network..."
                     else -> "Resolving network..."
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Surface(
                     color = Color.White.copy(alpha = 0.14f),
                     shape = RoundedCornerShape(50)
@@ -574,7 +574,7 @@ fun ActiveCallScreen(
                 }
 
                 if (isScreenSharing) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Surface(
                         color = EmeraldNeon.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(50),
@@ -590,13 +590,13 @@ fun ActiveCallScreen(
                                 tint = EmeraldNeon,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = "Sharing your screen",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = Color.White
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = "Stop",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
@@ -610,7 +610,7 @@ fun ActiveCallScreen(
                         }
                     }
                 } else if (isRemoteScreenSharing && showRemoteVideo) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Surface(
                         color = Color.Black.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(50)
@@ -625,7 +625,7 @@ fun ActiveCallScreen(
                                 tint = EmeraldNeon,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = "$partnerName is sharing screen",
                                 style = MaterialTheme.typography.labelSmall,
@@ -636,7 +636,7 @@ fun ActiveCallScreen(
                 }
 
                 screenShareError?.let { shareErr ->
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.24f),
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
@@ -660,7 +660,7 @@ fun ActiveCallScreen(
                         isCaller && call.answerSdp.isBlank() -> "Waiting for answer SDP..."
                         else -> "ICE candidates: ${remoteIceCandidates.size} • ${if (mediaStatus.hasTurnServer) "TURN active" else "P2P STUN"}"
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = diagText,
                         style = MaterialTheme.typography.labelSmall,
@@ -675,7 +675,7 @@ fun ActiveCallScreen(
                     !hasCameraPermission &&
                     (isCaller || call.status == "accepted")
                 ) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.SUCCESS,
                         onClick = {
                             permissionLauncher.launch(
@@ -687,11 +687,11 @@ fun ActiveCallScreen(
                             .testTag("grant_camera_permission_button")
                     ) {
                         Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text("Enable Camera", style = MaterialTheme.typography.labelMedium)
                     }
                 } else if (localCameraSlow && !hasLocalVideo) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = {
                             localCameraSlow = false
@@ -702,13 +702,13 @@ fun ActiveCallScreen(
                             .testTag("retry_camera_button")
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text("Retry Camera", style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
                 mediaStatus.errorMessage?.let { errMsg ->
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.24f),
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
@@ -725,7 +725,7 @@ fun ActiveCallScreen(
                                     tint = Color(0xFFFFB4AB),
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(
                                     text = errMsg,
                                     color = Color.White,
@@ -734,7 +734,7 @@ fun ActiveCallScreen(
                                 )
                             }
                             if (!hasAudioPermission || (call.callType == "video" && !hasCameraPermission)) {
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 TjGlassButton(tone = TjGlassTone.SUCCESS,
                                     onClick = {
                                         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
@@ -750,7 +750,7 @@ fun ActiveCallScreen(
                                     Text("Grant Permission", style = MaterialTheme.typography.labelMedium)
                                 }
                             } else if (call.status == "accepted") {
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 TjGlassButton(tone = TjGlassTone.SUCCESS,
                                     onClick = { rtcManager.triggerManualReconnect() },
                                     modifier = Modifier
@@ -758,7 +758,7 @@ fun ActiveCallScreen(
                                         .testTag("retry_call_connection_button")
                                 ) {
                                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text("Retry Connection", style = MaterialTheme.typography.labelMedium)
                                 }
                             }
@@ -767,7 +767,7 @@ fun ActiveCallScreen(
                 }
 
                 if (!showRemoteVideo) {
-                    Spacer(modifier = Modifier.height(28.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXl))
                     Box(
                         modifier = Modifier
                             .size(136.dp)
@@ -870,7 +870,7 @@ fun ActiveCallScreen(
                                             tint = if (selected) EmeraldDeep else Color.White,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = chipLabel,
                                             style = MaterialTheme.typography.labelSmall.copy(
@@ -962,7 +962,7 @@ fun ActiveCallScreen(
                             onClick = { audioRouter.cycleRoute() }
                         )
                     }
-                    Spacer(modifier = Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
                     IconButton(
                         enabled = !actionSubmitted,
                         onClick = {
@@ -1068,7 +1068,7 @@ private fun CallToggleCircle(
                 )
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
@@ -1167,7 +1167,7 @@ fun CallsHubScreen(
                                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = alert.title.ifBlank { "Call Alert" },
@@ -1257,7 +1257,7 @@ fun CallsHubScreen(
                                 isOnline = user.isReallyOnline(),
                                 showVerifiedBadge = user.verifiedBadge
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = user.displayName,
@@ -1292,7 +1292,7 @@ fun CallsHubScreen(
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Surface(
                                 shape = CircleShape,
                                 color = CallAcceptGreen.copy(alpha = 0.16f)

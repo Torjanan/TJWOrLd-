@@ -1086,13 +1086,13 @@ private fun AuthenticatedTjShell(
                             .width(150.dp)
                             .height(248.dp)
                     )
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text(
                         text = "TJ CHATT",
                         fontWeight = FontWeight.Bold,
                         color = RoseDeep
                     )
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
                     CircularProgressIndicator(color = RosePrimary)
                 }
             }
@@ -2677,7 +2677,7 @@ private fun CreateUniverseBottomSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
 
             CreateHubActionTile(
                 title = "Go LIVE Broadcast",
@@ -2771,7 +2771,7 @@ private fun CreateHubActionTile(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -2888,7 +2888,7 @@ private fun FloatingDockNavItem(
             activeLiveCount = activeLiveCount,
             tint = activeTint
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

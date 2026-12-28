@@ -109,7 +109,7 @@ fun LiveSummaryScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(streamState.message, textAlign = TextAlign.Center)
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     TjGlassButton(tone = TjGlassTone.PRIMARY, onClick = onDone) { Text("Back to LIVE") }
                 }
             }
@@ -120,7 +120,7 @@ fun LiveSummaryScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text("Broadcast summary unavailable.")
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                         TjGlassButton(tone = TjGlassTone.PRIMARY, onClick = onDone) { Text("Back to LIVE") }
                     }
                 } else {
@@ -138,7 +138,7 @@ fun LiveSummaryScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                         UserAvatar(
                             displayName = stream.hostName,
                             avatarUrl = stream.hostAvatarUrl,
@@ -243,7 +243,7 @@ fun LiveSummaryScreen(
                                                 imageVector = if (alreadySaved) Icons.Default.CheckCircle else Icons.Default.AutoAwesome,
                                                 contentDescription = null
                                             )
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                             Text(
                                                 text = if (alreadySaved) "Replay Shared to Feed" else "Save & Share Replay to Feed",
                                                 fontWeight = FontWeight.Bold
@@ -270,7 +270,7 @@ fun LiveSummaryScreen(
                             modifier = Modifier.fillMaxWidth().height(50.dp)
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text("Share Summary Externally", fontWeight = FontWeight.SemiBold)
                         }
                         }
@@ -305,7 +305,7 @@ private fun SummaryStatTile(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconLg))
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
         Text(
             text = value,
             style = MaterialTheme.typography.titleLarge,

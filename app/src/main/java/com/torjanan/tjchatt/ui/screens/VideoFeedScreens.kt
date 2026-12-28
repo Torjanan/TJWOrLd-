@@ -206,7 +206,7 @@ fun VideoFeedCard(
                         size = TjPremiumTokens.AvatarMd,
                         isOnline = isOnline
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Column {
                         Text(
                             text = resolvedName,
@@ -303,7 +303,7 @@ fun VideoFeedCard(
             }
 
             if (video.caption.isNotBlank()) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
                     text = video.caption,
                     style = MaterialTheme.typography.titleMedium,
@@ -313,7 +313,7 @@ fun VideoFeedCard(
             }
 
             if (video.description.isNotBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 val isLong = video.description.length > 110
                 Text(
                     text = video.description,
@@ -337,7 +337,7 @@ fun VideoFeedCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
 
             Box(
                 modifier = Modifier
@@ -483,7 +483,7 @@ fun VideoFeedCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -523,7 +523,7 @@ fun VideoFeedCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = "${video.commentsCount}",
                             style = MaterialTheme.typography.labelLarge,
@@ -551,7 +551,7 @@ fun VideoFeedCard(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = if (video.sharesCount > 0) "${video.sharesCount}" else "Share",
                             style = MaterialTheme.typography.labelLarge,
@@ -720,13 +720,13 @@ fun VideoExoPlayerView(
                     tint = CallDeclineRed,
                     modifier = Modifier.size(32.dp)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
                     text = err,
                     color = Color.White,
                     style = MaterialTheme.typography.bodySmall
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                     onClick = {
                         playbackError = null
@@ -737,7 +737,7 @@ fun VideoExoPlayerView(
                     }
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, tint = EmeraldNeon)
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                     Text("Retry", color = EmeraldNeon)
                 }
             }
@@ -806,7 +806,7 @@ fun FullScreenVideoPlayerDialog(
                         size = TjPremiumTokens.AvatarSm,
                         isOnline = authorProfile?.isReallyOnline() == true
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Column {
                         Text(
                             text = resolvedName,
@@ -850,7 +850,7 @@ fun FullScreenVideoPlayerDialog(
                     fontWeight = FontWeight.Bold
                 )
                 if (video.description.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                     Text(
                         text = video.description,
                         color = Color.White.copy(alpha = 0.85f),
@@ -859,7 +859,7 @@ fun FullScreenVideoPlayerDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(18.dp)
@@ -893,7 +893,7 @@ fun FullScreenVideoPlayerDialog(
                             tint = Color.White,
                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text("${video.commentsCount}", color = Color.White, style = MaterialTheme.typography.labelLarge)
                     }
                     if (isOwnVideo || video.allowShare) {
@@ -910,7 +910,7 @@ fun FullScreenVideoPlayerDialog(
                             tint = Color.White,
                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = if (video.sharesCount > 0) "${video.sharesCount}" else "Share",
                             color = Color.White,
@@ -978,7 +978,7 @@ fun FullScreenMediaVideoDialog(
                             overflow = TextOverflow.Ellipsis
                         )
                         if (isHd) {
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Surface(
                                 color = EmeraldPrimary,
                                 shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
@@ -1020,7 +1020,7 @@ fun FullScreenMediaVideoDialog(
                         },
                         testTag = "fullscreen_video_download_button"
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 }
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
@@ -1160,7 +1160,7 @@ fun UploadVideoDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
 
                 // Gallery video selector button
                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
@@ -1175,21 +1175,21 @@ fun UploadVideoDialog(
                         .testTag("pick_gallery_video_button")
                 ) {
                     Icon(Icons.Filled.VideoLibrary, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         if (selectedVideoUri == null) "Select Video from Gallery" else "Change Selected Video"
                     )
                 }
 
                 if (isInspecting) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(TjPremiumTokens.IconSm),
                             strokeWidth = 2.dp,
                             color = EmeraldPrimary
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = "Inspecting video & extracting thumbnail...",
                             style = MaterialTheme.typography.bodySmall
@@ -1198,7 +1198,7 @@ fun UploadVideoDialog(
                 }
 
                 inspectError?.let { err ->
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
@@ -1215,7 +1215,7 @@ fun UploadVideoDialog(
 
                 // Thumbnail preview + metadata summary
                 if (selectedVideoUri != null && inspectError == null && !isInspecting) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1272,7 +1272,7 @@ fun UploadVideoDialog(
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (meta.durationMs > 0L) {
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = VideoUtils.formatVideoDuration(meta.durationMs),
                                         color = EmeraldNeon,
@@ -1284,7 +1284,7 @@ fun UploadVideoDialog(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1301,7 +1301,7 @@ fun UploadVideoDialog(
                                 .testTag("pick_video_thumbnail_button")
                         ) {
                             Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(if (customThumbnailUri == null) "Custom Thumbnail" else "Change Thumbnail")
                         }
                         if (customThumbnailUri != null) {
@@ -1314,7 +1314,7 @@ fun UploadVideoDialog(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     HdQualityToggleChip(
                         hdEnabled = sendInHd,
                         onToggle = { sendInHd = it },
@@ -1327,7 +1327,7 @@ fun UploadVideoDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
 
                 OutlinedTextField(
                     value = caption,
@@ -1342,7 +1342,7 @@ fun UploadVideoDialog(
                         .testTag("video_caption_input")
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
 
                 OutlinedTextField(
                     value = description,
@@ -1364,7 +1364,7 @@ fun UploadVideoDialog(
                     uploadState is VideoUploadState.Uploading ||
                     uploadState is VideoUploadState.Error
                 ) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     TjUploadProgressCard(
                         state = uploadState,
                         title = "Uploading your video",
@@ -1386,14 +1386,14 @@ fun UploadVideoDialog(
                         progressTestTag = "video_upload_progress_bar"
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 PrivacyChoiceSection(
                     visibility = visibility,
                     onVisibilityChange = { visibility = it },
                     allowShare = allowShare,
                     onAllowShareChange = { allowShare = it }
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1411,7 +1411,7 @@ fun UploadVideoDialog(
                         ) {
                             Text("Cancel")
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         val canSubmit = selectedVideoUri != null &&
                             caption.trim().isNotEmpty() &&
                             !isInspecting &&
@@ -1474,7 +1474,7 @@ fun VideoCommentsBottomSheet(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             HorizontalDivider()
 
             Box(
@@ -1530,7 +1530,7 @@ fun VideoCommentsBottomSheet(
                                                 size = TjPremiumTokens.AvatarSm
                                             )
                                         }
-                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
@@ -1540,7 +1540,7 @@ fun VideoCommentsBottomSheet(
                                                         onAuthorClick(cmt.authorId)
                                                     }
                                                 )
-                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                                 Text(
                                                     text = formatRelativeTime(cmt.createdAt),
                                                     style = MaterialTheme.typography.labelSmall,
@@ -1589,7 +1589,7 @@ fun VideoCommentsBottomSheet(
                         .weight(1f)
                         .testTag("video_comment_input")
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 TjGlassIconButton(
                     onClick = {
                         val textToSend = commentText.trim()
@@ -1641,7 +1641,7 @@ fun ShareVideoDialog(
         Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("Share Video", style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
                     Text("🔒 Yeh video share nahi ho sakti — owner ne privacy lock lagaya hai.")
                 }
@@ -1666,14 +1666,14 @@ fun ShareVideoDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = "Share outside app")
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text("Share to Another App")
                 }
 
                 if (canShare && conversations.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text("Send to TJ CHATT", style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     LazyColumn(modifier = Modifier.height(180.dp)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "vconv" }}" }) { _, conv ->
                             val isSelf = conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
@@ -1705,13 +1705,13 @@ fun ShareVideoDialog(
                                         size = TjPremiumTokens.AvatarSm
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(name, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                     onClick = onDismiss,
                     modifier = Modifier.align(Alignment.End)

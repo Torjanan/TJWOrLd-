@@ -618,7 +618,7 @@ fun ReelsScreen(
                             tint = Color.White
                         )
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = "Reels",
                         style = MaterialTheme.typography.titleLarge,
@@ -628,7 +628,7 @@ fun ReelsScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     if (reels.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Surface(
                             color = Color.White.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
@@ -665,7 +665,7 @@ fun ReelsScreen(
                                     tint = if (zoomToFill) YellowHeartGold else EmeraldNeon,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                 Text(
                                     text = if (zoomToFill) "Fill" else "Fit",
                                     style = MaterialTheme.typography.labelMedium,
@@ -697,7 +697,7 @@ fun ReelsScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                             Text("Create", fontWeight = FontWeight.SemiBold)
                         }
                     }
@@ -996,19 +996,19 @@ private fun ReelPagerPage(
                         tint = Color.White,
                         modifier = Modifier.size(34.dp)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = "Unable to play this Reel",
                         style = MaterialTheme.typography.titleSmall,
                         color = Color.White
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = onRetryPlayback,
                         modifier = Modifier.testTag("reel_retry_button_${reel.id}")
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text("Retry")
                     }
                 }
@@ -1319,7 +1319,7 @@ private fun ReelPagerPage(
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 if (isVerified) {
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                     Icon(
                         imageVector = Icons.Filled.Verified,
                         contentDescription = "Verified creator",
@@ -1327,7 +1327,7 @@ private fun ReelPagerPage(
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 Text(
                     text = "$resolvedHandle • ${formatRelativeTime(reel.createdAt)}",
                     style = MaterialTheme.typography.bodySmall,
@@ -1367,7 +1367,7 @@ private fun ReelPagerPage(
                         tint = EmeraldNeon,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = musicLabel,
                         style = MaterialTheme.typography.labelMedium,
@@ -1422,7 +1422,7 @@ private fun ReelRailActionButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
-                modifier = iconModifier.size(27.dp)
+                modifier = iconModifier.size(TjPremiumTokens.IconLg)
             )
         }
         Text(
@@ -1482,13 +1482,13 @@ private fun ReelsEmptyOrErrorState(
                 color = Color.White.copy(alpha = 0.78f)
             )
             if (!actionLabel.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 TjGlassButton(tone = TjGlassTone.PRIMARY,
                     onClick = onAction,
                     modifier = Modifier.testTag("empty_create_reel_button")
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(actionLabel)
                 }
             }
@@ -1556,7 +1556,7 @@ private fun ReelCommentsBottomSheet(
                     Icon(Icons.Filled.Close, contentDescription = "Close comments")
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             HorizontalDivider()
 
             Box(
@@ -1613,7 +1613,7 @@ private fun ReelCommentsBottomSheet(
                                                 size = TjPremiumTokens.AvatarSm
                                             )
                                         }
-                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Surface(
                                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -1637,7 +1637,7 @@ private fun ReelCommentsBottomSheet(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
                                                 }
-                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                                                 Text(
                                                     text = cmt.text,
                                                     style = MaterialTheme.typography.bodyMedium
@@ -1684,7 +1684,7 @@ private fun ReelCommentsBottomSheet(
                         .weight(1f)
                         .testTag("reel_comment_input")
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 TjGlassIconButton(
                     onClick = {
                         val trimmed = commentText.trim()
@@ -1751,7 +1751,7 @@ private fun ShareReelDialog(
                         .testTag("share_reel_external_button")
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text("Share Outside TJ CHATT")
                 }
 
@@ -1791,7 +1791,7 @@ private fun ShareReelDialog(
                                         tint = EmeraldPrimary,
                                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -1999,7 +1999,7 @@ private fun UploadReelDialog(
                         .testTag("reel_pick_video_button")
                 ) {
                     Icon(Icons.Filled.VideoLibrary, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(if (selectedVideoUri == null) "Select Video (Gallery / Files)" else "Change Selected Video")
                 }
 
@@ -2018,7 +2018,7 @@ private fun UploadReelDialog(
                             .testTag("reel_pick_cover_button")
                     ) {
                         Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(if (customThumbUri != null) "Change Cover Photo" else "Optional Custom Cover Photo")
                     }
                     if (customThumbUri != null) {
@@ -2152,7 +2152,7 @@ private fun UploadReelDialog(
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) {
                             Text("Cancel")
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
                                 val uri = selectedVideoUri ?: return@TjGlassButton

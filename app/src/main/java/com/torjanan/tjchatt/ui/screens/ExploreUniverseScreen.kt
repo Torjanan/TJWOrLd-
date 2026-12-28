@@ -409,7 +409,7 @@ fun ExploreUniverseScreen(
                                         tint = SkyCyan,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = if (isLiteMode) "2D Eco View" else "3D Interactive • Drag to Orbit",
                                         style = MaterialTheme.typography.labelSmall,
@@ -483,7 +483,7 @@ fun ExploreUniverseScreen(
                                             tint = YellowHeartGold,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = "TJ AI",
                                             style = MaterialTheme.typography.labelSmall,
@@ -534,7 +534,7 @@ fun ExploreUniverseScreen(
                         ) {
                             Icon(Icons.Filled.AutoAwesome, contentDescription = "TJ AI", tint = Color.White)
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Column {
                             Text(
                                 text = "TJ AI se baat karo",
@@ -553,7 +553,7 @@ fun ExploreUniverseScreen(
                 }
 
                 if (onlineFriends.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -577,7 +577,7 @@ fun ExploreUniverseScreen(
                                         size = TjPremiumTokens.AvatarMd,
                                         isOnline = true
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = friend.displayName,
@@ -706,7 +706,7 @@ fun ExploreUniverseScreen(
                                         size = TjPremiumTokens.AvatarLg,
                                         isOnline = profile.isReallyOnline()
                                     )
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = profile.displayName,
                                         style = MaterialTheme.typography.labelLarge,
@@ -767,7 +767,7 @@ fun ExploreUniverseScreen(
                                     ) {
                                         Icon(Icons.Filled.Group, contentDescription = null, tint = Color.White)
                                     }
-                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = group.title.ifBlank { "Community Room" },
@@ -852,7 +852,7 @@ fun ExploreUniverseScreen(
                                 }
                             }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     }
                     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                     trendingPosts.forEach { post ->
@@ -880,7 +880,7 @@ fun ExploreUniverseScreen(
                                     avatarUrl = post.authorAvatarUrl,
                                     size = TjPremiumTokens.AvatarMd
                                 )
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = post.authorName,
@@ -896,7 +896,7 @@ fun ExploreUniverseScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(
                                     text = "🌸 ${post.likesCount}",
                                     style = MaterialTheme.typography.labelMedium,
@@ -1027,7 +1027,7 @@ private fun UniversePortalCard(
                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = portal.title,

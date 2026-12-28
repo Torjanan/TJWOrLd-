@@ -295,7 +295,7 @@ fun AiAssistantScreen(
                                     tint = YellowHeartGold,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
-                                Spacer(modifier = Modifier.width(5.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium,
@@ -353,7 +353,7 @@ fun AiAssistantScreen(
                                         tint = VioletNeon,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
-                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                     Text(
                                         text = attachedDoc.fileName,
                                         style = MaterialTheme.typography.labelMedium,
@@ -363,7 +363,7 @@ fun AiAssistantScreen(
                                     )
                                     IconButton(
                                         onClick = onClearDocument,
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.TouchTarget)
                                     ) {
                                         Icon(
                                             Icons.Filled.Close,
@@ -390,7 +390,7 @@ fun AiAssistantScreen(
                                         tint = VioletNeon,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
-                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                     Text(
                                         text = "Image banao",
                                         style = MaterialTheme.typography.labelMedium,
@@ -398,7 +398,7 @@ fun AiAssistantScreen(
                                     )
                                     IconButton(
                                         onClick = { imageModeNext = false },
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.TouchTarget)
                                     ) {
                                         Icon(
                                             Icons.Filled.Close,
@@ -480,7 +480,7 @@ fun AiAssistantScreen(
                             .weight(1f)
                             .testTag("ai_prompt_input")
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
 
                     TjGlassIconButton(
                         onClick = {
@@ -618,7 +618,7 @@ private fun AiChatBubble(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
         }
         Surface(
             color = when {
@@ -652,7 +652,7 @@ private fun AiChatBubble(
                             tint = Color.White,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Column {
                             Text(
                                 text = msg.text,
@@ -674,7 +674,7 @@ private fun AiChatBubble(
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = (uiState as? AiUiState.Generating)?.statusText ?: "Thinking...",
                             style = MaterialTheme.typography.bodyMedium,
@@ -692,7 +692,7 @@ private fun AiChatBubble(
                                 .height(260.dp)
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     }
                     if (msg.streaming) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -701,7 +701,7 @@ private fun AiChatBubble(
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = msg.text,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -716,7 +716,7 @@ private fun AiChatBubble(
                         )
                     }
                     if (!msg.fromUser && !msg.streaming && msg.id != "welcome" && msg.text.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
@@ -740,7 +740,7 @@ private fun AiChatBubble(
                                         tint = VioletNeon,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                     Text(
                                         text = "Copy",
                                         style = MaterialTheme.typography.labelSmall,
@@ -749,7 +749,7 @@ private fun AiChatBubble(
                                 }
                             }
                             if (!msg.imageUrl.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Surface(
                                     onClick = {
                                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -773,7 +773,7 @@ private fun AiChatBubble(
                                             tint = VioletNeon,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = "Share",
                                             style = MaterialTheme.typography.labelSmall,
@@ -831,7 +831,7 @@ internal fun AiErrorBanner(
             }
 
             if (isAppCheckError && !firebaseProjectId.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
                     text = "Firebase Project: $firebaseProjectId",
                     style = MaterialTheme.typography.labelSmall,
@@ -847,7 +847,7 @@ internal fun AiErrorBanner(
             }
 
             if (!debugTokenUuid.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
                     text = "Device Debug Token: $debugTokenUuid",
                     style = MaterialTheme.typography.labelSmall,
@@ -857,7 +857,7 @@ internal fun AiErrorBanner(
             }
 
             if (isAppCheckError && appCheckDiagnostic != null) {
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
                     text = if (appCheckDiagnostic.tokenVerified) {
                         "App Check Verified (${appCheckDiagnostic.providerName}) — tap Retry."
@@ -870,7 +870,7 @@ internal fun AiErrorBanner(
             }
 
             if (hasRetry || isAppCheckError || !debugTokenUuid.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -886,7 +886,7 @@ internal fun AiErrorBanner(
                             }
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text("Copy Debug Token", style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -896,7 +896,7 @@ internal fun AiErrorBanner(
                             modifier = Modifier.testTag("ai_verify_appcheck_button")
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text("Verify Token", style = MaterialTheme.typography.labelSmall)
                         }
                     }
@@ -906,7 +906,7 @@ internal fun AiErrorBanner(
                             modifier = Modifier.testTag("ai_retry_button")
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text("Retry", style = MaterialTheme.typography.labelSmall)
                         }
                     }

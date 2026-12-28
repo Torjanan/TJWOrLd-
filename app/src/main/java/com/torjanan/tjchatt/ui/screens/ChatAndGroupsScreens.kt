@@ -270,7 +270,7 @@ fun InboxScreen(
                                 tint = CoralWarm,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                             Text("Mark all read", color = LocalContentColor.current)
                         }
                     } else {
@@ -447,7 +447,7 @@ fun InboxScreen(
                                                             )
                                                         }
                                                     }
-                                                    Spacer(modifier = Modifier.width(12.dp))
+                                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                                                     Column(modifier = Modifier.weight(1f)) {
                                                         if (notif.senderName.isNotBlank() &&
                                                             notif.senderId.isNotBlank()
@@ -571,7 +571,7 @@ fun InboxScreen(
                                                         tint = Color.White
                                                     )
                                                 }
-                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
                                                         text = "${strings.headerNotifications} • $unreadNotifCount new",
@@ -639,7 +639,7 @@ fun InboxScreen(
                                                         tint = Color.White
                                                     )
                                                 }
-                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(strings.savedMessages, style = MaterialTheme.typography.titleSmall)
                                                     Text(
@@ -765,7 +765,7 @@ fun InboxScreen(
                                                         }
                                                     }
                                                 }
-                                                Spacer(modifier = Modifier.width(12.dp))
+                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Row(
                                                         modifier = Modifier.fillMaxWidth(),
@@ -814,7 +814,7 @@ fun InboxScreen(
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
                                                     }
-                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                                                     Text(
                                                         text = when {
                                                             otherTyping -> "typing..."
@@ -868,7 +868,7 @@ fun InboxScreen(
             Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("Start New Chat", style = MaterialTheme.typography.titleLarge)
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
                             showNewChatDialog = false
@@ -877,10 +877,10 @@ fun InboxScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Filled.Bookmark, contentDescription = null, tint = EmeraldPrimary)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(strings.savedMessages)
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     if (otherUsers.isEmpty()) {
                         Text(
                             text = "No other users have signed in yet. Sign in on another device with another Google account to chat live!",
@@ -907,7 +907,7 @@ fun InboxScreen(
                                         size = TjPremiumTokens.AvatarMd,
                                         isOnline = user.isReallyOnline()
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Column {
                                         Text(user.displayName, style = MaterialTheme.typography.titleSmall)
                                         Text(
@@ -920,7 +920,7 @@ fun InboxScreen(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                         onClick = { showNewChatDialog = false },
                         modifier = Modifier.align(Alignment.End)
@@ -1229,7 +1229,7 @@ fun ChatDetailScreen(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -1276,7 +1276,7 @@ fun ChatDetailScreen(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Column {
                         Text(
                             text = title,
@@ -1412,7 +1412,7 @@ fun ChatDetailScreen(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = strings.pinnedMessage,
@@ -1547,7 +1547,7 @@ fun ChatDetailScreen(
                                     Surface(shape = RoundedCornerShape(TjPremiumTokens.RadiusMd), color = MaterialTheme.colorScheme.primaryContainer) {
                                         Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                             CircularProgressIndicator(modifier = Modifier.size(TjPremiumTokens.IconSm), strokeWidth = 2.dp)
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                             Text("🎤 Voice note bhej raha hai... 0:%02d".format(duration), style = MaterialTheme.typography.bodyMedium)
                                         }
                                     }
@@ -1604,7 +1604,7 @@ fun ChatDetailScreen(
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = "Photo attached",
                             style = MaterialTheme.typography.bodySmall,
@@ -1634,7 +1634,7 @@ fun ChatDetailScreen(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Column(modifier = Modifier.weight(1f)) {
                             val meta = pendingVideoMeta
                             Text(
@@ -1694,7 +1694,7 @@ fun ChatDetailScreen(
                             tint = CallDeclineRed,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = chatUploadErr,
                             style = MaterialTheme.typography.labelSmall,
@@ -1757,7 +1757,7 @@ fun ChatDetailScreen(
                         tint = NeonCyan,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Replying to ${replyTarget.senderName}",
@@ -1776,7 +1776,7 @@ fun ChatDetailScreen(
                     }
                     IconButton(
                         onClick = { replyingToMessage = null },
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(TjPremiumTokens.TouchTarget)
                     ) {
                         Icon(Icons.Filled.Close, contentDescription = "Cancel reply", modifier = Modifier.size(TjPremiumTokens.IconSm))
                     }
@@ -1823,7 +1823,7 @@ fun ChatDetailScreen(
                             .clip(CircleShape)
                             .background(CallDeclineRed)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = "Recording voice note • 0:%02d".format(recordingSeconds),
                         style = MaterialTheme.typography.bodyMedium,
@@ -1916,7 +1916,7 @@ fun ChatDetailScreen(
                             .weight(1f)
                             .testTag("chat_message_input")
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     if (messageInput.isBlank() && pendingImageUri == null && pendingVideoUri == null) {
                         IconButton(
                             enabled = canCompose && conversation != null,
@@ -2094,7 +2094,7 @@ fun ChatDetailScreen(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2110,7 +2110,7 @@ fun ChatDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Filled.PushPin, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(
                             if (conversation?.pinnedMessageId == msg.id) strings.unpinMessage else strings.pinMessage,
                             style = MaterialTheme.typography.titleSmall
@@ -2128,7 +2128,7 @@ fun ChatDetailScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "Reply", tint = ElectricBlue)
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(strings.reply, style = MaterialTheme.typography.titleSmall)
                     }
                     // Download: only media this chat already shows the
@@ -2152,7 +2152,7 @@ fun ChatDetailScreen(
                                 contentDescription = null,
                                 tint = EmeraldPrimary
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Column {
                                 Text("Download to Gallery", style = MaterialTheme.typography.titleSmall)
                                 Text(
@@ -2176,7 +2176,7 @@ fun ChatDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = NeonCyan)
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Text(strings.forwardToChat, style = MaterialTheme.typography.titleSmall)
                         }
                     }
@@ -2198,7 +2198,7 @@ fun ChatDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = "Copy text", tint = MaterialTheme.colorScheme.onSurface)
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Text(strings.copyText, style = MaterialTheme.typography.titleSmall)
                         }
                     }
@@ -2215,7 +2215,7 @@ fun ChatDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete message", tint = CallDeclineRed)
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Text(strings.deleteForEveryone, style = MaterialTheme.typography.titleSmall, color = CallDeclineRed)
                         }
                     }
@@ -2233,7 +2233,7 @@ fun ChatDetailScreen(
             Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("Forward Message", style = MaterialTheme.typography.titleLarge)
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = msg.text.ifBlank { "📷 Attachment" },
                         style = MaterialTheme.typography.bodySmall,
@@ -2241,7 +2241,7 @@ fun ChatDetailScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     LazyColumn(modifier = Modifier.height(240.dp)) {
                         itemsIndexed(allConversations, key = { _, c -> "fwd_${c.id}" }) { _, conv ->
                             val isSaved = !conv.groupChat && conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
@@ -2269,7 +2269,7 @@ fun ChatDetailScreen(
                                     tint = ElectricBlue,
                                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(label, style = MaterialTheme.typography.titleSmall)
                             }
                         }
@@ -2404,7 +2404,7 @@ private fun ChatMessageBubble(
                             }
                             .testTag("chat_sender_name")
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 }
                 if (message.photoUrl.isNotBlank() || photoBitmap != null) {
                     Box(modifier = Modifier.fillMaxWidth()) {
@@ -2439,7 +2439,7 @@ private fun ChatMessageBubble(
                         }
                     }
                     if (message.text.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     }
                 }
                 if (message.sharedContentType.isNotBlank() && message.sharedContentId.isNotBlank()) {
@@ -2478,7 +2478,7 @@ private fun ChatMessageBubble(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 }
                 when (message.messageType) {
                     "voice_note" -> {
@@ -2515,7 +2515,7 @@ private fun ChatMessageBubble(
                                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (isPlayingAudio) "Playing voice note..." else "Voice Message",
@@ -2529,7 +2529,7 @@ private fun ChatMessageBubble(
                                 )
                             }
                             if (downloadRequest?.kind == TjDownloadKind.AUDIO) {
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 TjDownloadPill(
                                     onClick = { onDownloadClick(downloadRequest) },
                                     testTag = "chat_voice_download_button"
@@ -2545,7 +2545,7 @@ private fun ChatMessageBubble(
                                 tint = if (isMine) Color.White else EmeraldPrimary,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = message.text,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -2587,7 +2587,7 @@ private fun ChatMessageBubble(
                                             imageVector = Icons.Filled.PlayArrow,
                                             contentDescription = "Play chat video",
                                             tint = Color.White,
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconLg)
                                         )
                                     }
                                     if (videoPayload.hd) {
@@ -2650,7 +2650,7 @@ private fun ChatMessageBubble(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Row(
                     modifier = Modifier.align(Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
@@ -2662,7 +2662,7 @@ private fun ChatMessageBubble(
                     )
                     if (isMine) {
                         val isSeen = message.seenBy.any { it != currentUserId }
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                         Icon(
                             imageVector = if (message.hasPendingWrites) Icons.Filled.Check else Icons.Filled.DoneAll,
                             contentDescription = when {
@@ -2678,7 +2678,7 @@ private fun ChatMessageBubble(
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         if (message.messageType != "call_log") {
-                            Spacer(modifier = Modifier.width(3.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                             Text(
                                 text = when {
                                     message.hasPendingWrites -> "Sending"
@@ -2697,7 +2697,7 @@ private fun ChatMessageBubble(
     // Reactions pill under the bubble (Telegram pattern, TJ style).
     val reactionSummary = ChatReactionLogic.summary(message.reactions)
     if (reactionSummary.isNotEmpty()) {
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
         Surface(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceVariant,

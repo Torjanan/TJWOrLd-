@@ -385,13 +385,13 @@ fun ProfileScreen(
                                         }
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = displayName,
                                         style = MaterialTheme.typography.headlineSmall
                                     )
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Icon(
                                         imageVector = Icons.Filled.CheckCircle,
                                         contentDescription = "Active member",
@@ -405,7 +405,7 @@ fun ProfileScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 if (!userEmail.isNullOrBlank()) {
-                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                                     Surface(
                                         shape = RoundedCornerShape(50),
                                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
@@ -419,14 +419,14 @@ fun ProfileScreen(
                                     }
                                 }
                                 if (bio.isNotBlank()) {
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = bio,
                                         style = MaterialTheme.typography.bodyMedium,
                                         textAlign = TextAlign.Center
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -441,7 +441,7 @@ fun ProfileScreen(
                                 val ownStats = remember(tabPosts, tabVideos, tabReels) {
                                     ProfileContentLogic.stats(tabPosts, tabVideos, tabReels)
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 Row(
                                     modifier = Modifier.fillMaxWidth().testTag("profile_engagement_stats"),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -451,7 +451,7 @@ fun ProfileScreen(
                                     ProfileStatColumn(label = "Comments", value = ProfileContentLogic.formatCount(ownStats.totalComments), modifier = Modifier.weight(1f))
                                 }
                                 if (activeLiveStream != null) {
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                     Surface(
                                         onClick = { onWatchLive(activeLiveStream.id) },
                                         shape = RoundedCornerShape(50),
@@ -463,7 +463,7 @@ fun ProfileScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                            Spacer(modifier = Modifier.width(5.dp))
+                                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                             Text(
                                                 text = "LIVE now • Tap to Return",
                                                 style = MaterialTheme.typography.labelSmall,
@@ -473,7 +473,7 @@ fun ProfileScreen(
                                         }
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -487,7 +487,7 @@ fun ProfileScreen(
                                             .testTag("edit_profile_button")
                                     ) {
                                         Icon(Icons.Filled.Edit, contentDescription = strings.editProfile, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Text(strings.editProfile)
                                     }
                                     TjGlassButton(tone = TjGlassTone.DANGER,
@@ -500,7 +500,7 @@ fun ProfileScreen(
                                             .testTag("profile_go_live_button")
                                     ) {
                                         Icon(Icons.Filled.Sensors, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Text(if (activeLiveStream != null) "LIVE" else strings.goLive, fontWeight = FontWeight.Bold)
                                     }
                                 }
@@ -1141,7 +1141,7 @@ fun UserProfileScreen(
                                     }
                                 )
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Text(profile.displayName, style = MaterialTheme.typography.headlineSmall)
                             Text(
                                 text = profile.handle,
@@ -1149,7 +1149,7 @@ fun UserProfileScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             if (profile.bio.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 Text(
                                     text = profile.bio,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -1157,7 +1157,7 @@ fun UserProfileScreen(
                                 )
                             }
                             if (activeLiveStream != null) {
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 Surface(
                                     onClick = { onWatchLive(activeLiveStream.id) },
                                     shape = RoundedCornerShape(50),
@@ -1169,7 +1169,7 @@ fun UserProfileScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = "LIVE now • Tap to Watch",
                                             style = MaterialTheme.typography.labelSmall,
@@ -1179,7 +1179,7 @@ fun UserProfileScreen(
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1192,7 +1192,7 @@ fun UserProfileScreen(
                             val userStats = remember(tabPosts, tabVideos, tabReels) {
                                 ProfileContentLogic.stats(tabPosts, tabVideos, tabReels)
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Row(
                                 modifier = Modifier.fillMaxWidth().testTag("user_profile_engagement_stats"),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1201,7 +1201,7 @@ fun UserProfileScreen(
                                 ProfileStatColumn(label = strings.totalShares, value = ProfileContentLogic.formatCount(userStats.totalShares), modifier = Modifier.weight(1f))
                                 ProfileStatColumn(label = "Comments", value = ProfileContentLogic.formatCount(userStats.totalComments), modifier = Modifier.weight(1f))
                             }
-                            Spacer(modifier = Modifier.height(16.dp))
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
                             if (targetUserId != currentUserId) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1213,7 +1213,7 @@ fun UserProfileScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Text("Message")
                                     }
                                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
@@ -1224,7 +1224,7 @@ fun UserProfileScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Text("Call")
                                     }
                                     Surface(
@@ -1238,7 +1238,7 @@ fun UserProfileScreen(
                                         }
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1251,7 +1251,7 @@ fun UserProfileScreen(
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                                 Text("Friends (Remove)")
                                             }
                                         }
@@ -1281,7 +1281,7 @@ fun UserProfileScreen(
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                                 Text("Add Friend")
                                             }
                                         }
@@ -1291,12 +1291,12 @@ fun UserProfileScreen(
                                         shape = RoundedCornerShape(50)
                                     ) {
                                         Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(if (isBlocked) "Unblock" else "Block")
                                     }
                                 }
                                 if (onToggleFollow != null) {
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                     TjGlassButton(tone = if (isFollowing) TjGlassTone.NEUTRAL else TjGlassTone.DANGER,
                                         onClick = onToggleFollow,
                                         shape = RoundedCornerShape(50),
@@ -1689,7 +1689,7 @@ private fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
             ) {
                 Icon(Icons.Filled.Movie, contentDescription = null, tint = YellowHeartGold)
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = reel.caption.ifBlank { "TJ CHATT Reel" },
@@ -1782,7 +1782,7 @@ private fun LazyListScope.profileRepostItems(
                             tint = YellowHeartGold
                         )
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = entry.title,
@@ -1860,7 +1860,7 @@ private fun EditProfileDialog(
         Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("Edit Profile", style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -1868,20 +1868,20 @@ private fun EditProfileDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Filled.Photo, contentDescription = "Pick avatar")
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(if (avatarUri != null) "New Photo Selected" else "Change Profile Photo")
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = { onUseCreatorPhoto(name, handle, bio) },
                     enabled = name.isNotBlank() && handle.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     com.torjanan.tjchatt.ui.components.TjBrandOrb(size = 24.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text("Use TJ Creator Photo")
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1890,7 +1890,7 @@ private fun EditProfileDialog(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = handle,
                     onValueChange = { handle = it },
@@ -1899,7 +1899,7 @@ private fun EditProfileDialog(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { bio = it },
@@ -1908,20 +1908,20 @@ private fun EditProfileDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 avatarUploadError?.let { error ->
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,
                         color = CallDeclineRed
                     )
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = {
                             val uri = avatarUri

@@ -49,7 +49,7 @@ fun VisibilityPicker(
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -108,7 +108,7 @@ private fun VisibilityChip(
         modifier = modifier.testTag(testTag)
     ) {
         Icon(imageVector = icon, contentDescription = null)
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
         Text(text)
     }
 }
@@ -132,7 +132,7 @@ fun AllowShareToggle(
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "Share karne do",
@@ -171,7 +171,7 @@ fun PrivacyChoiceSection(
             visibility = visibility,
             onVisibilityChange = onVisibilityChange
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
         AllowShareToggle(
             allowShare = allowShare,
             onAllowShareChange = onAllowShareChange

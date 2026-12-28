@@ -159,7 +159,7 @@ fun TjUploadProgressCard(
                         modifier = Modifier.size(TjPremiumTokens.IconLg)
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (isError) "Upload failed" else title,
@@ -183,7 +183,7 @@ fun TjUploadProgressCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
             when (state) {
                 is VideoUploadState.Preparing -> {
@@ -235,7 +235,7 @@ fun TjUploadProgressCard(
             }
 
             if (!isError) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -255,7 +255,7 @@ fun TjUploadProgressCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -298,7 +298,7 @@ fun TjUploadProgressCard(
                                 tint = Color.White,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = "Retry",
                                 style = MaterialTheme.typography.labelLarge,

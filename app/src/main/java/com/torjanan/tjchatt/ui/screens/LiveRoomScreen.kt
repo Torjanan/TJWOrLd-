@@ -466,7 +466,7 @@ fun LiveRoomScreen(
                                             avatarUrl = stream.hostAvatarUrl,
                                             size = TjPremiumTokens.AvatarSm
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Column(modifier = Modifier.weight(1f, fill = false)) {
                                         Text(
                                             text = stream.hostName,
@@ -484,7 +484,7 @@ fun LiveRoomScreen(
                                         }
                                     }
                                     if (!isHost && currentUser != null) {
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Surface(
                                             onClick = { onToggleFollow(currentUser, stream.hostId, stream.hostName) },
                                             shape = RoundedCornerShape(50),
@@ -503,7 +503,7 @@ fun LiveRoomScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
 
                             // Viewer count + LIVE timer + Close
                             Row(
@@ -533,7 +533,7 @@ fun LiveRoomScreen(
                                             tint = Color.White,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = LiveModerationUtils.formatCompactCount(stream.viewerCount),
                                             style = MaterialTheme.typography.labelSmall,
@@ -586,7 +586,7 @@ fun LiveRoomScreen(
                                         tint = LiveGold,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = "${stream.pinnedCommentAuthor}: ${stream.pinnedCommentText}",
                                         style = MaterialTheme.typography.bodySmall,
@@ -621,14 +621,14 @@ fun LiveRoomScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = TjPremiumTokens.AvatarSm)
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                             Text(
                                                 text = guest.requesterName,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color.White,
                                                 fontWeight = FontWeight.SemiBold
                                             )
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                             Icon(
                                                 imageVector = if (guest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
                                                 contentDescription = null,
@@ -636,7 +636,7 @@ fun LiveRoomScreen(
                                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                                             )
                                             if (isHost) {
-                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                                 Icon(
                                                     imageVector = Icons.Default.Close,
                                                     contentDescription = "Remove co-host",
@@ -1096,7 +1096,7 @@ private fun LiveActionPill(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
             Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.SemiBold)
         }
     }

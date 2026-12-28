@@ -486,14 +486,14 @@ fun EmeraldHeaderBar(
                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                     )
                 }
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
             }
             if (showLogo) {
                 TjBrandOrb(
                     size = if (showBack) 34.dp else 40.dp,
                     accentColors = listOf(themeAccent.accentSecondary, themeAccent.accent, RoseSoft)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -766,7 +766,7 @@ fun HeartReactionButton(
                         muted = current == null,
                         modifier = Modifier.size(TjPremiumTokens.IconLg).scale(scale)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = "$count",
                         style = MaterialTheme.typography.labelLarge,
@@ -779,10 +779,10 @@ fun HeartReactionButton(
                         maxLines = 1
                     )
                     if (breakdown.isNotEmpty()) {
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         breakdown.take(3).forEach { (reaction, n) ->
                             FlowerReactionIcon(reaction, Modifier.size(TjPremiumTokens.IconSm))
-                            Spacer(modifier = Modifier.width(2.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                             Text(
                                 text = "$n",
                                 style = MaterialTheme.typography.labelMedium,
@@ -794,7 +794,7 @@ fun HeartReactionButton(
                                 },
                                 maxLines = 1
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                         }
                     }
                 }
@@ -947,7 +947,7 @@ fun OfflineBanner(isOffline: Boolean) {
                 tint = YellowHeartGold,
                 modifier = Modifier.size(TjPremiumTokens.IconSm)
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
             Text(
                 text = strings.offlineQueued,
                 style = MaterialTheme.typography.labelSmall,
@@ -1101,14 +1101,14 @@ fun EmptyStateCard(
                 contentDescription = title,
                 accentColor = accentColor
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
@@ -1116,7 +1116,7 @@ fun EmptyStateCard(
                 textAlign = TextAlign.Center
             )
             if (!actionLabel.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, onClick = onAction) {
                     Text(actionLabel)
                 }
@@ -1228,7 +1228,7 @@ fun PostCard(
                             listOf(RosePrimary, RoseSoft, CosmicPink)
                         }
                     )
-                    Spacer(modifier = Modifier.width(11.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Column {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -1353,7 +1353,7 @@ fun PostCard(
             }
 
             if (post.content.isNotBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Text(
                     text = post.content,
                     style = MaterialTheme.typography.bodyLarge,
@@ -1362,7 +1362,7 @@ fun PostCard(
             }
 
             if (photoSource.kind != com.torjanan.tjchatt.core.ImageSourceKind.NONE) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 TjPhotoImage(
                     photoUrl = post.photoUrl,
                     photoBase64 = post.photoBase64,
@@ -1387,7 +1387,7 @@ fun PostCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1426,7 +1426,7 @@ fun PostCard(
                             tint = RoseSoft,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = "${post.commentsCount}",
                             style = MaterialTheme.typography.labelLarge,
@@ -1454,7 +1454,7 @@ fun PostCard(
                             tint = CosmicPink,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = if (post.sharesCount > 0) "${post.sharesCount}" else "Share",
                             style = MaterialTheme.typography.labelLarge,
@@ -1640,7 +1640,7 @@ fun FullScreenPhotoDialog(
                         },
                         testTag = "fullscreen_photo_download_button"
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 }
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
@@ -1715,7 +1715,7 @@ fun FullScreenPhotoUrlDialog(
                         },
                         testTag = "fullscreen_photo_url_download_button"
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 }
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
@@ -1757,7 +1757,7 @@ fun SharePostDialog(
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text("Share Post", style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
                     Text("🔒 Yeh post share nahi ho sakti — owner ne privacy lock lagaya hai.")
                 }
@@ -1778,14 +1778,14 @@ fun SharePostDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = "Share outside app")
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text("Share to Another App")
                 }
 
                 if (canShare && conversations.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text("Send to TJ CHATT", style = MaterialTheme.typography.labelLarge)
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     LazyColumn(modifier = Modifier.height(180.dp)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "conv" }}" }) { _, conv ->
                             val isSelf = conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
@@ -1818,13 +1818,13 @@ fun SharePostDialog(
                                         size = TjPremiumTokens.AvatarSm
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(name, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                     onClick = onDismiss,
                     modifier = Modifier.align(Alignment.End)
@@ -1925,7 +1925,7 @@ fun PaginationFooter(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TjPremiumLoadingDots()
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
             Text(
                 text = "Loading more...",
                 style = MaterialTheme.typography.bodyMedium,

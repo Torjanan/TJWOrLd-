@@ -257,14 +257,14 @@ fun LiveStageFallbackBackdrop(
                     avatarUrl = hostAvatarUrl,
                     size = TjPremiumTokens.AvatarXl
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Text(
                     text = hostName,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             } else {
                 Icon(
                     imageVector = Icons.Default.VideocamOff,
@@ -272,7 +272,7 @@ fun LiveStageFallbackBackdrop(
                     tint = Color.White.copy(alpha = 0.8f),
                     modifier = Modifier.size(44.dp)
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             }
             Text(
                 text = cameraOffReason,

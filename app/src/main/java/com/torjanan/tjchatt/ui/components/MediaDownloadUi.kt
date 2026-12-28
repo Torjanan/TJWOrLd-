@@ -292,7 +292,7 @@ fun TjDownloadPill(
             tint = RoseDeep,
             modifier = Modifier.size(TjPremiumTokens.IconSm)
         )
-        Spacer(modifier = Modifier.width(5.dp))
+        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,

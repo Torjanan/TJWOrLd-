@@ -248,14 +248,14 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                     .scale(pulse)
                     .testTag("splash_personal_logo")
             )
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             HangingWorldTypography(
                 fontSizeSp = 40f,
                 modifier = Modifier.testTag("splash_title")
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             EnchantedPrismUnderline(modifier = Modifier.width(172.dp))
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             Text(
                 text = "TJ CHATT • DIGITAL UNIVERSE",
                 fontFamily = PlusJakartaFontFamily,
@@ -264,7 +264,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                 color = RoseDeep.copy(alpha = 0.92f),
                 letterSpacing = 2.4.sp
             )
-            Spacer(modifier = Modifier.height(30.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXl))
             CircularProgressIndicator(
                 color = VividGold,
                 trackColor = RoseDeep.copy(alpha = 0.18f),
@@ -495,9 +495,9 @@ fun AuthScreen(
                         .testTag("login_hanging_title")
                 ) {
                     HangingWorldTypography(fontSizeSp = if (w < 360.dp) 34f else 39f)
-                    Spacer(modifier = Modifier.height(5.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                     EnchantedPrismUnderline(modifier = Modifier.width(titleWidth * 0.72f))
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = "NEXT-GEN DIGITAL UNIVERSE",
                         fontFamily = PlusJakartaFontFamily,
@@ -534,7 +534,7 @@ fun AuthScreen(
                         letterSpacing = 0.3.sp,
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = "Spatial Chats  •  HD Calls  •  Reels  •  TJ AI",
                         fontFamily = PlusJakartaFontFamily,
@@ -547,7 +547,7 @@ fun AuthScreen(
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(modifier = Modifier.height(22.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
 
                     SpatialGlassGoogleSignInPill(
                         isLoading = isLoading,
@@ -574,7 +574,7 @@ fun AuthScreen(
                     )
 
                     if (!errorMessage.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                         Surface(
                             color = Color(0xF2FDE8EC),
                             shape = RoundedCornerShape(50),
@@ -592,7 +592,7 @@ fun AuthScreen(
                                     tint = RoseDeep,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(
                                     text = errorMessage.orEmpty(),
                                     color = InkWarm,
@@ -633,7 +633,7 @@ fun AuthScreen(
                             tint = GoldDeep,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(7.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = "By TOR JANAN  •  Secured with Google",
                             fontFamily = PlusJakartaFontFamily,
@@ -906,7 +906,7 @@ private fun SpatialGlassGoogleSignInPill(
                         strokeWidth = 2.4.dp,
                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                     )
-                    Spacer(modifier = Modifier.width(12.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Text(
                         text = "Connecting...",
                         fontFamily = PlusJakartaFontFamily,
@@ -931,7 +931,7 @@ private fun SpatialGlassGoogleSignInPill(
                             OfficialGoogleGLogo(modifier = Modifier.size(TjPremiumTokens.IconMd))
                         }
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Text(
                         text = "Continue with Google",
                         fontFamily = PlusJakartaFontFamily,

@@ -449,7 +449,7 @@ fun HomeFeedScreen(
                 section = TjUniverseSection.HOME,
                 actions = {
                     OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                     Surface(
                         onClick = onOpenAi,
                         shape = RoundedCornerShape(50),
@@ -467,7 +467,7 @@ fun HomeFeedScreen(
                                 tint = RoseSoft,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                             Text(
                                 text = "AI",
                                 style = MaterialTheme.typography.labelMedium,
@@ -598,7 +598,7 @@ fun HomeFeedScreen(
                                     isOnline = true,
                                     modifier = Modifier.clickable { onOpenProfile() }
                                 )
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Surface(
                                     shape = RoundedCornerShape(50),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -613,7 +613,7 @@ fun HomeFeedScreen(
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
@@ -632,7 +632,7 @@ fun HomeFeedScreen(
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
@@ -684,7 +684,7 @@ fun HomeFeedScreen(
                                             tint = LiveCrimson,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = if (activeLiveStreams.isNotEmpty()) {
                                                 "${strings.goLive} (${activeLiveStreams.size})"
@@ -717,7 +717,7 @@ fun HomeFeedScreen(
                                             tint = SkyCyan,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = strings.tabExplore,
                                             style = MaterialTheme.typography.labelMedium,
@@ -745,7 +745,7 @@ fun HomeFeedScreen(
                                             tint = EmeraldNeon,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = "TJ AI",
                                             style = MaterialTheme.typography.labelMedium,
@@ -774,7 +774,7 @@ fun HomeFeedScreen(
                                             tint = FriendsIndigo,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = strings.tabFriends,
                                             style = MaterialTheme.typography.labelMedium,
@@ -802,7 +802,7 @@ fun HomeFeedScreen(
                                             tint = AquaTeal,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = strings.tabCalls,
                                             style = MaterialTheme.typography.labelMedium,
@@ -830,7 +830,7 @@ fun HomeFeedScreen(
                                             tint = VioletNeon,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = "AI Studio",
                                             style = MaterialTheme.typography.labelMedium,
@@ -858,7 +858,7 @@ fun HomeFeedScreen(
                                             avatarBase64 = myProfile?.avatarBase64.orEmpty(),
                                             size = 16.dp
                                         )
-                                        Spacer(modifier = Modifier.width(5.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = strings.tabProfile,
                                             style = MaterialTheme.typography.labelMedium,
@@ -902,7 +902,7 @@ fun HomeFeedScreen(
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     TjGlassButton(tone = TjGlassTone.PRIMARY,
                                         onClick = {
                                             onResetVideoUploadState()
@@ -912,7 +912,7 @@ fun HomeFeedScreen(
                                         modifier = Modifier.testTag("upload_video_cta_button")
                                     ) {
                                         Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Text("Upload")
                                     }
                                 }
@@ -957,7 +957,7 @@ fun HomeFeedScreen(
                                                 .padding(horizontal = 16.dp)
                                         ) {
                                             Icon(Icons.Filled.Videocam, contentDescription = null)
-                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                             Text("Upload First Video")
                                         }
                                     }
@@ -1359,7 +1359,7 @@ fun PostCommentsBottomSheet(
                 text = "Comments on ${post.authorName}'s post",
                 style = MaterialTheme.typography.titleMedium
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             HorizontalDivider()
 
             Box(
@@ -1418,7 +1418,7 @@ fun PostCommentsBottomSheet(
                                                 size = TjPremiumTokens.AvatarSm
                                             )
                                         }
-                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
@@ -1428,7 +1428,7 @@ fun PostCommentsBottomSheet(
                                                         .clickable { onAuthorClick(cmt.authorId) }
                                                         .testTag("post_comment_author_name")
                                                 )
-                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                                 Text(
                                                     text = formatRelativeTime(cmt.createdAt),
                                                     style = MaterialTheme.typography.labelSmall,
@@ -1479,7 +1479,7 @@ fun PostCommentsBottomSheet(
                         .weight(1f)
                         .testTag("comment_input")
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 TjGlassIconButton(
                     onClick = {
                         val textToSend = commentText.trim()
@@ -1612,7 +1612,7 @@ private fun StoriesStrip(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
                     text = strings.addStory,
                     color = MaterialTheme.colorScheme.onBackground,
@@ -1667,7 +1667,7 @@ private fun StoriesStrip(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
                     text = stream.hostName.substringBefore(" "),
                     style = MaterialTheme.typography.labelSmall,
@@ -1725,7 +1725,7 @@ private fun StoriesStrip(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
                     text = story.authorName.substringBefore(" "),
                     color = MaterialTheme.colorScheme.onBackground,
@@ -1775,7 +1775,7 @@ private fun CreatePostDialog(
                     text = "Create Post",
                     style = MaterialTheme.typography.titleLarge
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 OutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
@@ -1787,7 +1787,7 @@ private fun CreatePostDialog(
                         .testTag("create_post_input")
                 )
                 selectedUri?.let { uri ->
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Box(modifier = Modifier.fillMaxWidth()) {
                         AsyncImage(
                             model = uri,
@@ -1812,7 +1812,7 @@ private fun CreatePostDialog(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     HdQualityToggleChip(
                         hdEnabled = sendInHd,
                         onToggle = { sendInHd = it },
@@ -1821,21 +1821,21 @@ private fun CreatePostDialog(
                     )
                 }
                 photoUploadError?.let { error ->
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,
                         color = CallDeclineRed
                     )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 PrivacyChoiceSection(
                     visibility = visibility,
                     onVisibilityChange = { visibility = it },
                     allowShare = allowShare,
                     onAllowShareChange = { allowShare = it }
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1849,12 +1849,12 @@ private fun CreatePostDialog(
                         }
                     ) {
                         Icon(Icons.Filled.Image, contentDescription = "Pick photo")
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text("Photo")
                     }
                     Row {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
                                 val uri = selectedUri
@@ -1995,7 +1995,7 @@ private fun CreateStoryDialog(
                         Icon(Icons.Filled.Close, contentDescription = "Close story dialog")
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = caption,
                     onValueChange = { if (it.length <= 300) caption = it },
@@ -2008,7 +2008,7 @@ private fun CreateStoryDialog(
                         .fillMaxWidth()
                         .testTag("story_caption_input")
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     palette.forEach { hex ->
                         val color = Color(hex.toColorInt())
@@ -2028,7 +2028,7 @@ private fun CreateStoryDialog(
                 }
 
                 selectedPhotoUri?.let { uri ->
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Box(modifier = Modifier.fillMaxWidth()) {
                         AsyncImage(
                             model = uri,
@@ -2057,7 +2057,7 @@ private fun CreateStoryDialog(
                 }
 
                 if (selectedVideoUri != null) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Surface(
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -2133,7 +2133,7 @@ private fun CreateStoryDialog(
                 }
 
                 inspectError?.let { err ->
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.12f),
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
@@ -2152,7 +2152,7 @@ private fun CreateStoryDialog(
                     uploadState is VideoUploadState.Uploading ||
                     uploadState is VideoUploadState.Error
                 ) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjUploadProgressCard(
                         state = uploadState,
                         title = "Uploading your Story",
@@ -2177,7 +2177,7 @@ private fun CreateStoryDialog(
                         progressTestTag = "story_upload_progress"
                     )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -2194,7 +2194,7 @@ private fun CreateStoryDialog(
                             .testTag("story_pick_photo_button")
                     ) {
                         Icon(Icons.Filled.Image, contentDescription = "Pick story photo", modifier = Modifier.size(TjPremiumTokens.IconSm))
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text("Photo")
                     }
                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
@@ -2209,7 +2209,7 @@ private fun CreateStoryDialog(
                             .testTag("story_pick_video_button")
                     ) {
                         Icon(Icons.Filled.Videocam, contentDescription = "Pick story video", modifier = Modifier.size(TjPremiumTokens.IconSm))
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text("Video")
                     }
                 }
@@ -2221,7 +2221,7 @@ private fun CreateStoryDialog(
                 )
 
                 if (selectedPhotoUri != null || selectedVideoUri != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     HdQualityToggleChip(
                         hdEnabled = sendInHd,
                         onToggle = { sendInHd = it },
@@ -2235,21 +2235,21 @@ private fun CreateStoryDialog(
                 }
 
                 photoUploadError?.let { error ->
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,
                         color = CallDeclineRed
                     )
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 PrivacyChoiceSection(
                     visibility = visibility,
                     onVisibilityChange = { visibility = it },
                     allowShare = allowShare,
                     onAllowShareChange = { allowShare = it }
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -2258,7 +2258,7 @@ private fun CreateStoryDialog(
                         // Cancel / Retry are on the uploading card above.
                     } else {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         val canShare = if (selectedVideoUri != null) {
                             inspectedVideoMeta != null && inspectError == null && !isInspecting
                         } else {
@@ -2539,13 +2539,13 @@ private fun StoryViewerDialog(
                             tint = CallDeclineRed,
                             modifier = Modifier.size(36.dp)
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                         Text(
                             text = err,
                             color = Color.White,
                             style = MaterialTheme.typography.bodySmall
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
                                 playbackError = null
@@ -2555,7 +2555,7 @@ private fun StoryViewerDialog(
                             }
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, tint = EmeraldNeon)
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text("Retry", color = EmeraldNeon)
                         }
                     }
@@ -2598,7 +2598,7 @@ private fun StoryViewerDialog(
                         avatarUrl = story.authorAvatarUrl,
                         size = TjPremiumTokens.AvatarMd
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Column {
                         Text(
                             text = story.authorName,
@@ -2712,7 +2712,7 @@ private fun StoryViewerDialog(
                             modifier = Modifier.padding(14.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 }
                 if (isOwner) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -2721,7 +2721,7 @@ private fun StoryViewerDialog(
                         tint = EmeraldNeon,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = "Viewers: ${story.viewersCount}",
                         color = Color.White,

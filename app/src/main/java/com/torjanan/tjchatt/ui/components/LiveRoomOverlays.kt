@@ -154,7 +154,7 @@ fun LiveGiftCelebrationBanner(
                         fontWeight = FontWeight.ExtraBold,
                         color = LiveGold
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 }
                 Surface(
                     shape = RoundedCornerShape(50),
@@ -169,7 +169,7 @@ fun LiveGiftCelebrationBanner(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(text = banner.gift.emoji, fontSize = 24.sp)
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Column {
                             Text(
                                 text = banner.senderName,
@@ -215,7 +215,7 @@ fun LiveGiftPickerSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf<Pair<String, LiveGiftTier?>>(
                     "All" to null,
@@ -239,7 +239,7 @@ fun LiveGiftPickerSheet(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -267,7 +267,7 @@ fun LiveGiftPickerSheet(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(text = gift.emoji, fontSize = 30.sp)
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = gift.name,
                                 style = MaterialTheme.typography.labelLarge,
@@ -295,7 +295,7 @@ fun LiveGiftPickerSheet(
                     color = LiveCrimson
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
         }
     }
 }
@@ -367,7 +367,7 @@ fun LiveGuestsAndViewersSheet(
                                             if (myRequest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
                                             contentDescription = null
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Text(if (myRequest.micMuted) "Unmute Mic" else "Mute Mic")
                                     }
                                     TjGlassButton(tone = TjGlassTone.DANGER,
@@ -428,7 +428,7 @@ fun LiveGuestsAndViewersSheet(
                                         .testTag("live_guest_request_profile")
                                 ) {
                                     UserAvatar(displayName = req.requesterName, avatarUrl = req.requesterAvatarUrl, size = TjPremiumTokens.AvatarMd)
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Column {
                                         Text(req.requesterName, fontWeight = FontWeight.SemiBold)
                                         Text(req.requesterHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -472,7 +472,7 @@ fun LiveGuestsAndViewersSheet(
                                         .testTag("live_guest_profile")
                                 ) {
                                     UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = TjPremiumTokens.AvatarMd)
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Column {
                                         Text(guest.requesterName, fontWeight = FontWeight.SemiBold)
                                         Text(
@@ -538,7 +538,7 @@ fun LiveGuestsAndViewersSheet(
                                     .testTag("live_viewer_profile")
                             ) {
                                 UserAvatar(displayName = viewer.displayName, avatarUrl = viewer.avatarUrl, size = TjPremiumTokens.AvatarMd)
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Column {
                                     Text(viewer.displayName, fontWeight = FontWeight.SemiBold)
                                     Text(
@@ -598,7 +598,7 @@ fun LiveModerationSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Shield, contentDescription = null, tint = LiveCrimson)
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 Text(
                     text = "Room Moderation",
                     style = MaterialTheme.typography.titleLarge,
@@ -648,7 +648,7 @@ fun LiveModerationSheet(
             ) {
                 Text("Apply Moderation", fontWeight = FontWeight.Bold)
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
         }
     }
 }
@@ -699,7 +699,7 @@ fun LiveReportAndBlockDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Default.Block, contentDescription = null, tint = LiveCrimson)
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(if (isBlocked) "Unblock $hostName" else "Block $hostName", color = LiveCrimson)
                 }
             }

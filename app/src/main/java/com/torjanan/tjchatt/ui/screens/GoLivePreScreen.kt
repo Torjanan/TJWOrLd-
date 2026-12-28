@@ -345,7 +345,7 @@ fun GoLivePreScreen(
                         tint = LiveGold,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = "Beauty & Filters",
                         style = MaterialTheme.typography.labelMedium,
@@ -397,7 +397,7 @@ fun GoLivePreScreen(
                             tint = Color.White.copy(alpha = 0.82f),
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
                             text = "Moderation • Slow ${if (slowModeSeconds == 0) "Off" else "${slowModeSeconds}s"} • Filter ${if (bannedWordsEnabled) "On" else "Off"}",
                             style = MaterialTheme.typography.labelMedium,
@@ -525,7 +525,7 @@ fun GoLivePreScreen(
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Default.Sensors, contentDescription = null, tint = Color.White)
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(
                                     text = "Start LIVE Room",
                                     style = MaterialTheme.typography.titleMedium,
