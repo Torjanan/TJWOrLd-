@@ -333,6 +333,10 @@ const LIVE_VIEWER_SESSION_DAILY_LIMIT = 50;
 // Ownership docs (worker_live_sessions) outlive any real stream; expireAt
 // lets the Worker's own sweep delete them once stale.
 const LIVE_SESSION_DOC_TTL_SECONDS = 24 * 60 * 60;
+// Ek join = ek budget unit, is liye ek session zyada se zyada 4 ghantay
+// chal sakta hai; us ke baad naya session = naya budget claim. Warna ek
+// join par dinon stream chala kar monthly free egress khatam ho sakta tha.
+const LIVE_SESSION_MAX_DURATION_SECONDS = 4 * 60 * 60;
 const WORKER_LIVE_SESSIONS_COLLECTION = "worker_live_sessions";
 // Expired-doc self-cleanup (free replacement for a Firestore TTL policy,
 // which needs billing/a card). Every doc in these Worker-only collections
@@ -1307,7 +1311,12 @@ async function enforceDailyCaps({
   // config ghalti saari quota features ek saath band kar degi.
   const secretConfigured =
     String(env?.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim().length > 0;
-  const failClosed = requireDurable && secretConfigured;
+  // Production (wrangler WORKER_ENV=production) mein secret delete/empty
+  // ho jaye tab bhi fail-closed: warna per-isolate memory caps global
+  // cap ko multiply kar dete. Memory fallback sirf dev/test ke liye hai.
+  const failClosed =
+    requireDurable &&
+    (secretConfigured || String(env?.WORKER_ENV || "") === "production");
   const ctx = await getFirestoreCtxOrNull(env, fetchFn, googleOAuthCache, nowSeconds);
   if (!ctx && failClosed) {
     return { allowed: false, remaining: 0, alreadyCounted: false, durable: false, storeUnavailable: true };
@@ -1685,32 +1694,33 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
     err.code = submit.status === 402 ? "AI_IMAGE_FREE_LIMIT" : "AI_IMAGE_UPSTREAM";
     throw err;
   }
+  // Submit kamyab = upstream allowance kharch ho gayi. Is ke baad ki
+  // har ghalti (timeout/poll) par cap wapas NAHI milna chahiye, warna
+  // slow job free allowance kha kar bhi cap refund kar deta tha.
+  const capConsumedError = (message, statusCode, code) => {
+    const err = new Error(message);
+    err.statusCode = statusCode;
+    err.code = code;
+    err.capConsumed = true;
+    return err;
+  };
   const immediateUrl = extractImageUrl(submitData);
   if (immediateUrl) return { imageUrl: immediateUrl, model: imageModel };
   const jobId = extractImageJobId(submitData);
   if (!jobId) {
-    const err = new Error("xKiro image job id missing");
-    err.statusCode = 502;
-    err.code = "AI_IMAGE_UPSTREAM";
-    throw err;
+    throw capConsumedError("xKiro image job id missing", 502, "AI_IMAGE_UPSTREAM");
   }
   const deadline = Date.now() + pollDeadlineMs;
   for (;;) {
     if (Date.now() >= deadline) {
-      const err = new Error("xKiro image job timed out");
-      err.statusCode = 504;
-      err.code = "AI_IMAGE_TIMEOUT";
-      throw err;
+      throw capConsumedError("xKiro image job timed out", 504, "AI_IMAGE_TIMEOUT");
     }
     await new Promise((resolve) =>
       setTimeout(resolve, Math.min(pollIntervalMs, Math.max(0, deadline - Date.now())))
     );
     const remainingMs = deadline - Date.now();
     if (remainingMs <= 0) {
-      const err = new Error("xKiro image job timed out");
-      err.statusCode = 504;
-      err.code = "AI_IMAGE_TIMEOUT";
-      throw err;
+      throw capConsumedError("xKiro image job timed out", 504, "AI_IMAGE_TIMEOUT");
     }
     const poll = await fetchWithTimeout(
       fetchFn,
@@ -1720,10 +1730,7 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
     );
     const data = await poll.json().catch(() => null);
     if (!poll.ok) {
-      const err = new Error(`xKiro image poll failed (HTTP ${poll.status})`);
-      err.statusCode = 502;
-      err.code = "AI_IMAGE_UPSTREAM";
-      throw err;
+      throw capConsumedError(`xKiro image poll failed (HTTP ${poll.status})`, 502, "AI_IMAGE_UPSTREAM");
     }
     const status = String(data?.status || "").toLowerCase();
     if (status === "succeeded" || status === "completed" || status === "success") {
@@ -1735,10 +1742,7 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
       throw err;
     }
     if (status !== "processing" && status !== "queued" && status !== "pending" && status !== "") {
-      const err = new Error(`xKiro image job ended with status ${status}`);
-      err.statusCode = 502;
-      err.code = "AI_IMAGE_FAILED";
-      throw err;
+      throw capConsumedError(`xKiro image job ended with status ${status}`, 502, "AI_IMAGE_FAILED");
     }
   }
 }
@@ -3355,7 +3359,7 @@ export function createWorkerHandler({
           }
           if (body.fileSizeBytes > MAX_VOICE_BYTES) {
             return jsonResponse(
-              { error: "Declared fileSizeBytes exceeds the 2 MB voice note limit." },
+              { error: "Declared fileSizeBytes exceeds the 512 KB voice note limit." },
               413
             );
           }
@@ -4110,13 +4114,16 @@ export function createWorkerHandler({
             pollDeadlineMs: imagePollDeadlineMs,
           });
         } catch (err) {
-          await releaseCaps({
-            caps: [
-              { key: `ai-image-user:${decoded.uid}` },
-              { key: "ai-image-global" },
-            ],
-            dayKey, durable: userCheck.durable, memoryStore: aiImageDailyLimits,
-          });
+          // Job submit ho chuka ho to cap wapas nahi (allowance kharch).
+          if (!err?.capConsumed) {
+            await releaseCaps({
+              caps: [
+                { key: `ai-image-user:${decoded.uid}` },
+                { key: "ai-image-global" },
+              ],
+              dayKey, durable: userCheck.durable, memoryStore: aiImageDailyLimits,
+            });
+          }
           throw err;
         }
         return jsonResponse(
@@ -5657,6 +5664,21 @@ export function createWorkerHandler({
               }
               return accessError;
             }
+          }
+          // Duration lock: 4 ghantay se purana session aagay nahi barhta;
+          // client naya session bana kar naya budget unit claim karega.
+          const sessionCreatedMs = Date.parse(ownership.doc.createdAt || "");
+          if (
+            Number.isFinite(sessionCreatedMs) &&
+            nowSeconds - Math.floor(sessionCreatedMs / 1000) >
+              LIVE_SESSION_MAX_DURATION_SECONDS
+          ) {
+            await terminateViewerSession(sessionId, ownership.doc).catch(() => {});
+            return liveError(
+              429,
+              "LIVE_SESSION_EXPIRED",
+              "Live session time khatam ho gaya hai. Dobara join karo."
+            );
           }
           const renegotiated = await sfuCall(
             "PUT",

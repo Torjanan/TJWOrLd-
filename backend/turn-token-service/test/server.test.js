@@ -5002,3 +5002,27 @@ test("Paisay routes fail closed when service account configured but durable stor
   assert.equal(first.status, 200);
   assert.equal((await first.json()).remainingToday, 19);
 });
+
+test("Production env fail-closed hai secret ghayab ho tab bhi (memory cap multiply nahi)", async () => {
+  let upstreamCalls = 0;
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "prod-user", emailVerified: true, signInProvider: "google.com" }),
+    fetchFn: async () => {
+      upstreamCalls += 1;
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+  const res = await handler(
+    new Request("https://worker.example/ai/chat", {
+      method: "POST",
+      headers: { Authorization: "Bearer <redacted>", "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+    }),
+    { XKIRO_API_KEY: <redacted> WORKER_ENV: "production" }
+  );
+  assert.equal(res.status, 503);
+  assert.equal(upstreamCalls, 0);
+});
