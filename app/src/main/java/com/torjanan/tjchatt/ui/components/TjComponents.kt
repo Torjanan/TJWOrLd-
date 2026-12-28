@@ -39,7 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -49,7 +49,7 @@ import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.LocalContentColor
@@ -1273,8 +1273,8 @@ fun PostCard(
                 if (onSaveClick != null) {
                     TjGlassIconButton(onClick = onSaveClick) {
                         Icon(
-                            imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = if (isSaved) "Remove saved post" else "Save post",
+                            imageVector = if (isSaved) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = if (isSaved) "Remove from Favourites" else "Add to Favourites",
                             tint = if (isSaved) YellowHeartGold else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -1316,7 +1316,7 @@ fun PostCard(
                             }
                             if (onSaveClick != null) {
                                 DropdownMenuItem(
-                                    text = { Text(if (isSaved) "Remove from Saved" else "Save Post") },
+                                    text = { Text(if (isSaved) "Remove from Favourites" else "Add to Favourites") },
                                     onClick = {
                                         menuExpanded = false
                                         onSaveClick()

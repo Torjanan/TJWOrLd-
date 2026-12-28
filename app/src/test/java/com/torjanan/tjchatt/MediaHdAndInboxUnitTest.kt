@@ -131,10 +131,10 @@ class MediaHdAndInboxUnitTest {
     @Test
     fun `localized strings provide inbox and universe labels across languages`() {
         assertEquals("Inbox", stringsForLanguage("English").tabInbox)
-        assertEquals("Explore", stringsForLanguage("English").tabExplore)
+        assertEquals("Citizens", stringsForLanguage("English").tabExplore)
         assertEquals("Create", stringsForLanguage("English").tabCreate)
         assertEquals("Calls", stringsForLanguage("English").tabCalls)
-        assertEquals("Saved", stringsForLanguage("English").savedPosts)
+        assertEquals("Favourites", stringsForLanguage("English").savedPosts)
 
         assertEquals("ان باکس", stringsForLanguage("Urdu").tabInbox)
         assertTrue(stringsForLanguage("Urdu").tabExplore.isNotBlank())

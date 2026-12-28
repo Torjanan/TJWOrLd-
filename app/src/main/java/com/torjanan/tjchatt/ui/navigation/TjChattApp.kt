@@ -172,7 +172,7 @@ import com.torjanan.tjchatt.ui.screens.AiAssistantScreen
 import com.torjanan.tjchatt.ui.screens.AuthScreen
 import com.torjanan.tjchatt.ui.screens.CallsHubScreen
 import com.torjanan.tjchatt.ui.screens.ChatDetailScreen
-import com.torjanan.tjchatt.ui.screens.ExploreUniverseScreen
+import com.torjanan.tjchatt.ui.screens.CitizensScreen
 import com.torjanan.tjchatt.ui.screens.FriendsScreen
 import com.torjanan.tjchatt.ui.screens.GoLivePreScreen
 import com.torjanan.tjchatt.ui.screens.HomeFeedScreen
@@ -232,7 +232,7 @@ object TjRoutes {
     const val FEED = "feed"
     const val INBOX = "inbox"
     const val CHATS = "chats"
-    const val EXPLORE = "explore"
+    const val CITIZENS = "citizens"
     const val CALLS = "calls"
     const val FRIENDS = "friends"
     const val AI = "ai"
@@ -265,9 +265,8 @@ private data class BottomNavTab(
 private val primaryTabs = listOf(
     BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.DynamicFeed, Icons.Filled.DynamicFeed, RoseDeep, "nav_feed"),
     BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.Forum, Icons.Filled.Forum, RoseDeep, "nav_inbox"),
-    BottomNavTab(TjRoutes.LIVE_FEED, { it.tabLive }, Icons.Filled.WifiTethering, Icons.Filled.WifiTethering, LiveCrimson, "nav_live"),
     BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay, RoseDeep, "nav_reels"),
-    BottomNavTab(TjRoutes.EXPLORE, { it.tabExplore }, Icons.Filled.Explore, Icons.Filled.Explore, RoseDeep, "nav_explore")
+    BottomNavTab(TjRoutes.CITIZENS, { it.tabExplore }, Icons.Filled.People, Icons.Filled.People, RoseDeep, "nav_citizens")
 )
 
 /**
@@ -1374,7 +1373,7 @@ private fun AuthenticatedTjShell(
                                         Box(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .size(48.dp)
+                                                .size(44.dp)
                                                 .shadow(14.dp, CircleShape)
                                                 .clip(CircleShape)
                                                 .background(
@@ -1398,12 +1397,12 @@ private fun AuthenticatedTjShell(
                                                 imageVector = Icons.Filled.Add,
                                                 contentDescription = strings.tabCreate,
                                                 tint = Color.White,
-                                                modifier = Modifier.size(TjPremiumTokens.IconLg)
+                                                modifier = Modifier.size(TjPremiumTokens.IconMd)
                                             )
                                         }
                                     }
 
-                                    // Right tabs: LIVE | Reels | Explore
+                                    // Right tabs: Reels | Citizens (LIVE sirf centre + se)
                                     primaryTabs.drop(2).forEach { tab ->
                                         val selected = currentRoute == tab.route
                                         val label = tab.labelFor(strings)
@@ -1508,7 +1507,7 @@ private fun AuthenticatedTjShell(
                                     navController.navigate(TjRoutes.GO_LIVE) { launchSingleTop = true }
                                 },
                                 onOpenExplore = {
-                                    navController.navigate(TjRoutes.EXPLORE) { launchSingleTop = true }
+                                    navController.navigate(TjRoutes.CITIZENS) { launchSingleTop = true }
                                 },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
                                 onCreatePost = { text, uri, hd, photoUrl, visibility, allowShare ->
@@ -1607,78 +1606,11 @@ private fun AuthenticatedTjShell(
                             )
                         }
 
-                        composable(TjRoutes.EXPLORE) {
-                            ExploreUniverseScreen(
+                        composable(TjRoutes.CITIZENS) {
+                            CitizensScreen(
                                 currentUserId = currentUserId,
                                 profiles = visibleProfiles,
-                                conversations = conversations,
-                                posts = visiblePosts,
-                                reels = visibleReels,
-                                isLiteMode = accountPrefs.universeLiteMode,
-                                onToggleLiteMode = { mainViewModel.setUniverseLiteMode(it) },
-                                onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
-                                onOpenFriends = {
-                                    navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
-                                },
-                                onOpenGroups = {
-                                    requestedInboxTab = 1
-                                    navController.navigate(TjRoutes.INBOX) {
-                                        popUpTo(TjRoutes.FEED) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onOpenAi = {
-                                    navController.navigate(TjRoutes.AI) { launchSingleTop = true }
-                                },
-                                onOpenCalls = {
-                                    navController.navigate(TjRoutes.CALLS) { launchSingleTop = true }
-                                },
-                                onOpenReels = {
-                                    navController.navigate(TjRoutes.REELS) {
-                                        popUpTo(TjRoutes.FEED) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onOpenVideos = {
-                                    requestedFeedTab = 2
-                                    navController.navigate(TjRoutes.FEED) {
-                                        popUpTo(TjRoutes.FEED) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
-                                onOpenNotifications = {
-                                    navController.navigate(TjRoutes.NOTIFICATIONS) { launchSingleTop = true }
-                                },
-                                onOpenProfile = navigateToAuthorProfile,
-                                onOpenReel = { reelId ->
-                                    requestedReelId = reelId.takeIf { it.isNotBlank() }
-                                    requestedReelId?.let { mainViewModel.loadFocusedReel(it) }
-                                    navController.navigate(TjRoutes.REELS) {
-                                        launchSingleTop = true
-                                    }
-                                },
-                                onOpenPost = { postId ->
-                                    requestedPostId = postId.takeIf { it.isNotBlank() }
-                                    requestedPostId?.let { mainViewModel.loadFocusedPost(it) }
-                                    navController.navigate(TjRoutes.FEED) {
-                                        popUpTo(TjRoutes.FEED) { inclusive = false }
-                                        launchSingleTop = true
-                                    }
-                                },
-                                onOpenConversation = { conv -> openChatById(conv.id) },
-                                onVoiceCall = { friend -> mainViewModel.startCall(friend, "voice") },
-                                onVideoCall = { friend -> mainViewModel.startCall(friend, "video") },
-                                liveCount = activeLiveStreams.size,
-                                onOpenLive = {
-                                    navController.navigate(TjRoutes.LIVE_FEED) {
-                                        popUpTo(TjRoutes.FEED) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
+                                onOpenProfile = navigateToAuthorProfile
                             )
                         }
 
@@ -1953,6 +1885,8 @@ private fun AuthenticatedTjShell(
                                 onAuthorClick = navigateToAuthorProfile,
                                 myReels = myReels,
                                 savedPosts = savedPosts,
+                                favouriteVideos = visibleVideos.filter { "video:${it.id}" in accountPrefs.savedPostIds },
+                                favouriteReels = visibleReels.filter { "reel:${it.id}" in accountPrefs.savedPostIds },
                                 savedPostIds = accountPrefs.savedPostIds,
                                 onToggleSavePost = { postId -> mainViewModel.toggleSavedPost(postId) },
                                 onOpenReels = {
@@ -2116,7 +2050,9 @@ private fun AuthenticatedTjShell(
                                 onAuthorClick = navigateToAuthorProfile,
                                 externalCreateTrigger = externalReelCreateTrigger,
                                 onExternalCreateConsumed = { externalReelCreateTrigger = 0 },
-                                onRetryReels = { mainViewModel.retryStreams() }
+                                onRetryReels = { mainViewModel.retryStreams() },
+                                favouriteIds = accountPrefs.savedPostIds,
+                                onToggleFavourite = { id -> mainViewModel.toggleSavedPost(id) }
                             )
                         }
 
@@ -2360,6 +2296,8 @@ private fun AuthenticatedTjShell(
                                 },
                                 onWatchLive = openLiveRoom,
                                 userReels = userReels,
+                                savedPostIds = accountPrefs.savedPostIds,
+                                onToggleSavePost = { id -> mainViewModel.toggleSavedPost(id) },
                                 knownAuthorName = userPosts.firstOrNull()?.authorName
                                     ?: userVideos.firstOrNull()?.authorName
                                     ?: userReels.firstOrNull()?.authorName
@@ -2652,6 +2590,15 @@ private fun AuthenticatedTjShell(
                     showCreateHubSheet = false
                     navController.navigate(TjRoutes.GO_LIVE) { launchSingleTop = true }
                 },
+                onWatchLive = {
+                    showCreateHubSheet = false
+                    navController.navigate(TjRoutes.LIVE_FEED) {
+                        popUpTo(TjRoutes.FEED) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
+                activeLiveCount = activeLiveStreams.size,
             )
         }
 
@@ -2693,7 +2640,9 @@ private fun CreateUniverseBottomSheet(
     onUploadVideo: () -> Unit,
     onCreateReel: () -> Unit,
     onOpenAi: () -> Unit,
-    onGoLive: () -> Unit
+    onGoLive: () -> Unit,
+    onWatchLive: () -> Unit = {},
+    activeLiveCount: Int = 0
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
@@ -2728,6 +2677,14 @@ private fun CreateUniverseBottomSheet(
                 accentColor = LiveCrimson,
                 testTag = "create_hub_go_live",
                 onClick = onGoLive
+            )
+            CreateHubActionTile(
+                title = if (activeLiveCount > 0) "Watch LIVE ($activeLiveCount)" else "Watch LIVE",
+                subtitle = "Live streams dekho, gift bhejo",
+                icon = Icons.Filled.Sensors,
+                accentColor = LiveCrimson,
+                testTag = "create_hub_watch_live",
+                onClick = onWatchLive
             )
             CreateHubActionTile(
                 title = "Create Post",
@@ -2796,13 +2753,13 @@ private fun CreateHubActionTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceMd),
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
                 color = accentColor,
                 shape = CircleShape,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(36.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -2906,7 +2863,7 @@ private fun FloatingDockNavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(54.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
             .then(
                 if (selected) {
@@ -2970,10 +2927,10 @@ private fun TabIconWithBadge(
                 }
             }
         ) {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconLg))
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconMd))
         }
     } else {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconLg))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconMd))
     }
 }
 

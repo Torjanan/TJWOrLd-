@@ -303,16 +303,12 @@ fun HomeFeedScreen(
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
-    // Default tab is Discover (public): stories and posts of everyone are
-    // visible first; My Feed (friends-only) is one tap away, not the gate.
-    var selectedFeedTab by remember { mutableIntStateOf(1) }
-    BackHandler(enabled = selectedFeedTab != 1) { selectedFeedTab = 1 }
+    // Ek hi merged home feed: doston ke posts, sab ke posts aur videos
+    // ek saath, waqt ke hisaab se. Alag tabs nahi hain.
     val feedListState = rememberLazyListState()
     com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(feedListState) {
-        when (selectedFeedTab) {
-            0, 1 -> onLoadMorePosts()
-            2 -> onLoadMoreVideos()
-        }
+        onLoadMorePosts()
+        onLoadMoreVideos()
     }
     var showHomeMenu by remember { mutableStateOf(false) }
     var showCreatePostDialog by remember { mutableStateOf(false) }
@@ -334,10 +330,7 @@ fun HomeFeedScreen(
     val followingSet = remember(currentUserId, acceptedFriendIds) { acceptedFriendIds + currentUserId }
 
     LaunchedEffect(requestedFeedTab) {
-        if (requestedFeedTab != null) {
-            selectedFeedTab = requestedFeedTab.coerceIn(0, 3)
-            onFeedTabRequestConsumed()
-        }
+        if (requestedFeedTab != null) onFeedTabRequestConsumed()
     }
 
     // Focused (by-id) post/video first so a notification/Explore tap
@@ -359,14 +352,20 @@ fun HomeFeedScreen(
         }
     }
 
-    // Scroll to the requested post (4 header items sit above posts).
-    LaunchedEffect(requestedPostId, feedPosts) {
+    val mergedFeed = remember(feedPosts, feedVideos) {
+        (feedPosts.map { (it.createdAt?.toDate()?.time ?: Long.MAX_VALUE) to (it as Any) } +
+            feedVideos.map { (it.createdAt?.toDate()?.time ?: Long.MAX_VALUE) to (it as Any) })
+            .sortedByDescending { it.first }
+            .map { it.second }
+    }
+
+    // Scroll to the requested post (2 header items sit above feed).
+    LaunchedEffect(requestedPostId, mergedFeed) {
         val targetId = requestedPostId ?: return@LaunchedEffect
-        selectedFeedTab = 1
-        val index = feedPosts.indexOfFirst { it.id == targetId }
+        val index = mergedFeed.indexOfFirst { (it as? Post)?.id == targetId }
         if (index >= 0) {
             delay(120L)
-            feedListState.animateScrollToItem(index + 4)
+            feedListState.animateScrollToItem(index + 2)
             onRequestedPostConsumed()
         }
     }
@@ -378,14 +377,12 @@ fun HomeFeedScreen(
             onRequestedPostConsumed()
         }
     }
-    // Scroll to the requested video (4 headers + upload card above).
-    LaunchedEffect(requestedVideoId, feedVideos) {
+    LaunchedEffect(requestedVideoId, mergedFeed) {
         val targetId = requestedVideoId ?: return@LaunchedEffect
-        selectedFeedTab = 2
-        val index = feedVideos.indexOfFirst { it.id == targetId }
+        val index = mergedFeed.indexOfFirst { (it as? VideoPost)?.id == targetId }
         if (index >= 0) {
             delay(120L)
-            feedListState.animateScrollToItem(index + 5)
+            feedListState.animateScrollToItem(index + 2)
             onRequestedVideoConsumed()
         }
     }
@@ -424,13 +421,7 @@ fun HomeFeedScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(selectedFeedTab) {
-        if (selectedFeedTab != 2) {
-            activeInlineVideoId = null
-        }
-    }
-
-    val visibleStoriesState = remember(storiesState, selectedFeedTab, followingSet) {
+    val visibleStoriesState = remember(storiesState) {
         when (storiesState) {
             is UiState.Success -> {
                 val dayAgoMs = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
@@ -438,12 +429,7 @@ fun HomeFeedScreen(
                     val createdMs = story.createdAt?.toDate()?.time
                     createdMs == null || createdMs >= dayAgoMs
                 }
-                val filtered = if (selectedFeedTab == 0) {
-                    fresh.filter { it.authorId in followingSet }
-                } else {
-                    fresh
-                }
-                UiState.Success(filtered)
+UiState.Success(fresh)
             }
             else -> storiesState
         }
@@ -467,7 +453,7 @@ fun HomeFeedScreen(
                         modifier = Modifier.testTag("home_friends_button")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -525,12 +511,6 @@ fun HomeFeedScreen(
                 }
             )
 
-            TjSegmentedTabs(
-                tabs = listOf(strings.myFeed, strings.discoverFeed, strings.tabVideos, strings.savedPosts),
-                selectedIndex = selectedFeedTab,
-                onSelectTab = { selectedFeedTab = it },
-                activeColor = EmeraldPrimary,
-                testTags = listOf("feed_tab_my_feed", "feed_tab_discover", "feed_tab_videos", "feed_tab_saved")
             )
 
             PullToRefreshBox(
@@ -670,276 +650,88 @@ fun HomeFeedScreen(
                     }
 
 
-                    if (selectedFeedTab == 2) {
+                    val feedLoading = postsState is UiState.Loading && videosState is UiState.Loading
+                    val feedError = (postsState as? UiState.Error)?.message
+                        ?: (videosState as? UiState.Error)?.message
+                    if (feedLoading && mergedFeed.isEmpty()) {
+                        item { ShimmerFeedSkeletonList(itemCount = 3) }
+                    } else if (mergedFeed.isEmpty()) {
                         item {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-                                ),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(TjPremiumTokens.SpaceMd),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = "Share a Video",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "Upload from gallery with captions & custom thumbnails",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                    TjGlassButton(tone = TjGlassTone.PRIMARY,
-                                        onClick = {
-                                            onResetVideoUploadState()
-                                            showUploadVideoDialog = true
-                                        },
-                                        shape = RoundedCornerShape(50),
-                                        modifier = Modifier.testTag("upload_video_cta_button")
-                                    ) {
-                                        Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
-                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                        Text(strings.upload)
-                                    }
-                                }
-                            }
-                        }
-
-                        when (videosState) {
-                            is UiState.Loading -> {
-                                item {
-                                    ShimmerFeedSkeletonList(itemCount = 2)
-                                }
-                            }
-
-                            is UiState.Error -> {
-                                item {
-                                    EmptyStateCard(
-                                        icon = Icons.Filled.Videocam,
-                                        title = "Unable to load videos",
-                                        description = videosState.message,
-                                        actionLabel = "Retry",
-                                        onAction = onRetryFeed
-                                    )
-                                }
-                            }
-
-                            is UiState.Success -> {
-                                val videos = feedVideos
-                                if (videos.isEmpty()) {
-                                    item {
-                                        EmptyStateCard(
-                                            icon = Icons.Filled.Videocam,
-                                            title = "No videos yet",
-                                            description = "Upload the first video from your gallery to kick off the TJ CHATT Video Feed!"
-                                        )
-                                        TjGlassButton(tone = TjGlassTone.PRIMARY,
-                                            onClick = {
-                                                onResetVideoUploadState()
-                                                showUploadVideoDialog = true
-                                            },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = TjPremiumTokens.ScreenPadding)
-                                        ) {
-                                            Icon(Icons.Filled.Videocam, contentDescription = null)
-                                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                            Text("Upload First Video")
-                                        }
-                                    }
-                                } else {
-                                    itemsIndexed(
-                                        videos,
-                                        key = { _, video -> "${video.id.ifBlank { "vid" }}" }
-                                    ) { _, video ->
-                                        VideoFeedCard(
-                                            video = video,
-                                            isLiked = video.id in likedVideoIds,
-                                            currentReaction = likedVideoIds[video.id],
-                                            isOwnVideo = video.authorId == currentUserId,
-                                            isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
-                                            authorProfile = profileById[video.authorId],
-                                            onPlayInline = { activeInlineVideoId = video.id },
-                                            onOpenFullScreen = {
-                                                activeInlineVideoId = null
-                                                fullScreenVideo = video
-                                            },
-                                            onReact = { target -> onToggleVideoLike(video, likedVideoIds[video.id], target) },
-                                            onCommentClick = {
-                                                activeCommentsVideo = video
-                                                onOpenVideoComments(video)
-                                            },
-                                            onShareClick = { shareTargetVideo = video },
-                                            onChangePrivacy = onChangePrivacy,
-                                            onDeleteClick = {
-                                                if (activeInlineVideoId == video.id) {
-                                                    activeInlineVideoId = null
-                                                }
-                                                onDeleteVideo(video)
-                                            },
-                                            onAuthorClick = { onAuthorClick(video.authorId) },
-                                            onBlockAuthorClick = if (video.authorId != currentUserId) {
-                                                { onBlockUser(video.authorId) }
-                                            } else null
-                                        )
-                                    }
-                                }
-                            }
+                            EmptyStateCard(
+                                icon = Icons.Filled.DynamicFeed,
+                                title = if (feedError != null) "Unable to load feed" else "No posts yet",
+                                description = feedError ?: "Be the first to share a thought, photo or video on TJ CHATT!",
+                                actionLabel = if (feedError != null) "Retry" else "Create post",
+                                onAction = { if (feedError != null) onRetryFeed() else showCreatePostDialog = true }
+                            )
                         }
                     } else {
-                        when (postsState) {
-                            is UiState.Loading -> {
-                                item {
-                                    ShimmerFeedSkeletonList(itemCount = 3)
+                        itemsIndexed(
+                            mergedFeed,
+                            key = { _, entry ->
+                                when (entry) {
+                                    is Post -> "post_${entry.id.ifBlank { "p" }}"
+                                    is VideoPost -> "video_${entry.id.ifBlank { "v" }}"
+                                    else -> "entry"
                                 }
                             }
-
-                            is UiState.Error -> {
-                                item {
-                                    EmptyStateCard(
-                                        icon = Icons.Filled.DynamicFeed,
-                                        title = "Unable to load feed",
-                                        description = postsState.message,
-                                        actionLabel = "Retry",
-                                        onAction = onRetryFeed
+                        ) { _, entry ->
+                            when (entry) {
+                                is Post -> {
+                                    val liveHostStream = activeLiveByHost[entry.authorId]
+                                    PostCard(
+                                        post = entry,
+                                        isLiked = entry.id in likedPostIds,
+                                        currentReaction = likedPostIds[entry.id],
+                                        isOwnPost = entry.authorId == currentUserId,
+                                        authorProfile = profileById[entry.authorId],
+                                        isSaved = entry.id in savedPostIds,
+                                        onSaveClick = onToggleSavePost?.let { toggle -> { toggle(entry.id) } },
+                                        isAuthorLive = liveHostStream != null,
+                                        onLiveBadgeClick = liveHostStream?.let { live -> { onWatchLive(live.id) } },
+                                        onReact = { target -> onToggleLike(entry, likedPostIds[entry.id], target) },
+                                        onCommentClick = { activeCommentsPost = entry; onOpenComments(entry) },
+                                        onShareClick = { shareTargetPost = entry },
+                                        onChangePrivacy = onChangePrivacy,
+                                        onDeleteClick = { onDeletePost(entry.id) },
+                                        onAuthorClick = { onAuthorClick(entry.authorId) },
+                                        onPhotoClick = { bmp, canDownload -> fullScreenPhoto = Triple(bmp, entry.authorName, canDownload) },
+                                        onBlockAuthorClick = if (entry.authorId != currentUserId) {
+                                            { onBlockUser(entry.authorId) }
+                                        } else null
                                     )
                                 }
-                            }
-
-                            is UiState.Success -> {
-                                val allPosts = feedPosts
-                                val posts = when (selectedFeedTab) {
-                                    0 -> {
-                                        // Friends/own posts first, then newest public
-                                        // posts fill in so My Feed never looks frozen
-                                        // on an old post when few friends post.
-                                        val friendsPosts = allPosts.filter { it.authorId in followingSet }
-                                        val suggested = allPosts.filter { it.authorId !in followingSet }
-                                        friendsPosts + suggested
-                                    }
-                                    // Saved: by-id fetched copies first
-                                    // (older saved posts included), then
-                                    // any loaded-page copies not fetched.
-                                    3 -> (savedPostsFetched +
-                                        allPosts.filter { it.id in savedPostIds })
-                                        .distinctBy { it.id }
-                                    else -> allPosts
-                                }
-                                if (posts.isEmpty()) {
-                                    item {
-                                        EmptyStateCard(
-                                            icon = if (selectedFeedTab == 3) Icons.Filled.Bookmark else Icons.Filled.DynamicFeed,
-                                            title = when (selectedFeedTab) {
-                                                0 -> "Your feed is empty"
-                                                3 -> "No saved posts yet"
-                                                else -> "No posts yet"
-                                            },
-                                            description = when (selectedFeedTab) {
-                                                0 -> "Only your posts and accepted friends' posts appear in ${strings.myFeed}. Share a post, add friends, or browse ${strings.discoverFeed}!"
-                                                3 -> "Tap the bookmark icon on any post to keep it in your personal Saved collection."
-                                                else -> "Be the first to share a thought or photo with your friends on TJ CHATT!"
-                                            },
-                                            accentColor = if (selectedFeedTab == 3) GoldenAmber else EmeraldPrimary,
-                                            actionLabel = when (selectedFeedTab) {
-                                                3 -> "Browse posts"
-                                                1 -> "Create post"
-                                                else -> null
-                                            },
-                                            onAction = {
-                                                if (selectedFeedTab == 3) {
-                                                    selectedFeedTab = 1
-                                                } else {
-                                                    showCreatePostDialog = true
-                                                }
-                                            }
-                                        )
-                                        if (selectedFeedTab == 0) {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceXs),
-                                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                                            ) {
-                                                TjGlassButton(tone = TjGlassTone.NEUTRAL,
-                                                    onClick = { selectedFeedTab = 1 },
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Text("Explore ${strings.discoverFeed}")
-                                                }
-                                                TjGlassButton(tone = TjGlassTone.PRIMARY,
-                                                    onClick = onOpenFriends,
-                                                    modifier = Modifier.weight(1f)
-                                                ) {
-                                                    Text(strings.tabFriends)
-                                                }
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    itemsIndexed(posts, key = { _, post -> "${post.id.ifBlank { "post" }}" }) { _, post ->
-                                        val liveHostStream = activeLiveByHost[post.authorId]
-                                        PostCard(
-                                            post = post,
-                                            isLiked = post.id in likedPostIds,
-                                            currentReaction = likedPostIds[post.id],
-                                            isOwnPost = post.authorId == currentUserId,
-                                            authorProfile = profileById[post.authorId],
-                                            isSaved = post.id in savedPostIds,
-                                            onSaveClick = onToggleSavePost?.let { toggleSave -> { toggleSave(post.id) } },
-                                            isAuthorLive = liveHostStream != null,
-                                            onLiveBadgeClick = liveHostStream?.let { live -> { onWatchLive(live.id) } },
-                                            onReact = { target -> onToggleLike(post, likedPostIds[post.id], target) },
-                                            onCommentClick = {
-                                                activeCommentsPost = post
-                                                onOpenComments(post)
-                                            },
-                                            onShareClick = { shareTargetPost = post },
-                                            onChangePrivacy = onChangePrivacy,
-                                            onDeleteClick = { onDeletePost(post.id) },
-                                            onAuthorClick = { onAuthorClick(post.authorId) },
-                                            onPhotoClick = { bmp, canDownload -> fullScreenPhoto = Triple(bmp, post.authorName, canDownload) },
-                                            onBlockAuthorClick = if (post.authorId != currentUserId) {
-                                                { onBlockUser(post.authorId) }
-                                            } else null
-                                        )
-                                    }
-                                }
+                                is VideoPost -> VideoFeedCard(
+                                    video = entry,
+                                    isLiked = entry.id in likedVideoIds,
+                                    currentReaction = likedVideoIds[entry.id],
+                                    isOwnVideo = entry.authorId == currentUserId,
+                                    isActivePlayer = activeInlineVideoId == entry.id && fullScreenVideo == null,
+                                    authorProfile = profileById[entry.authorId],
+                                    onPlayInline = { activeInlineVideoId = entry.id },
+                                    onOpenFullScreen = { activeInlineVideoId = null; fullScreenVideo = entry },
+                                    onReact = { target -> onToggleVideoLike(entry, likedVideoIds[entry.id], target) },
+                                    onCommentClick = { activeCommentsVideo = entry; onOpenVideoComments(entry) },
+                                    onShareClick = { shareTargetVideo = entry },
+                                    onChangePrivacy = onChangePrivacy,
+                                    onDeleteClick = {
+                                        if (activeInlineVideoId == entry.id) activeInlineVideoId = null
+                                        onDeleteVideo(entry)
+                                    },
+                                    onAuthorClick = { onAuthorClick(entry.authorId) },
+                                    onBlockAuthorClick = if (entry.authorId != currentUserId) {
+                                        { onBlockUser(entry.authorId) }
+                                    } else null,
+                                    isFavourite = "video:${entry.id}" in savedPostIds,
+                                    onFavouriteClick = onToggleSavePost?.let { toggle -> { toggle("video:${entry.id}") } }
+                                )
                             }
                         }
-                    }
-                    if (selectedFeedTab != 3) {
                         item {
                             com.torjanan.tjchatt.ui.components.PaginationFooter(
-                                isLoadingMore = if (selectedFeedTab == 2) {
-                                    videosLoadingMore
-                                } else {
-                                    postsLoadingMore
-                                },
-                                loadMoreFailed = if (selectedFeedTab == 2) {
-                                    videosLoadMoreFailed
-                                } else {
-                                    postsLoadMoreFailed
-                                },
-                                onRetryLoadMore = {
-                                    if (selectedFeedTab == 2) {
-                                        onRetryLoadMoreVideos()
-                                    } else {
-                                        onRetryLoadMorePosts()
-                                    }
-                                }
+                                isLoadingMore = postsLoadingMore || videosLoadingMore,
+                                loadMoreFailed = postsLoadMoreFailed || videosLoadMoreFailed,
+                                onRetryLoadMore = { onRetryLoadMorePosts(); onRetryLoadMoreVideos() }
                             )
                         }
                     }
@@ -1003,18 +795,9 @@ fun HomeFeedScreen(
                     "home_menu_notifications"
                 ) { showHomeMenu = false; onOpenNotifications() }
                 HomeMenuRow(Icons.Filled.Search, strings.headerSearch, SkyCyan, "home_menu_search") { showHomeMenu = false; onOpenSearch() }
-                HomeMenuRow(Icons.Filled.Explore, strings.tabExplore, SkyCyan, "home_menu_explore") { showHomeMenu = false; onOpenExplore() }
+                HomeMenuRow(Icons.Filled.People, strings.tabExplore, SkyCyan, "home_menu_citizens") { showHomeMenu = false; onOpenExplore() }
                 HomeMenuRow(Icons.Filled.SmartDisplay, strings.openReels, RoseDeep, "home_menu_reels") { showHomeMenu = false; onOpenReels() }
-                HomeMenuRow(
-                    Icons.Filled.WifiTethering,
-                    if (activeLiveStreams.isNotEmpty()) "${strings.tabLive} (${activeLiveStreams.size})" else strings.tabLive,
-                    LiveCrimson,
-                    "home_menu_live"
-                ) { showHomeMenu = false; onOpenLive() }
-                HomeMenuRow(Icons.Filled.Sensors, strings.goLive, LiveCrimson, "home_menu_go_live") { showHomeMenu = false; onGoLive() }
                 HomeMenuRow(Icons.Filled.GraphicEq, strings.tabAi, EmeraldNeon, "home_menu_ai") { showHomeMenu = false; onOpenAi() }
-                HomeMenuRow(Icons.Filled.VideoLibrary, strings.tabVideos, RoyalPurple, "home_menu_videos") { showHomeMenu = false; selectedFeedTab = 2 }
-                HomeMenuRow(Icons.Filled.Bookmark, strings.savedPosts, GoldenAmber, "home_menu_saved") { showHomeMenu = false; selectedFeedTab = 3 }
                 HomeMenuRow(Icons.Filled.Settings, strings.headerSettings, MaterialTheme.colorScheme.onSurfaceVariant, "home_menu_settings") { showHomeMenu = false; onOpenSettings() }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             }
@@ -1205,7 +988,7 @@ private fun HomeMenuRow(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(34.dp)
                     .clip(CircleShape)
                     .background(tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
@@ -1213,7 +996,7 @@ private fun HomeMenuRow(
                 Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconMd))
             }
             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
             Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

@@ -516,7 +516,9 @@ fun SearchScreen(
                                         onAuthorClick = { onAuthorClick(video.authorId) },
                                         onBlockAuthorClick = if (video.authorId != currentUserId) {
                                             { onBlockUser(video.authorId) }
-                                        } else null
+                                        } else null,
+                                        isFavourite = "video:${video.id}" in savedPostIds,
+                                        onFavouriteClick = onToggleSavePost?.let { toggle -> { toggle("video:${video.id}") } }
                                     )
                                 }
                             }

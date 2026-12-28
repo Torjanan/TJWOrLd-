@@ -84,7 +84,7 @@ class FeedbackAndProfileTabsUnitTest {
             listOf("Videos", "Reels", "Most Shared", "Photos"),
             ProfileContentLogic.OWN_PROFILE_TABS.take(4)
         )
-        assertEquals("Saved", ProfileContentLogic.OWN_PROFILE_TABS.last())
+        assertEquals("Favourites", ProfileContentLogic.OWN_PROFILE_TABS.last())
     }
 
     @Test

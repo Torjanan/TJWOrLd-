@@ -212,6 +212,8 @@ fun UserProfileScreen(
     onLoadMoreComments: () -> Unit = {},
     onLoadMoreVideoComments: () -> Unit = {},
     userReels: List<ReelItem> = emptyList(),
+    savedPostIds: Set<String> = emptySet(),
+    onToggleSavePost: ((String) -> Unit)? = null,
     onOpenReels: () -> Unit = {},
     onOpenReel: (String) -> Unit = { onOpenReels() },
     onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
@@ -701,7 +703,9 @@ fun UserProfileScreen(
                             onChangePrivacy = onChangePrivacy,
                             onAuthorClick = { onAuthorClick(post.authorId) },
                             onPhotoClick = { bmp, canDownload -> fullScreenPhotoSource = null; fullScreenPhoto = Triple(bmp, profile.displayName, canDownload) },
-                            canDownloadMedia = !isBlocked
+                            canDownloadMedia = !isBlocked,
+                            isFavourite = "video:${video.id}" in savedPostIds,
+                            onFavouriteClick = onToggleSavePost?.let { toggle -> { toggle("video:${video.id}") } }
                         )
                     }
                 }
@@ -743,7 +747,9 @@ fun UserProfileScreen(
                             },
                             onChangePrivacy = onChangePrivacy,
                             onAuthorClick = { onAuthorClick(video.authorId) },
-                            canDownloadMedia = !isBlocked
+                            canDownloadMedia = !isBlocked,
+                            isFavourite = "video:${video.id}" in savedPostIds,
+                            onFavouriteClick = onToggleSavePost?.let { toggle -> { toggle("video:${video.id}") } }
                         )
                     }
                 }

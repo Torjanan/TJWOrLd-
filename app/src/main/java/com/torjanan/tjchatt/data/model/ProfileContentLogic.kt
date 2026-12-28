@@ -18,7 +18,7 @@ object ProfileContentLogic {
     val USER_PROFILE_TABS = listOf("Videos", "Reels", "Most Shared", "Photos", "Posts")
 
     /** Tab order on the signed-in member's own profile (Saved last). */
-    val OWN_PROFILE_TABS = listOf("Videos", "Reels", "Most Shared", "Photos", "Posts", "Saved")
+    val OWN_PROFILE_TABS = listOf("Videos", "Reels", "Most Shared", "Photos", "Posts", "Favourites")
 
     fun isVisibleTo(
         visibility: String,

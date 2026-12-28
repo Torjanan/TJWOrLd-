@@ -50,11 +50,13 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -162,7 +164,9 @@ fun VideoFeedCard(
     onAuthorClick: () -> Unit = {},
     onBlockAuthorClick: (() -> Unit)? = null,
     canDownloadMedia: Boolean = true,
-    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
+    isFavourite: Boolean = false,
+    onFavouriteClick: (() -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val downloadMedia = rememberTjMediaDownloader()
@@ -531,6 +535,29 @@ fun VideoFeedCard(
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+
+                if (onFavouriteClick != null) {
+                    Surface(
+                        onClick = onFavouriteClick,
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.testTag("favourite_video_${video.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (isFavourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                contentDescription = if (isFavourite) "Remove from Favourites" else "Add to Favourites",
+                                tint = if (isFavourite) YellowHeartGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
+                            )
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
+                            Text(strings.savedPosts, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
                     }
                 }
 

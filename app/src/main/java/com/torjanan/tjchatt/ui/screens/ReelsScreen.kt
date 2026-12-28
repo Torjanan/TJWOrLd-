@@ -62,6 +62,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Block
@@ -222,7 +224,9 @@ fun ReelsScreen(
     onRetryReels: () -> Unit = {},
     onLoadMoreReels: () -> Unit = {},
     onLoadMoreReelComments: () -> Unit = {},
-    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
+    favouriteIds: Set<String> = emptySet(),
+    onToggleFavourite: ((String) -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     BackHandler { onBack() }
@@ -578,7 +582,9 @@ fun ReelsScreen(
                                 onBlockUser(reel.authorId)
                             },
                             onAuthorClick = { onAuthorClick(reel.authorId) },
-                            onChangePrivacy = onChangePrivacy
+                            onChangePrivacy = onChangePrivacy,
+                            isFavourite = "reel:${reel.id}" in favouriteIds,
+                            onFavouriteClick = onToggleFavourite?.let { toggle -> { toggle("reel:${reel.id}") } }
                         )
                     }
                 }
@@ -843,7 +849,9 @@ private fun ReelPagerPage(
     onDeleteClick: () -> Unit,
     onBlockCreatorClick: () -> Unit,
     onAuthorClick: () -> Unit,
-    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
+    isFavourite: Boolean = false,
+    onFavouriteClick: (() -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -1134,6 +1142,17 @@ private fun ReelPagerPage(
                 testTag = "reel_share_button_${reel.id}",
                 onClick = onShareClick
             )
+            }
+
+            if (onFavouriteClick != null) {
+                ReelRailActionButton(
+                    icon = if (isFavourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    iconTint = if (isFavourite) YellowHeartGold else Color.White,
+                    countText = strings.savedPosts,
+                    contentDescription = if (isFavourite) "Remove from Favourites" else "Add to Favourites",
+                    testTag = "favourite_reel_${reel.id}",
+                    onClick = onFavouriteClick
+                )
             }
 
             // Mute / Unmute toggle

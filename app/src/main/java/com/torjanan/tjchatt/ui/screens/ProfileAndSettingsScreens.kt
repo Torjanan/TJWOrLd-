@@ -42,7 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
@@ -203,6 +203,8 @@ fun ProfileScreen(
     onAuthorClick: (String) -> Unit,
     myReels: List<ReelItem> = emptyList(),
     savedPosts: List<Post> = emptyList(),
+    favouriteVideos: List<VideoPost> = emptyList(),
+    favouriteReels: List<ReelItem> = emptyList(),
     savedPostIds: Set<String> = emptySet(),
     onToggleSavePost: ((String) -> Unit)? = null,
     onOpenReels: () -> Unit = {},
@@ -523,7 +525,7 @@ fun ProfileScreen(
                         testTags = listOf(
                             "profile_tab_videos", "profile_tab_reels",
                             "profile_tab_reposts", "profile_tab_photos",
-                            "profile_tab_posts", "profile_tab_saved"
+                            "profile_tab_posts", "profile_tab_favourites"
                         )
                     )
                 }
@@ -665,7 +667,9 @@ fun ProfileScreen(
                                         onDeleteVideo(video)
                                     },
                                     onChangePrivacy = onChangePrivacy,
-                                    onAuthorClick = { onAuthorClick(video.authorId) }
+                                    onAuthorClick = { onAuthorClick(video.authorId) },
+                                    isFavourite = "video:${video.id}" in savedPostIds,
+                                    onFavouriteClick = onToggleSavePost?.let { cb -> { cb("video:${video.id}") } }
                                 )
                             }
                         }
@@ -679,16 +683,40 @@ fun ProfileScreen(
                         )
                     }
                     else -> {
-                        if (savedPosts.isEmpty()) {
+                        if (savedPosts.isEmpty() && favouriteVideos.isEmpty() && favouriteReels.isEmpty()) {
                             item {
                                 EmptyStateCard(
-                                    icon = Icons.Filled.Bookmark,
-                                    title = "No saved posts yet",
-                                    description = "Tap the bookmark icon on any post in the feed to save it here.",
+                                    icon = Icons.Filled.Star,
+                                    title = "No favourites yet",
+                                    description = "Tap the star on any post, video or reel to keep it in Favourites.",
                                     accentColor = GoldenAmber
                                 )
                             }
-                        } else {
+                        }
+                        itemsIndexed(favouriteReels, key = { _, reel -> "fr_${reel.id}" }) { _, reel ->
+                            ProfileReelCard(reel = reel, onOpenReels = { onOpenReel(reel.id) })
+                        }
+                        itemsIndexed(favouriteVideos, key = { _, video -> "fv_${video.id}" }) { _, video ->
+                            VideoFeedCard(
+                                video = video,
+                                isLiked = video.id in likedVideoIds,
+                                currentReaction = likedVideoIds[video.id],
+                                isOwnVideo = video.authorId == currentUserId,
+                                isActivePlayer = activeInlineVideoId == video.id && fullScreenVideo == null,
+                                authorProfile = profileById[video.authorId],
+                                onPlayInline = { activeInlineVideoId = video.id },
+                                onOpenFullScreen = { activeInlineVideoId = null; fullScreenVideo = video },
+                                onReact = { target -> onToggleVideoLike(video, likedVideoIds[video.id], target) },
+                                onCommentClick = { activeCommentsVideo = video; onOpenVideoComments(video) },
+                                onShareClick = { shareTargetVideo = video },
+                                onDeleteClick = { onDeleteVideo(video) },
+                                onChangePrivacy = onChangePrivacy,
+                                onAuthorClick = { onAuthorClick(video.authorId) },
+                                isFavourite = true,
+                                onFavouriteClick = onToggleSavePost?.let { cb -> { cb("video:${video.id}") } }
+                            )
+                        }
+                        if (savedPosts.isNotEmpty()) {
                             itemsIndexed(savedPosts, key = { _, post -> "sp_${post.id.ifBlank { "s" }}" }) { _, post ->
                                 PostCard(
                                     post = post,
