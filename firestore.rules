@@ -543,9 +543,7 @@ service cloud.firestore {
         (uids.size() < 3 || uids.removeAll([uids[2]]).size() == uids.size() - 1) &&
         (uids.size() < 4 || uids.removeAll([uids[3]]).size() == uids.size() - 1) &&
         (uids.size() < 5 || uids.removeAll([uids[4]]).size() == uids.size() - 1) &&
-        (uids.size() < 6 || uids.removeAll([uids[5]]).size() == uids.size() - 1) &&
-        (uids.size() < 7 || uids.removeAll([uids[6]]).size() == uids.size() - 1) &&
-        (uids.size() < 8 || uids.removeAll([uids[7]]).size() == uids.size() - 1);
+        (uids.size() < 6 || uids.removeAll([uids[5]]).size() == uids.size() - 1);
     }
 
     // S4 add-member lock: only newly added members are checked.
@@ -577,7 +575,7 @@ service cloud.firestore {
       let profilePath = /databases/$(database)/documents/public_profiles/$(uid);
       return uid == request.auth.uid ||
              !exists(profilePath) ||
-             visibilityOf(get(profilePath).data) != 'private' ||
+             get(profilePath).data.get('visibility', 'public') != 'private' ||
              isAcceptedFriendOf(uid);
     }
 
@@ -810,11 +808,11 @@ service cloud.firestore {
     function isValidConversation(data) {
       return data.title is string && data.title.size() <= 80 &&
              data.groupChat is bool &&
-             isValidStringList(data.participantUids, 50) && data.participantUids.size() >= 1 &&
+             isValidStringList(data.participantUids, 6) && data.participantUids.size() >= 1 &&
              data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
              data.lastMessageText is string && data.lastMessageText.size() <= 500 &&
              data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128 &&
-             (!('typingUids' in data) || isValidStringList(data.typingUids, 50)) &&
+             (!('typingUids' in data) || isValidStringList(data.typingUids, 6)) &&
              (!('lastMessageAt' in data) || isValidTimestamp(data.lastMessageAt)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
@@ -831,7 +829,7 @@ service cloud.firestore {
              (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 160000)) &&
              (!('audioBase64' in data) || (data.audioBase64 is string && data.audioBase64.size() <= 160000)) &&
              (!('durationSec' in data) || (data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 600)) &&
-             isValidStringList(data.participantUids, 50) && data.participantUids.size() >= 1 &&
+             isValidStringList(data.participantUids, 6) && data.participantUids.size() >= 1 &&
              (!('seenBy' in data) || isValidStringList(data.seenBy, 50)) &&
              (!('sharedContentType' in data) ||
               data.sharedContentType in ['', 'post', 'video', 'reel']) &&
