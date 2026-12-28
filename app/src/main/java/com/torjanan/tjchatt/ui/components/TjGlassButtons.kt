@@ -98,8 +98,8 @@ fun TjGlassButton(
     val haptic = LocalHapticFeedback.current
     val colors = tone.gradient()
     val padding = contentPadding
-        ?: if (compact) PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-        else PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+        ?: if (compact) PaddingValues(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+        else PaddingValues(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceMd)
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

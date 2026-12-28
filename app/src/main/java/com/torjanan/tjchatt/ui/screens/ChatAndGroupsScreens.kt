@@ -338,7 +338,7 @@ fun InboxScreen(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp)
+                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                             .testTag("inbox_search_filter")
                     )
                 }
@@ -597,7 +597,7 @@ fun InboxScreen(
                                                         color = Color.White,
                                                         style = MaterialTheme.typography.labelMedium,
                                                         fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 4.dp)
+                                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                                                     )
                                                 }
                                             }
@@ -802,8 +802,8 @@ fun InboxScreen(
                                                                     style = MaterialTheme.typography.labelMedium,
                                                                     fontWeight = FontWeight.Bold,
                                                                     modifier = Modifier.padding(
-                                                                        horizontal = 8.dp,
-                                                                        vertical = 3.dp
+                                                                        horizontal = TjPremiumTokens.SpaceSm,
+                                                                        vertical = TjPremiumTokens.SpaceXs
                                                                     )
                                                                 )
                                                             }
@@ -1211,7 +1211,7 @@ fun ChatDetailScreen(
                 modifier = Modifier
                     .statusBarsPadding()
                     .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 10.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -1368,7 +1368,7 @@ fun ChatDetailScreen(
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
+                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                 )
             }
             Box(
@@ -1403,7 +1403,7 @@ fun ChatDetailScreen(
                                 onLoadMoreMessages()
                             }
                         }
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
+                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1545,7 +1545,7 @@ fun ChatDetailScreen(
                             itemsIndexed(pendingVoiceDurations, key = { i, d -> "pending_voice_${i}_$d" }) { _, duration ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                                     Surface(shape = RoundedCornerShape(TjPremiumTokens.RadiusMd), color = MaterialTheme.colorScheme.primaryContainer) {
-                                        Row(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm), verticalAlignment = Alignment.CenterVertically) {
                                             CircularProgressIndicator(modifier = Modifier.size(TjPremiumTokens.IconSm), strokeWidth = 2.dp)
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                             Text("🎤 Voice note bhej raha hai... 0:%02d".format(duration), style = MaterialTheme.typography.bodyMedium)
@@ -1562,7 +1562,7 @@ fun ChatDetailScreen(
         micNotice?.let { notice ->
             Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
                 Row(
-                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -1588,7 +1588,7 @@ fun ChatDetailScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
                 Row(
@@ -1748,7 +1748,7 @@ fun ChatDetailScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1806,7 +1806,7 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
+                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TjGlassIconButton(
@@ -1858,7 +1858,7 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 8.dp),
+                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TjGlassIconButton(
@@ -2105,7 +2105,7 @@ fun ChatDetailScreen(
                                 )
                                 actionTargetMessage = null
                             }
-                            .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 8.dp)
+                            .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm)
                             .testTag("pin_message_option"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -2124,7 +2124,7 @@ fun ChatDetailScreen(
                                 replyingToMessage = msg
                                 actionTargetMessage = null
                             }
-                            .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 8.dp),
+                            .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "Reply", tint = ElectricBlue)
@@ -2144,7 +2144,7 @@ fun ChatDetailScreen(
                                     downloadMedia(downloadRequest)
                                     actionTargetMessage = null
                                 }
-                                .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 8.dp),
+                                .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -2172,7 +2172,7 @@ fun ChatDetailScreen(
                                     forwardCandidateMessage = msg
                                     actionTargetMessage = null
                                 }
-                                .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 8.dp),
+                                .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = NeonCyan)
@@ -2194,7 +2194,7 @@ fun ChatDetailScreen(
                                     }
                                     actionTargetMessage = null
                                 }
-                                .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 8.dp),
+                                .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = "Copy text", tint = MaterialTheme.colorScheme.onSurface)
@@ -2211,7 +2211,7 @@ fun ChatDetailScreen(
                                     deleteCandidateMessage = msg
                                     actionTargetMessage = null
                                 }
-                                .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 8.dp),
+                                .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete message", tint = CallDeclineRed)
@@ -2260,7 +2260,7 @@ fun ChatDetailScreen(
                                         onForwardMessage(msg, conv)
                                         forwardCandidateMessage = null
                                     }
-                                    .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 6.dp),
+                                    .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -2603,7 +2603,7 @@ private fun ChatMessageBubble(
                                                 color = Color.White,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
+                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                                             )
                                         }
                                     }
@@ -2619,7 +2619,7 @@ private fun ChatMessageBubble(
                                                 text = VideoUtils.formatVideoDuration(videoPayload.durationMs),
                                                 color = Color.White,
                                                 style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
+                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                                             )
                                         }
                                     }
@@ -2705,7 +2705,7 @@ private fun ChatMessageBubble(
             modifier = Modifier.testTag("chat_reactions_pill")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp),
+                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                 horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {

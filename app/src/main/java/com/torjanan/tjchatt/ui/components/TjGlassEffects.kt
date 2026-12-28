@@ -202,7 +202,7 @@ fun ShimmerFeedSkeletonList(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp),
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
     ) {
         repeat(itemCount) {

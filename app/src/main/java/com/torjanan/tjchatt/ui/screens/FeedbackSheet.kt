@@ -197,7 +197,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                             text = FeedbackLogic.categoryLabel(cat),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                         )
                     }
                 }

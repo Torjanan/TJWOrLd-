@@ -321,7 +321,7 @@ fun SearchScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                     .testTag("search_input")
             )
 
@@ -340,7 +340,7 @@ fun SearchScreen(
                 LazyColumn(
                     state = searchListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = 8.dp, horizontal = 12.dp)
+                    contentPadding = PaddingValues(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceMd)
                 ) {
                     when (selectedTab) {
                         0 -> {
@@ -875,7 +875,7 @@ fun FriendsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
@@ -1052,7 +1052,7 @@ fun FriendsScreen(
                                             text = "Incoming Requests",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
                                         )
                                     }
                                     itemsIndexed(incomingRequests, key = { _, req -> "${req.id.ifBlank { "in" }}" }) { _, req ->
@@ -1094,7 +1094,7 @@ fun FriendsScreen(
                                                 }
                                                 TjGlassButton(tone = TjGlassTone.PRIMARY,
                                                     onClick = { onAcceptRequest(req) },
-                                                    contentPadding = PaddingValues(horizontal = 12.dp)
+                                                    contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd)
                                                 ) {
                                                     Icon(Icons.Filled.Check, contentDescription = "Accept", modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -1116,7 +1116,7 @@ fun FriendsScreen(
                                             text = "Sent Requests",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
                                         )
                                     }
                                     itemsIndexed(outgoingRequests, key = { _, req -> "${req.id.ifBlank { "out" }}" }) { _, req ->
@@ -1354,7 +1354,7 @@ private fun FriendCard(
             TjGlassButton(tone = TjGlassTone.PRIMARY,
                 onClick = onMessage,
                 shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 14.dp)
+                contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd)
             ) {
                 Text("Chat")
             }

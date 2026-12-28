@@ -434,7 +434,7 @@ fun LiveRoomScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
+                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         Row(
@@ -496,7 +496,7 @@ fun LiveRoomScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
-                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
+                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
                                             )
                                         }
                                     }
@@ -524,7 +524,7 @@ fun LiveRoomScreen(
                                     modifier = Modifier.testTag("live_viewers_pill")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -577,7 +577,7 @@ fun LiveRoomScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -617,7 +617,7 @@ fun LiveRoomScreen(
                                         border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = TjPremiumTokens.AvatarSm)
@@ -669,7 +669,7 @@ fun LiveRoomScreen(
                                     text = rtcStatus.message ?: "Video LIVE ho raha hai…",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
-                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
                                 )
                             }
                         }
@@ -690,7 +690,7 @@ fun LiveRoomScreen(
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .imePadding()
-                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
+                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         // Filter selector strip for host when toggled
@@ -708,7 +708,7 @@ fun LiveRoomScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (selected) Color.Black else Color.White,
                                             fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
                                         )
                                     }
                                 }
@@ -745,7 +745,7 @@ fun LiveRoomScreen(
                                                 onAuthorClick(item.authorId)
                                             }
                                         }
-                                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
+                                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
                                 ) {
                                     Text(
                                         text = if (item.commentType == "system") item.text else "${item.authorName}: ${item.text}",
@@ -1092,7 +1092,7 @@ private fun LiveActionPill(
         modifier = Modifier.testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))

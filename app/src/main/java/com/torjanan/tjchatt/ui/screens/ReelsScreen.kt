@@ -183,6 +183,7 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import androidx.compose.material.icons.automirrored.filled.Reply
+import com.torjanan.tjchatt.core.LocalAppStrings
 
 /**
  * Full-screen vertical Reels experience powered by VerticalPager and a bounded
@@ -223,6 +224,7 @@ fun ReelsScreen(
     onLoadMoreReelComments: () -> Unit = {},
     onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
+    val strings = LocalAppStrings.current
     BackHandler { onBack() }
 
     val context = LocalContext.current
@@ -594,7 +596,7 @@ fun ReelsScreen(
                     )
                 )
                 .statusBarsPadding()
-                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 10.dp)
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -639,7 +641,7 @@ fun ReelsScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                             )
                         }
                     }
@@ -657,7 +659,7 @@ fun ReelsScreen(
                             modifier = Modifier.testTag("reels_fit_toggle_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -690,7 +692,7 @@ fun ReelsScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                                 .background(Brush.horizontalGradient(listOf(RoyalPurple, CosmicPink)))
-                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -781,12 +783,12 @@ fun ReelsScreen(
                     },
                     modifier = Modifier.testTag("confirm_delete_reel_button")
                 ) {
-                    Text("Delete", color = CallDeclineRed, fontWeight = FontWeight.Bold)
+                    Text(strings.delete, color = CallDeclineRed, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { deleteConfirmReel = null }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -843,6 +845,7 @@ private fun ReelPagerPage(
     onAuthorClick: () -> Unit,
     onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
+    val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val downloadMedia = rememberTjMediaDownloader()
     var captionExpanded by remember(reel.id) { mutableStateOf(false) }
@@ -1010,7 +1013,7 @@ private fun ReelPagerPage(
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Text("Retry")
+                        Text(strings.retry)
                     }
                 }
             }
@@ -1249,11 +1252,11 @@ private fun ReelPagerPage(
                                 onBlockCreatorClick()
                             }
                         ) {
-                            Text("Block", color = CallDeclineRed)
+                            Text(strings.block, color = CallDeclineRed)
                         }
                     },
                     dismissButton = {
-                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text(strings.cancel) }
                     }
                 )
             }
@@ -1359,7 +1362,7 @@ private fun ReelPagerPage(
                 modifier = Modifier.testTag("reel_music_badge_${reel.id}")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1392,6 +1395,7 @@ private fun ReelRailActionButton(
     iconModifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val haptic = LocalHapticFeedback.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1447,6 +1451,7 @@ private fun ReelsEmptyOrErrorState(
     actionLabel: String?,
     onAction: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -1509,6 +1514,7 @@ private fun ReelCommentsBottomSheet(
     onAuthorClick: (String) -> Unit,
     onLoadMoreComments: () -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
     var commentText by rememberSaveable { mutableStateOf("") }
     var isSendingComment by remember { mutableStateOf(false) }
     val commentsListState = rememberLazyListState()
@@ -1678,7 +1684,7 @@ private fun ReelCommentsBottomSheet(
                 OutlinedTextField(
                     value = commentText,
                     onValueChange = { if (it.length <= 500) commentText = it },
-                    placeholder = { Text("Add a comment...") },
+                    placeholder = { Text(strings.writeComment) },
                     singleLine = true,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
@@ -1729,6 +1735,7 @@ private fun ShareReelDialog(
     onShareExternal: () -> Unit,
     onShareToConversation: (Conversation) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Share Reel") },
@@ -1783,7 +1790,7 @@ private fun ShareReelDialog(
                                     .testTag("share_reel_chat_${conv.id}")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -1814,7 +1821,7 @@ private fun ShareReelDialog(
             }
         },
         confirmButton = {
-            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Close") }
+            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.close) }
         }
     )
 }
@@ -1828,6 +1835,7 @@ private fun UploadReelDialog(
     defaultVisibility: String = ContentVisibility.PUBLIC,
     onUpload: (Uri, String, String, String, Uri?, VideoMediaMetadata?, Boolean, String, Boolean) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -2151,7 +2159,7 @@ private fun UploadReelDialog(
                         // Cancel / Retry are on the uploading card above.
                     } else {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) {
-                            Text("Cancel")
+                            Text(strings.cancel)
                         }
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         TjGlassButton(tone = TjGlassTone.PRIMARY,

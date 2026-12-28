@@ -414,7 +414,7 @@ fun ProfileScreen(
                                             text = "$userEmail • ID ${currentUserId.take(6)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 3.dp)
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                                         )
                                     }
                                 }
@@ -459,7 +459,7 @@ fun ProfileScreen(
                                         modifier = Modifier.testTag("profile_live_now_pill")
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp),
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
@@ -611,7 +611,7 @@ fun ProfileScreen(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
+                                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                                         .height(210.dp)
                                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                         .clickable {
@@ -1165,7 +1165,7 @@ fun UserProfileScreen(
                                     modifier = Modifier.testTag("user_profile_live_now_pill")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
@@ -1502,7 +1502,7 @@ fun UserProfileScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
+                                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                                     .height(210.dp)
                                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                     .clickable {
@@ -1670,7 +1670,7 @@ private fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
             .clickable { onOpenReels() },
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
@@ -1727,7 +1727,7 @@ private fun LazyListScope.profileRepostItems(
             text = "🔁 $totalShares shares • $ownerName ki sab se zyada share hui posts/videos/reels",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm)
         )
     }
     if (entries.isEmpty()) {
@@ -1747,7 +1747,7 @@ private fun LazyListScope.profileRepostItems(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                     .then(
                         if (entry.kind == ProfileContentLogic.RepostKind.REEL) {
                             Modifier.clickable { onOpenReels(entry.id) }
@@ -1820,7 +1820,7 @@ private fun ProfileStatColumn(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 6.dp)
+            modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm)
         ) {
             Text(text = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(

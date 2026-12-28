@@ -264,7 +264,7 @@ fun AiAssistantScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
             ) {
                 itemsIndexed(messages, key = { index, msg -> "${msg.id.ifBlank { "ai" }}_$index" }) { _, msg ->
@@ -274,7 +274,7 @@ fun AiAssistantScreen(
 
             if (suggestionChips.isNotEmpty()) {
                 LazyRow(
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
                     horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     items(suggestionChips) { (label, action) ->
@@ -286,7 +286,7 @@ fun AiAssistantScreen(
                             border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -329,7 +329,7 @@ fun AiAssistantScreen(
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
                     .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
             ) {
                 if (attachedDoc != null || imageModeNext) {
                     Row(
@@ -643,7 +643,7 @@ private fun AiChatBubble(
                     }
                 )
         ) {
-            Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceMd)) {
                 if (msg.attachmentName != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -731,7 +731,7 @@ private fun AiChatBubble(
                                 color = RoyalPurple.copy(alpha = 0.12f)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -764,7 +764,7 @@ private fun AiChatBubble(
                                     color = RoyalPurple.copy(alpha = 0.12f)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 4.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -811,7 +811,7 @@ internal fun AiErrorBanner(
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
     ) {
         Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -584,7 +584,7 @@ fun AuthScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 10.dp)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
@@ -625,7 +625,7 @@ fun AuthScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,

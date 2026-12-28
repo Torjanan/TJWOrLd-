@@ -86,7 +86,12 @@ data class AppStrings(
     val inviteFriend: String = "Invite Friend",
     val viewProfile: String = "View Profile",
     val online: String = "Online",
-    val findAnyone: String = "Find Anyone"
+    val findAnyone: String = "Find Anyone",
+    val upload: String = "Upload",
+    val photo: String = "Photo",
+    val video: String = "Video",
+    val writeComment: String = "Write a comment...",
+    val markAllRead: String = "Mark all read"
 )
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -170,7 +175,12 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         inviteFriend = "دوست کو بلائیں",
         viewProfile = "پروفائل دیکھیں",
         online = "آن لائن",
-        findAnyone = "کسی کو تلاش کریں"
+        findAnyone = "کسی کو تلاش کریں",
+        upload = "اپ لوڈ",
+        photo = "تصویر",
+        video = "ویڈیو",
+        writeComment = "تبصرہ لکھیں...",
+        markAllRead = "سب پڑھا ہوا کریں"
     )
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -252,7 +262,12 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         inviteFriend = "ملګری راوبلئ",
         viewProfile = "پروفایل وګورئ",
         online = "آنلاین",
-        findAnyone = "څوک ولټوئ"
+        findAnyone = "څوک ولټوئ",
+        upload = "اپلوډ",
+        photo = "انځور",
+        video = "ویډیو",
+        writeComment = "تبصره ولیکئ...",
+        markAllRead = "ټول لوستل شوي کړئ"
     )
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -334,7 +349,12 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         inviteFriend = "دعوة صديق",
         viewProfile = "عرض الملف",
         online = "متصل",
-        findAnyone = "ابحث عن أي شخص"
+        findAnyone = "ابحث عن أي شخص",
+        upload = "رفع",
+        photo = "صورة",
+        video = "فيديو",
+        writeComment = "اكتب تعليقًا...",
+        markAllRead = "تعليم الكل كمقروء"
     )
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -416,7 +436,12 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         inviteFriend = "Invitar amigo",
         viewProfile = "Ver perfil",
         online = "En línea",
-        findAnyone = "Buscar a alguien"
+        findAnyone = "Buscar a alguien",
+        upload = "Subir",
+        photo = "Foto",
+        video = "Video",
+        writeComment = "Escribe un comentario...",
+        markAllRead = "Marcar todo leído"
     )
     else -> AppStrings()
 }

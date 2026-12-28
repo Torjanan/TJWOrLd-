@@ -165,7 +165,7 @@ fun LiveGiftCelebrationBanner(
                     Row(
                         modifier = Modifier
                             .background(Brush.horizontalGradient(listOf(RoyalPurple.copy(alpha = 0.92f), LiveCrimson.copy(alpha = 0.92f))))
-                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
+                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(text = banner.gift.emoji, fontSize = 24.sp)
@@ -203,7 +203,7 @@ fun LiveGiftPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 12.dp)
+                .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceMd)
         ) {
             Text(
                 text = "TJ Gulab Bagh Gifts",
@@ -231,7 +231,7 @@ fun LiveGiftPickerSheet(
                     ) {
                         Text(
                             text = label,
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (selectedTier == tier) Color.Black else MaterialTheme.colorScheme.onSurface
@@ -263,7 +263,7 @@ fun LiveGiftPickerSheet(
                             .alpha(if (affordable) 1f else 0.55f)
                     ) {
                         Column(
-                            modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceMd, horizontal = 8.dp),
+                            modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceMd, horizontal = TjPremiumTokens.SpaceSm),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(text = gift.emoji, fontSize = 30.sp)
@@ -593,7 +593,7 @@ fun LiveModerationSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 12.dp),
+                .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceMd),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

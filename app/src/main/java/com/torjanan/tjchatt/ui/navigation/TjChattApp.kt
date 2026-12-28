@@ -1182,7 +1182,7 @@ private fun AuthenticatedTjShell(
                     }
                     HorizontalDivider(
                         modifier = Modifier
-                            .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 12.dp),
+                            .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceMd),
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                     )
                     NavigationRailItem(
@@ -2754,7 +2754,7 @@ private fun CreateHubActionTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 12.dp),
+                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceMd),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
@@ -2876,7 +2876,7 @@ private fun FloatingDockNavItem(
                 }
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = TjPremiumTokens.SpaceXs, vertical = 4.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
             .testTag(tab.testTag)
     ) {
         TabIconWithBadge(

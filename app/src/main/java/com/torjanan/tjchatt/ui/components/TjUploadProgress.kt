@@ -135,7 +135,7 @@ fun TjUploadProgressCard(
                 }
             }
     ) {
-        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier

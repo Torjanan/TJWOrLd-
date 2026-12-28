@@ -329,7 +329,7 @@ fun ExploreUniverseScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
+                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     border = BorderStroke(
                         width = 1.2.dp,
@@ -389,7 +389,7 @@ fun ExploreUniverseScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 12.dp)
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceMd)
                                 .align(Alignment.TopCenter),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -400,7 +400,7 @@ fun ExploreUniverseScreen(
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -451,7 +451,7 @@ fun ExploreUniverseScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
+                                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -474,7 +474,7 @@ fun ExploreUniverseScreen(
                                     color = RoyalPurple
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -555,7 +555,7 @@ fun ExploreUniverseScreen(
                 if (onlineFriends.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd),
                         horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         items(onlineFriends, key = { "live_${it.userId}" }) { friend ->
@@ -673,7 +673,7 @@ fun ExploreUniverseScreen(
                     )
                     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd),
                         horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         items(discoverPeople, key = { it.userId }) { profile ->
@@ -801,7 +801,7 @@ fun ExploreUniverseScreen(
                     )
                     if (trendingReels.isNotEmpty()) {
                         LazyRow(
-                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd),
                             horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                         ) {
                             items(trendingReels, key = { it.id }) { reel ->
@@ -859,7 +859,7 @@ fun ExploreUniverseScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp)
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                                 .clickable { onOpenPost(post.id) },
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
@@ -1058,7 +1058,7 @@ private fun SectionHeaderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 12.dp),
+            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1085,7 +1085,7 @@ private fun SectionHeaderRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = SkyCyan,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                 )
             }
         }

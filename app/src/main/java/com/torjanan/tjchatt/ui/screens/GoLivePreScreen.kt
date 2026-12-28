@@ -177,7 +177,7 @@ fun GoLivePreScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 12.dp),
+                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -235,7 +235,7 @@ fun GoLivePreScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 16.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.ScreenPadding),
                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
             ) {
                 if (!hasCameraPerm || !hasMicPerm) {
@@ -253,7 +253,7 @@ fun GoLivePreScreen(
                             text = "Camera preview is only on your phone for now — viewers join the LIVE chat room",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                         )
                     }
                 }
@@ -374,7 +374,7 @@ fun GoLivePreScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (active) LiveGold else Color.White,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                             )
                         }
                     }

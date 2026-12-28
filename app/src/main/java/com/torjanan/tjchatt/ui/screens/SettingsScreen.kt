@@ -708,7 +708,7 @@ private fun SettingsActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 14.dp),
+            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -754,7 +754,7 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 12.dp),
+            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

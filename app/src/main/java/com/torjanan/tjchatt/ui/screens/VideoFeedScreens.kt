@@ -139,6 +139,7 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.tjCardPressDepth
+import com.torjanan.tjchatt.core.LocalAppStrings
 
 /**
  * Reusable Video Feed card supporting inline ExoPlayer playback, thumbnails,
@@ -163,6 +164,7 @@ fun VideoFeedCard(
     canDownloadMedia: Boolean = true,
     onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
+    val strings = LocalAppStrings.current
     val downloadMedia = rememberTjMediaDownloader()
     var menuExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -179,7 +181,7 @@ fun VideoFeedCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
             .tjCardPressDepth()
             .testTag("video_card_${video.id}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -450,7 +452,7 @@ fun VideoFeedCard(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 8.dp),
+                            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -462,7 +464,7 @@ fun VideoFeedCard(
                                 text = VideoUtils.formatFileSizeMb(video.fileSizeBytes),
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                             )
                         }
                         if (video.durationMs > 0L) {
@@ -475,7 +477,7 @@ fun VideoFeedCard(
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                                 )
                             }
                         }
@@ -514,7 +516,7 @@ fun VideoFeedCard(
                     modifier = Modifier.testTag("comment_video_${video.id}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -542,7 +544,7 @@ fun VideoFeedCard(
                     modifier = Modifier.testTag("share_video_${video.id}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -590,12 +592,12 @@ fun VideoFeedCard(
                     },
                     modifier = Modifier.testTag("confirm_delete_video_button")
                 ) {
-                    Text("Delete")
+                    Text(strings.delete)
                 }
             },
             dismissButton = {
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDeleteConfirm = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )
@@ -613,11 +615,11 @@ fun VideoFeedCard(
                         onBlockAuthorClick()
                     }
                 ) {
-                    Text("Block", color = CallDeclineRed)
+                    Text(strings.block, color = CallDeclineRed)
                 }
             },
             dismissButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -633,6 +635,7 @@ fun VideoExoPlayerView(
     autoPlay: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var isBuffering by remember(videoUrl) { mutableStateOf(true) }
@@ -738,7 +741,7 @@ fun VideoExoPlayerView(
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, tint = EmeraldNeon)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                    Text("Retry", color = EmeraldNeon)
+                    Text(strings.retry, color = EmeraldNeon)
                 }
             }
         }
@@ -758,6 +761,7 @@ fun FullScreenVideoPlayerDialog(
     onShareClick: () -> Unit,
     onAuthorClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val resolvedName = authorProfile?.displayName?.ifBlank { video.authorName } ?: video.authorName
     val resolvedHandle = authorProfile?.handle?.ifBlank { video.authorHandle } ?: video.authorHandle
     val resolvedAvatarUrl = authorProfile?.avatarUrl?.ifBlank { video.authorAvatarUrl } ?: video.authorAvatarUrl
@@ -787,7 +791,7 @@ fun FullScreenVideoPlayerDialog(
                     .background(
                         Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
                     )
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -884,7 +888,7 @@ fun FullScreenVideoPlayerDialog(
                         modifier = Modifier
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             .clickable { onCommentClick() }
-                            .padding(vertical = TjPremiumTokens.SpaceXs, horizontal = 6.dp),
+                            .padding(vertical = TjPremiumTokens.SpaceXs, horizontal = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -901,7 +905,7 @@ fun FullScreenVideoPlayerDialog(
                         modifier = Modifier
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             .clickable { onShareClick() }
-                            .padding(vertical = TjPremiumTokens.SpaceXs, horizontal = 6.dp),
+                            .padding(vertical = TjPremiumTokens.SpaceXs, horizontal = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -942,6 +946,7 @@ fun FullScreenMediaVideoDialog(
     sourceOwnerId: String? = null,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val downloadMedia = rememberTjMediaDownloader()
     Dialog(
         onDismissRequest = onDismiss,
@@ -965,7 +970,7 @@ fun FullScreenMediaVideoDialog(
                     .background(
                         Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
                     )
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -988,7 +993,7 @@ fun FullScreenMediaVideoDialog(
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                                 )
                             }
                         }
@@ -1043,6 +1048,7 @@ fun UploadVideoDialog(
     defaultVisibility: String = ContentVisibility.PUBLIC,
     onUpload: (Uri, String, String, Uri?, VideoMediaMetadata?, Boolean, String, Boolean) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     var caption by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
@@ -1260,7 +1266,7 @@ fun UploadVideoDialog(
                                     .align(Alignment.BottomStart)
                                     .fillMaxWidth()
                                     .background(Color.Black.copy(alpha = 0.55f))
-                                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
+                                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
@@ -1409,7 +1415,7 @@ fun UploadVideoDialog(
                                 onDismiss()
                             }
                         ) {
-                            Text("Cancel")
+                            Text(strings.cancel)
                         }
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         val canSubmit = selectedVideoUri != null &&
@@ -1446,6 +1452,7 @@ fun VideoCommentsBottomSheet(
     onAuthorClick: (String) -> Unit,
     onLoadMoreComments: () -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
     var commentText by rememberSaveable { mutableStateOf("") }
     var isSendingComment by remember { mutableStateOf(false) }
     val commentsListState = rememberLazyListState()
@@ -1466,7 +1473,7 @@ fun VideoCommentsBottomSheet(
                 .fillMaxHeight(0.92f)
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 8.dp)
+                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm)
         ) {
             Text(
                 text = "Comments on \"${video.caption}\"",
@@ -1582,7 +1589,7 @@ fun VideoCommentsBottomSheet(
                 OutlinedTextField(
                     value = commentText,
                     onValueChange = { commentText = it },
-                    placeholder = { Text("Write a comment...") },
+                    placeholder = { Text(strings.writeComment) },
                     singleLine = true,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
@@ -1633,6 +1640,7 @@ fun ShareVideoDialog(
     onExternalShareDone: () -> Unit,
     launchExternalShare: (Intent, String) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
     val canShare = video.authorId == currentUserId ||
         (video.visibility == "public" && video.allowShare)
@@ -1716,7 +1724,7 @@ fun ShareVideoDialog(
                     onClick = onDismiss,
                     modifier = Modifier.align(Alignment.End)
                 ) {
-                    Text("Close")
+                    Text(strings.close)
                 }
             }
         }

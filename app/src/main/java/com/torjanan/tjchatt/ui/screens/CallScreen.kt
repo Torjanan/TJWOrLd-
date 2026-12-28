@@ -571,7 +571,7 @@ fun ActiveCallScreen(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                     )
                 }
 
@@ -584,7 +584,7 @@ fun ActiveCallScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ScreenShare,
@@ -606,7 +606,7 @@ fun ActiveCallScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     .clickable { rtcManager.stopScreenShare() }
-                                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
+                                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                                     .testTag("stop_screen_share_pill")
                             )
                         }
@@ -619,7 +619,7 @@ fun ActiveCallScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ScreenShare,
@@ -650,7 +650,7 @@ fun ActiveCallScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .clickable { screenShareError = null }
-                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                         )
                     }
                 }
@@ -864,7 +864,7 @@ fun ActiveCallScreen(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
                                     ) {
                                         Icon(
                                             imageVector = audioRouteIcon(route),
