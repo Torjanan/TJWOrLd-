@@ -56,3 +56,13 @@ max (ek join dinon nahi chal sakta), production mein secret ghayab ho
 tab bhi quota fail-closed, AI image job submit ke baad cap refund
 band, Gemini doc size ghayab ho to max weight. Worker test 80/80 +
 naya production fail-closed test.
+
+Quality batch 3 (raat): padding/spacedBy token, feed/reels/video/LIVE/
+AI/profile/settings/chat/components label AppStrings par (save/comments
+naye), bari file tooti — ChatGroupDialogs, SettingsScreen, FeedDialogs,
+ChatMessageBubble, ReelDialogs, UserProfileScreen alag file.
+Performance audit fix: typing write sirf state badalne par (har harf
+par nahi), doc parser zip-bomb cap (100 entries / 30MB kul).
+Baki audit queue: root listeners tab-wise band, friends chunk cap,
+duplicate service listener, backfill scan flag, heartbeat 300s,
+TjPerf har animation par — ye bare change hain, phone test ke baad.
