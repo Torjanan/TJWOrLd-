@@ -1859,7 +1859,8 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     accountVisibility: String = ContentVisibility.PUBLIC,
     onAccountVisibilityChange: (String) -> Unit = {},
-    onToggleUniverseLiteMode: (Boolean) -> Unit = {}
+    onToggleUniverseLiteMode: (Boolean) -> Unit = {},
+    onToggleHideLockscreen: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1941,6 +1942,15 @@ fun SettingsScreen(
                             subtitle = "Calls, messages & friend requests (in-app + background)",
                             checked = localPrefs.notificationsEnabled,
                             onCheckedChange = onToggleNotifications
+                        )
+                        HorizontalDivider()
+                        SettingsToggleRow(
+                            icon = Icons.Filled.Lock,
+                            title = "Hide on lock screen",
+                            subtitle = "Message name/preview lock screen par nahi dikhega",
+                            checked = localPrefs.hideLockscreenPreview,
+                            onCheckedChange = onToggleHideLockscreen,
+                            testTag = "hide_lockscreen_switch"
                         )
                         if (!osNotificationsAllowed) {
                             HorizontalDivider()

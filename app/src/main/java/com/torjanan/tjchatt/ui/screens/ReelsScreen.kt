@@ -1615,7 +1615,7 @@ private fun ReelCommentsBottomSheet(
                                                 )
                                             }
                                         }
-                                        if (cmt.authorId == currentUserId && cmt.id.isNotBlank()) {
+                                        if ((cmt.authorId == currentUserId || reel.authorId == currentUserId) && cmt.id.isNotBlank()) {
                                             TjGlassIconButton(
                                                 onClick = { onDeleteComment(cmt.id) },
                                                 modifier = Modifier

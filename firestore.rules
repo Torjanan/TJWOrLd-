@@ -73,7 +73,8 @@ service cloud.firestore {
     function canViewContent(ownerUid, visibility) {
       return ownerUid == request.auth.uid ||
              visibility == 'public' ||
-             (visibility == 'friends' && isAcceptedFriendOf(ownerUid));
+             (visibility == 'friends' && isAcceptedFriendOf(ownerUid) &&
+              notBlockedBy(ownerUid, request.auth.uid));
     }
 
     function canViewDoc(data, ownerUid) {
@@ -101,12 +102,18 @@ service cloud.firestore {
       return canViewDoc(parent, parent.get('authorId', parent.get('hostId', '')));
     }
 
+    function parentNotBlocked(path) {
+      let parent = get(path).data;
+      return notBlockedBy(parent.get('authorId', parent.get('hostId', '')), request.auth.uid);
+    }
+
     function shareParentOk(path) {
       let parent = get(path).data;
       // Friends/private content must never be forwarded by a non-owner:
       // the chat copy would outlive the owner's privacy choice. Owner
       // may share own content; others only public + allowShare.
       return canViewDoc(parent, parent.authorId) &&
+             notBlockedBy(parent.authorId, request.auth.uid) &&
              shareAllowed(parent, parent.authorId) &&
              (parent.authorId == request.auth.uid ||
               visibilityOf(parent) == 'public');
@@ -1289,6 +1296,7 @@ service cloud.firestore {
     function storyViewerParentOk(storyId) {
       let parent = get(/databases/$(database)/documents/stories/$(storyId)).data;
       return canViewDoc(parent, parent.authorId) &&
+             notBlockedBy(parent.authorId, request.auth.uid) &&
              parent.authorId != request.auth.uid &&
              parent.createdAt > request.time - duration.value(24, 'h');
     }
@@ -1469,6 +1477,7 @@ service cloud.firestore {
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/posts/$(postId)) &&
                        canViewParentOk(/databases/$(database)/documents/posts/$(postId)) &&
+                       parentNotBlocked(/databases/$(database)/documents/posts/$(postId)) &&
                        getAfter(/databases/$(database)/documents/posts/$(postId)).data.likesCount ==
                          get(/databases/$(database)/documents/posts/$(postId)).data.likesCount + 1;
 
@@ -1505,6 +1514,7 @@ service cloud.firestore {
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/videos/$(videoId)) &&
                        canViewParentOk(/databases/$(database)/documents/videos/$(videoId)) &&
+                       parentNotBlocked(/databases/$(database)/documents/videos/$(videoId)) &&
                        getAfter(/databases/$(database)/documents/videos/$(videoId)).data.likesCount ==
                          get(/databases/$(database)/documents/videos/$(videoId)).data.likesCount + 1;
 
@@ -1541,6 +1551,7 @@ service cloud.firestore {
                        isValidTimestamp(incoming().createdAt) &&
                        exists(/databases/$(database)/documents/reels/$(reelId)) &&
                        canViewParentOk(/databases/$(database)/documents/reels/$(reelId)) &&
+                       parentNotBlocked(/databases/$(database)/documents/reels/$(reelId)) &&
                        getAfter(/databases/$(database)/documents/reels/$(reelId)).data.likesCount ==
                          get(/databases/$(database)/documents/reels/$(reelId)).data.likesCount + 1;
 

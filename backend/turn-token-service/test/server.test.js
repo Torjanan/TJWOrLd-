@@ -2758,6 +2758,11 @@ test("Audit: AI chat caps are char-weighted units, global inside free quota", as
     content: "x".repeat(4000),
   }));
   assert.equal(aiChatWeightUnits(maxMessages), 5);
+  const dense = Array.from({ length: 3 }, () => ({
+    role: "user",
+    content: "\u4e2d".repeat(4000),
+  }));
+  assert.ok(aiChatWeightUnits(dense) >= 12, "token-dense text weighted near real tokens");
 
   // Per-user unit budget: env limit 5 units = one max-size request, then 429
   // even though only one request was made.

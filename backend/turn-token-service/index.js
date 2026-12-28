@@ -1369,8 +1369,22 @@ function validateAiMessages(body) {
 // (conservative for Urdu/emoji) + system prompt + max output tokens.
 // Short chat = 1 unit, max-size request = 5 units.
 function aiChatWeightUnits(messages) {
-  const totalChars = messages.reduce((sum, m) => sum + m.content.length, 0);
-  const estTokens = totalChars / 3 + AI_SYSTEM_PROMPT.length / 3 + AI_MAX_OUTPUT_TOKENS;
+  // Script-aware estimate: ASCII/Urdu ~3 chars/token, but CJK and
+  // combining-mark dense text can approach 1 token/char. Count those
+  // chars at full weight so max-size token-dense requests cannot drain
+  // the shared free allowance under-counted. Normal short chat stays 1.
+  let estTokens = AI_SYSTEM_PROMPT.length / 3 + AI_MAX_OUTPUT_TOKENS;
+  for (const m of messages) {
+    for (const ch of m.content) {
+      const cp = ch.codePointAt(0);
+      const dense =
+        (cp >= 0x2e80 && cp <= 0x9fff) || // CJK
+        (cp >= 0xac00 && cp <= 0xd7af) || // Hangul
+        (cp >= 0x0300 && cp <= 0x036f) || // combining marks
+        cp > 0xffff; // emoji / astral
+      estTokens += dense ? 1 : 1 / 3;
+    }
+  }
   return Math.max(1, Math.ceil(estTokens / 1000));
 }
 

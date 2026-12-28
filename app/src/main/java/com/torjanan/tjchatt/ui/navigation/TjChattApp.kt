@@ -2422,6 +2422,7 @@ private fun AuthenticatedTjShell(
                                 accountVisibility = ContentVisibility.normalize(effectiveMyProfile.visibility),
                                 onAccountVisibilityChange = { mainViewModel.setAccountVisibility(it) },
                                 onToggleUniverseLiteMode = { mainViewModel.setUniverseLiteMode(it) },
+                                onToggleHideLockscreen = { mainViewModel.setHideLockscreenPreview(it) },
                                 onLogout = {
                                     val credManager = CredentialManager.create(context)
                                     val logoutUid = currentUserId

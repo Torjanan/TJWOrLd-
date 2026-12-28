@@ -2114,6 +2114,26 @@ class SocialRepository(
         }
     }
 
+    /** Block severs ties: friendship + follows both ways deleted, so a
+     *  blocked former friend loses friends-only access immediately. */
+    suspend fun severTiesOnBlock(targetUid: String) {
+        try {
+            val uid = requireUserId()
+            if (uid == targetUid) return
+            val pair = listOf(uid, targetUid).sorted()
+            val batch = db.batch()
+            batch.delete(db.collection("friendships").document("${pair[0]}_${pair[1]}"))
+            batch.delete(db.collection("follows").document("${uid}_$targetUid"))
+            batch.delete(db.collection("follows").document("${targetUid}_$uid"))
+            batch.commit().await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Best-effort: rules also block friends-visibility/like/share
+            // for blocked users even if this cleanup fails offline.
+        }
+    }
+
     suspend fun removeFriendship(friendshipId: String): Result<Unit> {
         val path = "friendships/$friendshipId"
         return try {

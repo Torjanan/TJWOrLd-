@@ -65,7 +65,7 @@ data class NotificationDeepLink(
  * Separate channels: Messages (high, heads-up), Social, Calls, Downloads.
  * A message for the chat that is open in the foreground never alerts;
  * opening a chat cancels its tray notification and summary count.
- * Lockscreen shows name + preview, like WhatsApp.
+ * Lockscreen preview hidden by default (Settings toggle to show).
  */
 object TjNotificationHelper {
     const val CHANNEL_MESSAGES = "tj_messages_channel"
@@ -104,6 +104,24 @@ object TjNotificationHelper {
             java.util.UUID.randomUUID().toString()
         prefs.edit().putString(PREFS_TOKEN_KEY, token).apply()
         return token
+    }
+
+
+    /** Privacy: hide sender/message on lockscreen unless user opted to show. */
+    private fun NotificationCompat.Builder.lockscreenPrivacy(
+        context: Context, channel: String
+    ): NotificationCompat.Builder {
+        val hide = context.applicationContext
+            .getSharedPreferences("tj_notif_privacy", Context.MODE_PRIVATE)
+            .getBoolean("hide_lockscreen_preview", true)
+        if (!hide) return setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+        val publicVersion = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_tj_notification)
+            .setContentTitle("TJ CHATT")
+            .setContentText("New notification")
+            .build()
+        return setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
     }
 
     private fun hasValidIntentToken(context: Context, extras: Map<String, String>): Boolean {
@@ -768,7 +786,7 @@ object TjNotificationHelper {
             .setStyle(style)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .lockscreenPrivacy(context, CHANNEL_MESSAGES)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setOnlyAlertOnce(!alert)
@@ -872,7 +890,7 @@ object TjNotificationHelper {
             .setStyle(inbox)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .lockscreenPrivacy(context, CHANNEL_MESSAGES)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setNumber(totalMessages)
@@ -972,7 +990,7 @@ object TjNotificationHelper {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .lockscreenPrivacy(context, CHANNEL_SOCIAL)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setCategory(
                 when (type) {
@@ -1042,7 +1060,7 @@ object TjNotificationHelper {
             .setContentText(summaryText)
             .setStyle(inbox)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .lockscreenPrivacy(context, CHANNEL_SOCIAL)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setNumber(count)

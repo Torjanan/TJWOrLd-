@@ -2435,6 +2435,54 @@ test("S4 block lock: comments, group create/add, group message", async (t) => {
     .set(msg("dm_s4_msg", BOB_UID, "Bob", [ALICE_UID, BOB_UID])));
 });
 
+test("Block sever: blocked former friend loses friends view, like, share, story view", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedS456(); // alice blocked bob
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const fr = (a, b) => db.collection("friendships").doc([a, b].sort().join("_")).set({
+      participantUids: [a, b].sort(), requesterId: a, requesterName: "A",
+      requesterHandle: "@a", recipientId: b, recipientName: "B",
+      recipientHandle: "@b", status: "accepted",
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await fr(ALICE_UID, BOB_UID);
+    await fr(ALICE_UID, CHARLIE_UID);
+    const base = {
+      authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+      likesCount: 0, commentsCount: 0, sharesCount: 0,
+      createdAt: new Date(), updatedAt: new Date(),
+    };
+    await db.collection("posts").doc("post_blk_friends").set({ ...base, content: "f", visibility: "friends", allowShare: true });
+    await db.collection("posts").doc("post_blk_public").set({ ...base, content: "p", visibility: "public", allowShare: true });
+    await db.collection("stories").doc("story_blk").set({
+      authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+      text: "s", visibility: "public", viewersCount: 0,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+  });
+  // Blocked former friend: friends-only post hidden; real friend sees it.
+  await assertFails(bobDb.collection("posts").doc("post_blk_friends").get());
+  await assertSucceeds(charlieDb.collection("posts").doc("post_blk_friends").get());
+  // Like on alice public post by blocked bob fails (batch with counter).
+  const likeBatch = bobDb.batch();
+  likeBatch.set(bobDb.collection("users").doc(BOB_UID).collection("liked_posts").doc("post_blk_public"),
+    { postId: "post_blk_public", createdAt: serverTs() });
+  likeBatch.update(bobDb.collection("posts").doc("post_blk_public"),
+    { likesCount: 1, updatedAt: serverTs() });
+  await assertFails(likeBatch.commit());
+  // Share marker by blocked bob fails.
+  await assertFails(bobDb.collection("posts").doc("post_blk_public")
+    .collection("shares").doc(BOB_UID)
+    .set({ userId: BOB_UID, createdAt: serverTs() }));
+  // Story viewer marker by blocked bob fails.
+  await assertFails(bobDb.collection("stories").doc("story_blk")
+    .collection("viewers").doc(BOB_UID)
+    .set({ userId: BOB_UID, createdAt: serverTs() }));
+});
+
 test("S5 handle lock: no squatting, backfill ok, rename releases old", async (t) => {
   if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
   await seedS456();

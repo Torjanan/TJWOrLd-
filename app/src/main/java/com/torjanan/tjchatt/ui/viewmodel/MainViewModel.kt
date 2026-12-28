@@ -2115,6 +2115,12 @@ class MainViewModel(
         }
     }
 
+    fun setHideLockscreenPreview(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesManager.setHideLockscreenPreview(currentUserId, enabled)
+        }
+    }
+
     fun setLanguage(language: String) {
         viewModelScope.launch {
             preferencesManager.setLanguage(currentUserId, language)
@@ -2162,6 +2168,9 @@ class MainViewModel(
                 currentBlocked + targetUid
             }
             val result = socialRepository.updatePrivateSettings(blockedUserIds = updated)
+            if (result.isSuccess && targetUid in updated) {
+                socialRepository.severTiesOnBlock(targetUid)
+            }
             _statusMessage.value = result.fold(
                 onSuccess = {
                     if (targetUid in updated) "User blocked." else "User unblocked."

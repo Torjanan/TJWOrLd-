@@ -1438,7 +1438,7 @@ fun PostCommentsBottomSheet(
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                         }
-                                        if (cmt.authorId == currentUserId && cmt.id.isNotBlank()) {
+                                        if ((cmt.authorId == currentUserId || post.authorId == currentUserId) && cmt.id.isNotBlank()) {
                                             IconButton(
                                                 onClick = { deleteCandidateCommentId = cmt.id },
                                                 modifier = Modifier

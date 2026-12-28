@@ -1539,7 +1539,7 @@ fun VideoCommentsBottomSheet(
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                         }
-                                        if (cmt.authorId == currentUserId && cmt.id.isNotBlank()) {
+                                        if ((cmt.authorId == currentUserId || video.authorId == currentUserId) && cmt.id.isNotBlank()) {
                                             IconButton(
                                                 onClick = { onDeleteComment(cmt.id) },
                                                 modifier = Modifier.size(32.dp)
