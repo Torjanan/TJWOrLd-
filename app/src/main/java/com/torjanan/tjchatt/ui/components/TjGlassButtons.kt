@@ -98,7 +98,7 @@ fun TjGlassButton(
     val haptic = LocalHapticFeedback.current
     val colors = tone.gradient()
     val padding = contentPadding
-        ?: if (compact) PaddingValues(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+        ?: if (compact) PaddingValues(horizontal = 10.dp, vertical = TjPremiumTokens.SpaceSm) // kam padding: chip label ek line mein rahe, toote nahi
         else PaddingValues(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceMd)
     Box(
         modifier = modifier
@@ -190,7 +190,10 @@ fun TjGlassButton(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = LocalContentColor.current
+            color = LocalContentColor.current,
+            maxLines = 1,
+            softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
     }
 }
