@@ -70,6 +70,7 @@ import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.core.UiState
+import com.torjanan.tjchatt.data.model.ContentSearchTokens
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.Friendship
@@ -162,7 +163,12 @@ fun SearchScreen(
     onLoadMoreProfiles: () -> Unit = {},
     onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
     reels: List<com.torjanan.tjchatt.data.model.ReelItem> = emptyList(),
-    onOpenReel: (String) -> Unit = {}
+    onOpenReel: (String) -> Unit = {},
+    // Server-side public search hits (old content beyond loaded
+    // pages); merged with local matches below, de-duplicated.
+    serverPosts: List<Post> = emptyList(),
+    serverVideos: List<VideoPost> = emptyList(),
+    serverReels: List<com.torjanan.tjchatt.data.model.ReelItem> = emptyList()
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -206,28 +212,45 @@ fun SearchScreen(
         }
     }
     val lower = query.trim().lowercase()
-    val filteredPosts = remember(posts, lower) {
-        posts.filter {
-            lower.isEmpty() || it.content.lowercase().contains(lower) || it.authorName.lowercase().contains(lower)
+    // Local matches (any visibility the viewer may already see,
+    // incl. own/friends content in the loaded pages) merged with
+    // server PUBLIC hits so old public content is found too.
+    // Server hits are re-checked against the typed query here as
+    // well, so a stale response for a previous query never shows.
+    val filteredPosts = remember(posts, serverPosts, query) {
+        val local = posts.filter {
+            ContentSearchTokens.matchesQuery(query, it.authorName, it.authorHandle, it.content)
         }
+        val server = if (query.isBlank()) emptyList() else serverPosts.filter {
+            ContentSearchTokens.matchesQuery(query, it.authorName, it.authorHandle, it.content)
+        }
+        ContentSearchTokens.mergeResults(local, server, idOf = { it.id }, createdAtOf = { it.createdAt })
     }
-    val filteredVideos = remember(videos, lower) {
-        videos.filter {
-            lower.isEmpty() ||
-                it.caption.lowercase().contains(lower) ||
-                it.description.lowercase().contains(lower) ||
-                it.authorName.lowercase().contains(lower) ||
-                it.authorHandle.lowercase().contains(lower)
+    val filteredVideos = remember(videos, serverVideos, query) {
+        val local = videos.filter {
+            ContentSearchTokens.matchesQuery(
+                query, it.authorName, it.authorHandle, it.caption, it.description
+            )
         }
+        val server = if (query.isBlank()) emptyList() else serverVideos.filter {
+            ContentSearchTokens.matchesQuery(
+                query, it.authorName, it.authorHandle, it.caption, it.description
+            )
+        }
+        ContentSearchTokens.mergeResults(local, server, idOf = { it.id }, createdAtOf = { it.createdAt })
     }
-    val filteredReels = remember(reels, lower) {
-        reels.filter {
-            lower.isEmpty() ||
-                it.caption.lowercase().contains(lower) ||
-                it.authorName.lowercase().contains(lower) ||
-                it.authorHandle.lowercase().contains(lower) ||
-                it.musicTitle.lowercase().contains(lower)
+    val filteredReels = remember(reels, serverReels, query) {
+        val local = reels.filter {
+            ContentSearchTokens.matchesQuery(
+                query, it.authorName, it.authorHandle, it.caption, it.musicTitle, it.musicArtist
+            )
         }
+        val server = if (query.isBlank()) emptyList() else serverReels.filter {
+            ContentSearchTokens.matchesQuery(
+                query, it.authorName, it.authorHandle, it.caption, it.musicTitle, it.musicArtist
+            )
+        }
+        ContentSearchTokens.mergeResults(local, server, idOf = { it.id }, createdAtOf = { it.createdAt })
     }
     val filteredGroups = remember(conversations, lower) {
         conversations.filter {
@@ -500,7 +523,7 @@ fun SearchScreen(
                                     EmptyStateCard(
                                         icon = Icons.Filled.Search,
                                         title = "No matching reels",
-                                        description = "Loaded reels mein nahi mila. Reels tab par scroll karke dobara search karo."
+                                        description = "Koi public reel is lafz se nahi mili. Doosra lafz try karo."
                                     )
                                 }
                             } else {

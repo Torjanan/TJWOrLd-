@@ -933,6 +933,11 @@ fun FullScreenMediaVideoDialog(
     // Fail-closed default, same as the photo dialogs.
     canDownload: Boolean = false,
     downloadName: String? = null,
+    // Source doc for the fresh don't-share/privacy re-check at
+    // download tap; null only where no owner lock exists (chat video).
+    sourceCollection: String? = null,
+    sourceId: String? = null,
+    sourceOwnerId: String? = null,
     onDismiss: () -> Unit
 ) {
     val downloadMedia = rememberTjMediaDownloader()
@@ -1004,7 +1009,10 @@ fun FullScreenMediaVideoDialog(
                                     url = videoUrl,
                                     base64 = null,
                                     kind = TjDownloadKind.VIDEO,
-                                    suggestedName = downloadName
+                                    suggestedName = downloadName,
+                                    sourceCollection = sourceCollection,
+                                    sourceId = sourceId,
+                                    sourceOwnerId = sourceOwnerId
                                 )
                             )
                         },

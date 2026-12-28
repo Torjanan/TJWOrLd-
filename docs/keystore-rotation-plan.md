@@ -1,8 +1,78 @@
-# Keystore rotation plan (test ke baad, pehle nahi)
-Purani ZIPs Git history mein hain, is liye purani signing chabi ko mehfooz nahi samajhna.
-1. Abdul naya APK maujooda chabi se bana kar phone-test mukammal kare.
-2. Phir AI Studio mein nayi keystore banao, us ka password/alias sirf Abdul ke paas rahe, chat/GitHub mein kabhi nahi.
-3. Nayi chabi ke SHA-1/SHA-256 Firebase app (com.torjanan.tjchatt) mein add karo, purani test ke baad hatao.
-4. Nayi chabi se APK banao — purani app par update nahi hoga, pehle purani uninstall karni hogi (data server par hai, login dobara hoga).
-5. Play Store kabhi jao to wahi nayi chabi upload key hogi.
-Ye step app tootne wala hai, is liye phone-test se pehle bilkul nahi.
+# Keystore rotation plan (tayyar hai — rotation Abdul ke phone-test ke BAAD)
+
+> Halat: PLAN TAYYAR, ROTATION ABHI NAHI.
+> Pehle Abdul maujooda APK ka phone-test mukammal kare (login + main
+> features). Test pass hue baghair ye plan shuru nahi hoga.
+> Is file mein koi secret nahi hai aur kabhi nahi hoga: na password,
+> na keystore file, na private key. Sirf steps hain.
+
+## Kyun rotation chahiye
+
+Purani ZIPs Git history mein hain, is liye purani signing chabi ko
+mehfooz nahi samajhna. Nayi chabi se bana APK hi aage ka asal APK hoga.
+
+Do chabiyan alag hain, confuse nahi hona:
+
+- **Debug chabi** (`debug.keystore`): sirf test APK ke liye, CI cache
+  mein rehti hai, repo mein commit nahi hoti.
+- **Release/upload chabi** (alias `upload`): asal release APK ke liye.
+  Build usay `KEYSTORE_PATH` / `STORE_PASSWORD` / `KEY_PASSWORD`
+  environment se parhta hai — ye values repo/chat mein kabhi nahi.
+
+## Gate (shuru karne se pehle, sab lazmi)
+
+- [ ] Abdul ka phone-test maujooda APK par pass (login lazmi).
+- [ ] Us waqt ka code GitHub par commit/push aur CI green.
+- [ ] Abdul ko pehle bata diya gaya: nayi chabi wala APK purani app par
+      update NAHI hoga — purani uninstall, phir nayi install, phir
+      dobara login. Data server par hai, phone se kuch nahi urega
+      siwaye local login/cache ke.
+
+## Steps (Muse karega, Abdul par sirf woh tap jo sirf woh kar sakta hai)
+
+1. **Purani pehchan note karo (public hai, secret nahi):** purani
+   chabi ke SHA-1 / SHA-256 fingerprints likh lo taake baad mein
+   Firebase se purani entry pehchan kar hatayi ja sake.
+2. **Nayi keystore banao:** mazboot password, alias `upload`, lambi
+   validity (25 saal+). Password/keystore sirf secret store mein
+   (CI secret / secure vault) — chat, GitHub repo, screenshot, is
+   file mein KABHI nahi. Ek encrypted backup Abdul ke paas bhi ho:
+   chabi kho gayi to usi pehchan se update kabhi nahi banega.
+3. **Firebase mein nayi pehchan add karo:** app `com.torjanan.tjchatt`
+   par nayi SHA-1 + SHA-256 add karo. Is marhalay par purani bhi
+   rehne do (dono chalengi), warna Google login / App Check toot
+   sakta hai.
+4. **Nayi chabi se APK banao aur pehchan verify karo:** APK signer
+   fingerprint nayi SHA-256 se match kare, tab hi aage barho.
+   Match na ho to ruk jao, Abdul ko woh APK mat do.
+5. **Phone par fresh install test:** purani app uninstall → nayi
+   install → login (Google + email) → ek photo/post, ek chat, push
+   notification check. Ye pass ho tab rotation kamyab hai.
+6. **Purani pehchan hatao:** test pass ke BAAD Firebase se purani
+   SHA-1/SHA-256 remove karo, purani keystore retire karo. Debug
+   chabi alag hai — usay badalna ho to CI cache key bhi nayi karni
+   hogi, ye alag faisla hai, release rotation ke saath lazmi nahi.
+7. **Record karo:** rotation ki tareekh, nayi SHA fingerprints
+   (public), aur ye ke purani hata di gayi — bina kisi secret ke.
+
+## Rollback (kuch ulta ho jaye to)
+
+- Step 5 se pehle: kuch nahi bigra, purana APK waisa hi chalta rahega.
+- Nayi app install ke baad login/feature fail ho: nayi uninstall,
+  purana APK dobara install, dobara login. Isi liye purani SHA
+  step 6 se pehle nahi hatani.
+- Purani SHA hatane ke baad wapas jana mushkil hai — ye step sirf
+  phone-test pass ke baad, jaldi mein kabhi nahi.
+
+## Play Store (kabhi jao to)
+
+Wahi nayi chabi upload key hogi. Play par pehli upload se pehle
+rotation mukammal ho, baad mein chabi badalna Play ke process se
+hota hai aur asaan nahi.
+
+## Sakht rules
+
+- Password/keystore chat, GitHub, screenshot ya is file mein kabhi nahi.
+- Abdul ke phone-test se pehle rotation bilkul nahi.
+- Fingerprint (SHA-1/SHA-256) public pehchan hai, woh share ho sakti
+  hai; chabi aur password kabhi nahi.

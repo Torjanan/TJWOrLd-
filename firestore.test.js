@@ -3701,3 +3701,213 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     updatedAt: serverTs(),
   }));
 });
+
+test("Content search tokens: public only, privacy flip clears, stranger cannot write", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const post = (visibility, searchTokens) => ({
+    authorId: ALICE_UID,
+    authorName: "Alice Khan",
+    authorHandle: "@alice",
+    content: "Gulab Bagh LIVE",
+    visibility,
+    allowShare: true,
+    searchTokens,
+    likesCount: 0,
+    commentsCount: 0,
+    sharesCount: 0,
+    createdAt: serverTs(),
+    updatedAt: serverTs(),
+  });
+
+  // Public post with tokens: create + server search query shape works.
+  await assertSucceeds(ratedSet(
+    aliceDb, ALICE_UID, "content", "post_search_pub",
+    aliceDb.collection("posts").doc("post_search_pub"),
+    post("public", ["gu", "gul", "gulab", "ba", "bagh"])
+  ));
+  const hits = await bobDb.collection("posts")
+    .where("visibility", "==", "public")
+    .where("searchTokens", "array-contains", "gulab")
+    .orderBy("createdAt", "desc")
+    .limit(50)
+    .get();
+  if (hits.size !== 1 || hits.docs[0].id !== "post_search_pub") {
+    throw new Error("public token search must return exactly the public post");
+  }
+
+  // Private / friends posts may NOT carry search tokens.
+  await assertFails(ratedSet(
+    aliceDb, ALICE_UID, "content", "post_search_priv",
+    aliceDb.collection("posts").doc("post_search_priv"),
+    post("private", ["gulab"])
+  ));
+  await assertFails(ratedSet(
+    aliceDb, ALICE_UID, "content", "post_search_friends",
+    aliceDb.collection("posts").doc("post_search_friends"),
+    post("friends", ["gulab"])
+  ));
+  // Private post with empty tokens is fine, and token search by a
+  // stranger must not leak it (visibility constraint + empty tokens).
+  await assertSucceeds(ratedSet(
+    aliceDb, ALICE_UID, "content", "post_search_priv_ok",
+    aliceDb.collection("posts").doc("post_search_priv_ok"),
+    post("private", [])
+  ));
+  await assertFails(bobDb.collection("posts").doc("post_search_priv_ok").get());
+
+  // Oversized token list is rejected even on a public post.
+  await assertFails(ratedSet(
+    aliceDb, ALICE_UID, "content", "post_search_big",
+    aliceDb.collection("posts").doc("post_search_big"),
+    post("public", Array.from({ length: 101 }, (_, i) => "t" + i))
+  ));
+
+  // Author flips public -> private clearing tokens in the same write.
+  await assertSucceeds(aliceDb.collection("posts").doc("post_search_pub").update({
+    visibility: "private",
+    searchTokens: [],
+    updatedAt: serverTs(),
+  }));
+  await assertFails(bobDb.collection("posts").doc("post_search_pub").get());
+  // Keeping tokens while going private is denied.
+  await assertSucceeds(aliceDb.collection("posts").doc("post_search_pub").update({
+    visibility: "public",
+    searchTokens: ["gulab"],
+    updatedAt: serverTs(),
+  }));
+  await assertFails(aliceDb.collection("posts").doc("post_search_pub").update({
+    visibility: "private",
+    updatedAt: serverTs(),
+  }));
+
+  // Stranger cannot write tokens on someone else's post, and a liker
+  // counter update cannot smuggle a searchTokens change.
+  await assertFails(bobDb.collection("posts").doc("post_search_pub").update({
+    searchTokens: ["spam"],
+    updatedAt: serverTs(),
+  }));
+  const likeBatch = bobDb.batch();
+  likeBatch.set(
+    bobDb.collection("users").doc(BOB_UID).collection("liked_posts").doc("post_search_pub"),
+    { postId: "post_search_pub", reaction: "red", createdAt: serverTs(), updatedAt: serverTs() }
+  );
+  likeBatch.update(bobDb.collection("posts").doc("post_search_pub"), {
+    likesCount: 1,
+    "reactionCounts.red": 1,
+    searchTokens: ["spam"],
+    updatedAt: serverTs(),
+  });
+  await assertFails(likeBatch.commit());
+
+  // Video + reel creates accept public tokens, reject private tokens.
+  const video = (visibility, searchTokens) => ({
+    authorId: ALICE_UID,
+    authorName: "Alice Khan",
+    authorHandle: "@alice",
+    caption: "Gulab Bagh video",
+    description: "bagh",
+    videoUrl: "https://res.cloudinary.com/demo/video/upload/v1/tj_chatt/videos/alice_123/vid_search/video.mp4",
+    storagePath: "tj_chatt/videos/alice_123/vid_search/video",
+    mimeType: "video/mp4",
+    fileSizeBytes: 1024,
+    durationMs: 1000,
+    visibility,
+    allowShare: true,
+    searchTokens,
+    likesCount: 0,
+    commentsCount: 0,
+    sharesCount: 0,
+    createdAt: serverTs(),
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(ratedSet(
+    aliceDb, ALICE_UID, "content", "vid_search",
+    aliceDb.collection("videos").doc("vid_search"),
+    video("public", ["gulab", "bagh"])
+  ));
+  await assertFails(ratedSet(
+    aliceDb, ALICE_UID, "content", "vid_search_priv",
+    aliceDb.collection("videos").doc("vid_search_priv"),
+    video("private", ["gulab"])
+  ));
+  const reel = (visibility, searchTokens) => ({
+    authorId: ALICE_UID,
+    authorName: "Alice Khan",
+    authorHandle: "@alice",
+    caption: "Gulab reel",
+    videoUrl: "https://res.cloudinary.com/demo/video/upload/v1/tj_chatt/videos/alice_123/reel_search/video.mp4",
+    storagePath: "tj_chatt/videos/alice_123/reel_search/video",
+    mimeType: "video/mp4",
+    fileSizeBytes: 1024,
+    durationMs: 1000,
+    visibility,
+    allowShare: true,
+    searchTokens,
+    likesCount: 0,
+    commentsCount: 0,
+    sharesCount: 0,
+    createdAt: serverTs(),
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(ratedSet(
+    aliceDb, ALICE_UID, "content", "reel_search",
+    aliceDb.collection("reels").doc("reel_search"),
+    reel("public", ["gulab"])
+  ));
+  await assertFails(ratedSet(
+    aliceDb, ALICE_UID, "content", "reel_search_priv",
+    aliceDb.collection("reels").doc("reel_search_priv"),
+    reel("friends", ["gulab"])
+  ));
+});
+
+test("Feedback admin: cursor page query + delete admin-only", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
+  const adminDb = testEnv.authenticatedContext("admin_uid", {
+    email: "bazygrbazigar@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com",
+    email_verified: true,
+  }).firestore();
+  const unverifiedAdminDb = testEnv.authenticatedContext("admin_uid2", {
+    email: "bazygrbazigar@gmail.com",
+    email_verified: false,
+  }).firestore();
+
+  for (let i = 1; i <= 3; i++) {
+    await seedDoc("feedback", "fb_seed_" + i, {
+      authorId: ALICE_UID,
+      authorName: "Alice Khan",
+      authorEmail: "alice@example.com",
+      category: "bug",
+      text: "feedback number " + i,
+      status: "new",
+      day: "2026-12-28",
+      createdAt: new Date(Date.now() - i * 60000),
+      updatedAt: new Date(Date.now() - i * 60000),
+    });
+  }
+
+  // Admin first page (newest first, limited) + startAfter cursor page.
+  const page1 = await adminDb.collection("feedback")
+    .orderBy("createdAt", "desc").limit(2).get();
+  if (page1.size !== 2) throw new Error("admin page 1 must have 2 docs");
+  const page2 = await adminDb.collection("feedback")
+    .orderBy("createdAt", "desc")
+    .startAfter(page1.docs[page1.docs.length - 1])
+    .limit(2).get();
+  if (page2.size !== 1) throw new Error("admin page 2 must have 1 doc");
+
+  // Non-admin and unverified-admin cannot list the inbox.
+  await assertFails(bobDb.collection("feedback").orderBy("createdAt", "desc").limit(2).get());
+  await assertFails(unverifiedAdminDb.collection("feedback").orderBy("createdAt", "desc").limit(2).get());
+
+  // Delete: stranger and unverified admin denied, verified admin allowed.
+  await assertFails(bobDb.collection("feedback").doc("fb_seed_1").delete());
+  await assertFails(unverifiedAdminDb.collection("feedback").doc("fb_seed_1").delete());
+  await assertSucceeds(adminDb.collection("feedback").doc("fb_seed_1").delete());
+});

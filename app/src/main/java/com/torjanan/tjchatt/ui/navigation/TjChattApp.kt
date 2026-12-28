@@ -472,6 +472,9 @@ private fun AuthenticatedTjShell(
     val friendCounts by mainViewModel.friendCounts.collectAsStateWithLifecycle()
     val fetchedProfiles by mainViewModel.fetchedProfiles.collectAsStateWithLifecycle()
     val searchResults by mainViewModel.searchResults.collectAsStateWithLifecycle()
+    val searchPosts by mainViewModel.searchPosts.collectAsStateWithLifecycle()
+    val searchVideos by mainViewModel.searchVideos.collectAsStateWithLifecycle()
+    val searchReels by mainViewModel.searchReels.collectAsStateWithLifecycle()
     val isRefreshingDirectory by mainViewModel.isRefreshingDirectory.collectAsStateWithLifecycle()
     val focusedPost by mainViewModel.focusedPost.collectAsStateWithLifecycle()
     val focusedVideo by mainViewModel.focusedVideo.collectAsStateWithLifecycle()
@@ -617,6 +620,17 @@ private fun AuthenticatedTjShell(
         }
     }
     val visiblePosts = (visiblePostsState as? UiState.Success)?.data.orEmpty()
+    // Server public-search hits obey the same blocked-author filter
+    // as every other content list before reaching the search screen.
+    val visibleSearchPosts = remember(searchPosts, blockedSet) {
+        searchPosts.filter { it.authorId !in blockedSet }
+    }
+    val visibleSearchVideos = remember(searchVideos, blockedSet) {
+        searchVideos.filter { it.authorId !in blockedSet }
+    }
+    val visibleSearchReels = remember(searchReels, blockedSet) {
+        searchReels.filter { it.authorId !in blockedSet }
+    }
     val visibleVideosState = remember(videosState, blockedSet) {
         when (val s = videosState) {
             is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
@@ -1967,6 +1981,9 @@ private fun AuthenticatedTjShell(
                                 savedPostIds = accountPrefs.savedPostIds,
                                 onToggleSavePost = { postId -> mainViewModel.toggleSavedPost(postId) },
                                 reels = visibleReels,
+                                serverPosts = visibleSearchPosts,
+                                serverVideos = visibleSearchVideos,
+                                serverReels = visibleSearchReels,
                                 onOpenReel = { reelId ->
                                     requestedReelId = reelId.takeIf { it.isNotBlank() }
                                     requestedReelId?.let { mainViewModel.loadFocusedReel(it) }

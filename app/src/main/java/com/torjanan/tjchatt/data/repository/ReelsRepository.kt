@@ -8,6 +8,7 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
+import com.torjanan.tjchatt.data.model.ContentSearchTokens
 import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.ReactionPlanner
@@ -247,23 +248,99 @@ class ReelsRepository(
         idOf = { it.id }, createdAtOf = { it.createdAt }
     )
 
-    fun observeLikedReelIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
+    /**
+     * Liked reels, most-recently-liked first. First page is
+     * the realtime listener (historic 1000 cap); older liked pages
+     * load one-shot via [loadOlderLikedReels] so likes beyond 1000
+     * are no longer invisible (and cannot be double-counted).
+     */
+    fun observeLikedReels(uid: String): Flow<PagedPage<LikedReel>> = flow {
         val path = "users/$uid/liked_reels"
         emitAll(
             db.collection("users").document(uid).collection("liked_reels")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(1000)
+                .limit(PageSizes.LIKED_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(LikedReel::class.java)
-                        .mapNotNull { liked ->
-                            val id = liked.reelId.ifBlank { liked.id }
-                            if (id.isBlank()) null else id to HeartReaction.fromKey(liked.reaction)
+                    snapshot.toPagedPage(PageSizes.LIKED_FIRST) { doc ->
+                        try {
+                            doc.toObject(LikedReel::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
                         }
-                        .toMap()
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older liked-reels page after [after] (no listener). */
+    suspend fun loadOlderLikedReels(
+        uid: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<LikedReel>> {
+        val path = "users/$uid/liked_reels"
+        return try {
+            val snapshot = db.collection("users").document(uid).collection("liked_reels")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.LIKED_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.LIKED_OLDER) { doc ->
+                    try {
+                        doc.toObject(LikedReel::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Server-side search of PUBLIC reels by word-prefix token,
+     * newest first — finds old reels beyond the loaded feed
+     * pages. visibility == 'public' is what rules can prove for the
+     * list; results are re-filtered against the real text so forged
+     * tokens cannot surface non-matching content.
+     * Needs visibility+searchTokens+createdAt index.
+     */
+    suspend fun searchPublicReels(
+        rawQuery: String,
+        limit: Int = ContentSearchTokens.SEARCH_PAGE_SIZE
+    ): Result<List<ReelItem>> {
+        val path = "reels"
+        return try {
+            requireUserId()
+            val token = ContentSearchTokens.queryToken(rawQuery)
+                ?: return Result.success(emptyList())
+            val snapshot = db.collection("reels")
+                .whereEqualTo("visibility", ContentVisibility.PUBLIC)
+                .whereArrayContains("searchTokens", token)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(limit.coerceIn(1, ContentSearchTokens.SEARCH_PAGE_SIZE).toLong())
+                .get().await()
+            Result.success(
+                snapshot.toObjectsSafe(ReelItem::class.java).filter { item ->
+                    ContentVisibility.normalize(item.visibility) ==
+                        ContentVisibility.PUBLIC &&
+                        ContentSearchTokens.matchesQuery(
+                            rawQuery, item.authorName, item.authorHandle, item.caption, item.musicTitle, item.musicArtist
+                        )
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     fun observeReelComments(uid: String, reelId: String): Flow<PagedPage<ReelComment>> = flow {
@@ -496,20 +573,28 @@ class ReelsRepository(
                 )
             )
 
+            val resolvedVisibility = ContentVisibility.normalize(
+                visibility ?: serverAuthor.visibility
+            )
+            val authorName = serverAuthor.displayName.ifBlank { "TJ User" }.take(60)
+            val authorHandle = serverAuthor.handle.ifBlank { "@user" }.take(32)
             val payload = mutableMapOf<String, Any>(
                 "authorId" to uid,
-                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
-                "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
+                "authorName" to authorName,
+                "authorHandle" to authorHandle,
                 "caption" to trimmedCaption,
                 "videoUrl" to videoAsset.secureUrl.take(2048),
                 "storagePath" to videoAsset.publicId.take(256),
                 "mimeType" to metadata.mimeType.take(64),
                 "fileSizeBytes" to resolvedFileSize,
                 "durationMs" to resolvedDurationMs,
-                "visibility" to ContentVisibility.normalize(
-                    visibility ?: serverAuthor.visibility
-                ),
+                "visibility" to resolvedVisibility,
                 "allowShare" to allowShare,
+                // Public-only search tokens (empty for friends/private).
+                "searchTokens" to ContentSearchTokens.tokensFor(
+                    resolvedVisibility, authorName, authorHandle,
+                    trimmedCaption, trimmedMusicTitle, trimmedMusicArtist
+                ),
                 "likesCount" to 0L,
                 "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,

@@ -16,10 +16,19 @@
  *   tj_chatt/voice/<uid>/.... Every sign route requires a
  *   declared fileSizeBytes under its cap, signs an allowed_formats restriction that
  *   Cloudinary enforces server-side, and counts against per-user + global daily sign
- *   caps (retries of the same videoId/imageId on the same day count once, because the
- *   signed public_id is overwritten, not duplicated; but one grant may be
- *   re-signed at most SIGN_GRANT_MAX_ATTEMPTS_PER_DAY times per day, so a
- *   single counted grant cannot mint unlimited upload signatures).
+ *   caps (retries of the same videoId/imageId on the same day count once, but one
+ *   grant may be re-signed at most SIGN_GRANT_MAX_ATTEMPTS_PER_DAY times per day, so a
+ *   single counted grant cannot mint unlimited upload signatures). Signature-reuse
+ *   locks: every grant attempt signs a DIFFERENT public_id (base + "__a<attempt>"),
+ *   so an earlier signature can never overwrite the asset a later attempt created,
+ *   and the signed timestamp is backdated inside Cloudinary's fixed 1-hour signature
+ *   validity so a signature only stays usable for a short window after issue
+ *   (15 min image/thumbnail/voice, 30 min video — long enough for a slow upload to
+ *   finish, since Cloudinary validates the timestamp on the completed request).
+ *   overwrite stays signed "true" because the shipped Android client hardcodes
+ *   overwrite=true in the multipart body: signing "false" would make every real
+ *   upload fail signature validation. Full one-time signatures need a client change
+ *   (echo the grant's overwrite value), then this Worker can sign "false".
  * - Quota routes (AI chat/image, Cloudinary sign incl. voice, TURN credentials)
  *   require a trusted account (S10): the verified Firebase token must carry
  *   email_verified=true from the google.com provider specifically (the app
@@ -77,6 +86,11 @@
  *   TTL without a fresh session (and a fresh budget count). The 100-viewer
  *   cap is rechecked at subscribe and backed by a Worker-side subscribed-slot
  *   counter, because viewerCount alone is only incremented by honest clients.
+ *   A subscribed viewer's seat is a lease: the ownership doc's expireAt is
+ *   refreshed at subscribe/renegotiate, and when an abandoned session's lease
+ *   expires the sweep deletes the doc AND returns its slot in one Firestore
+ *   transaction (same atomic end used by close/kick/access-loss), so a seat is
+ *   released exactly once — never leaked, never double-released.
  *   Money lock: the SFU
  *   free tier is 1000 GB egress/month, so successful host publishes and viewer
  *   subscribes are counted in a durable monthly counter (live-viewer-joins,
@@ -206,10 +220,42 @@ const TURN_DAILY_LIMIT_GLOBAL = 2000;
 // profile createdAt) cannot use quota routes. Env ACCOUNT_MIN_AGE_HOURS.
 const ACCOUNT_MIN_AGE_HOURS_DEFAULT = 24;
 // One counted sign grant (same videoId/imageId/voiceId, same day) may be
-// re-signed at most this many times in total that day. Retries overwrite
-// the same public_id, but each signature is a fresh upload capability, so
-// unbounded same-day re-signing would defeat the daily sign caps.
+// re-signed at most this many times in total that day. Each attempt signs a
+// unique public_id (base + "__a<attempt>"), so a signature from an earlier
+// attempt cannot overwrite a later attempt's asset; each signature is still
+// a fresh upload capability, so unbounded same-day re-signing would defeat
+// the daily sign caps. The delete route destroys the base id plus every
+// attempt variant, so retry orphans stay deletable by id.
 const SIGN_GRANT_MAX_ATTEMPTS_PER_DAY = 3;
+// Cloudinary upload signatures are valid for a fixed 1 hour from the signed
+// timestamp (Cloudinary docs); there is no shorter-expiry parameter. The
+// Worker therefore backdates the timestamp so only a short window remains
+// after issue. The window must still cover the whole upload (the client
+// sends the file part first, so Cloudinary can only validate the signature
+// once the body has arrived): 30 min for up-to-100 MB video, 15 min for
+// image/thumbnail/voice. A leaked/reused signature dies with the window
+// instead of living the full hour.
+const CLOUDINARY_SIGNATURE_VALIDITY_SECONDS = 3600;
+const CLOUDINARY_VIDEO_SIGNATURE_WINDOW_SECONDS = 30 * 60;
+const CLOUDINARY_SMALL_SIGNATURE_WINDOW_SECONDS = 15 * 60;
+
+function cloudinarySignTimestamp(nowSeconds, windowSeconds) {
+  const window = Math.max(
+    60,
+    Math.min(windowSeconds, CLOUDINARY_SIGNATURE_VALIDITY_SECONDS)
+  );
+  return nowSeconds - (CLOUDINARY_SIGNATURE_VALIDITY_SECONDS - window);
+}
+
+// Per-attempt unique public_id: attempt 1/2/3 of one grant never share an
+// asset, so reusing an old signature cannot overwrite a newer upload.
+function cloudinaryAttemptPublicId(basePublicId, grantAttempts) {
+  const attempt = Math.max(
+    1,
+    Math.min(Math.floor(Number(grantAttempts) || 1), SIGN_GRANT_MAX_ATTEMPTS_PER_DAY)
+  );
+  return `${basePublicId}__a${attempt}`;
+}
 // AI chat weighted budget: caps count estimated kilo-tokens, not requests.
 // xKiro free allowance is ~500K tokens/day for Abdul's one account; a max
 // request (12K chars in + 800 out) is ~5 units, a short one 1 unit. The
@@ -301,6 +347,12 @@ const EXPIRED_WORKER_DOC_COLLECTIONS = [
   WORKER_LIVE_SESSIONS_COLLECTION,
 ];
 const EXPIRED_CLEANUP_BATCH_SIZE = 50;
+// Live-session sweep batch is smaller: each expired session ends in its own
+// transaction (begin + session read + maybe counter read + commit, ~4
+// subrequests) so its viewer slot is returned exactly once. 10 sessions per
+// sweep bounds that at ~40 subrequests on top of the route that scheduled
+// the sweep; the rotating sweep drains any backlog over later claims.
+const EXPIRED_LIVE_SESSION_CLEANUP_BATCH_SIZE = 10;
 // ~1 in 25 durable caps claims schedules a sweep. Probability (not a
 // per-isolate request counter) so isolate churn / low traffic still cleans
 // up in expectation; the min interval + in-flight guard below stop a busy
@@ -604,6 +656,10 @@ const CLOUDINARY_FREE_ADVISORY_MAX_VIDEO_BYTES = 104_857_600; // 100 MB
 const CLOUDINARY_FREE_ADVISORY_MAX_IMAGE_BYTES = 10_485_760; // 10 MB
 const MAX_THUMBNAIL_BYTES = 2_097_152; // 2 MB, matches the Android client cap
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{4,64}$/;
+// Delete-by-id accepts the per-attempt suffix too: the app extracts the id
+// segment from the delivery URL, which now ends in "__a<attempt>", so a
+// max-length sign id arrives 4 chars longer. Still uid-scoped server-side.
+const SAFE_DELETE_ID_PATTERN = /^[a-zA-Z0-9_-]{4,68}$/;
 
 function computeTtlSeconds(env = {}) {
   return Math.min(
@@ -800,6 +856,51 @@ async function destroyCloudinaryAsset({
   return data?.result || "unknown";
 }
 
+// Deletes an asset by its base public_id plus every per-attempt variant
+// (base + "__a1".. "__a3") a sign grant may have created, so deleting by
+// videoId/imageId/voiceId still removes the uploaded asset (and any retry
+// orphans) now that each attempt signs a unique public_id. The exact base
+// destroy is authoritative (its result is returned, its failure throws);
+// variant destroys are best-effort cleanup after it, so a variant hiccup
+// never reports the main asset as undeleted. All ids stay inside the
+// caller's own uid-scoped base path — variants only append the attempt
+// suffix, never widen the target.
+async function destroyCloudinaryAssetVariants({
+  cloudName,
+  apiKey,
+  apiSecret,
+  basePublicId,
+  resourceType,
+  timestamp,
+  fetchFn,
+}) {
+  const result = await destroyCloudinaryAsset({
+    cloudName,
+    apiKey,
+    apiSecret,
+    publicId: basePublicId,
+    resourceType,
+    timestamp,
+    fetchFn,
+  });
+  for (let attempt = 1; attempt <= SIGN_GRANT_MAX_ATTEMPTS_PER_DAY; attempt++) {
+    try {
+      await destroyCloudinaryAsset({
+        cloudName,
+        apiKey,
+        apiSecret,
+        publicId: `${basePublicId}__a${attempt}`,
+        resourceType,
+        timestamp,
+        fetchFn,
+      });
+    } catch (err) {
+      console.warn(`Cloudinary attempt-variant delete failed: ${err.message}`);
+    }
+  }
+  return result;
+}
+
 
 function parsePositiveIntEnv(value, fallback, max) {
   const parsed = parseInt(String(value ?? ""), 10);
@@ -965,10 +1066,14 @@ function counterExpireAt(dayKey, nowSeconds) {
 
 // Atomically checks every cap and increments them all, or none. With a
 // grantKey, the first sign for that grant on that day counts; same-day
-// retries of the same grant are allowed without counting again (the signed
-// public_id is overwritten, so no extra storage is created).
-// caps: [{ key, limit, amount? }] — returns { allowed, remaining, alreadyCounted }
-// where remaining is for caps[0]. Throws on Firestore infra errors so the
+// retries of the same grant are allowed without counting again, bounded by
+// SIGN_GRANT_MAX_ATTEMPTS_PER_DAY (each attempt signs a unique public_id,
+// so a retry can orphan at most one extra asset, deletable via the delete
+// route's attempt variants).
+// caps: [{ key, limit, amount? }] — returns { allowed, remaining,
+// alreadyCounted, grantAttempts } where remaining is for caps[0] and
+// grantAttempts is this sign's attempt number for the grant (1-based).
+// Throws on Firestore infra errors so the
 // caller can fall back to in-memory counters.
 async function claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey = null }) {
   const hashedCaps = [];
@@ -1017,7 +1122,12 @@ async function claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey =
             ],
             transaction
           );
-          return { allowed: true, remaining: null, alreadyCounted: true };
+          return {
+            allowed: true,
+            remaining: null,
+            alreadyCounted: true,
+            grantAttempts: attempts + 1,
+          };
         }
       }
       const counts = [];
@@ -1069,6 +1179,7 @@ async function claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey =
         allowed: true,
         remaining: Math.max(0, hashedCaps[0].limit - (counts[0] + hashedCaps[0].amount)),
         alreadyCounted: false,
+        grantAttempts: grantPath ? 1 : null,
       };
     } catch (err) {
       await firestoreRollbackBestEffort(ctx, transaction);
@@ -1208,7 +1319,13 @@ async function enforceDailyCaps({
       };
     }
     memoryGrants.set(`${dayKey}:${grantKey}`, attempts + 1);
-    return { allowed: true, remaining: null, alreadyCounted: true, durable: false };
+    return {
+      allowed: true,
+      remaining: null,
+      alreadyCounted: true,
+      grantAttempts: attempts + 1,
+      durable: false,
+    };
   }
   if (
     caps.some((cap) =>
@@ -1226,7 +1343,13 @@ async function enforceDailyCaps({
     if (memoryGrants.size > 10000) memoryGrants.clear();
     memoryGrants.set(`${dayKey}:${grantKey}`, 1);
   }
-  return { allowed: true, remaining, alreadyCounted: false, durable: false };
+  return {
+    allowed: true,
+    remaining,
+    alreadyCounted: false,
+    grantAttempts: grantKey ? 1 : null,
+    durable: false,
+  };
 }
 
 // --- S10 account-trust gate -------------------------------------------------
@@ -2026,6 +2149,106 @@ async function sweepOversizeVoiceAssets(env, fetchFn, nowSeconds) {
   return deleted;
 }
 
+// Ends one LIVE session exactly once: deletes its ownership doc and, when
+// the session was a subscribed viewer (subscribedMids recorded at subscribe
+// success, the proof a viewer slot is held), returns that slot — both in
+// ONE Firestore transaction. The session doc is read inside the
+// transaction, so a concurrent close/kick/sweep that ends the same session
+// first makes this commit abort (409); the retry re-reads, finds the doc
+// gone, and releases nothing. A plain delete-then-release pair cannot
+// promise that (deleting an already-gone doc succeeds, so the loser would
+// release a second time and steal another viewer's seat), and a sweep that
+// only deleted the doc would leak the seat forever. With requireExpired
+// (the abandoned-session sweep) the lease is rechecked on the transactional
+// re-read, so a session refreshed by subscribe/renegotiate after the sweep
+// query is left alone. Returns { ended, deleted, releasedSlot, doc }:
+// ended = doc is gone after this call (deleted by this call or already
+// gone), deleted = this call deleted it. Throws on infra errors; callers
+// then keep the doc/slot claimed (conservative) for a later retry/sweep.
+async function deleteLiveSessionAndReleaseViewerSlot(
+  ctx,
+  sessionId,
+  nowSeconds,
+  { requireExpired = false } = {}
+) {
+  if (!ctx || !SAFE_SFU_SESSION_ID_PATTERN.test(String(sessionId || ""))) {
+    return { ended: false, deleted: false, releasedSlot: false, doc: null };
+  }
+  const sessionPath = `${WORKER_LIVE_SESSIONS_COLLECTION}/${sessionId}`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const transaction = await firestoreBeginTransaction(ctx);
+    try {
+      const doc = await firestoreGetDocInTransaction(ctx, sessionPath, transaction);
+      if (!doc) {
+        // Already ended by a concurrent close/kick/sweep, which released
+        // the slot in its own transaction. Release nothing here.
+        await firestoreRollbackBestEffort(ctx, transaction);
+        return { ended: true, deleted: false, releasedSlot: false, doc: null };
+      }
+      if (requireExpired) {
+        const expireAtSeconds = firestoreTimestampSeconds(doc.expireAt);
+        if (expireAtSeconds === null || expireAtSeconds >= nowSeconds) {
+          await firestoreRollbackBestEffort(ctx, transaction);
+          return { ended: false, deleted: false, releasedSlot: false, doc };
+        }
+      }
+      const writes = [
+        { delete: `${firestoreDatabaseRoot(ctx)}/${sessionPath}` },
+      ];
+      let releasedSlot = false;
+      const holdsViewerSlot =
+        doc.role === "viewer" &&
+        typeof doc.subscribedMids === "string" &&
+        doc.subscribedMids &&
+        SAFE_TARGET_ID_PATTERN.test(String(doc.streamId || ""));
+      if (holdsViewerSlot) {
+        const slotKey = `live-viewer-slot:${doc.streamId}`;
+        const slotDayKey = `live-stream-${doc.streamId}`;
+        const counterPath = counterDocPath(
+          slotDayKey,
+          slotKey,
+          await sha256Hex(slotKey)
+        );
+        const counter = await firestoreGetDocInTransaction(
+          ctx,
+          counterPath,
+          transaction
+        );
+        const count = Number(counter?.count) || 0;
+        if (count > 0) {
+          writes.push({
+            update: {
+              name: `${firestoreDatabaseRoot(ctx)}/${counterPath}`,
+              fields: encodeFirestoreFields({
+                count: count - 1,
+                dayKey: slotDayKey,
+                scope: slotKey.slice(0, 200),
+                updatedAt: new Date(nowSeconds * 1000),
+                expireAt: counterExpireAt(slotDayKey, nowSeconds),
+              }),
+            },
+            updateMask: {
+              fieldPaths: ["count", "dayKey", "scope", "updatedAt", "expireAt"],
+            },
+          });
+          releasedSlot = true;
+        }
+      }
+      await firestoreCommit(ctx, writes, transaction);
+      return { ended: true, deleted: true, releasedSlot, doc };
+    } catch (err) {
+      await firestoreRollbackBestEffort(ctx, transaction);
+      // ABORTED (409) = a concurrent end/claim touched a doc read here;
+      // re-read and retry. Anything else is an infra failure.
+      if ((err?.status === 409 || err?.grpcStatus === "ABORTED") && attempt < 2) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error("Firestore live-session end kept conflicting");
+}
+
 async function cleanupExpiredWorkerDocs(
   ctx,
   nowSeconds,
@@ -2033,7 +2256,15 @@ async function cleanupExpiredWorkerDocs(
   batchSize = EXPIRED_CLEANUP_BATCH_SIZE
 ) {
   if (!ctx || !EXPIRED_WORKER_DOC_COLLECTIONS.includes(collectionId)) return 0;
-  const limit = Math.max(1, Math.min(Math.floor(batchSize) || 1, 100));
+  const limit = Math.max(
+    1,
+    Math.min(
+      Math.floor(batchSize) || 1,
+      collectionId === WORKER_LIVE_SESSIONS_COLLECTION
+        ? EXPIRED_LIVE_SESSION_CLEANUP_BATCH_SIZE
+        : 100
+    )
+  );
   const expired = await firestoreRunQuery(
     ctx,
     collectionId,
@@ -2052,6 +2283,30 @@ async function cleanupExpiredWorkerDocs(
       return at >= 0 && !name.slice(at + marker.length).includes("/");
     });
   if (names.length === 0) return 0;
+  if (collectionId === WORKER_LIVE_SESSIONS_COLLECTION) {
+    // Abandoned LIVE sessions: deleting the doc alone would leak a
+    // subscribed viewer's slot in the per-stream counter (the room would
+    // stay "full" long after the viewer vanished). End each session
+    // through the atomic delete+release, rechecking the lease expiry on
+    // the transactional re-read. One session failing (infra/conflict
+    // exhausted) does not block the rest; it stays for the next sweep.
+    let deleted = 0;
+    for (const name of names) {
+      const sessionId = name.slice(name.indexOf(marker) + marker.length);
+      try {
+        const result = await deleteLiveSessionAndReleaseViewerSlot(
+          ctx,
+          sessionId,
+          nowSeconds,
+          { requireExpired: true }
+        );
+        if (result.deleted) deleted += 1;
+      } catch (err) {
+        console.warn(`Expired LIVE session sweep failed: ${err.message}`);
+      }
+    }
+    return deleted;
+  }
   await firestoreCommit(
     ctx,
     names.map((name) => ({ delete: name }))
@@ -3120,8 +3375,17 @@ export function createWorkerHandler({
           }
 
           const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
-          const publicId = `tj_chatt/voice/${safeUid}/${voiceId}`;
-          const timestamp = nowSeconds;
+          // Unique per grant attempt + short signature window: reusing
+          // this signature cannot overwrite a later attempt's note, and
+          // it expires minutes after issue instead of living an hour.
+          const publicId = cloudinaryAttemptPublicId(
+            `tj_chatt/voice/${safeUid}/${voiceId}`,
+            capResult.grantAttempts
+          );
+          const timestamp = cloudinarySignTimestamp(
+            nowSeconds,
+            CLOUDINARY_SMALL_SIGNATURE_WINDOW_SECONDS
+          );
           const allowedFormats = VOICE_ALLOWED_FORMATS.join(",");
           const signature = await signCloudinaryParams(
             {
@@ -3226,8 +3490,8 @@ export function createWorkerHandler({
               { key: `image-sign-user:${decoded.uid}`, limit: perUserLimit },
               { key: "image-sign-global", limit: globalLimit },
             ],
-            // Same-day retry of one imageId overwrites the same public_id:
-            // count it once so flaky-network retries stay free.
+            // Same-day retry of one imageId counts once so flaky-network
+            // retries stay free; each attempt signs a unique public_id.
             grantKey: `image-sign:${decoded.uid}:${imageId}`,
             memoryStore: imageSignDailyLimits,
             memoryGrants: signGrantsMemory,
@@ -3243,8 +3507,14 @@ export function createWorkerHandler({
           }
 
           const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
-          const publicId = `tj_chatt/images/${safeUid}/${imageId}`;
-          const timestamp = nowSecondsFn();
+          const publicId = cloudinaryAttemptPublicId(
+            `tj_chatt/images/${safeUid}/${imageId}`,
+            capResult.grantAttempts
+          );
+          const timestamp = cloudinarySignTimestamp(
+            nowSeconds,
+            CLOUDINARY_SMALL_SIGNATURE_WINDOW_SECONDS
+          );
           const allowedFormats = IMAGE_ALLOWED_FORMATS.join(",");
           const signature = await signCloudinaryParams(
             {
@@ -3373,8 +3643,8 @@ export function createWorkerHandler({
             { key: `${leaf}-sign-user:${decoded.uid}`, limit: perUserLimit },
             { key: `${leaf}-sign-global`, limit: globalLimit },
           ],
-          // Same-day retry of one videoId+leaf overwrites the same
-          // public_id: count once, so upload retries stay free.
+          // Same-day retry of one videoId+leaf counts once, so upload
+          // retries stay free; each attempt signs a unique public_id.
           grantKey: `${leaf}-sign:${decoded.uid}:${videoId}`,
           memoryStore: videoSignDailyLimits,
           memoryGrants: signGrantsMemory,
@@ -3394,8 +3664,18 @@ export function createWorkerHandler({
         }
 
         const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
-        const publicId = `tj_chatt/videos/${safeUid}/${videoId}/${leaf}`;
-        const timestamp = nowSeconds;
+        const publicId = cloudinaryAttemptPublicId(
+          `tj_chatt/videos/${safeUid}/${videoId}/${leaf}`,
+          capResult.grantAttempts
+        );
+        // Video gets the longer window: a 100 MB upload on a slow phone
+        // connection must still finish inside the signature's validity.
+        const timestamp = cloudinarySignTimestamp(
+          nowSeconds,
+          isThumbnail
+            ? CLOUDINARY_SMALL_SIGNATURE_WINDOW_SECONDS
+            : CLOUDINARY_VIDEO_SIGNATURE_WINDOW_SECONDS
+        );
         const allowedFormats = formatAllowlist.join(",");
         const signature = await signCloudinaryParams(
           {
@@ -3495,13 +3775,15 @@ export function createWorkerHandler({
         }
         if (purpose === "voice") {
           const voiceId = String(body.voiceId || "").trim();
-          if (!SAFE_ID_PATTERN.test(voiceId)) {
+          if (!SAFE_DELETE_ID_PATTERN.test(voiceId)) {
             return jsonResponse({ error: "Invalid or missing voiceId." }, 400);
           }
           const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
-          const result = await destroyCloudinaryAsset({
+          // Base id + per-attempt variants: the uploaded note lives at
+          // voiceId__a<attempt>, and the app may send either form.
+          const result = await destroyCloudinaryAssetVariants({
             ...creds,
-            publicId: `tj_chatt/voice/${safeUid}/${voiceId}`,
+            basePublicId: `tj_chatt/voice/${safeUid}/${voiceId}`,
             resourceType: "video",
             timestamp: nowSecondsFn(),
             fetchFn,
@@ -3510,13 +3792,13 @@ export function createWorkerHandler({
         }
         if (purpose === "image") {
           const imageId = String(body.imageId || "").trim();
-          if (!SAFE_ID_PATTERN.test(imageId)) {
+          if (!SAFE_DELETE_ID_PATTERN.test(imageId)) {
             return jsonResponse({ error: "Invalid or missing imageId." }, 400);
           }
           const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
-          const result = await destroyCloudinaryAsset({
+          const result = await destroyCloudinaryAssetVariants({
             ...creds,
-            publicId: `tj_chatt/images/${safeUid}/${imageId}`,
+            basePublicId: `tj_chatt/images/${safeUid}/${imageId}`,
             resourceType: "image",
             timestamp: nowSecondsFn(),
             fetchFn,
@@ -3526,7 +3808,7 @@ export function createWorkerHandler({
 
         const videoId = String(body.videoId || "").trim();
         const resourceType = String(body.resourceType || "both").trim().toLowerCase();
-        if (!SAFE_ID_PATTERN.test(videoId)) {
+        if (!SAFE_DELETE_ID_PATTERN.test(videoId)) {
           return jsonResponse({ error: "Invalid or missing videoId." }, 400);
         }
         if (
@@ -3545,18 +3827,18 @@ export function createWorkerHandler({
         const results = {};
 
         if (resourceType === "video" || resourceType === "both") {
-          results.video = await destroyCloudinaryAsset({
+          results.video = await destroyCloudinaryAssetVariants({
             ...creds,
-            publicId: `tj_chatt/videos/${safeUid}/${videoId}/video`,
+            basePublicId: `tj_chatt/videos/${safeUid}/${videoId}/video`,
             resourceType: "video",
             timestamp,
             fetchFn,
           });
         }
         if (resourceType === "image" || resourceType === "both") {
-          results.thumbnail = await destroyCloudinaryAsset({
+          results.thumbnail = await destroyCloudinaryAssetVariants({
             ...creds,
-            publicId: `tj_chatt/videos/${safeUid}/${videoId}/thumbnail`,
+            basePublicId: `tj_chatt/videos/${safeUid}/${videoId}/thumbnail`,
             resourceType: "image",
             timestamp,
             fetchFn,
@@ -4771,44 +5053,35 @@ export function createWorkerHandler({
             return { ok: false, status: 0 };
           }
         };
-        // Deletes the ownership doc (one retry): after this the session id
-        // is dead at the Worker even though its 24h expireAt has not passed,
-        // so it cannot subscribe/renegotiate/rejoin for free.
-        const deleteLiveSessionDoc = async (targetSessionId) => {
+        // Ends a session atomically (ownership-doc delete + viewer-slot
+        // release in one transaction, one retry): after this the session
+        // id is dead at the Worker even though its 24h expireAt has not
+        // passed, so it cannot subscribe/renegotiate/rejoin for free, and
+        // its seat is returned exactly once even if close/kick/sweep race.
+        // A failed end keeps doc + slot claimed (conservative) so a retry
+        // or the abandoned-session sweep can still finish the job.
+        const endLiveSession = async (targetSessionId) => {
           for (let attempt = 0; attempt < 2; attempt++) {
             try {
-              await firestoreCommit(ctx, [
-                {
-                  delete: `${firestoreDatabaseRoot(ctx)}/${WORKER_LIVE_SESSIONS_COLLECTION}/${targetSessionId}`,
-                },
-              ]);
-              return true;
+              return await deleteLiveSessionAndReleaseViewerSlot(
+                ctx,
+                targetSessionId,
+                nowSecondsFn()
+              );
             } catch (err) {
-              console.warn(`LIVE session ownership delete failed: ${err.message}`);
+              console.warn(`LIVE session end failed: ${err.message}`);
             }
           }
-          return false;
+          return { ended: false, deleted: false, releasedSlot: false };
         };
         // Viewer-slot counter (see claimViewerSlot below): one durable
         // counter per stream, claimed at first successful subscribe path
-        // and released when that session closes/is kicked/loses access.
+        // and released exactly once when that session ends (close/kick/
+        // access-loss) or its lease expires and the sweep ends it.
         const viewerSlotCaps = (amount = 1) => [
           { key: `live-viewer-slot:${streamId}`, limit: LIVE_VIEWER_CAP, amount },
         ];
         const viewerSlotDayKey = `live-stream-${streamId}`;
-        const releaseViewerSlots = async (amount) => {
-          if (!amount || amount <= 0) return;
-          try {
-            await releaseDailyCapsDurable(ctx, {
-              caps: viewerSlotCaps(amount),
-              dayKey: viewerSlotDayKey,
-              nowSeconds: nowSecondsFn(),
-            });
-          } catch (err) {
-            // A failed release stays claimed (conservative side of the cap).
-            console.warn(`LIVE viewer slot release unavailable: ${err.message}`);
-          }
-        };
         // Ends one viewer SFU session for good: close its tracks (stored
         // mids; legacy sessions without them get the usual viewer mids
         // 0/1 as a best effort), delete the ownership doc, give the viewer
@@ -4828,16 +5101,10 @@ export function createWorkerHandler({
             // track close instead of losing track of the session.
             return { sfuClosed: false, sfuStatus: closed.status || 0, deleted: false };
           }
-          const deleted = await deleteLiveSessionDoc(targetSessionId);
-          // Release the slot only once the ownership doc is actually
-          // gone: if the delete failed, a repeat/concurrent close
-          // would release again and let the room past 100. A kept
-          // slot stays claimed (conservative) until kick/close retry
-          // deletes the doc.
-          if (deleted && typeof ownershipDoc?.subscribedMids === "string" && ownershipDoc.subscribedMids) {
-            await releaseViewerSlots(1);
-          }
-          return { sfuClosed: true, sfuStatus: 0, deleted };
+          // Atomic end: doc delete + slot release in one transaction,
+          // so a concurrent close/sweep cannot release the seat twice.
+          const ended = await endLiveSession(targetSessionId);
+          return { sfuClosed: true, sfuStatus: 0, deleted: ended.ended };
         };
         // 100-viewer cap from the stream doc, rechecked at session AND
         // subscribe (sessions created while the room had space must not
@@ -5173,12 +5440,16 @@ export function createWorkerHandler({
 
           // Publish is live and registered: keep the budget count, and mark
           // the session so a repeat publish does not count again and close
-          // can shut the exact published tracks down.
+          // can shut the exact published tracks down. expireAt is the
+          // session lease, refreshed from this activity (not from session
+          // creation) so the abandoned-session sweep only ends sessions
+          // that have truly been idle past the lease.
           await markLiveSession({
             ...(budgetCap.alreadyCounted ? {} : { budgetMonth: monthKey }),
             ...(accepted.length > 0
               ? { publishedMids: accepted.map((track) => track.mid).join(",") }
               : {}),
+            expireAt: new Date((nowSeconds + LIVE_SESSION_DOC_TTL_SECONDS) * 1000),
           });
           return jsonResponse({
             sessionDescription: {
@@ -5288,10 +5559,16 @@ export function createWorkerHandler({
           // Media will flow: keep the budget count and viewer slot, and
           // mark the session (budget month + subscribed mids) so a repeat
           // subscribe counts/claims nothing again and close/kick can shut
-          // these exact tracks down.
+          // these exact tracks down. subscribedMids is also the sweep's
+          // proof this session holds a seat; expireAt refreshes the seat
+          // lease from subscribe time, so an abandoned viewer (app killed,
+          // never closes) returns the seat when the lease expires and the
+          // sweep ends the session — a watching viewer is never swept
+          // early, because there is no heartbeat to renew a shorter lease.
           await markLiveSession({
             ...(budgetCap.alreadyCounted ? {} : { budgetMonth: monthKey }),
             subscribedMids: accepted.map((track) => track.mid).join(","),
+            expireAt: new Date((nowSeconds + LIVE_SESSION_DOC_TTL_SECONDS) * 1000),
           });
           return jsonResponse({
             sessionDescription: {
@@ -5340,6 +5617,12 @@ export function createWorkerHandler({
             { label: "live/renegotiate", sessionScoped: true }
           );
           if (renegotiated.response) return renegotiated.response;
+          // Activity renews the seat/session lease, so the abandoned-
+          // session sweep measures idleness from the last real media
+          // step, not from session creation.
+          await markLiveSession({
+            expireAt: new Date((nowSeconds + LIVE_SESSION_DOC_TTL_SECONDS) * 1000),
+          });
           return jsonResponse({ ok: true });
         }
 
@@ -5443,14 +5726,13 @@ export function createWorkerHandler({
             console.warn(`LIVE host session clear failed: ${err.message}`);
           }
         }
-        const sessionDeleted = await deleteLiveSessionDoc(sessionId);
-        if (
-          ownership.doc.role === "viewer" &&
-          typeof ownership.doc.subscribedMids === "string" &&
-          ownership.doc.subscribedMids
-        ) {
-          await releaseViewerSlots(1);
-        }
+        // Atomic end (doc delete + slot release in one transaction):
+        // previously the slot was released even when the delete failed,
+        // so a retried close released it again and could let the room
+        // past 100. Now a failed end releases nothing and the retry (or
+        // the lease-expiry sweep) finishes it exactly once.
+        const sessionEnd = await endLiveSession(sessionId);
+        const sessionDeleted = sessionEnd.ended;
         if (!sfuClose.ok) {
           return sfuClose.status
             ? sfuUpstreamErrorResponse(sfuClose.status, { sessionScoped: true })
@@ -5517,7 +5799,14 @@ export {
   aiChatWeightUnits,
   messageDocPreview,
   SIGN_GRANT_MAX_ATTEMPTS_PER_DAY,
+  CLOUDINARY_SIGNATURE_VALIDITY_SECONDS,
+  CLOUDINARY_VIDEO_SIGNATURE_WINDOW_SECONDS,
+  CLOUDINARY_SMALL_SIGNATURE_WINDOW_SECONDS,
+  cloudinarySignTimestamp,
+  cloudinaryAttemptPublicId,
   cleanupExpiredWorkerDocs,
+  deleteLiveSessionAndReleaseViewerSlot,
   EXPIRED_WORKER_DOC_COLLECTIONS,
   EXPIRED_CLEANUP_BATCH_SIZE,
+  EXPIRED_LIVE_SESSION_CLEANUP_BATCH_SIZE,
 };

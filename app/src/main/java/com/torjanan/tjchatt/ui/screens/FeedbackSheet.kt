@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Feedback
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -52,6 +53,7 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.VioletNeon
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
@@ -83,6 +85,12 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     var remaining by remember { mutableStateOf<Int?>(null) }
     var adminItems by remember { mutableStateOf<List<FeedbackItem>>(emptyList()) }
     var adminLoading by remember { mutableStateOf(false) }
+    var adminCursor by remember { mutableStateOf<DocumentSnapshot?>(null) }
+    var adminHasMore by remember { mutableStateOf(false) }
+    var adminLoadingMore by remember { mutableStateOf(false) }
+    var adminError by remember { mutableStateOf<String?>(null) }
+    var deleteTarget by remember { mutableStateOf<FeedbackItem?>(null) }
+    var deleting by remember { mutableStateOf(false) }
 
     fun refreshQuota() {
         scope.launch {
@@ -95,10 +103,37 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     fun refreshAdmin() {
         if (!isAdmin) return
         adminLoading = true
+        adminError = null
         scope.launch {
-            adminItems = runCatching { repository.loadAdminFeedback() }
-                .getOrElse { emptyList() }
+            runCatching { repository.loadAdminFeedbackPage() }
+                .onSuccess { page ->
+                    adminItems = page.items
+                    adminCursor = page.lastDocument
+                    adminHasMore = page.hasMore
+                }
+                .onFailure {
+                    adminError = "Feedback load nahi hua. Net check karke dobara kholo."
+                }
             adminLoading = false
+        }
+    }
+
+    fun loadMoreAdmin() {
+        val cursor = adminCursor ?: return
+        if (!isAdmin || adminLoadingMore || !adminHasMore) return
+        adminLoadingMore = true
+        adminError = null
+        scope.launch {
+            runCatching { repository.loadAdminFeedbackPage(after = cursor) }
+                .onSuccess { page ->
+                    adminItems = FeedbackLogic.mergePages(adminItems, page.items)
+                    adminCursor = page.lastDocument ?: cursor
+                    adminHasMore = page.hasMore
+                }
+                .onFailure {
+                    adminError = "Purana feedback load nahi hua. Dobara try karo."
+                }
+            adminLoadingMore = false
         }
     }
 
@@ -302,6 +337,15 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
+                adminError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VioletNeon,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
                 if (!adminLoading && adminItems.isEmpty()) {
                     Text(
                         text = "Abhi koi feedback nahi aaya.",
@@ -340,23 +384,29 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (item.status != "done") {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (item.status == "new") {
-                                            TjGlassButton(
-                                                tone = TjGlassTone.NEUTRAL,
-                                                compact = true,
-                                                onClick = {
-                                                    scope.launch {
-                                                        runCatching {
-                                                            repository.updateStatus(item.id, "read")
-                                                        }
-                                                        refreshAdmin()
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (item.status == "new") {
+                                        TjGlassButton(
+                                            tone = TjGlassTone.NEUTRAL,
+                                            compact = true,
+                                            onClick = {
+                                                scope.launch {
+                                                    runCatching {
+                                                        repository.updateStatus(item.id, "read")
+                                                    }.onSuccess {
+                                                        adminItems = FeedbackLogic.withStatus(
+                                                            adminItems, item.id, "read"
+                                                        )
+                                                    }.onFailure {
+                                                        adminError =
+                                                            "Status change nahi hua. Dobara try karo."
                                                     }
                                                 }
-                                            ) { Text("Read") }
-                                        }
+                                            }
+                                        ) { Text("Read") }
+                                    }
+                                    if (item.status != "done") {
                                         TjGlassButton(
                                             tone = TjGlassTone.SUCCESS,
                                             compact = true,
@@ -364,18 +414,93 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                                 scope.launch {
                                                     runCatching {
                                                         repository.updateStatus(item.id, "done")
+                                                    }.onSuccess {
+                                                        adminItems = FeedbackLogic.withStatus(
+                                                            adminItems, item.id, "done"
+                                                        )
+                                                    }.onFailure {
+                                                        adminError =
+                                                            "Status change nahi hua. Dobara try karo."
                                                     }
-                                                    refreshAdmin()
                                                 }
                                             }
                                         ) { Text("Done") }
                                     }
+                                    TjGlassButton(
+                                        tone = TjGlassTone.DANGER,
+                                        compact = true,
+                                        onClick = { deleteTarget = item },
+                                        modifier = Modifier.testTag("feedback_delete_${item.id}")
+                                    ) { Text("Delete") }
                                 }
+                            }
+                        }
+                    }
+                    if (adminHasMore) {
+                        item(key = "feedback_load_more") {
+                            TjGlassButton(
+                                tone = TjGlassTone.NEUTRAL,
+                                enabled = !adminLoadingMore,
+                                loading = adminLoadingMore,
+                                onClick = { loadMoreAdmin() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("feedback_load_more_button")
+                            ) {
+                                Text("Purana feedback aur dikhao")
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!deleting) deleteTarget = null },
+            title = { Text("Feedback delete karo?") },
+            text = {
+                Text(
+                    "Ye feedback hamesha ke liye delete ho jayega, wapas nahi aayega.\n\n" +
+                        target.text.take(160)
+                )
+            },
+            confirmButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    compact = true,
+                    enabled = !deleting,
+                    loading = deleting,
+                    onClick = {
+                        deleting = true
+                        scope.launch {
+                            runCatching { repository.deleteFeedback(target.id) }
+                                .onSuccess {
+                                    adminItems = FeedbackLogic.withoutItem(
+                                        adminItems, target.id
+                                    )
+                                    deleteTarget = null
+                                }
+                                .onFailure {
+                                    adminError =
+                                        "Feedback delete nahi hua. Dobara try karo."
+                                    deleteTarget = null
+                                }
+                            deleting = false
+                        }
+                    },
+                    modifier = Modifier.testTag("feedback_delete_confirm")
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.NEUTRAL,
+                    compact = true,
+                    enabled = !deleting,
+                    onClick = { deleteTarget = null }
+                ) { Text("Cancel") }
+            }
+        )
     }
 }

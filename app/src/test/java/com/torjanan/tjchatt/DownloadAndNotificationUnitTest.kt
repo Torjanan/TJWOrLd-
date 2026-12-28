@@ -197,4 +197,81 @@ class DownloadAndNotificationUnitTest {
         )
         assertEquals("", TjNotificationHelper.canonicalDedupKey("message", "", "sender1"))
     }
+
+    // ---------------- Download-tap owner lock re-check ----------------
+
+    @Test
+    fun `recheck fails dont-share and private for non-owner`() {
+        // Owner locked it after the screen/fullscreen opened: fail.
+        assertFalse(
+            MediaDownloadHelper.recheckAllowsDownload(
+                isOwner = false, docExists = true, allowShare = false,
+                visibility = "public", docAuthorId = "owner1",
+                expectedOwnerId = "owner1"
+            )
+        )
+        assertFalse(
+            MediaDownloadHelper.recheckAllowsDownload(
+                isOwner = false, docExists = true, allowShare = true,
+                visibility = "private", docAuthorId = "owner1",
+                expectedOwnerId = "owner1"
+            )
+        )
+        // Deleted doc and author mismatch also fail closed.
+        assertFalse(
+            MediaDownloadHelper.recheckAllowsDownload(
+                isOwner = false, docExists = false, allowShare = true,
+                visibility = "public", docAuthorId = "owner1",
+                expectedOwnerId = "owner1"
+            )
+        )
+        assertFalse(
+            MediaDownloadHelper.recheckAllowsDownload(
+                isOwner = false, docExists = true, allowShare = true,
+                visibility = "public", docAuthorId = "someoneElse",
+                expectedOwnerId = "owner1"
+            )
+        )
+    }
+
+    @Test
+    fun `recheck allows owner and unlocked or legacy content`() {
+        // Owner can always save their own media, even private/don't-share.
+        assertTrue(
+            MediaDownloadHelper.recheckAllowsDownload(
+                isOwner = true, docExists = true, allowShare = false,
+                visibility = "private", docAuthorId = "owner1",
+                expectedOwnerId = "owner1"
+            )
+        )
+        // Public/friends + allowShare passes for non-owners.
+        assertTrue(
+            MediaDownloadHelper.recheckAllowsDownload(
+                isOwner = false, docExists = true, allowShare = true,
+                visibility = "friends", docAuthorId = "owner1",
+                expectedOwnerId = "owner1"
+            )
+        )
+        // Legacy doc without allowShare/visibility: model default is
+        // allowShare=true, so it still passes.
+        assertTrue(
+            MediaDownloadHelper.recheckAllowsDownload(
+                isOwner = false, docExists = true, allowShare = null,
+                visibility = null, docAuthorId = "owner1",
+                expectedOwnerId = "owner1"
+            )
+        )
+    }
+
+    @Test
+    fun `recheck collection allowlist is only lock-carrying content`() {
+        assertTrue(MediaDownloadHelper.isRecheckableCollection("posts"))
+        assertTrue(MediaDownloadHelper.isRecheckableCollection("videos"))
+        assertTrue(MediaDownloadHelper.isRecheckableCollection("reels"))
+        assertTrue(MediaDownloadHelper.isRecheckableCollection("stories"))
+        assertFalse(MediaDownloadHelper.isRecheckableCollection("users"))
+        assertFalse(MediaDownloadHelper.isRecheckableCollection("conversations"))
+        assertFalse(MediaDownloadHelper.isRecheckableCollection(null))
+        assertFalse(MediaDownloadHelper.isRecheckableCollection(""))
+    }
 }

@@ -5,6 +5,7 @@ import com.torjanan.tjchatt.core.LegacyMediaAction
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.core.OperationType
 import com.torjanan.tjchatt.core.handleFirestoreError
+import com.torjanan.tjchatt.data.model.ContentSearchTokens
 import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.FollowRecord
 import com.torjanan.tjchatt.data.model.Friendship
@@ -1203,14 +1204,21 @@ class LiveRepository(
                 "LIVE Replay: ${stream.title} • ${LiveModerationUtils.formatCompactCount(stream.peakViewerCount)} peak viewers, ${LiveModerationUtils.formatCompactCount(stream.likesCount)} likes"
             }.take(2000)
 
+            val replayVisibility = ContentVisibility.normalize(stream.visibility)
+            val replayAuthorName = serverAuthor.displayName.ifBlank { "TJ User" }.take(60)
+            val replayAuthorHandle = serverAuthor.handle.ifBlank { "@user" }.take(32)
             val postPayload = mutableMapOf<String, Any>(
                 "authorId" to uid,
-                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
-                "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
+                "authorName" to replayAuthorName,
+                "authorHandle" to replayAuthorHandle,
                 "content" to summaryText,
                 // Replay keeps the stream's privacy + don't-share choice.
-                "visibility" to ContentVisibility.normalize(stream.visibility),
+                "visibility" to replayVisibility,
                 "allowShare" to stream.allowShare,
+                // Public-only search tokens (empty for friends/private).
+                "searchTokens" to ContentSearchTokens.tokensFor(
+                    replayVisibility, replayAuthorName, replayAuthorHandle, summaryText
+                ),
                 "likesCount" to 0L,
                 "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,

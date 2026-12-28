@@ -228,6 +228,9 @@ data class Post(
     val visibility: String = "public",
     // Don't-share lock; legacy docs without it read as shareable.
     val allowShare: Boolean = true,
+    // Server-search word prefixes; non-empty ONLY on public docs
+    // (see ContentSearchTokens). Empty on legacy/friends/private docs.
+    val searchTokens: List<String> = emptyList(),
     val likesCount: Long = 0L,
     val reactionCounts: Map<String, Long> = emptyMap(),
     val commentsCount: Long = 0L,
@@ -451,6 +454,8 @@ data class VideoPost(
     val durationMs: Long = 0L,
     val visibility: String = "public",
     val allowShare: Boolean = true,
+    // Server-search word prefixes; public docs only (ContentSearchTokens).
+    val searchTokens: List<String> = emptyList(),
     val likesCount: Long = 0L,
     val reactionCounts: Map<String, Long> = emptyMap(),
     val commentsCount: Long = 0L,
@@ -502,6 +507,8 @@ data class ReelItem(
     val durationMs: Long = 0L,
     val visibility: String = "public",
     val allowShare: Boolean = true,
+    // Server-search word prefixes; public docs only (ContentSearchTokens).
+    val searchTokens: List<String> = emptyList(),
     val likesCount: Long = 0L,
     val reactionCounts: Map<String, Long> = emptyMap(),
     val commentsCount: Long = 0L,
@@ -591,6 +598,109 @@ object ProfileSearchKeys {
             }
         }
         return merged
+    }
+}
+
+/**
+ * Server-side content search tokens for posts/videos/reels.
+ *
+ * Firestore has no substring search, so each PUBLIC doc carries
+ * [tokensFor] word prefixes in `searchTokens` and search runs
+ * `visibility == 'public' AND searchTokens array-contains <token>`
+ * ordered by createdAt — old public content is found, not just the
+ * loaded feed pages. Privacy lock, defence in depth:
+ *  - tokens are generated ONLY for visibility == 'public'; friends /
+ *    private docs always carry an empty list (rules enforce this too),
+ *    so making content private clears its search footprint in the
+ *    same write that changes visibility;
+ *  - the query itself constrains visibility == 'public', which is
+ *    what firestore.rules can prove for a list read;
+ *  - results are re-filtered client-side with [matchesQuery] against
+ *    the real text, so forged tokens on someone's own public doc
+ *    cannot surface content that does not actually match.
+ */
+object ContentSearchTokens {
+    const val MAX_TOKENS = 100
+    const val MIN_WORD_CHARS = 2
+    const val MAX_PREFIX_CHARS = 10
+    const val SEARCH_PAGE_SIZE = 50
+
+    private val wordSplitter = Regex("[^\\p{L}\\p{N}]+")
+
+    /** Lowercase words (letters/digits) of at least [MIN_WORD_CHARS]. */
+    fun words(vararg texts: String?): List<String> =
+        texts.asSequence()
+            .filterNotNull()
+            .flatMap { it.lowercase().split(wordSplitter).asSequence() }
+            .filter { it.length >= MIN_WORD_CHARS }
+            .toList()
+
+    /**
+     * Prefix tokens for a doc: every prefix (2..10 chars) of every
+     * distinct word, in text order, capped at [MAX_TOKENS]. Author
+     * name/handle should be passed first so they survive the cap.
+     * Empty unless [visibility] is public.
+     */
+    fun tokensFor(visibility: String?, vararg texts: String?): List<String> {
+        if (ContentVisibility.normalize(visibility) != ContentVisibility.PUBLIC) {
+            return emptyList()
+        }
+        val tokens = LinkedHashSet<String>()
+        for (word in words(*texts)) {
+            val maxPrefix = minOf(word.length, MAX_PREFIX_CHARS)
+            for (len in MIN_WORD_CHARS..maxPrefix) {
+                tokens.add(word.substring(0, len))
+                if (tokens.size >= MAX_TOKENS) return tokens.toList()
+            }
+        }
+        return tokens.toList()
+    }
+
+    /**
+     * The single array-contains token for a query: its longest word
+     * (most selective), capped at the stored prefix length. Null when
+     * the query has no word of [MIN_WORD_CHARS]+ (local filter only).
+     */
+    fun queryToken(rawQuery: String): String? =
+        words(rawQuery).maxByOrNull { it.length }
+            ?.take(MAX_PREFIX_CHARS)
+
+    /**
+     * Client re-filter: every query word must appear in the doc's real
+     * text (substring, so partial words match). Blank query matches.
+     */
+    fun matchesQuery(rawQuery: String, vararg texts: String?): Boolean {
+        val queryWords = words(rawQuery)
+        if (queryWords.isEmpty()) return true
+        val haystack = texts.filterNotNull().joinToString(" ").lowercase()
+        return queryWords.all { haystack.contains(it) }
+    }
+
+    /**
+     * Merge locally-loaded matches with server search results,
+     * de-duplicated by id (local copy wins — it is live), newest
+     * first so old server hits land in correct chronological place.
+     */
+    fun <T> mergeResults(
+        local: List<T>,
+        server: List<T>,
+        idOf: (T) -> String,
+        createdAtOf: (T) -> Timestamp?
+    ): List<T> {
+        if (server.isEmpty()) return local
+        val byId = LinkedHashMap<String, T>()
+        server.forEach { item ->
+            val id = idOf(item)
+            if (id.isNotBlank()) byId[id] = item
+        }
+        local.forEach { item ->
+            val id = idOf(item)
+            if (id.isNotBlank()) byId[id] = item
+        }
+        return byId.values.sortedWith(
+            compareByDescending<T> { createdAtOf(it) ?: Timestamp(0, 0) }
+                .thenByDescending { idOf(it) }
+        )
     }
 }
 

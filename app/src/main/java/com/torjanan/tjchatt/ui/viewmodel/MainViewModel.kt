@@ -16,6 +16,10 @@ import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.AppNotification
 import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.HeartReaction
+import com.torjanan.tjchatt.data.model.LikedPost
+import com.torjanan.tjchatt.data.model.LikedReel
+import com.torjanan.tjchatt.data.model.LikedVideo
+import com.torjanan.tjchatt.data.model.ReactionPlanner
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.CallSession
 import com.torjanan.tjchatt.data.model.ChatMessage
@@ -36,6 +40,7 @@ import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.data.repository.ChatAndCallRepository
 import com.torjanan.tjchatt.data.repository.LiveRepository
 import com.torjanan.tjchatt.data.repository.CursorPager
+import com.torjanan.tjchatt.data.repository.PageSizes
 import com.torjanan.tjchatt.data.repository.PagedPage
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
@@ -52,6 +57,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -329,6 +336,16 @@ class MainViewModel(
     // handleLower/nameLower), merged into the directory by navigation.
     private val _searchResults = MutableStateFlow<List<PublicProfile>>(emptyList())
     val searchResults: StateFlow<List<PublicProfile>> = _searchResults.asStateFlow()
+
+    // Server-side PUBLIC content search results (searchTokens
+    // array-contains), merged with locally-loaded matches by the
+    // search screen so old posts/videos/reels are findable too.
+    private val _searchPosts = MutableStateFlow<List<Post>>(emptyList())
+    val searchPosts: StateFlow<List<Post>> = _searchPosts.asStateFlow()
+    private val _searchVideos = MutableStateFlow<List<VideoPost>>(emptyList())
+    val searchVideos: StateFlow<List<VideoPost>> = _searchVideos.asStateFlow()
+    private val _searchReels = MutableStateFlow<List<ReelItem>>(emptyList())
+    val searchReels: StateFlow<List<ReelItem>> = _searchReels.asStateFlow()
     private var searchJob: Job? = null
 
     fun loadFriendCount(uid: String) {
@@ -369,20 +386,33 @@ class MainViewModel(
     }
 
     /**
-     * Server-side people search. Call from the search screen's query
-     * change; results land in [searchResults] for navigation to merge
-     * into the directory list the screen filters.
+     * Server-side search. Call from the search screen's query change:
+     * people (prefix queries) land in [searchResults]; public
+     * posts/videos/reels (searchTokens) land in [searchPosts] /
+     * [searchVideos] / [searchReels] for the screen to merge with
+     * locally-loaded matches. A failed leg keeps its previous
+     * results cleared rather than showing stale hits for a new query.
      */
     fun searchProfiles(query: String) {
         searchJob?.cancel()
         if (query.isBlank()) {
             _searchResults.value = emptyList()
+            _searchPosts.value = emptyList()
+            _searchVideos.value = emptyList()
+            _searchReels.value = emptyList()
             return
         }
         searchJob = viewModelScope.launch {
             kotlinx.coroutines.delay(250L)
-            socialRepository.searchProfiles(query).onSuccess { results ->
-                _searchResults.value = results
+            coroutineScope {
+                val people = async { socialRepository.searchProfiles(query) }
+                val posts = async { socialRepository.searchPublicPosts(query) }
+                val videos = async { videoFeedRepository.searchPublicVideos(query) }
+                val reels = async { reelsRepository.searchPublicReels(query) }
+                _searchResults.value = people.await().getOrDefault(emptyList())
+                _searchPosts.value = posts.await().getOrDefault(emptyList())
+                _searchVideos.value = videos.await().getOrDefault(emptyList())
+                _searchReels.value = reels.await().getOrDefault(emptyList())
             }
         }
     }
@@ -571,6 +601,70 @@ class MainViewModel(
     private val conversationsPager = CursorPager<Conversation>(
         ascending = false, idOf = { it.id }, createdAtOf = { it.updatedAt }
     ) { _, after -> chatAndCallRepository.loadOlderConversations(currentUserId, after) }
+    // Liked-reaction state pages past the historic 1000 cap: first
+    // page realtime (recent likes first), older pages auto-load
+    // one-shot until exhausted (see autoLoadAllLikedPages).
+    private val likedPostsPager = CursorPager<LikedPost>(
+        ascending = false,
+        idOf = { it.postId.ifBlank { it.id } },
+        createdAtOf = { it.createdAt },
+        maxOlderItems = PageSizes.LIKED_MAX_OLDER_ITEMS
+    ) { _, after -> socialRepository.loadOlderLikedPosts(currentUserId, after) }
+    private val likedVideosPager = CursorPager<LikedVideo>(
+        ascending = false,
+        idOf = { it.videoId.ifBlank { it.id } },
+        createdAtOf = { it.createdAt },
+        maxOlderItems = PageSizes.LIKED_MAX_OLDER_ITEMS
+    ) { _, after -> videoFeedRepository.loadOlderLikedVideos(currentUserId, after) }
+    private val likedReelsPager = CursorPager<LikedReel>(
+        ascending = false,
+        idOf = { it.reelId.ifBlank { it.id } },
+        createdAtOf = { it.createdAt },
+        maxOlderItems = PageSizes.LIKED_MAX_OLDER_ITEMS
+    ) { _, after -> reelsRepository.loadOlderLikedReels(currentUserId, after) }
+
+    /**
+     * Drain a liked pager's older pages in the background. hasMore
+     * only flips true when a full page lands; a failed fetch keeps
+     * hasMore true but blocks loadMore (loadMoreError), and since
+     * the value does not change again there is no retry loop — the
+     * recent-first first page keeps working either way.
+     */
+    private fun <T> autoLoadAllLikedPages(pager: CursorPager<T>) {
+        viewModelScope.launch {
+            // Watch loading/older too: hasMore stays true across a
+            // page load, and a StateFlow does not re-emit an unchanged
+            // value, so hasMore alone would stall after one page.
+            combine(pager.hasMore, pager.loadingMore, pager.olderItems) {
+                    hasMore, loading, _ -> hasMore && !loading
+            }.collect { shouldLoad ->
+                if (shouldLoad) pager.loadMore(viewModelScope)
+            }
+        }
+    }
+
+    /**
+     * After a successful reaction change, fix the pager's older-page
+     * snapshot copy: an unlike / flower-switch on a like older than
+     * the live window produces no listener event, so without this
+     * the stale older copy would keep showing the old reaction
+     * until app restart. First-page items are still owned by the
+     * realtime listener (its copy wins the merge).
+     */
+    private fun <T> applyLikedChangeToPager(
+        pager: CursorPager<T>,
+        plan: ReactionPlanner.Plan,
+        target: HeartReaction?,
+        itemId: String,
+        copyWithReaction: (String) -> T
+    ) {
+        when (plan.action) {
+            ReactionPlanner.Action.REMOVE -> pager.removeOlder(itemId)
+            ReactionPlanner.Action.SWITCH ->
+                target?.let { pager.upsertOlder(copyWithReaction(it.key)) }
+            else -> Unit
+        }
+    }
 
     val myProfileState: StateFlow<UiState<PublicProfile?>> =
         socialRepository.observeMyProfile(currentUserId)
@@ -649,8 +743,16 @@ class MainViewModel(
             .toUiStateFlow(TAG, "Failed to load newsfeed")
 
     val likedPostIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
-        socialRepository.observeLikedPostIds(currentUserId)
+        socialRepository.observeLikedPosts(currentUserId)
+            .paged(likedPostsPager)
+            .map { liked ->
+                liked.mapNotNull { item ->
+                    val id = item.postId.ifBlank { item.id }
+                    if (id.isBlank()) null else id to HeartReaction.fromKey(item.reaction)
+                }.toMap()
+            }
             .toUiStateFlow(TAG, "Failed to load liked posts")
+            .also { autoLoadAllLikedPages(likedPostsPager) }
 
     val storiesState: StateFlow<UiState<List<Story>>> =
         socialRepository.observeStories(currentUserId).paged(storiesPager)
@@ -749,8 +851,16 @@ class MainViewModel(
             .toUiStateFlow(TAG, "Failed to load video feed")
 
     val likedVideoIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
-        videoFeedRepository.observeLikedVideoIds(currentUserId)
+        videoFeedRepository.observeLikedVideos(currentUserId)
+            .paged(likedVideosPager)
+            .map { liked ->
+                liked.mapNotNull { item ->
+                    val id = item.videoId.ifBlank { item.id }
+                    if (id.isBlank()) null else id to HeartReaction.fromKey(item.reaction)
+                }.toMap()
+            }
             .toUiStateFlow(TAG, "Failed to load liked videos")
+            .also { autoLoadAllLikedPages(likedVideosPager) }
 
     val activeVideoCommentsState: StateFlow<UiState<List<VideoComment>>> =
         _activeVideoForComments.switchToUiStateFlow(
@@ -884,8 +994,16 @@ class MainViewModel(
         }.toUiStateFlow(TAG, "Failed to load profile content")
 
     val likedReelIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
-        reelsRepository.observeLikedReelIds(currentUserId)
+        reelsRepository.observeLikedReels(currentUserId)
+            .paged(likedReelsPager)
+            .map { liked ->
+                liked.mapNotNull { item ->
+                    val id = item.reelId.ifBlank { item.id }
+                    if (id.isBlank()) null else id to HeartReaction.fromKey(item.reaction)
+                }.toMap()
+            }
             .toUiStateFlow(TAG, "Failed to load liked Reels")
+            .also { autoLoadAllLikedPages(likedReelsPager) }
 
     val activeReelCommentsState: StateFlow<UiState<List<ReelComment>>> =
         _activeReelForComments.switchToUiStateFlow(
@@ -1160,6 +1278,14 @@ class MainViewModel(
                 target = target,
                 actorName = currentProfileOrDefault().displayName
             )
+            result.onSuccess {
+                applyLikedChangeToPager(
+                    likedVideosPager,
+                    ReactionPlanner.plan(current, target, video.likesCount, video.reactionCounts),
+                    target,
+                    video.id
+                ) { key -> LikedVideo(id = video.id, videoId = video.id, reaction = key) }
+            }
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to update video like."
             }
@@ -1362,6 +1488,14 @@ class MainViewModel(
                 target = target,
                 actorName = currentProfileOrDefault().displayName
             )
+            result.onSuccess {
+                applyLikedChangeToPager(
+                    likedReelsPager,
+                    ReactionPlanner.plan(current, target, reel.likesCount, reel.reactionCounts),
+                    target,
+                    reel.id
+                ) { key -> LikedReel(id = reel.id, reelId = reel.id, reaction = key) }
+            }
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to update Reel like."
             }
@@ -1516,6 +1650,14 @@ class MainViewModel(
                 target = target,
                 actorName = currentProfileOrDefault().displayName
             )
+            result.onSuccess {
+                applyLikedChangeToPager(
+                    likedPostsPager,
+                    ReactionPlanner.plan(current, target, post.likesCount, post.reactionCounts),
+                    target,
+                    post.id
+                ) { key -> LikedPost(id = post.id, postId = post.id, reaction = key) }
+            }
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Failed to update like."
             }

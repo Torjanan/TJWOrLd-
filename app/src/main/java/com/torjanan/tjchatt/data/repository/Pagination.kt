@@ -45,6 +45,13 @@ object PageSizes {
     const val STORIES_OLDER = 50
     const val FRIENDSHIPS_FIRST = 500
     const val FRIENDSHIPS_OLDER = 500
+    // Liked-reaction state: first page stays the realtime listener at
+    // its historic 1000 (recent likes first); older liked pages then
+    // auto-load one-shot so the 1000 cap no longer hides old likes.
+    const val LIKED_FIRST = 1000
+    const val LIKED_OLDER = 1000
+    const val LIKED_MAX_OLDER_ITEMS = 9000
+    const val FEEDBACK_ADMIN_PAGE = 50
 
     /** Memory guard: stop paging once this many older items are held. */
     const val MAX_OLDER_ITEMS = 1000
@@ -130,6 +137,7 @@ class CursorPager<T>(
     private val ascending: Boolean,
     private val idOf: (T) -> String,
     private val createdAtOf: (T) -> Timestamp?,
+    private val maxOlderItems: Int = PageSizes.MAX_OLDER_ITEMS,
     private val fetchOlder: suspend (key: String, after: DocumentSnapshot) -> Result<PagedPage<T>>
 ) {
     private val _olderItems = MutableStateFlow<List<T>>(emptyList())
@@ -198,6 +206,41 @@ class CursorPager<T>(
     }
 
     /**
+     * Local change to an item that may live in the older snapshot
+     * pages (e.g. unliking / re-reacting to a like older than the
+     * live window): drop its stale older copy so the merge cannot
+     * resurrect it. The live listener still owns first-page items.
+     */
+    @Synchronized
+    fun removeOlder(id: String) {
+        if (id.isBlank()) return
+        _olderItems.value = _olderItems.value.filterNot { idOf(it) == id }
+    }
+
+    /**
+     * Replace (or insert) the older-page copy of [item] after a local
+     * edit (e.g. switching the flower on an old like). Position is
+     * kept when replacing; callers should carry the known createdAt
+     * when inserting a brand-new older item.
+     */
+    @Synchronized
+    fun upsertOlder(item: T) {
+        val id = idOf(item)
+        if (id.isBlank()) return
+        _olderItems.value = if (_olderItems.value.any { idOf(it) == id }) {
+            _olderItems.value.map { if (idOf(it) == id) item else it }
+        } else {
+            mergePagedItems(
+                live = emptyList(),
+                older = _olderItems.value + item,
+                ascending = ascending,
+                idOf = idOf,
+                createdAtOf = createdAtOf
+            )
+        }
+    }
+
+    /**
      * Fetch the next older page. No-op while loading or exhausted.
      * After a failure, scroll triggers stay blocked (no retry loop);
      * only the footer's Retry button passes [retryAfterError] = true.
@@ -209,7 +252,7 @@ class CursorPager<T>(
         synchronized(this) {
             if (_loadingMore.value || !_hasMore.value) return
             if (_loadMoreError.value && !retryAfterError) return
-            if (_olderItems.value.size >= PageSizes.MAX_OLDER_ITEMS) {
+            if (_olderItems.value.size >= maxOlderItems) {
                 _hasMore.value = false
                 return
             }
@@ -263,12 +306,12 @@ class CursorPager<T>(
                         olderExhausted = !page.hasMore
                     }
                     _hasMore.value = (gapPending || !olderExhausted) &&
-                        _olderItems.value.size < PageSizes.MAX_OLDER_ITEMS
+                        _olderItems.value.size < maxOlderItems
                 } else {
                     if (page.lastDocument != null) oldestCursor = page.lastDocument
                     olderExhausted = !page.hasMore
                     _hasMore.value = page.hasMore &&
-                        _olderItems.value.size < PageSizes.MAX_OLDER_ITEMS
+                        _olderItems.value.size < maxOlderItems
                 }
             }
         }

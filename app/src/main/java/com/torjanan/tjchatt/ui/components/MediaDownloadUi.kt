@@ -61,6 +61,55 @@ data class TjDownloadRequest(
 )
 
 /**
+ * Fresh owner lock / privacy re-check at download tap: re-reads the
+ * source doc so a don't-share or private lock the owner set AFTER the
+ * screen/fullscreen opened still fails the download. No source (chat
+ * media, avatar: no allowShare lock exists) passes; an unknown
+ * collection or any read failure fails closed. Owner always passes.
+ */
+suspend fun tjDownloadSourceRecheckAllows(
+    sourceCollection: String?,
+    sourceId: String?,
+    sourceOwnerId: String?
+): Boolean {
+    val collection = sourceCollection?.trim().orEmpty()
+    val sourceDocId = sourceId?.trim().orEmpty()
+    if (collection.isEmpty() || sourceDocId.isEmpty()) return true
+    if (!MediaDownloadHelper.isRecheckableCollection(collection)) return false
+    return try {
+        val uid = com.google.firebase.auth.FirebaseAuth.getInstance()
+            .currentUser?.uid.orEmpty()
+        val isOwner = uid.isNotBlank() && uid == sourceOwnerId
+        if (isOwner) {
+            true
+        } else {
+            val doc = com.google.firebase.firestore.FirebaseFirestore
+                .getInstance().collection(collection)
+                .document(sourceDocId).get()
+                .let { task ->
+                    kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                        task.addOnSuccessListener { cont.resume(it) }
+                        task.addOnFailureListener { cont.resume(null) }
+                    }
+                }
+            MediaDownloadHelper.recheckAllowsDownload(
+                isOwner = false,
+                docExists = doc != null && doc.exists(),
+                allowShare = doc?.getBoolean("allowShare"),
+                visibility = doc?.getString("visibility"),
+                docAuthorId = doc?.getString("authorId"),
+                expectedOwnerId = sourceOwnerId
+            )
+        }
+    } catch (_: Throwable) {
+        false
+    }
+}
+
+/** Toast shown when the fresh re-check refuses a download. */
+const val TJ_DOWNLOAD_LOCKED_MESSAGE = "Owner ne download band kar diya hai."
+
+/**
  * Returns a download starter for composables. Android 10+ saves through
  * MediaStore with no permission; Android 9 and below asks for the legacy
  * storage permission first and only then starts the pending download.
@@ -69,6 +118,7 @@ data class TjDownloadRequest(
 @Composable
 fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var pendingRequest by remember { mutableStateOf<TjDownloadRequest?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -78,13 +128,30 @@ fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
         pendingRequest = null
         if (request != null) {
             if (granted) {
-                MediaDownloadHelper.downloadInBackground(
-                    context = context,
-                    url = request.url,
-                    base64 = request.base64,
-                    kind = request.kind,
-                    suggestedName = request.suggestedName
-                )
+                // Re-check once more: the owner may have locked the
+                // media while the permission dialog was on screen.
+                scope.launch {
+                    if (tjDownloadSourceRecheckAllows(
+                            request.sourceCollection,
+                            request.sourceId,
+                            request.sourceOwnerId
+                        )
+                    ) {
+                        MediaDownloadHelper.downloadInBackground(
+                            context = context,
+                            url = request.url,
+                            base64 = request.base64,
+                            kind = request.kind,
+                            suggestedName = request.suggestedName
+                        )
+                    } else {
+                        Toast.makeText(
+                            context,
+                            TJ_DOWNLOAD_LOCKED_MESSAGE,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             } else {
                 Toast.makeText(
                     context,
@@ -95,7 +162,6 @@ fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
         }
     }
 
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     return remember(context) {
         { request: TjDownloadRequest ->
             fun start() {
@@ -114,43 +180,20 @@ fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
                     )
                 }
             }
-            val collection = request.sourceCollection
-            val sourceId = request.sourceId
-            if (collection.isNullOrBlank() || sourceId.isNullOrBlank()) {
-                start()
-            } else {
-                scope.launch {
-                    val allowed = try {
-                        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
-                        val uid = auth.currentUser?.uid.orEmpty()
-                        if (uid.isNotBlank() && uid == request.sourceOwnerId) {
-                            true
-                        } else {
-                            val doc = com.google.firebase.firestore.FirebaseFirestore
-                                .getInstance().collection(collection)
-                                .document(sourceId).get()
-                                .let { task ->
-                                    kotlinx.coroutines.suspendCancellableCoroutine { cont ->
-                                        task.addOnSuccessListener { cont.resume(it) }
-                                        task.addOnFailureListener { cont.resume(null) }
-                                    }
-                                }
-                            doc != null && doc.exists() &&
-                                doc.getBoolean("allowShare") != false &&
-                                doc.getString("visibility") != "private"
-                        }
-                    } catch (_: Throwable) {
-                        false
-                    }
-                    if (allowed) {
-                        start()
-                    } else {
-                        Toast.makeText(
-                            context,
-                            "Owner ne download band kar diya hai.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+            scope.launch {
+                if (tjDownloadSourceRecheckAllows(
+                        request.sourceCollection,
+                        request.sourceId,
+                        request.sourceOwnerId
+                    )
+                ) {
+                    start()
+                } else {
+                    Toast.makeText(
+                        context,
+                        TJ_DOWNLOAD_LOCKED_MESSAGE,
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }

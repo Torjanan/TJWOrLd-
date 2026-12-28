@@ -415,8 +415,10 @@ test("POST /cloudinary/sign-upload verifies Firebase JWT, rejects invalid inputs
   const body = await okRes.json();
   assert.equal(body.cloudName, "tj_cloud");
   assert.equal(body.apiKey, "1234567890");
-  assert.equal(body.timestamp, nowSec);
-  assert.equal(body.publicId, "tj_chatt/videos/uid_alice_99/vid_alpha123/video");
+  // Short signature window: timestamp backdated so only 30 min of
+  // Cloudinary's fixed 1-hour validity remains after issue.
+  assert.equal(body.timestamp, nowSec - 1800);
+  assert.equal(body.publicId, "tj_chatt/videos/uid_alice_99/vid_alpha123/video__a1");
   assert.equal(body.uploadUrl, "https://api.cloudinary.com/v1_1/tj_cloud/video/upload");
   assert.equal(body.maxVideoBytes, 104_857_600);
   assert.equal(body.maxImageBytes, 10_485_760);
@@ -521,7 +523,9 @@ test("POST /cloudinary/sign-upload pre-validates optional declared fileSizeBytes
   assert.equal(validThumbRes.status, 200);
   const thumbBody = await validThumbRes.json();
   assert.equal(thumbBody.sizeLimitEnforcedByWorker, false);
-  assert.equal(thumbBody.publicId, "tj_chatt/videos/uid_size_check/vid_size4/thumbnail");
+  assert.equal(thumbBody.publicId, "tj_chatt/videos/uid_size_check/vid_size4/thumbnail__a1");
+  // Thumbnail is a small upload: only 15 min of signature validity remains.
+  assert.equal(thumbBody.timestamp, nowSec - 2700);
 });
 
 test("POST /cloudinary/delete verifies Firebase JWT and deletes only caller-scoped video and thumbnail", async () => {
@@ -577,15 +581,35 @@ test("POST /cloudinary/delete verifies Firebase JWT and deletes only caller-scop
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.ok, true);
-  assert.equal(destroyCalls.length, 2);
+  // Base id + per-attempt variants (__a1..__a3) for video and thumbnail,
+  // so deleting by videoId removes the attempt asset that was uploaded.
+  assert.equal(destroyCalls.length, 8);
   assert.equal(destroyCalls[0].url, "https://api.cloudinary.com/v1_1/tj_cloud/video/destroy");
   assert.equal(
     destroyCalls[0].body.includes("public_id=tj_chatt%2Fvideos%2Fuid_owner_1%2Fvid_target99%2Fvideo"),
     true
   );
-  assert.equal(destroyCalls[1].url, "https://api.cloudinary.com/v1_1/tj_cloud/image/destroy");
   assert.equal(
-    destroyCalls[1].body.includes("public_id=tj_chatt%2Fvideos%2Fuid_owner_1%2Fvid_target99%2Fthumbnail"),
+    destroyCalls[1].body.includes(
+      "public_id=tj_chatt%2Fvideos%2Fuid_owner_1%2Fvid_target99%2Fvideo__a1"
+    ),
+    true
+  );
+  assert.equal(
+    destroyCalls[3].body.includes(
+      "public_id=tj_chatt%2Fvideos%2Fuid_owner_1%2Fvid_target99%2Fvideo__a3"
+    ),
+    true
+  );
+  assert.equal(destroyCalls[4].url, "https://api.cloudinary.com/v1_1/tj_cloud/image/destroy");
+  assert.equal(
+    destroyCalls[4].body.includes("public_id=tj_chatt%2Fvideos%2Fuid_owner_1%2Fvid_target99%2Fthumbnail"),
+    true
+  );
+  assert.equal(
+    destroyCalls[7].body.includes(
+      "public_id=tj_chatt%2Fvideos%2Fuid_owner_1%2Fvid_target99%2Fthumbnail__a3"
+    ),
     true
   );
   assert.equal(JSON.stringify(data).includes("cloudinary_secret_never_leak"), false);
@@ -863,7 +887,8 @@ test("POST /cloudinary/sign-upload purpose=image scopes to caller uid, validates
   );
   assert.equal(ok.status, 200);
   const body = await ok.json();
-  assert.equal(body.publicId, "tj_chatt/images/uid_img_owner/img_abc123");
+  assert.equal(body.publicId, "tj_chatt/images/uid_img_owner/img_abc123__a1");
+  assert.equal(body.timestamp, nowSec - 2700);
   assert.equal(body.resourceType, "image");
   assert.equal(body.purpose, "image");
   assert.equal(body.uploadUrl, "https://api.cloudinary.com/v1_1/tj_cloud/image/upload");
@@ -873,8 +898,8 @@ test("POST /cloudinary/sign-upload purpose=image scopes to caller uid, validates
     {
       allowed_formats: "jpg,jpeg,png,webp,gif,avif",
       overwrite: "true",
-      public_id: "tj_chatt/images/uid_img_owner/img_abc123",
-      timestamp: String(nowSec),
+      public_id: "tj_chatt/images/uid_img_owner/img_abc123__a1",
+      timestamp: String(nowSec - 2700),
     },
     CLOUD_ENV.CLOUDINARY_API_SECRET
   );
@@ -914,7 +939,7 @@ test("POST /cloudinary/sign-upload purpose=image scopes to caller uid, validates
     CLOUD_ENV
   );
   assert.equal(legacy.status, 200);
-  assert.equal((await legacy.json()).publicId, "tj_chatt/videos/uid_img_owner/vid_legacy1/video");
+  assert.equal((await legacy.json()).publicId, "tj_chatt/videos/uid_img_owner/vid_legacy1/video__a1");
 });
 
 test("POST /cloudinary/sign-upload purpose=image enforces per-user daily sign cap", async () => {
@@ -963,13 +988,37 @@ test("POST /cloudinary/delete purpose=image deletes only caller's own image", as
   );
   assert.equal(res.status, 200);
   assert.equal((await res.json()).results.image, "ok");
-  assert.equal(destroyCalls.length, 1);
+  // Base id + attempt variants, all inside the caller's own folder.
+  assert.equal(destroyCalls.length, 4);
   assert.equal(destroyCalls[0].url, "https://api.cloudinary.com/v1_1/tj_cloud/image/destroy");
   assert.equal(
     destroyCalls[0].body.includes("public_id=tj_chatt%2Fimages%2Fuid_img_owner%2Fimg_abc123"),
     true
   );
-  assert.equal(destroyCalls[0].body.includes("someone_else"), false);
+  assert.equal(
+    destroyCalls[3].body.includes(
+      "public_id=tj_chatt%2Fimages%2Fuid_img_owner%2Fimg_abc123__a3"
+    ),
+    true
+  );
+  assert.equal(
+    destroyCalls.every((call) => !call.body.includes("someone_else")),
+    true
+  );
+
+  // The app extracts the id segment from the delivery URL, attempt suffix
+  // included: a max-length (64) sign id arrives as 68 chars and must
+  // still delete instead of 400ing.
+  const longId = `${"i".repeat(64)}__a1`;
+  const longRes = await handler(
+    new Request("https://worker.example/cloudinary/delete", {
+      method: "POST",
+      headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
+      body: JSON.stringify({ purpose: "image", imageId: longId }),
+    }),
+    CLOUD_ENV
+  );
+  assert.equal(longRes.status, 200);
 });
 
 // --- Push test fixtures -----------------------------------------------------
@@ -1606,7 +1655,7 @@ test("image sign infers purpose from Android shape {imageId, resourceType:image}
   const body = await res.json();
   assert.equal(
     body.publicId,
-    "tj_chatt/images/uid_android_shape/123e4567-e89b-12d3-a456-426614174000"
+    "tj_chatt/images/uid_android_shape/123e4567-e89b-12d3-a456-426614174000__a1"
   );
   assert.equal(body.purpose, "image");
 });
@@ -1921,20 +1970,26 @@ test("S7 video sign: declared size required, format locked in signature, daily c
     {
       allowed_formats: "mp4,mov,m4v,webm,mkv,3gp,avi,mpeg,mpg",
       overwrite: "true",
-      public_id: "tj_chatt/videos/uid_video_heavy/vid_cap_1/video",
-      timestamp: String(PUSH_NOW_SECONDS),
+      public_id: "tj_chatt/videos/uid_video_heavy/vid_cap_1/video__a1",
+      timestamp: String(PUSH_NOW_SECONDS - 1800),
     },
     CLOUD_ENV.CLOUDINARY_API_SECRET
   );
   assert.equal(firstBody.signature, expectedSignature);
 
-  // Same videoId retry (flaky network, fresh grant) does not burn quota.
+  // Same videoId retry (flaky network, fresh grant) does not burn quota,
+  // and signs a different public_id so the first attempt's signature can
+  // never overwrite the retry's asset.
   const retry = await sign({
     videoId: "vid_cap_1",
     resourceType: "video",
     fileSizeBytes: 90_000_000,
   });
   assert.equal(retry.status, 200);
+  assert.equal(
+    (await retry.json()).publicId,
+    "tj_chatt/videos/uid_video_heavy/vid_cap_1/video__a2"
+  );
 
   assert.equal(
     (await sign({ videoId: "vid_cap_2", resourceType: "video", fileSizeBytes: 1000 }))
@@ -2522,7 +2577,8 @@ test("voice sign: audio format lock, size cap, daily cap, retry once, own delete
   const body = await first.json();
   assert.equal(body.purpose, "voice");
   assert.equal(body.resourceType, "video");
-  assert.equal(body.publicId, "tj_chatt/voice/uid_voice_owner/voice_a1");
+  assert.equal(body.publicId, "tj_chatt/voice/uid_voice_owner/voice_a1__a1");
+  assert.equal(body.timestamp, PUSH_NOW_SECONDS - 2700);
   assert.equal(body.allowedFormats, "m4a,aac,mp3,ogg,opus");
   assert.equal(body.uploadUrl, "https://api.cloudinary.com/v1_1/tj_cloud/video/upload");
   assert.equal(body.remainingToday, 1);
@@ -2530,8 +2586,8 @@ test("voice sign: audio format lock, size cap, daily cap, retry once, own delete
     {
       allowed_formats: "m4a,aac,mp3,ogg,opus",
       overwrite: "true",
-      public_id: "tj_chatt/voice/uid_voice_owner/voice_a1",
-      timestamp: String(PUSH_NOW_SECONDS),
+      public_id: "tj_chatt/voice/uid_voice_owner/voice_a1__a1",
+      timestamp: String(PUSH_NOW_SECONDS - 2700),
     },
     CLOUD_ENV.CLOUDINARY_API_SECRET
   );
@@ -2566,10 +2622,17 @@ test("voice sign: audio format lock, size cap, daily cap, retry once, own delete
   );
   assert.equal(del.status, 200);
   assert.deepEqual((await del.json()).results, { voice: "ok" });
-  assert.equal(destroyBodies.length, 1);
+  // Base id + attempt variants (the note was uploaded as voice_a1__a1).
+  assert.equal(destroyBodies.length, 4);
   assert.equal(
     decodeURIComponent(destroyBodies[0]).includes(
       "public_id=tj_chatt/voice/uid_voice_owner/voice_a1"
+    ),
+    true
+  );
+  assert.equal(
+    decodeURIComponent(destroyBodies[1]).includes(
+      "public_id=tj_chatt/voice/uid_voice_owner/voice_a1__a1"
     ),
     true
   );
@@ -2716,6 +2779,72 @@ test("Audit: sign grant re-sign attempts capped at 3/day (memory + durable)", as
   }
   const iso4 = makeDurableHandler({ uid: "uid_grant_durable", store });
   assert.equal((await sign(iso4)).status, 429);
+});
+
+test("Audit: Cloudinary signature reuse bounded: unique public_id per attempt + short validity window", async () => {
+  // Memory path: three attempts of one image grant sign three different
+  // public_ids, so attempt 1's signature cannot overwrite attempt 2/3's
+  // asset. overwrite stays true (the shipped Android client hardcodes
+  // overwrite=true in the multipart; signing false would break uploads).
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({
+      uid: "uid_sig_reuse",
+      emailVerified: true,
+      signInProvider: "google.com",
+    }),
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    fetchFn: async () => {
+      throw new Error("upstream must not be called for signing");
+    },
+  });
+  const sign = (body) => handler(imageSignRequest(body), CLOUD_ENV);
+  const imageBodies = [];
+  for (let i = 0; i < 3; i++) {
+    const res = await sign({ purpose: "image", imageId: "img_reuse1", fileSizeBytes: 1000 });
+    assert.equal(res.status, 200);
+    imageBodies.push(await res.json());
+  }
+  assert.deepEqual(
+    imageBodies.map((b) => b.publicId),
+    [
+      "tj_chatt/images/uid_sig_reuse/img_reuse1__a1",
+      "tj_chatt/images/uid_sig_reuse/img_reuse1__a2",
+      "tj_chatt/images/uid_sig_reuse/img_reuse1__a3",
+    ]
+  );
+  assert.equal(new Set(imageBodies.map((b) => b.signature)).size, 3);
+  for (const body of imageBodies) {
+    assert.equal(body.overwrite, true);
+    // Cloudinary validity is a fixed 1h from the signed timestamp; the
+    // backdated timestamp leaves only 15 min after issue for images.
+    assert.equal(body.timestamp + 3600, PUSH_NOW_SECONDS + 900);
+  }
+  // Video keeps a longer (30 min) window so a slow 100 MB upload finishes.
+  const video = await (
+    await sign({ videoId: "vid_reuse1", resourceType: "video", fileSizeBytes: 1000 })
+  ).json();
+  assert.equal(video.publicId, "tj_chatt/videos/uid_sig_reuse/vid_reuse1/video__a1");
+  assert.equal(video.timestamp + 3600, PUSH_NOW_SECONDS + 1800);
+
+  // Durable path: the attempt number persists across isolates, so a retry
+  // served by another isolate still gets a fresh public_id.
+  const { env: saEnv } = await makeServiceAccountEnv();
+  const store = makeFirestoreStore({});
+  const env = { ...CLOUD_ENV, ...saEnv };
+  const durableIds = [];
+  for (let i = 0; i < 2; i++) {
+    const iso = makeDurableHandler({ uid: "uid_sig_reuse_durable", store });
+    const res = await iso.handler(
+      imageSignRequest({ purpose: "image", imageId: "img_reuse_durable", fileSizeBytes: 1000 }),
+      env
+    );
+    assert.equal(res.status, 200);
+    durableIds.push((await res.json()).publicId);
+  }
+  assert.deepEqual(durableIds, [
+    "tj_chatt/images/uid_sig_reuse_durable/img_reuse_durable__a1",
+    "tj_chatt/images/uid_sig_reuse_durable/img_reuse_durable__a2",
+  ]);
 });
 
 test("Audit: reaction push dedupe ignores updatedAt bump / heart switch", async () => {
@@ -4299,6 +4428,201 @@ test("expired-doc sweep deletes only expireAt < now, bounded batch, one collecti
     10
   );
   assert.equal(grantStore.docs.size, 0);
+});
+
+test("LIVE abandoned-session sweep returns viewer seats exactly once, fresh lease untouched", async () => {
+  const slotHash = async (streamId) => {
+    const buffer = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(`live-viewer-slot:${streamId}`)
+    );
+    return [...new Uint8Array(buffer)]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  };
+  const counterPath = `worker_daily_counters/live-stream-stream1__${await slotHash("stream1")}`;
+  const expiredAt = "2026-12-25T00:00:00.000Z";
+  const store = makeFirestoreStore({
+    docs: {
+      // Two abandoned subscribed viewers on stream1 (app killed, no close).
+      "worker_live_sessions/expired_viewer1": {
+        uid: "viewer1", streamId: "stream1", role: "viewer",
+        subscribedMids: "0,1", expireAt: expiredAt,
+      },
+      "worker_live_sessions/expired_viewer2": {
+        uid: "viewer2", streamId: "stream1", role: "viewer",
+        subscribedMids: "0,1", expireAt: expiredAt,
+      },
+      // Expired but never subscribed: holds no seat, must not release one.
+      "worker_live_sessions/expired_unsubscribed": {
+        uid: "viewer3", streamId: "stream1", role: "viewer", expireAt: expiredAt,
+      },
+      // Expired host session: no viewer seat either.
+      "worker_live_sessions/expired_host": {
+        uid: "host1", streamId: "stream1", role: "host",
+        publishedMids: "0,1", expireAt: expiredAt,
+      },
+      // Subscribed viewer whose lease is still fresh: doc + seat kept.
+      "worker_live_sessions/fresh_viewer": {
+        uid: "viewer4", streamId: "stream1", role: "viewer",
+        subscribedMids: "0,1", expireAt: "2026-12-27T00:00:00.000Z",
+      },
+      // Abandoned subscribed viewer on a stream whose counter is already
+      // gone: doc deleted, no negative counter created.
+      "worker_live_sessions/expired_stream2_viewer": {
+        uid: "viewer5", streamId: "stream2", role: "viewer",
+        subscribedMids: "0,1", expireAt: expiredAt,
+      },
+      [counterPath]: {
+        count: 3, dayKey: "live-stream-stream1", scope: "live-viewer-slot:stream1",
+      },
+    },
+  });
+  const captured = { firestorePaths: [], deletes: [], commits: [], queries: [] };
+  const ctx = {
+    fetchFn: mockFirestoreFetch(store, captured, null),
+    accessToken: "test-token",
+    projectId: "gen-lang-client-0220970957",
+    databaseId: "db",
+  };
+  const slotCount = () => decodeMockFields(store.docs.get(counterPath)).count;
+
+  const deleted = await cleanupExpiredWorkerDocs(
+    ctx,
+    PUSH_NOW_SECONDS,
+    "worker_live_sessions"
+  );
+  assert.equal(deleted, 5);
+  assert.equal(store.docs.has("worker_live_sessions/fresh_viewer"), true);
+  // 3 seats held -> 2 abandoned returned -> only the fresh viewer remains.
+  assert.equal(slotCount(), 1);
+  assert.equal(
+    [...store.docs.keys()].some((path) => path.includes("live-stream-stream2")),
+    false
+  );
+
+  // Second sweep: nothing expired left, seat is NOT released again.
+  assert.equal(
+    await cleanupExpiredWorkerDocs(ctx, PUSH_NOW_SECONDS, "worker_live_sessions"),
+    0
+  );
+  assert.equal(slotCount(), 1);
+
+  // Race: a concurrent close ends the session first (doc deleted + seat
+  // released by the winner); this sweep's transaction aborts with 409 and
+  // its retry must release nothing.
+  const raceStore = makeFirestoreStore({
+    docs: {
+      "worker_live_sessions/race_viewer": {
+        uid: "viewer9", streamId: "stream1", role: "viewer",
+        subscribedMids: "0,1", expireAt: expiredAt,
+      },
+      [counterPath]: {
+        count: 2, dayKey: "live-stream-stream1", scope: "live-viewer-slot:stream1",
+      },
+    },
+  });
+  const raceCaptured = { firestorePaths: [], deletes: [], commits: [], queries: [] };
+  const raceBaseFetch = mockFirestoreFetch(raceStore, raceCaptured, null);
+  let conflictInjected = false;
+  const raceCtx = {
+    ...ctx,
+    fetchFn: async (url, opts = {}) => {
+      const body = opts.body ? JSON.parse(opts.body) : null;
+      if (
+        !conflictInjected &&
+        String(url).includes("documents:commit") &&
+        body?.transaction &&
+        body.writes?.some((w) => String(w.delete || "").endsWith("/race_viewer"))
+      ) {
+        conflictInjected = true;
+        // Winner (concurrent close) already deleted the doc and returned
+        // the seat: 2 -> 1. This sweep must not take it to 0.
+        raceStore.docs.delete("worker_live_sessions/race_viewer");
+        raceStore.docs.set(
+          counterPath,
+          encodeFirestoreFields({
+            count: 1, dayKey: "live-stream-stream1", scope: "live-viewer-slot:stream1",
+          })
+        );
+        return new Response(JSON.stringify({ error: { status: "ABORTED" } }), {
+          status: 409,
+        });
+      }
+      return raceBaseFetch(url, opts);
+    },
+  };
+  assert.equal(
+    await cleanupExpiredWorkerDocs(raceCtx, PUSH_NOW_SECONDS, "worker_live_sessions"),
+    0
+  );
+  assert.equal(conflictInjected, true);
+  assert.equal(decodeMockFields(raceStore.docs.get(counterPath)).count, 1);
+});
+
+test("LIVE seat lease refreshes at subscribe; close releases the seat only once", async () => {
+  const { handler, store } = makeLiveHandler({
+    docs: {
+      "live_streams/stream1": {
+        hostId: "host1", status: "live", visibility: "public",
+        viewerCount: 3, kickedUserIds: [], sfuSessionId: "hostsession1",
+      },
+      // Session created a while ago: lease nearly out before subscribe.
+      "worker_live_sessions/viewersession1": {
+        uid: "viewer1", streamId: "stream1", role: "viewer",
+        expireAt: new Date((PUSH_NOW_SECONDS + 60) * 1000).toISOString(),
+      },
+    },
+  });
+  const env = await liveEnv();
+  const slotEntry = () =>
+    [...store.docs.entries()].find(
+      ([path, fields]) =>
+        path.startsWith("worker_daily_counters/") &&
+        decodeMockFields(fields).scope === "live-viewer-slot:stream1"
+    );
+  const slotCount = () => decodeMockFields(slotEntry()[1]).count;
+
+  const subscribe = await handler(
+    liveRequest("/live/subscribe", "viewer1", {
+      streamId: "stream1",
+      sessionId: "viewersession1",
+    }),
+    env
+  );
+  assert.equal(subscribe.status, 200);
+  assert.equal(slotCount(), 1);
+  // Lease refreshed from subscribe time, not session creation.
+  const ownership = decodeMockFields(
+    store.docs.get("worker_live_sessions/viewersession1")
+  );
+  assert.equal(
+    ownership.expireAt,
+    new Date((PUSH_NOW_SECONDS + 24 * 60 * 60) * 1000).toISOString()
+  );
+  assert.equal(typeof ownership.subscribedMids, "string");
+
+  // Pretend another viewer also holds a seat, then close twice: the
+  // second close must not steal the other viewer's seat.
+  const [counterPath, counterFields] = slotEntry();
+  store.docs.set(
+    counterPath,
+    encodeFirestoreFields({ ...decodeMockFields(counterFields), count: 2 })
+  );
+  const close = () =>
+    handler(
+      liveRequest("/live/close", "viewer1", {
+        streamId: "stream1",
+        sessionId: "viewersession1",
+        mids: [],
+      }),
+      env
+    );
+  assert.equal((await close()).status, 200);
+  assert.equal(store.docs.has("worker_live_sessions/viewersession1"), false);
+  assert.equal(slotCount(), 1);
+  assert.equal((await close()).status, 403);
+  assert.equal(slotCount(), 1);
 });
 
 test("durable caps claim schedules background sweep rotating all 4 collections, throttled", async () => {

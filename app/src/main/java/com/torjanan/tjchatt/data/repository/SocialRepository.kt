@@ -9,6 +9,7 @@ import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
 import com.torjanan.tjchatt.data.model.AppNotification
+import com.torjanan.tjchatt.data.model.ContentSearchTokens
 import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.Friendship
 import com.torjanan.tjchatt.data.model.HeartReaction
@@ -72,6 +73,8 @@ class SocialRepository(
     private val expiredStoryCleanupAttempted: MutableSet<String> =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
     private val searchKeyBackfillAttempted: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
+    private val contentTokenBackfillAttempted: MutableSet<String> =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
     private val ownStorySweepAttempted: MutableSet<String> =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
@@ -580,7 +583,10 @@ class SocialRepository(
                     try {
                         snapshot.toObject(PublicProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                             ?.let { p -> p.copy(userId = p.userId.ifBlank { snapshot.id }) }
-                            ?.also { profile -> backfillSearchKeysIfMissing(uid, profile) }
+                            ?.also { profile ->
+                                backfillSearchKeysIfMissing(uid, profile)
+                                backfillOwnContentSearchTokens(uid)
+                            }
                     } catch (_: Throwable) {
                         null
                     }
@@ -836,6 +842,135 @@ class SocialRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.LIST, path)
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Server-side search of PUBLIC posts by word-prefix token, newest
+     * first — finds old posts beyond the loaded feed pages. The
+     * visibility == 'public' constraint is what rules can prove, and
+     * results are re-filtered against the real text so forged tokens
+     * on a public doc cannot surface non-matching content.
+     * Needs visibility+searchTokens+createdAt index.
+     */
+    suspend fun searchPublicPosts(
+        rawQuery: String,
+        limit: Int = ContentSearchTokens.SEARCH_PAGE_SIZE
+    ): Result<List<Post>> {
+        val path = "posts"
+        return try {
+            requireUserId()
+            val token = ContentSearchTokens.queryToken(rawQuery)
+                ?: return Result.success(emptyList())
+            val snapshot = db.collection("posts")
+                .whereEqualTo("visibility", ContentVisibility.PUBLIC)
+                .whereArrayContains("searchTokens", token)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(limit.coerceIn(1, ContentSearchTokens.SEARCH_PAGE_SIZE).toLong())
+                .get().await()
+            Result.success(
+                snapshot.toObjectsSafe(Post::class.java).filter { post ->
+                    ContentVisibility.normalize(post.visibility) ==
+                        ContentVisibility.PUBLIC &&
+                        ContentSearchTokens.matchesQuery(
+                            rawQuery, post.authorName, post.authorHandle, post.content
+                        )
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * One-time-per-session backfill of searchTokens on the signed-in
+     * user's OWN posts/videos/reels (rules only let the author write
+     * them, so other people's old content gains tokens when their own
+     * app next opens). Public docs get tokens computed from their
+     * stored text; friends/private docs get any stale tokens cleared.
+     * Bounded scan (newest 500 per collection per session); docs that
+     * already match are not rewritten.
+     */
+    private fun backfillOwnContentSearchTokens(uid: String) {
+        if (auth.currentUser?.uid != uid) return
+        if (!contentTokenBackfillAttempted.add(uid)) return
+        backgroundScope.launch {
+            val textFields = mapOf(
+                "posts" to listOf("content"),
+                "videos" to listOf("caption", "description"),
+                "reels" to listOf("caption", "musicTitle", "musicArtist")
+            )
+            for ((collection, fields) in textFields) {
+                try {
+                    var cursor: DocumentSnapshot? = null
+                    var scanned = 0
+                    while (scanned < 500) {
+                        var query = db.collection(collection)
+                            .whereEqualTo("authorId", uid)
+                            .orderBy("createdAt", Query.Direction.DESCENDING)
+                            .limit(100)
+                        if (cursor != null) query = query.startAfter(cursor)
+                        val snap = query.get().await()
+                        if (snap.isEmpty) break
+                        scanned += snap.size()
+                        cursor = snap.documents.lastOrNull()
+                        val stale = snap.documents.mapNotNull { doc ->
+                            val want = ContentSearchTokens.tokensFor(
+                                doc.getString("visibility"),
+                                doc.getString("authorName"),
+                                doc.getString("authorHandle"),
+                                *fields.map { doc.getString(it) }.toTypedArray()
+                            )
+                            @Suppress("UNCHECKED_CAST")
+                            val have = (doc.get("searchTokens") as? List<*>)
+                                ?.filterIsInstance<String>()
+                            if (have == want) null else doc.reference to want
+                        }
+                        // Chunked batches; one invalid legacy doc must
+                        // not poison the rest, so fall back per-doc.
+                        for (chunk in stale.chunked(50)) {
+                            try {
+                                val batch = db.batch()
+                                chunk.forEach { (ref, tokens) ->
+                                    batch.update(
+                                        ref,
+                                        mapOf(
+                                            "searchTokens" to tokens,
+                                            "updatedAt" to FieldValue.serverTimestamp()
+                                        )
+                                    )
+                                }
+                                batch.commit().await()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                chunk.forEach { (ref, tokens) ->
+                                    try {
+                                        ref.update(
+                                            mapOf(
+                                                "searchTokens" to tokens,
+                                                "updatedAt" to FieldValue.serverTimestamp()
+                                            )
+                                        ).await()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        // Legacy doc rules reject; leave it.
+                                    }
+                                }
+                            }
+                        }
+                        if (snap.size() < 100) break
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Best-effort hygiene; retried next session.
+                }
+            }
         }
     }
 
@@ -1238,23 +1373,59 @@ class SocialRepository(
         stories.filter { !StoryExpiry.isExpired(it, nowMs) }
     }
 
-    fun observeLikedPostIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
+    /**
+     * Liked posts, most-recently-liked first. First page is the
+     * realtime listener (historic 1000 cap); older liked pages load
+     * one-shot via [loadOlderLikedPosts] so likes beyond 1000 are
+     * no longer invisible (and re-tapping them cannot double-count).
+     */
+    fun observeLikedPosts(uid: String): Flow<PagedPage<LikedPost>> = flow {
         val path = "users/$uid/liked_posts"
         emitAll(
             db.collection("users").document(uid).collection("liked_posts")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(1000)
+                .limit(PageSizes.LIKED_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(LikedPost::class.java)
-                        .mapNotNull { liked ->
-                            val id = liked.postId.ifBlank { liked.id }
-                            if (id.isBlank()) null else id to HeartReaction.fromKey(liked.reaction)
+                    snapshot.toPagedPage(PageSizes.LIKED_FIRST) { doc ->
+                        try {
+                            doc.toObject(LikedPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
                         }
-                        .toMap()
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older liked-posts page after [after] (no listener). */
+    suspend fun loadOlderLikedPosts(
+        uid: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<LikedPost>> {
+        val path = "users/$uid/liked_posts"
+        return try {
+            val snapshot = db.collection("users").document(uid).collection("liked_posts")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.LIKED_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.LIKED_OLDER) { doc ->
+                    try {
+                        doc.toObject(LikedPost::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     suspend fun createPost(
@@ -1281,13 +1452,20 @@ class SocialRepository(
             // Identity lock: create only with the server-confirmed profile.
             val serverAuthor = requireServerProfile().getOrThrow()
 
+            val resolvedVisibility = ContentVisibility.normalize(
+                visibility ?: serverAuthor.visibility
+            )
+            val authorName = serverAuthor.displayName.ifBlank { "TJ User" }.take(60)
+            val authorHandle = serverAuthor.handle.ifBlank { "@user" }.take(32)
             val payload = mutableMapOf<String, Any>(
                 "authorId" to uid,
-                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
-                "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
+                "authorName" to authorName,
+                "authorHandle" to authorHandle,
                 "content" to trimmed,
-                "visibility" to ContentVisibility.normalize(
-                    visibility ?: serverAuthor.visibility
+                "visibility" to resolvedVisibility,
+                // Public-only search tokens (empty for friends/private).
+                "searchTokens" to ContentSearchTokens.tokensFor(
+                    resolvedVisibility, authorName, authorHandle, trimmed
                 ),
                 "allowShare" to allowShare,
                 "likesCount" to 0L,
@@ -1456,6 +1634,33 @@ class SocialRepository(
             )
             if (collection != "stories") {
                 updates["updatedAt"] = FieldValue.serverTimestamp()
+                // Search tokens follow privacy in the SAME write:
+                // public gains tokens from the stored text, friends /
+                // private clears them so the doc leaves server search
+                // immediately. If the read fails while going public,
+                // tokens stay as-is and the own-content backfill
+                // repairs them next session; going non-public always
+                // clears, read or no read.
+                if (visibility != ContentVisibility.PUBLIC) {
+                    updates["searchTokens"] = emptyList<String>()
+                } else {
+                    val fields = when (collection) {
+                        "posts" -> listOf("content")
+                        "videos" -> listOf("caption", "description")
+                        else -> listOf("caption", "musicTitle", "musicArtist")
+                    }
+                    val snap = runCatching {
+                        db.collection(collection).document(contentId).get().await()
+                    }.getOrNull()
+                    if (snap != null && snap.exists()) {
+                        updates["searchTokens"] = ContentSearchTokens.tokensFor(
+                            visibility,
+                            snap.getString("authorName"),
+                            snap.getString("authorHandle"),
+                            *fields.map { snap.getString(it) }.toTypedArray()
+                        )
+                    }
+                }
             }
             db.collection(collection).document(contentId).update(updates).await()
             Result.success(Unit)

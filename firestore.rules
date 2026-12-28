@@ -93,6 +93,22 @@ service cloud.firestore {
       return !('allowShare' in data) || data.allowShare is bool;
     }
 
+    // Server-search tokens (posts/videos/reels): word prefixes for
+    // array-contains search. Optional so old APKs keep working, but
+    // when present they are capped (<=100 prefixes, <=10 chars each
+    // in the app; joined-length cap mirrors that) and may be
+    // non-empty ONLY on public docs — friends/private content must
+    // carry no search footprint. The app clears them in the same
+    // write that makes content non-public.
+    function isValidSearchTokens(data) {
+      return !('searchTokens' in data) || (
+        data.searchTokens is list &&
+        data.searchTokens.size() <= 100 &&
+        data.searchTokens.join(',').size() <= 1099 &&
+        (visibilityOf(data) == 'public' || data.searchTokens.size() == 0)
+      );
+    }
+
     // Parent-doc helpers bind the parent once with let: repeating
     // get(parent).data for every field blew Firestore's 1000-expression
     // evaluation limit on comment/share batches. Callers check
@@ -762,6 +778,7 @@ service cloud.firestore {
               ('photoUrl' in data && data.photoUrl.size() > 0) ||
               ('photoBase64' in data && data.photoBase64.size() > 0)) &&
              isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
+             isValidSearchTokens(data) &&
              data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.sharesCount is int && data.sharesCount >= 0 &&
@@ -911,6 +928,7 @@ service cloud.firestore {
              data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
              data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000 &&
              isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
+             isValidSearchTokens(data) &&
              data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.sharesCount is int && data.sharesCount >= 0 &&
@@ -948,6 +966,7 @@ service cloud.firestore {
              data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
              data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 180000 &&
              isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
+             isValidSearchTokens(data) &&
              data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
              data.sharesCount is int && data.sharesCount >= 0 &&
@@ -1137,7 +1156,7 @@ service cloud.firestore {
     function postAuthorUpdateOk() {
       let keys = incoming().diff(existing()).affectedKeys();
       return existing().authorId == request.auth.uid &&
-             keys.hasOnly(['content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'updatedAt']) &&
+             keys.hasOnly(['content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'searchTokens', 'updatedAt']) &&
              (!keys.hasAny(['photoBase64']) || incoming().get('photoBase64', '') == '') &&
              isValidPost(incoming());
     }
@@ -1145,7 +1164,7 @@ service cloud.firestore {
     function videoAuthorUpdateOk() {
       let keys = incoming().diff(existing()).affectedKeys();
       return existing().authorId == request.auth.uid &&
-             keys.hasOnly(['caption', 'description', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'updatedAt']) &&
+             keys.hasOnly(['caption', 'description', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'searchTokens', 'updatedAt']) &&
              (!keys.hasAny(['thumbnailUrl']) || isValidOwnThumbnailUrl(incoming())) &&
              isValidVideoPost(incoming());
     }
@@ -1153,7 +1172,7 @@ service cloud.firestore {
     function reelAuthorUpdateOk() {
       let keys = incoming().diff(existing()).affectedKeys();
       return existing().authorId == request.auth.uid &&
-             keys.hasOnly(['caption', 'musicTitle', 'musicArtist', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'updatedAt']) &&
+             keys.hasOnly(['caption', 'musicTitle', 'musicArtist', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'searchTokens', 'updatedAt']) &&
              (!keys.hasAny(['thumbnailUrl']) || isValidOwnThumbnailUrl(incoming())) &&
              isValidReel(incoming());
     }
@@ -1922,7 +1941,7 @@ service cloud.firestore {
                        !('lastDeletedCommentId' in incoming()) &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'content', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'searchTokens', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        noNewBase64(incoming(), 'photoBase64') &&
                        rateMarkerAfterOk('content', postId) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
@@ -1987,7 +2006,7 @@ service cloud.firestore {
                        incoming().sharesCount == 0 &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'description', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'searchTokens', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
                        isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
                        rateMarkerAfterOk('content', videoId) &&
@@ -2055,7 +2074,7 @@ service cloud.firestore {
                        incoming().sharesCount == 0 &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'caption', 'videoUrl', 'storagePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'searchTokens', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
                        isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
                        rateMarkerAfterOk('content', reelId) &&

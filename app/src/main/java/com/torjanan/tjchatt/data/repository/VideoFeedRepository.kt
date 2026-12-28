@@ -8,6 +8,7 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
+import com.torjanan.tjchatt.data.model.ContentSearchTokens
 import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.ReactionPlanner
@@ -251,23 +252,99 @@ class VideoFeedRepository(
         idOf = { it.id }, createdAtOf = { it.createdAt }
     )
 
-    fun observeLikedVideoIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
+    /**
+     * Liked videos, most-recently-liked first. First page is
+     * the realtime listener (historic 1000 cap); older liked pages
+     * load one-shot via [loadOlderLikedVideos] so likes beyond 1000
+     * are no longer invisible (and cannot be double-counted).
+     */
+    fun observeLikedVideos(uid: String): Flow<PagedPage<LikedVideo>> = flow {
         val path = "users/$uid/liked_videos"
         emitAll(
             db.collection("users").document(uid).collection("liked_videos")
                 .orderBy("createdAt", Query.Direction.DESCENDING)
-                .limit(1000)
+                .limit(PageSizes.LIKED_FIRST.toLong())
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(LikedVideo::class.java)
-                        .mapNotNull { liked ->
-                            val id = liked.videoId.ifBlank { liked.id }
-                            if (id.isBlank()) null else id to HeartReaction.fromKey(liked.reaction)
+                    snapshot.toPagedPage(PageSizes.LIKED_FIRST) { doc ->
+                        try {
+                            doc.toObject(LikedVideo::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        } catch (_: Throwable) {
+                            null
                         }
-                        .toMap()
+                    }
                 }
                 .logAndRethrow(uid, path)
         )
+    }
+
+    /** One-shot older liked-videos page after [after] (no listener). */
+    suspend fun loadOlderLikedVideos(
+        uid: String,
+        after: DocumentSnapshot
+    ): Result<PagedPage<LikedVideo>> {
+        val path = "users/$uid/liked_videos"
+        return try {
+            val snapshot = db.collection("users").document(uid).collection("liked_videos")
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .startAfter(after)
+                .limit(PageSizes.LIKED_OLDER.toLong())
+                .get().await()
+            Result.success(
+                snapshot.toPagedPage(PageSizes.LIKED_OLDER) { doc ->
+                    try {
+                        doc.toObject(LikedVideo::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    } catch (_: Throwable) {
+                        null
+                    }
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Server-side search of PUBLIC videos by word-prefix token,
+     * newest first — finds old videos beyond the loaded feed
+     * pages. visibility == 'public' is what rules can prove for the
+     * list; results are re-filtered against the real text so forged
+     * tokens cannot surface non-matching content.
+     * Needs visibility+searchTokens+createdAt index.
+     */
+    suspend fun searchPublicVideos(
+        rawQuery: String,
+        limit: Int = ContentSearchTokens.SEARCH_PAGE_SIZE
+    ): Result<List<VideoPost>> {
+        val path = "videos"
+        return try {
+            requireUserId()
+            val token = ContentSearchTokens.queryToken(rawQuery)
+                ?: return Result.success(emptyList())
+            val snapshot = db.collection("videos")
+                .whereEqualTo("visibility", ContentVisibility.PUBLIC)
+                .whereArrayContains("searchTokens", token)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(limit.coerceIn(1, ContentSearchTokens.SEARCH_PAGE_SIZE).toLong())
+                .get().await()
+            Result.success(
+                snapshot.toObjectsSafe(VideoPost::class.java).filter { item ->
+                    ContentVisibility.normalize(item.visibility) ==
+                        ContentVisibility.PUBLIC &&
+                        ContentSearchTokens.matchesQuery(
+                            rawQuery, item.authorName, item.authorHandle, item.caption, item.description
+                        )
+                }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
     }
 
     fun observeVideoComments(uid: String, videoId: String): Flow<PagedPage<VideoComment>> = flow {
@@ -492,10 +569,15 @@ class VideoFeedRepository(
                 )
             )
 
+            val resolvedVisibility = ContentVisibility.normalize(
+                visibility ?: serverAuthor.visibility
+            )
+            val authorName = serverAuthor.displayName.ifBlank { "TJ User" }.take(60)
+            val authorHandle = serverAuthor.handle.ifBlank { "@user" }.take(32)
             val payload = mutableMapOf<String, Any>(
                 "authorId" to uid,
-                "authorName" to serverAuthor.displayName.ifBlank { "TJ User" }.take(60),
-                "authorHandle" to serverAuthor.handle.ifBlank { "@user" }.take(32),
+                "authorName" to authorName,
+                "authorHandle" to authorHandle,
                 "caption" to trimmedCaption,
                 "description" to trimmedDesc,
                 "videoUrl" to videoAsset.secureUrl.take(2048),
@@ -503,10 +585,13 @@ class VideoFeedRepository(
                 "mimeType" to metadata.mimeType.take(64),
                 "fileSizeBytes" to resolvedFileSize,
                 "durationMs" to resolvedDurationMs,
-                "visibility" to ContentVisibility.normalize(
-                    visibility ?: serverAuthor.visibility
-                ),
+                "visibility" to resolvedVisibility,
                 "allowShare" to allowShare,
+                // Public-only search tokens (empty for friends/private).
+                "searchTokens" to ContentSearchTokens.tokensFor(
+                    resolvedVisibility, authorName, authorHandle,
+                    trimmedCaption, trimmedDesc
+                ),
                 "likesCount" to 0L,
                 "reactionCounts" to emptyMap<String, Long>(),
                 "commentsCount" to 0L,

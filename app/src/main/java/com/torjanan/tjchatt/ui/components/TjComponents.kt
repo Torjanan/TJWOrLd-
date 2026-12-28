@@ -129,6 +129,7 @@ import com.google.firebase.Timestamp
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 /**
  * Futuristic 3D orbital emblem for TJ CHATT DIGITAL UNIVERSE, combining tilted planetary rings,
@@ -1153,10 +1154,11 @@ fun PostCard(
     onShareClick: () -> Unit,
     onDeleteClick: () -> Unit,
     onAuthorClick: () -> Unit = {},
-    // Second value is the download lock for the fullscreen view:
-    // canDownloadMedia && (isOwnPost || post.allowShare). Callers must
-    // pass it to FullScreenPhotoDialog so a don't-share photo cannot
-    // be saved from fullscreen (security: lock travels with the photo).
+    // Kept for caller compatibility. Fullscreen is shown inside
+    // PostCard (URL and bitmap alike) so the post's source identity
+    // travels with the photo and the download tap can re-check the
+    // owner's don't-share/privacy lock fresh; a bitmap+Boolean handed
+    // to a screen lost that identity and bypassed the re-check.
     onPhotoClick: (ImageBitmap, Boolean) -> Unit = { _, _ -> },
     onBlockAuthorClick: (() -> Unit)? = null,
     isSaved: Boolean = false,
@@ -1181,6 +1183,7 @@ fun PostCard(
         ImageUtils.resolveImageSource(post.photoUrl, post.photoBase64)
     }
     var showFullScreenUrlPhoto by remember { mutableStateOf(false) }
+    var showFullScreenBitmapPhoto by remember { mutableStateOf(false) }
     val resolvedName = authorProfile?.displayName?.ifBlank { post.authorName } ?: post.authorName
     val resolvedAvatarUrl = authorProfile?.avatarUrl?.ifBlank { post.authorAvatarUrl } ?: post.authorAvatarUrl
     val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
@@ -1395,7 +1398,7 @@ fun PostCard(
                             if (photoSource.kind == com.torjanan.tjchatt.core.ImageSourceKind.URL) {
                                 showFullScreenUrlPhoto = true
                             } else if (photoBitmap != null) {
-                                onPhotoClick(photoBitmap, canDownloadMedia && canSharePost)
+                                showFullScreenBitmapPhoto = true
                             }
                         }
                 )
@@ -1487,7 +1490,24 @@ fun PostCard(
             photoBase64 = post.photoBase64,
             canDownload = canDownloadMedia && (isOwnPost || post.allowShare),
             title = "Photo by $resolvedName",
+            sourceCollection = "posts",
+            sourceId = post.id,
+            sourceOwnerId = post.authorId,
             onDismiss = { showFullScreenUrlPhoto = false }
+        )
+    }
+
+    if (showFullScreenBitmapPhoto && photoBitmap != null) {
+        FullScreenPhotoDialog(
+            bitmap = photoBitmap,
+            title = "Photo by $resolvedName",
+            downloadUrl = post.photoUrl,
+            downloadBase64 = post.photoBase64,
+            canDownload = canDownloadMedia && (isOwnPost || post.allowShare),
+            sourceCollection = "posts",
+            sourceId = post.id,
+            sourceOwnerId = post.authorId,
+            onDismiss = { showFullScreenBitmapPhoto = false }
         )
     }
 
@@ -1557,10 +1577,16 @@ fun FullScreenPhotoDialog(
     downloadBase64: String = "",
     // Fail-closed default: a caller that forgets the lock gets no
     // download button, never an unlocked one.
-    canDownload: Boolean = false
+    canDownload: Boolean = false,
+    // Source doc for the fresh don't-share/privacy re-check at
+    // download tap; null only where no owner lock exists (chat/avatar).
+    sourceCollection: String? = null,
+    sourceId: String? = null,
+    sourceOwnerId: String? = null
 ) {
     val downloadMedia = rememberTjMediaDownloader()
     val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1601,14 +1627,32 @@ fun FullScreenPhotoDialog(
                                     TjDownloadRequest(
                                         url = downloadUrl,
                                         base64 = downloadBase64,
-                                        kind = TjDownloadKind.IMAGE
+                                        kind = TjDownloadKind.IMAGE,
+                                        sourceCollection = sourceCollection,
+                                        sourceId = sourceId,
+                                        sourceOwnerId = sourceOwnerId
                                     )
                                 )
                             } else {
-                                MediaDownloadHelper.downloadBitmapInBackground(
-                                    context = context,
-                                    bitmap = bitmap.asAndroidBitmap()
-                                )
+                                // Bitmap fallback bypasses TjDownloadRequest,
+                                // so run the same fresh lock re-check first.
+                                scope.launch {
+                                    if (tjDownloadSourceRecheckAllows(
+                                            sourceCollection, sourceId, sourceOwnerId
+                                        )
+                                    ) {
+                                        MediaDownloadHelper.downloadBitmapInBackground(
+                                            context = context,
+                                            bitmap = bitmap.asAndroidBitmap()
+                                        )
+                                    } else {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            TJ_DOWNLOAD_LOCKED_MESSAGE,
+                                            android.widget.Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
                             }
                         },
                         testTag = "fullscreen_photo_download_button"
@@ -1634,7 +1678,10 @@ fun FullScreenPhotoUrlDialog(
     onDismiss: () -> Unit,
     photoBase64: String = "",
     // Fail-closed default, same as FullScreenPhotoDialog.
-    canDownload: Boolean = false
+    canDownload: Boolean = false,
+    sourceCollection: String? = null,
+    sourceId: String? = null,
+    sourceOwnerId: String? = null
 ) {
     val downloadMedia = rememberTjMediaDownloader()
     Dialog(
@@ -1676,7 +1723,10 @@ fun FullScreenPhotoUrlDialog(
                                 TjDownloadRequest(
                                     url = photoUrl,
                                     base64 = photoBase64,
-                                    kind = TjDownloadKind.IMAGE
+                                    kind = TjDownloadKind.IMAGE,
+                                    sourceCollection = sourceCollection,
+                                    sourceId = sourceId,
+                                    sourceOwnerId = sourceOwnerId
                                 )
                             )
                         },

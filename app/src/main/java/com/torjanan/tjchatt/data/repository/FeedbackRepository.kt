@@ -8,6 +8,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +36,14 @@ data class FeedbackItem(
     val status: String = "new",
     val day: String = "",
     val createdAt: Timestamp? = null
+)
+
+/** One admin inbox page; [lastDocument] is the startAfter cursor. */
+data class FeedbackPage(
+    val items: List<FeedbackItem>,
+    val lastDocument: DocumentSnapshot?,
+    /** True when the page came back full, so older feedback may exist. */
+    val hasMore: Boolean
 )
 
 /**
@@ -95,6 +104,33 @@ object FeedbackLogic {
 
     fun remainingToday(countToday: Long): Int =
         (MAX_PER_DAY - countToday).coerceIn(0L, MAX_PER_DAY.toLong()).toInt()
+
+    /** A full page means older feedback may exist beyond the cursor. */
+    fun pageHasMore(fetchedCount: Int, pageSize: Int): Boolean =
+        pageSize > 0 && fetchedCount >= pageSize
+
+    /** Append a fetched page, de-duplicated by id, order preserved. */
+    fun mergePages(
+        existing: List<FeedbackItem>,
+        next: List<FeedbackItem>
+    ): List<FeedbackItem> {
+        if (next.isEmpty()) return existing
+        val seen = existing.mapTo(HashSet()) { it.id }
+        return existing + next.filter { it.id.isBlank() || seen.add(it.id) }
+    }
+
+    /** Local removal after a successful admin delete. */
+    fun withoutItem(items: List<FeedbackItem>, feedbackId: String): List<FeedbackItem> =
+        items.filterNot { it.id == feedbackId }
+
+    /** Local status change after a successful admin triage update. */
+    fun withStatus(
+        items: List<FeedbackItem>,
+        feedbackId: String,
+        status: String
+    ): List<FeedbackItem> = items.map {
+        if (it.id == feedbackId) it.copy(status = status) else it
+    }
 
     /** mailto fallback (no secret, no server): user's own mail app sends it. */
     fun mailtoUri(category: String, text: String): String {
@@ -223,26 +259,38 @@ class FeedbackRepository(
         return feedbackId
     }
 
-    /** Admin-only list, newest first. Rules deny this for everyone else. */
-    suspend fun loadAdminFeedback(limit: Long = 200): List<FeedbackItem> {
-        val snap = db.collection("feedback")
+    /**
+     * Admin-only inbox page, newest first. Cursor pagination with
+     * startAfter([after]) so feedback older than the first page is
+     * reachable instead of silently capped. Rules deny this list
+     * for everyone except the verified admin email.
+     */
+    suspend fun loadAdminFeedbackPage(
+        limit: Long = PageSizes.FEEDBACK_ADMIN_PAGE.toLong(),
+        after: DocumentSnapshot? = null
+    ): FeedbackPage {
+        val pageSize = limit.coerceIn(1L, 200L)
+        var query = db.collection("feedback")
             .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(limit)
-            .get()
-            .await()
-        return snap.documents.map { doc ->
-            FeedbackItem(
-                id = doc.id,
-                authorId = doc.getString("authorId").orEmpty(),
-                authorName = doc.getString("authorName").orEmpty(),
-                authorEmail = doc.getString("authorEmail").orEmpty(),
-                category = doc.getString("category").orEmpty(),
-                text = doc.getString("text").orEmpty(),
-                status = doc.getString("status").orEmpty().ifBlank { "new" },
-                day = doc.getString("day").orEmpty(),
-                createdAt = doc.getTimestamp("createdAt")
-            )
-        }
+        if (after != null) query = query.startAfter(after)
+        val snap = query.limit(pageSize).get().await()
+        return FeedbackPage(
+            items = snap.documents.map { doc ->
+                FeedbackItem(
+                    id = doc.id,
+                    authorId = doc.getString("authorId").orEmpty(),
+                    authorName = doc.getString("authorName").orEmpty(),
+                    authorEmail = doc.getString("authorEmail").orEmpty(),
+                    category = doc.getString("category").orEmpty(),
+                    text = doc.getString("text").orEmpty(),
+                    status = doc.getString("status").orEmpty().ifBlank { "new" },
+                    day = doc.getString("day").orEmpty(),
+                    createdAt = doc.getTimestamp("createdAt")
+                )
+            },
+            lastDocument = snap.documents.lastOrNull(),
+            hasMore = FeedbackLogic.pageHasMore(snap.size(), pageSize.toInt())
+        )
     }
 
     /** Admin-only status change ("new" / "read" / "done"). */
@@ -256,6 +304,19 @@ class FeedbackRepository(
                 )
             )
             .await()
+    }
+
+    /**
+     * Admin-only delete (inbox cleanup). firestore.rules already
+     * allows delete for the author or the verified admin email; the
+     * client guard keeps this entry point admin-only so a normal
+     * user can never reach it from the app. Irreversible — the UI
+     * confirms first.
+     */
+    suspend fun deleteFeedback(feedbackId: String) {
+        require(feedbackId.isNotBlank()) { "Missing feedback id" }
+        check(isCurrentUserAdmin()) { "Sirf admin feedback delete kar sakta hai." }
+        db.collection("feedback").document(feedbackId).delete().await()
     }
 
     /**

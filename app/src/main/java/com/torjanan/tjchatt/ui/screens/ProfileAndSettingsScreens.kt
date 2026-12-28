@@ -261,6 +261,8 @@ fun ProfileScreen(
         ProfileContentLogic.totalShares(tabPosts, tabVideos, tabReels)
     }
     var fullScreenPhotoUrl by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    // Post id to author id for the fullscreen download re-check.
+    var fullScreenPhotoSource by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showAvatarPhoto by remember { mutableStateOf(false) }
     val avatarBitmap = rememberBase64Bitmap(
         profile?.avatarUrl.orEmpty(),
@@ -553,7 +555,7 @@ fun ProfileScreen(
                                     onDeleteClick = { onDeletePost(post.id) },
                                     onChangePrivacy = onChangePrivacy,
                                     onAuthorClick = { onAuthorClick(post.authorId) },
-                                    onPhotoClick = { bmp, canDownload -> fullScreenPhoto = Triple(bmp, displayName, canDownload) }
+                                    onPhotoClick = { bmp, canDownload -> fullScreenPhotoSource = null; fullScreenPhoto = Triple(bmp, displayName, canDownload) }
                                 )
                             }
                         }
@@ -600,6 +602,7 @@ fun ProfileScreen(
                                         .clickable {
                                             val canDownloadPhoto =
                                                 post.authorId == currentUserId || post.allowShare
+                                            fullScreenPhotoSource = post.id to post.authorId
                                             if (post.photoUrl.isNotBlank()) {
                                                 fullScreenPhotoUrl = post.photoUrl to canDownloadPhoto
                                             } else if (bmp != null) {
@@ -689,7 +692,7 @@ fun ProfileScreen(
                                     onDeleteClick = { onDeletePost(post.id) },
                                     onChangePrivacy = onChangePrivacy,
                                     onAuthorClick = { onAuthorClick(post.authorId) },
-                                    onPhotoClick = { bmp, canDownload -> fullScreenPhoto = Triple(bmp, post.authorName, canDownload) }
+                                    onPhotoClick = { bmp, canDownload -> fullScreenPhotoSource = null; fullScreenPhoto = Triple(bmp, post.authorName, canDownload) }
                                 )
                             }
                         }
@@ -704,7 +707,10 @@ fun ProfileScreen(
             photoUrl = url,
             title = "Photo by $displayName",
             canDownload = canDownload,
-            onDismiss = { fullScreenPhotoUrl = null }
+            sourceCollection = "posts",
+            sourceId = fullScreenPhotoSource?.first,
+            sourceOwnerId = fullScreenPhotoSource?.second,
+            onDismiss = { fullScreenPhotoUrl = null; fullScreenPhotoSource = null }
         )
     }
 
@@ -847,7 +853,10 @@ fun ProfileScreen(
             bitmap = bmp,
             title = "Photo by $owner",
             canDownload = canDownload,
-            onDismiss = { fullScreenPhoto = null }
+            sourceCollection = "posts",
+            sourceId = fullScreenPhotoSource?.first,
+            sourceOwnerId = fullScreenPhotoSource?.second,
+            onDismiss = { fullScreenPhoto = null; fullScreenPhotoSource = null }
         )
     }
 }
@@ -995,6 +1004,8 @@ fun UserProfileScreen(
     var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
     var fullScreenPhoto by remember { mutableStateOf<Triple<ImageBitmap, String, Boolean>?>(null) }
     var fullScreenPhotoUrl by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    // Post id to author id for the fullscreen download re-check.
+    var fullScreenPhotoSource by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showAvatarPhoto by remember { mutableStateOf(false) }
     val avatarBitmap = rememberBase64Bitmap(profile.avatarUrl, profile.avatarBase64)
     // TikTok-style tabs, visibility-filtered like the rules: public
@@ -1371,7 +1382,7 @@ fun UserProfileScreen(
                             onDeleteClick = { onDeletePost(post.id) },
                             onChangePrivacy = onChangePrivacy,
                             onAuthorClick = { onAuthorClick(post.authorId) },
-                            onPhotoClick = { bmp, canDownload -> fullScreenPhoto = Triple(bmp, profile.displayName, canDownload) },
+                            onPhotoClick = { bmp, canDownload -> fullScreenPhotoSource = null; fullScreenPhoto = Triple(bmp, profile.displayName, canDownload) },
                             canDownloadMedia = !isBlocked
                         )
                     }
@@ -1469,6 +1480,7 @@ fun UserProfileScreen(
                                     .clickable {
                                         val canDownloadPhoto = !isBlocked &&
                                             (post.authorId == currentUserId || post.allowShare)
+                                        fullScreenPhotoSource = post.id to post.authorId
                                         if (post.photoUrl.isNotBlank()) {
                                             fullScreenPhotoUrl = post.photoUrl to canDownloadPhoto
                                         } else if (bmp != null) {
@@ -1584,7 +1596,10 @@ fun UserProfileScreen(
             bitmap = bmp,
             title = "Photo by $owner",
             canDownload = canDownload && !isBlocked,
-            onDismiss = { fullScreenPhoto = null }
+            sourceCollection = "posts",
+            sourceId = fullScreenPhotoSource?.first,
+            sourceOwnerId = fullScreenPhotoSource?.second,
+            onDismiss = { fullScreenPhoto = null; fullScreenPhotoSource = null }
         )
     }
 
@@ -1593,7 +1608,10 @@ fun UserProfileScreen(
             photoUrl = url,
             title = "Photo by ${profile.displayName}",
             canDownload = canDownload && !isBlocked,
-            onDismiss = { fullScreenPhotoUrl = null }
+            sourceCollection = "posts",
+            sourceId = fullScreenPhotoSource?.first,
+            sourceOwnerId = fullScreenPhotoSource?.second,
+            onDismiss = { fullScreenPhotoUrl = null; fullScreenPhotoSource = null }
         )
     }
 

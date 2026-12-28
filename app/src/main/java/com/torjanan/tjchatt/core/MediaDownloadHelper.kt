@@ -260,6 +260,46 @@ object MediaDownloadHelper {
         return "${prefix}_$stamp"
     }
 
+    // ------------------------------------------------------------------
+    // Download-tap owner lock / privacy re-check (pure, unit-tested)
+    // ------------------------------------------------------------------
+
+    /** Collections whose docs carry the allowShare/visibility lock. */
+    private val RECHECKABLE_COLLECTIONS = setOf("posts", "videos", "reels", "stories")
+
+    /** True only for a known lock-carrying collection (no arbitrary reads). */
+    fun isRecheckableCollection(collection: String?): Boolean =
+        collection?.trim()?.lowercase(Locale.US) in RECHECKABLE_COLLECTIONS
+
+    /**
+     * Fresh download decision at tap time, from the source doc as it is
+     * NOW (the owner may have locked it after the screen loaded):
+     * - the owner can always save their own media;
+     * - a deleted/missing doc fails closed for everyone else;
+     * - don't-share (allowShare=false) fails; a missing field is the
+     *   legacy default (allowShare=true in the models), so it passes;
+     * - private visibility fails for non-owners;
+     * - a doc whose authorId no longer matches the expected owner fails
+     *   (identity mismatch, never download someone else's lock state).
+     */
+    fun recheckAllowsDownload(
+        isOwner: Boolean,
+        docExists: Boolean,
+        allowShare: Boolean?,
+        visibility: String?,
+        docAuthorId: String?,
+        expectedOwnerId: String?
+    ): Boolean {
+        if (isOwner) return true
+        if (!docExists) return false
+        if (allowShare == false) return false
+        if (visibility?.trim().equals("private", ignoreCase = true)) return false
+        val expected = expectedOwnerId?.trim().orEmpty()
+        val actual = docAuthorId?.trim().orEmpty()
+        if (expected.isNotEmpty() && actual.isNotEmpty() && actual != expected) return false
+        return true
+    }
+
     /** Pre-Android-10 gallery writes need the legacy storage permission. */
     fun needsLegacyStoragePermission(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
