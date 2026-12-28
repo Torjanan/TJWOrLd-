@@ -2636,14 +2636,20 @@ private fun StoryViewerDialog(
                                         url = story.videoUrl,
                                         base64 = null,
                                         kind = TjDownloadKind.VIDEO,
-                                        suggestedName = "TJCHATT_${story.authorName}_story"
+                                        suggestedName = "TJCHATT_${story.authorName}_story",
+                                        sourceCollection = "stories",
+                                        sourceId = story.id,
+                                        sourceOwnerId = story.authorId
                                     )
                                 } else {
                                     TjDownloadRequest(
                                         url = story.photoUrl,
                                         base64 = story.photoBase64,
                                         kind = TjDownloadKind.IMAGE,
-                                        suggestedName = "TJCHATT_${story.authorName}_story"
+                                        suggestedName = "TJCHATT_${story.authorName}_story",
+                                        sourceCollection = "stories",
+                                        sourceId = story.id,
+                                        sourceOwnerId = story.authorId
                                     )
                                 }
                             )
@@ -2707,7 +2713,7 @@ private fun StoryViewerDialog(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isOwner) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Filled.Visibility,
                         contentDescription = "Viewers",

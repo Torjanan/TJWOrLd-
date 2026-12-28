@@ -665,6 +665,25 @@ private fun AuthenticatedTjShell(
         }
     }
 
+    // Blocked authors' comments never reach any comment sheet.
+    val visibleCommentsState = remember(activeCommentsState, blockedSet) {
+        when (val s = activeCommentsState) {
+            is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
+            else -> s
+        }
+    }
+    val visibleVideoCommentsState = remember(activeVideoCommentsState, blockedSet) {
+        when (val s = activeVideoCommentsState) {
+            is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
+            else -> s
+        }
+    }
+    val visibleReelCommentsState = remember(activeReelCommentsState, blockedSet) {
+        when (val s = activeReelCommentsState) {
+            is UiState.Success -> UiState.Success(s.data.filter { it.authorId !in blockedSet })
+            else -> s
+        }
+    }
     val unreadNotifications = remember(notifications) { notifications.count { !it.read } }
     val unreadMessageNotifications = remember(notifications) {
         notifications.count { !it.read && it.type == "message" }
@@ -1404,10 +1423,10 @@ private fun AuthenticatedTjShell(
                                 postsState = visiblePostsState,
                                 likedPostIds = likedIds,
                                 storiesState = visibleStoriesState,
-                                commentsState = activeCommentsState,
+                                commentsState = visibleCommentsState,
                                 videosState = visibleVideosState,
                                 likedVideoIds = likedVideoIds,
-                                videoCommentsState = activeVideoCommentsState,
+                                videoCommentsState = visibleVideoCommentsState,
                                 videoUploadState = videoUploadState,
                                 requestedFeedTab = requestedFeedTab,
                                 onFeedTabRequestConsumed = { requestedFeedTab = null },
@@ -1833,10 +1852,10 @@ private fun AuthenticatedTjShell(
                                 conversations = conversations,
                                 myPosts = myPosts,
                                 likedPostIds = likedIds,
-                                commentsState = activeCommentsState,
+                                commentsState = visibleCommentsState,
                                 myVideos = myVideos,
                                 likedVideoIds = likedVideoIds,
-                                videoCommentsState = activeVideoCommentsState,
+                                videoCommentsState = visibleVideoCommentsState,
                                 friendsCount = acceptedFriendsCount,
                                 storiesCount = storiesCount,
                                 onOpenSettings = { navController.navigate(TjRoutes.SETTINGS) },
@@ -1909,9 +1928,9 @@ private fun AuthenticatedTjShell(
                                 conversations = conversations,
                                 friendships = friendships,
                                 likedPostIds = likedIds,
-                                commentsState = activeCommentsState,
+                                commentsState = visibleCommentsState,
                                 likedVideoIds = likedVideoIds,
-                                videoCommentsState = activeVideoCommentsState,
+                                videoCommentsState = visibleVideoCommentsState,
                                 isRefreshingDirectory = isRefreshingDirectory,
                                 onRefreshDirectory = { mainViewModel.refreshDirectory() },
                                 onQueryChange = { mainViewModel.searchProfiles(it) },
@@ -1945,7 +1964,13 @@ private fun AuthenticatedTjShell(
                                 },
                                 onAuthorClick = navigateToAuthorProfile,
                                 savedPostIds = accountPrefs.savedPostIds,
-                                onToggleSavePost = { postId -> mainViewModel.toggleSavedPost(postId) }
+                                onToggleSavePost = { postId -> mainViewModel.toggleSavedPost(postId) },
+                                reels = visibleReels,
+                                onOpenReel = { reelId ->
+                                    requestedReelId = reelId.takeIf { it.isNotBlank() }
+                                    requestedReelId?.let { mainViewModel.loadFocusedReel(it) }
+                                    navController.navigate(TjRoutes.REELS) { launchSingleTop = true }
+                                }
                             )
                         }
 
@@ -1979,7 +2004,7 @@ private fun AuthenticatedTjShell(
                                 conversations = conversations,
                                 reelsState = visibleReelsState,
                                 likedReelIds = likedReelIds,
-                                reelCommentsState = activeReelCommentsState,
+                                reelCommentsState = visibleReelCommentsState,
                                 reelUploadState = reelUploadState,
                                 initialReelId = requestedReelId,
                                 isPausedByOverlay = activeCall != null,
@@ -2223,9 +2248,9 @@ private fun AuthenticatedTjShell(
                                 conversations = conversations,
                                 friendship = rel,
                                 likedPostIds = likedIds,
-                                commentsState = activeCommentsState,
+                                commentsState = visibleCommentsState,
                                 likedVideoIds = likedVideoIds,
-                                videoCommentsState = activeVideoCommentsState,
+                                videoCommentsState = visibleVideoCommentsState,
                                 isBlocked = targetUid in blockedSet,
                                 onBack = { navController.popBackStack() },
                                 onMessageUser = { target ->
@@ -2264,6 +2289,14 @@ private fun AuthenticatedTjShell(
                                 },
                                 onWatchLive = openLiveRoom,
                                 userReels = userReels,
+                                knownAuthorName = userPosts.firstOrNull()?.authorName
+                                    ?: userVideos.firstOrNull()?.authorName
+                                    ?: userReels.firstOrNull()?.authorName
+                                    ?: "",
+                                knownAuthorHandle = userPosts.firstOrNull()?.authorHandle
+                                    ?: userVideos.firstOrNull()?.authorHandle
+                                    ?: userReels.firstOrNull()?.authorHandle
+                                    ?: "",
                                 onOpenReels = {
                                     navController.navigate(TjRoutes.REELS) {
                                         launchSingleTop = true

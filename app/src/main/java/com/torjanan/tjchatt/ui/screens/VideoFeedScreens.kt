@@ -248,7 +248,10 @@ fun VideoFeedCard(
                                             url = video.videoUrl,
                                             base64 = null,
                                             kind = TjDownloadKind.VIDEO,
-                                            suggestedName = "TJCHATT_${resolvedName}_video"
+                                            suggestedName = "TJCHATT_${resolvedName}_video",
+                                            sourceCollection = "videos",
+                                            sourceId = video.id,
+                                            sourceOwnerId = video.authorId
                                         )
                                     )
                                 }

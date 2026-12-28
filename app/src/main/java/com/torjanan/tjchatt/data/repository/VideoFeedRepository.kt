@@ -240,11 +240,23 @@ class VideoFeedRepository(
         createdAtOf = { it.createdAt }
     )
 
+    suspend fun fetchOlderFriendsFeedVideos(
+        uid: String,
+        friendIds: Collection<String>,
+        afterCreatedAt: com.google.firebase.Timestamp
+    ): List<VideoPost> = db.fetchOlderFriendsAndOwnContent(
+        collection = "videos", authorField = "authorId", uid = uid,
+        friendIds = friendIds, afterCreatedAt = afterCreatedAt,
+        limit = PageSizes.FEED_FIRST.toLong(), clazz = VideoPost::class.java,
+        idOf = { it.id }, createdAtOf = { it.createdAt }
+    )
+
     fun observeLikedVideoIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
         val path = "users/$uid/liked_videos"
         emitAll(
             db.collection("users").document(uid).collection("liked_videos")
-                .limit(500)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(1000)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(LikedVideo::class.java)

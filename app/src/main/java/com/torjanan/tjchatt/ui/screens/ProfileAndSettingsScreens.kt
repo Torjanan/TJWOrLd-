@@ -904,8 +904,33 @@ fun UserProfileScreen(
     onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
     profileHasMore: Boolean = false,
     profileLoadingMore: Boolean = false,
-    onLoadMoreProfileContent: () -> Unit = {}
+    onLoadMoreProfileContent: () -> Unit = {},
+    knownAuthorName: String = "",
+    knownAuthorHandle: String = ""
 ) {
+    if (isBlocked) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            EmeraldHeaderBar(
+                title = "Blocked",
+                subtitle = "🚫 Yeh user blocked hai",
+                showBack = true,
+                onBack = onBack,
+                section = TjUniverseSection.PROFILE
+            )
+            EmptyStateCard(
+                icon = Icons.Filled.Lock,
+                title = "User blocked hai",
+                description = "Blocked user ki posts, videos, reels aur photos nahi dikhengi. Unblock karna hai to neeche tap karo.",
+                accentColor = CosmicPink
+            )
+            TjGlassButton(
+                tone = TjGlassTone.PRIMARY,
+                modifier = Modifier.padding(horizontal = 16.dp),
+                onClick = onToggleBlock
+            ) { Text("Unblock karo") }
+        }
+        return
+    }
     if (targetProfile == null) {
         // Private/friends-only profile (or still loading): never invent a
         // fake "TJ Member" identity with working buttons. Show a locked
@@ -925,11 +950,24 @@ fun UserProfileScreen(
                 accentColor = CosmicPink
             )
             when {
-                friendship == null -> TjGlassButton(
+                friendship == null && knownAuthorName.isNotBlank() &&
+                    knownAuthorHandle.isNotBlank() -> TjGlassButton(
                     tone = TjGlassTone.PRIMARY,
                     modifier = Modifier.padding(horizontal = 16.dp),
-                    onClick = { onSendFriendRequest(PublicProfile(userId = targetUserId)) }
+                    onClick = {
+                        onSendFriendRequest(
+                            PublicProfile(
+                                userId = targetUserId,
+                                displayName = knownAuthorName,
+                                handle = knownAuthorHandle
+                            )
+                        )
+                    }
                 ) { Text("Friend request bhejo") }
+                friendship == null -> Text(
+                    "Is member ka naam/handle abhi load nahi hua, ya account bilkul private hai — friend request nahi bheji ja sakti.",
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
                 friendship.status == "pending" &&
                     friendship.requesterId != currentUserId -> TjGlassButton(
                     tone = TjGlassTone.PRIMARY,

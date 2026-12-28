@@ -348,13 +348,23 @@ class MainViewModel(
     }
 
     fun loadPublicProfile(uid: String) {
-        if (uid.isBlank() || _fetchedProfiles.value.containsKey(uid)) return
+        if (uid.isBlank()) return
+        // Always refresh on profile open: name/photo/privacy changes
+        // must not stay stale for the whole session. A now-private
+        // profile drops out of the cache (locked state shows).
         viewModelScope.launch {
-            socialRepository.getPublicProfile(uid).onSuccess { profile ->
-                if (profile != null) {
-                    _fetchedProfiles.value = _fetchedProfiles.value + (uid to profile)
+            socialRepository.getPublicProfile(uid).fold(
+                onSuccess = { profile ->
+                    _fetchedProfiles.value = if (profile != null) {
+                        _fetchedProfiles.value + (uid to profile)
+                    } else {
+                        _fetchedProfiles.value - uid
+                    }
+                },
+                onFailure = {
+                    _fetchedProfiles.value = _fetchedProfiles.value - uid
                 }
-            }
+            )
         }
     }
 
@@ -594,15 +604,32 @@ class MainViewModel(
      * pager keeps owning older pages; friends/own items are deduped
      * against it by id.
      */
+    // Older friends/own pages fetched on feed load-more (the live
+    // friends query is first-page only).
+    private val _olderFriendsPosts = MutableStateFlow<List<Post>>(emptyList())
+    private val _olderFriendsVideos = MutableStateFlow<List<VideoPost>>(emptyList())
+    private val _olderFriendsReels = MutableStateFlow<List<ReelItem>>(emptyList())
+    private var olderFriendsPostsLoading = false
+    private var olderFriendsVideosLoading = false
+    private var olderFriendsReelsLoading = false
+
+    private fun currentFriendIds(): Set<String> =
+        ContentVisibility.acceptedFriendIds(
+            currentUserId,
+            (friendshipsState.value as? UiState.Success)?.data.orEmpty()
+        )
+
     private fun <T> Flow<List<T>>.withFriendsFeed(
         friendsFlow: (Set<String>) -> Flow<List<T>>,
         idOf: (T) -> String,
-        createdAtOf: (T) -> com.google.firebase.Timestamp?
+        createdAtOf: (T) -> com.google.firebase.Timestamp?,
+        olderFriendsFlow: Flow<List<T>> = flowOf(emptyList())
     ): Flow<List<T>> = combine(
         this,
-        acceptedFriendIdsFlow.flatMapLatest { friendIds -> friendsFlow(friendIds) }
-    ) { publicItems, friendsItems ->
-        (publicItems + friendsItems)
+        acceptedFriendIdsFlow.flatMapLatest { friendIds -> friendsFlow(friendIds) },
+        olderFriendsFlow
+    ) { publicItems, friendsItems, olderFriends ->
+        (publicItems + friendsItems + olderFriends)
             .distinctBy { idOf(it) }
             .sortedByDescending {
                 createdAtOf(it) ?: com.google.firebase.Timestamp(0, 0)
@@ -616,7 +643,8 @@ class MainViewModel(
                     socialRepository.observeFriendsFeedPosts(currentUserId, friendIds)
                 },
                 idOf = { it.id },
-                createdAtOf = { it.createdAt }
+                createdAtOf = { it.createdAt },
+                olderFriendsFlow = _olderFriendsPosts
             )
             .toUiStateFlow(TAG, "Failed to load newsfeed")
 
@@ -715,7 +743,8 @@ class MainViewModel(
                     videoFeedRepository.observeFriendsFeedVideos(currentUserId, friendIds)
                 },
                 idOf = { it.id },
-                createdAtOf = { it.createdAt }
+                createdAtOf = { it.createdAt },
+                olderFriendsFlow = _olderFriendsVideos
             )
             .toUiStateFlow(TAG, "Failed to load video feed")
 
@@ -742,7 +771,8 @@ class MainViewModel(
                     reelsRepository.observeFriendsFeedReels(currentUserId, friendIds)
                 },
                 idOf = { it.id },
-                createdAtOf = { it.createdAt }
+                createdAtOf = { it.createdAt },
+                olderFriendsFlow = _olderFriendsReels
             )
             .toUiStateFlow(TAG, "Failed to load Reels")
 
@@ -874,7 +904,28 @@ class MainViewModel(
     val postsHasMore: StateFlow<Boolean> = postsPager.hasMore
     val postsLoadingMore: StateFlow<Boolean> = postsPager.loadingMore
     val postsLoadMoreError: StateFlow<Boolean> = postsPager.loadMoreError
-    fun loadMorePosts() = postsPager.loadMore(viewModelScope)
+    fun loadMorePosts() {
+        postsPager.loadMore(viewModelScope)
+        if (!olderFriendsPostsLoading) {
+            olderFriendsPostsLoading = true
+            viewModelScope.launch {
+                try {
+                    val loaded = (postsState.value as? UiState.Success)?.data.orEmpty()
+                    val cursor = loaded.mapNotNull { it.createdAt }.minOrNull()
+                    if (cursor != null) {
+                        val older = socialRepository.fetchOlderFriendsFeedPosts(
+                            currentUserId, currentFriendIds(), cursor
+                        )
+                        _olderFriendsPosts.value =
+                            (_olderFriendsPosts.value + older).distinctBy { it.id }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    olderFriendsPostsLoading = false
+                }
+            }
+        }
+    }
     fun retryLoadMorePosts() = postsPager.loadMore(viewModelScope, retryAfterError = true)
 
     val notificationsHasMore: StateFlow<Boolean> = notificationsPager.hasMore
@@ -898,7 +949,28 @@ class MainViewModel(
     val videosHasMore: StateFlow<Boolean> = videosPager.hasMore
     val videosLoadingMore: StateFlow<Boolean> = videosPager.loadingMore
     val videosLoadMoreError: StateFlow<Boolean> = videosPager.loadMoreError
-    fun loadMoreVideos() = videosPager.loadMore(viewModelScope)
+    fun loadMoreVideos() {
+        videosPager.loadMore(viewModelScope)
+        if (!olderFriendsVideosLoading) {
+            olderFriendsVideosLoading = true
+            viewModelScope.launch {
+                try {
+                    val loaded = (videosState.value as? UiState.Success)?.data.orEmpty()
+                    val cursor = loaded.mapNotNull { it.createdAt }.minOrNull()
+                    if (cursor != null) {
+                        val older = videoFeedRepository.fetchOlderFriendsFeedVideos(
+                            currentUserId, currentFriendIds(), cursor
+                        )
+                        _olderFriendsVideos.value =
+                            (_olderFriendsVideos.value + older).distinctBy { it.id }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    olderFriendsVideosLoading = false
+                }
+            }
+        }
+    }
     fun retryLoadMoreVideos() = videosPager.loadMore(viewModelScope, retryAfterError = true)
 
     val videoCommentsHasMore: StateFlow<Boolean> = videoCommentsPager.hasMore
@@ -910,7 +982,28 @@ class MainViewModel(
     val reelsHasMore: StateFlow<Boolean> = reelsPager.hasMore
     val reelsLoadingMore: StateFlow<Boolean> = reelsPager.loadingMore
     val reelsLoadMoreError: StateFlow<Boolean> = reelsPager.loadMoreError
-    fun loadMoreReels() = reelsPager.loadMore(viewModelScope)
+    fun loadMoreReels() {
+        reelsPager.loadMore(viewModelScope)
+        if (!olderFriendsReelsLoading) {
+            olderFriendsReelsLoading = true
+            viewModelScope.launch {
+                try {
+                    val loaded = (reelsState.value as? UiState.Success)?.data.orEmpty()
+                    val cursor = loaded.mapNotNull { it.createdAt }.minOrNull()
+                    if (cursor != null) {
+                        val older = reelsRepository.fetchOlderFriendsFeedReels(
+                            currentUserId, currentFriendIds(), cursor
+                        )
+                        _olderFriendsReels.value =
+                            (_olderFriendsReels.value + older).distinctBy { it.id }
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    olderFriendsReelsLoading = false
+                }
+            }
+        }
+    }
     fun retryLoadMoreReels() = reelsPager.loadMore(viewModelScope, retryAfterError = true)
 
     val reelCommentsHasMore: StateFlow<Boolean> = reelCommentsPager.hasMore
@@ -2342,10 +2435,19 @@ class MainViewModel(
 
     fun toggleBlockUser(targetUid: String, currentBlocked: List<String>) {
         viewModelScope.launch {
-            val updated = if (targetUid in currentBlocked) {
-                currentBlocked - targetUid
+            // Freshest known list wins over a stale UI snapshot, so two
+            // quick blocks cannot overwrite each other.
+            val freshBlocked = (privateAccountState.value as? UiState.Success)
+                ?.data?.blockedUserIds ?: currentBlocked
+            if (targetUid !in freshBlocked && freshBlocked.size >= 200) {
+                _statusMessage.value =
+                    "Block list full hai (200). Pehle kisi ko unblock karo."
+                return@launch
+            }
+            val updated = if (targetUid in freshBlocked) {
+                freshBlocked - targetUid
             } else {
-                currentBlocked + targetUid
+                freshBlocked + targetUid
             }
             val result = socialRepository.updatePrivateSettings(blockedUserIds = updated)
             if (result.isSuccess && targetUid in updated) {

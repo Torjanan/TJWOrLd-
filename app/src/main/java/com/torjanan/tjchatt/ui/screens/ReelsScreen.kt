@@ -273,13 +273,37 @@ fun ReelsScreen(
         }
     }
 
-    // Scroll to notification-linked Reel once list is ready
+    // Keep the viewer on the same reel when a new/focused reel is
+    // prepended: remember current reel id, restore its page after the
+    // list changes instead of shifting to a different reel.
+    var currentReelId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pagerState.settledPage, reels) {
+        reels.getOrNull(pagerState.settledPage)?.id?.let { currentReelId = it }
+    }
+    LaunchedEffect(reels) {
+        val keepId = currentReelId ?: return@LaunchedEffect
+        if (!initialReelId.isNullOrBlank()) return@LaunchedEffect
+        val idx = reels.indexOfFirst { it.id == keepId }
+        if (idx >= 0 && idx != pagerState.currentPage) {
+            pagerState.scrollToPage(idx)
+        }
+    }
+
+    // Scroll to notification-linked Reel once list is ready; consume
+    // only when found, or after a short wait so a late focused fetch
+    // still lands.
     LaunchedEffect(initialReelId, reels) {
         if (!initialReelId.isNullOrBlank() && reels.isNotEmpty()) {
             val targetIdx = reels.indexOfFirst { it.id == initialReelId }
             if (targetIdx >= 0) {
                 pagerState.scrollToPage(targetIdx)
+                onInitialReelConsumed()
             }
+        }
+    }
+    LaunchedEffect(initialReelId) {
+        if (!initialReelId.isNullOrBlank()) {
+            delay(4000L)
             onInitialReelConsumed()
         }
     }
@@ -1142,7 +1166,10 @@ private fun ReelPagerPage(
                                     url = reel.videoUrl,
                                     base64 = null,
                                     kind = TjDownloadKind.VIDEO,
-                                    suggestedName = "TJCHATT_${resolvedName}_reel"
+                                    suggestedName = "TJCHATT_${resolvedName}_reel",
+                                    sourceCollection = "reels",
+                                    sourceId = reel.id,
+                                    sourceOwnerId = reel.authorId
                                 )
                             )
                         }

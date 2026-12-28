@@ -195,3 +195,50 @@ internal suspend fun <T> FirebaseFirestore.fetchOlderAuthorContent(
         else -> authorPage(ContentVisibility.PUBLIC)
     }
 }
+
+/**
+ * Older friends/own page (feed load-more), same query shapes as
+ * [observeFriendsAndOwnContent] with a createdAt cursor.
+ */
+internal suspend fun <T> FirebaseFirestore.fetchOlderFriendsAndOwnContent(
+    collection: String,
+    authorField: String,
+    uid: String,
+    friendIds: Collection<String>,
+    afterCreatedAt: Timestamp,
+    limit: Long,
+    clazz: Class<T>,
+    idOf: (T) -> String,
+    createdAtOf: (T) -> Timestamp?
+): List<T> {
+    suspend fun page(query: Query): List<T> = try {
+        val snap = query
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .startAfter(afterCreatedAt)
+            .limit(limit)
+            .get()
+            .await()
+        snap.documents.mapNotNull { it.toObjectOrNull(clazz) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        emptyList()
+    }
+    val lists = mutableListOf<List<T>>()
+    for (chunk in ContentVisibility.friendIdChunks(friendIds)) {
+        lists += page(
+            collection(collection)
+                .whereIn(authorField, chunk)
+                .whereEqualTo("visibility", ContentVisibility.FRIENDS)
+        )
+    }
+    lists += page(
+        collection(collection)
+            .whereEqualTo(authorField, uid)
+            .whereIn(
+                "visibility",
+                listOf(ContentVisibility.FRIENDS, ContentVisibility.PRIVATE)
+            )
+    )
+    return mergePrivacyLists(lists, idOf, createdAtOf)
+}

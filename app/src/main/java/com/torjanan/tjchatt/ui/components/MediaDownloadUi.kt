@@ -36,6 +36,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.core.MediaDownloadHelper
+import kotlinx.coroutines.launch
+import kotlin.coroutines.resume
 import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.ChatMessage
@@ -50,7 +52,12 @@ data class TjDownloadRequest(
     val url: String?,
     val base64: String?,
     val kind: TjDownloadKind,
-    val suggestedName: String? = null
+    val suggestedName: String? = null,
+    // Source content for the fresh don't-share/privacy re-check at
+    // download tap (owner may have locked it after screen loaded).
+    val sourceCollection: String? = null,
+    val sourceId: String? = null,
+    val sourceOwnerId: String? = null
 )
 
 /**
@@ -88,21 +95,63 @@ fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
         }
     }
 
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     return remember(context) {
         { request: TjDownloadRequest ->
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-                MediaDownloadHelper.needsLegacyStoragePermission(context)
-            ) {
-                pendingRequest = request
-                permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            fun start() {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                    MediaDownloadHelper.needsLegacyStoragePermission(context)
+                ) {
+                    pendingRequest = request
+                    permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                } else {
+                    MediaDownloadHelper.downloadInBackground(
+                        context = context,
+                        url = request.url,
+                        base64 = request.base64,
+                        kind = request.kind,
+                        suggestedName = request.suggestedName
+                    )
+                }
+            }
+            val collection = request.sourceCollection
+            val sourceId = request.sourceId
+            if (collection.isNullOrBlank() || sourceId.isNullOrBlank()) {
+                start()
             } else {
-                MediaDownloadHelper.downloadInBackground(
-                    context = context,
-                    url = request.url,
-                    base64 = request.base64,
-                    kind = request.kind,
-                    suggestedName = request.suggestedName
-                )
+                scope.launch {
+                    val allowed = try {
+                        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+                        val uid = auth.currentUser?.uid.orEmpty()
+                        if (uid.isNotBlank() && uid == request.sourceOwnerId) {
+                            true
+                        } else {
+                            val doc = com.google.firebase.firestore.FirebaseFirestore
+                                .getInstance().collection(collection)
+                                .document(sourceId).get()
+                                .let { task ->
+                                    kotlinx.coroutines.suspendCancellableCoroutine { cont ->
+                                        task.addOnSuccessListener { cont.resume(it) }
+                                        task.addOnFailureListener { cont.resume(null) }
+                                    }
+                                }
+                            doc != null && doc.exists() &&
+                                doc.getBoolean("allowShare") != false &&
+                                doc.getString("visibility") != "private"
+                        }
+                    } catch (_: Throwable) {
+                        false
+                    }
+                    if (allowed) {
+                        start()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "Owner ne download band kar diya hai.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             }
         }
     }

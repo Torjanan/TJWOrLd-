@@ -1318,7 +1318,10 @@ fun PostCard(
                                             url = post.photoUrl,
                                             base64 = post.photoBase64,
                                             kind = TjDownloadKind.IMAGE,
-                                            suggestedName = "TJCHATT_${resolvedName}_photo"
+                                            suggestedName = "TJCHATT_${resolvedName}_photo",
+                                            sourceCollection = "posts",
+                                            sourceId = post.id,
+                                            sourceOwnerId = post.authorId
                                         )
                                     )
                                 }

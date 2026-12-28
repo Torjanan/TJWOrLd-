@@ -236,11 +236,23 @@ class ReelsRepository(
         createdAtOf = { it.createdAt }
     )
 
+    suspend fun fetchOlderFriendsFeedReels(
+        uid: String,
+        friendIds: Collection<String>,
+        afterCreatedAt: com.google.firebase.Timestamp
+    ): List<ReelItem> = db.fetchOlderFriendsAndOwnContent(
+        collection = "reels", authorField = "authorId", uid = uid,
+        friendIds = friendIds, afterCreatedAt = afterCreatedAt,
+        limit = PageSizes.FEED_FIRST.toLong(), clazz = ReelItem::class.java,
+        idOf = { it.id }, createdAtOf = { it.createdAt }
+    )
+
     fun observeLikedReelIds(uid: String): Flow<Map<String, HeartReaction>> = flow {
         val path = "users/$uid/liked_reels"
         emitAll(
             db.collection("users").document(uid).collection("liked_reels")
-                .limit(500)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(1000)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(LikedReel::class.java)

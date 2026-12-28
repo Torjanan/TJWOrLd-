@@ -86,6 +86,7 @@ import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
+import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
@@ -159,7 +160,9 @@ fun SearchScreen(
     onLoadMoreComments: () -> Unit = {},
     onLoadMoreVideoComments: () -> Unit = {},
     onLoadMoreProfiles: () -> Unit = {},
-    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
+    reels: List<com.torjanan.tjchatt.data.model.ReelItem> = emptyList(),
+    onOpenReel: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -172,7 +175,7 @@ fun SearchScreen(
     var activeCommentsVideo by remember { mutableStateOf<VideoPost?>(null) }
     var shareTargetVideo by remember { mutableStateOf<VideoPost?>(null) }
     var fullScreenPhoto by remember { mutableStateOf<Triple<ImageBitmap, String, Boolean>?>(null) }
-    val tabs = listOf("Users", "Posts", "Videos", "Groups")
+    val tabs = listOf("Users", "Posts", "Videos", "Reels", "Groups")
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
     val searchListState = rememberLazyListState()
     // Older directory profiles page in near the end of the Users tab.
@@ -217,6 +220,15 @@ fun SearchScreen(
                 it.authorHandle.lowercase().contains(lower)
         }
     }
+    val filteredReels = remember(reels, lower) {
+        reels.filter {
+            lower.isEmpty() ||
+                it.caption.lowercase().contains(lower) ||
+                it.authorName.lowercase().contains(lower) ||
+                it.authorHandle.lowercase().contains(lower) ||
+                it.musicTitle.lowercase().contains(lower)
+        }
+    }
     val filteredGroups = remember(conversations, lower) {
         conversations.filter {
             it.groupChat && (lower.isEmpty() || it.title.lowercase().contains(lower))
@@ -241,7 +253,7 @@ fun SearchScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerSearch,
-            subtitle = "Find People • Posts • Videos • Groups",
+            subtitle = "Find People • Posts • Videos • Reels • Groups",
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.EXPLORE,
@@ -483,6 +495,57 @@ fun SearchScreen(
                             }
                         }
                         3 -> {
+                            if (filteredReels.isEmpty()) {
+                                item {
+                                    EmptyStateCard(
+                                        icon = Icons.Filled.Search,
+                                        title = "No matching reels",
+                                        description = "Loaded reels mein nahi mila. Reels tab par scroll karke dobara search karo."
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(filteredReels, key = { _, reel -> "${reel.id.ifBlank { "sreel" }}" }) { _, reel ->
+                                    Card(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 5.dp),
+                                        shape = RoundedCornerShape(20.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                        ),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        onClick = { onOpenReel(reel.id) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(14.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Videocam,
+                                                contentDescription = reel.caption,
+                                                tint = CosmicPink,
+                                                modifier = Modifier.size(32.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column {
+                                                Text(
+                                                    reel.caption.ifBlank { "Reel" },
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    maxLines = 2
+                                                )
+                                                Text(
+                                                    "${reel.authorName} ${reel.authorHandle}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        4 -> {
                             if (filteredGroups.isEmpty()) {
                                 item {
                                     EmptyStateCard(

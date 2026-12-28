@@ -793,7 +793,24 @@ class SocialRepository(
             }
             val byHandle = handlePrefix?.let { prefixQuery("handleLower", it) }.orEmpty()
             val byName = namePrefix?.let { prefixQuery("nameLower", it) }.orEmpty()
-            Result.success(ProfileSearchKeys.mergeProfiles(listOf(byHandle, byName), safeLimit))
+            // Exact user-ID search (placeholder promises ID): a direct
+            // doc get, rules still enforce profile privacy.
+            val exactId = rawQuery.trim().removePrefix("@")
+            val byId = if (exactId.length >= 8 && exactId.all {
+                    it.isLetterOrDigit() || it == '_' || it == '-'
+                }
+            ) {
+                runCatching {
+                    val doc = db.collection("public_profiles").document(exactId)
+                        .get().await()
+                    if (doc.exists()) listOfNotNull(profileFromDoc(doc)) else emptyList()
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
+            Result.success(
+                ProfileSearchKeys.mergeProfiles(listOf(byId, byHandle, byName), safeLimit)
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -1126,6 +1143,17 @@ class SocialRepository(
         createdAtOf = { it.createdAt }
     )
 
+    suspend fun fetchOlderFriendsFeedPosts(
+        uid: String,
+        friendIds: Collection<String>,
+        afterCreatedAt: com.google.firebase.Timestamp
+    ): List<Post> = db.fetchOlderFriendsAndOwnContent(
+        collection = "posts", authorField = "authorId", uid = uid,
+        friendIds = friendIds, afterCreatedAt = afterCreatedAt,
+        limit = PageSizes.FEED_FIRST.toLong(), clazz = Post::class.java,
+        idOf = { it.id }, createdAtOf = { it.createdAt }
+    )
+
     /**
      * One author's public, unexpired stories, newest first (profile
      * screen). Needs authorId+visibility+createdAt index on stories.
@@ -1176,7 +1204,8 @@ class SocialRepository(
         val path = "users/$uid/liked_posts"
         emitAll(
             db.collection("users").document(uid).collection("liked_posts")
-                .limit(500)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
+                .limit(1000)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(LikedPost::class.java)
@@ -1400,8 +1429,33 @@ class SocialRepository(
     suspend fun deletePost(postId: String): Result<Unit> {
         val path = "posts/$postId"
         return try {
-            requireUserId()
-            db.collection("posts").document(postId).delete().await()
+            val uid = requireUserId()
+            val postRef = db.collection("posts").document(postId)
+            val snap = postRef.get().await()
+            val photoUrl = snap.getString("photoUrl").orEmpty()
+            // Comments/shares subcollections first (bounded batches),
+            // then the post doc, then the Cloudinary photo so the raw
+            // link dies with the post like story/video/reel delete.
+            for (sub in listOf("comments", "shares")) {
+                while (true) {
+                    val page = postRef.collection(sub).limit(200).get().await()
+                    if (page.isEmpty) break
+                    val batch = db.batch()
+                    page.documents.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                    if (page.size() < 200) break
+                }
+            }
+            postRef.delete().await()
+            val imageId = Regex("/tj_chatt/images/${Regex.escape(uid)}/([A-Za-z0-9_-]+)")
+                .find(photoUrl)?.groupValues?.getOrNull(1)
+            if (!imageId.isNullOrBlank()) {
+                runCatching {
+                    withRefreshedTokenOn401 { token ->
+                        cloudinaryClient.deleteImageAsset(token, imageId)
+                    }
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1626,13 +1680,16 @@ class SocialRepository(
     }
 
     private fun cleanupOwnExpiredStories(uid: String, stories: List<Story>, nowMs: Long) {
+        // Only the 20 actually attempted are marked; the rest retry
+        // on the next snapshot instead of being stranded all session.
         val ownExpired = stories.filter {
             it.authorId == uid && StoryExpiry.isExpired(it, nowMs) &&
-                expiredStoryCleanupAttempted.add(it.id)
-        }
+                it.id !in expiredStoryCleanupAttempted
+        }.take(20)
         if (ownExpired.isEmpty()) return
+        ownExpired.forEach { expiredStoryCleanupAttempted.add(it.id) }
         backgroundScope.launch {
-            ownExpired.take(20).forEach { story ->
+            ownExpired.forEach { story ->
                 try {
                     // deleteStory also removes Cloudinary video assets.
                     deleteStory(story)
