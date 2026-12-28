@@ -2215,7 +2215,6 @@ service cloud.firestore {
                              incoming().participantUids[0] == request.auth.uid &&
                              conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid))) &&
                        request.auth.uid in incoming().participantUids &&
-                       incoming().keys().hasAll(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'typingUids', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
                        // S4: creator cannot pull in someone who blocked the
                        // creator, nor someone the creator blocked (index
@@ -2226,7 +2225,10 @@ service cloud.firestore {
                        incoming().lastMessageSenderId == request.auth.uid &&
                        (!('lastMessageAt' in incoming()) ||
                         incoming().lastMessageAt == request.time) &&
-                       isValidConversation(incoming());
+                       incoming().title is string && incoming().title.size() <= 80 &&
+                       incoming().lastMessageText is string &&
+                       incoming().lastMessageText.size() <= 500 &&
+                       incoming().updatedAt == request.time;
 
       allow update: if isSignedIn() && isValidId(conversationId) &&
                        request.auth.uid in existing().participantUids &&
