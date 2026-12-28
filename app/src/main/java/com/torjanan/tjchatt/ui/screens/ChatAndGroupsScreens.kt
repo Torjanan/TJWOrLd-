@@ -271,7 +271,7 @@ fun InboxScreen(
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text("Mark all read", color = LocalContentColor.current)
+                            Text(strings.markAllRead, color = LocalContentColor.current)
                         }
                     } else {
                         OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
