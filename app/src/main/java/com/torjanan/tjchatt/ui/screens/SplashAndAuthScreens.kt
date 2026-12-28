@@ -93,6 +93,11 @@ import com.torjanan.tjchatt.ui.components.DreamEntryPlanner
 import com.torjanan.tjchatt.ui.theme.CinzelFontFamily
 import com.torjanan.tjchatt.ui.theme.OutfitFontFamily
 import com.torjanan.tjchatt.ui.theme.PlusJakartaFontFamily
+import com.torjanan.tjchatt.ui.theme.Cream
+import com.torjanan.tjchatt.ui.theme.CreamSoft
+import com.torjanan.tjchatt.ui.theme.GoldDeep
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -100,17 +105,12 @@ import kotlin.math.sin
 
 // Creamy dream-entry palette: soft cream wash over the enchanted tree,
 // rose/gold aurora and ornaments, warm dark writing. No dark blue void.
-private val CreamDream = Color(0xFFFFF6E8)
 private val CreamWashTop = Color(0x8CFFF6E8)
 private val CreamWashMid = Color(0x73FFEFDB)
 private val CreamWashBottom = Color(0xD9FFF3E0)
 private val InkWarm = Color(0xFF33231A)
-private val VividCyan = Color(0xFFB83A63) // rose deep (readable on cream)
-private val VividAqua = Color(0xFF9C5A1E) // gold deep
-private val VividPurple = Color(0xFFE35D8C) // rose primary
 private val VividMagenta = Color(0xFFD6336C)
 private val VividGold = Color(0xFFC98A2D)
-private val SoftWhite = Color(0xFFFFFBF2)
 
 private val RopeShadow = Color(0xFF2C1909)
 private val RopeCore = Color(0xFF8C5B28)
@@ -186,7 +186,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamDream)
+            .background(Cream)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -261,13 +261,13 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                 fontFamily = PlusJakartaFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 12.sp,
-                color = VividCyan.copy(alpha = 0.92f),
+                color = RoseDeep.copy(alpha = 0.92f),
                 letterSpacing = 2.4.sp
             )
             Spacer(modifier = Modifier.height(30.dp))
             CircularProgressIndicator(
                 color = VividGold,
-                trackColor = VividCyan.copy(alpha = 0.18f),
+                trackColor = RoseDeep.copy(alpha = 0.18f),
                 strokeWidth = 2.6.dp,
                 modifier = Modifier.size(28.dp)
             )
@@ -323,7 +323,7 @@ fun AuthScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(CreamDream)
+            .background(Cream)
     ) {
         // 1. Enchanted tree softened under the creamy wash (dream entry kept)
         Image(
@@ -458,8 +458,8 @@ fun AuthScreen(
                             branchAnchor = Offset(centerX.toPx() - sceneW.toPx() * 0.42f, effectiveH.toPx() * 0.25f),
                             center = Offset(centerX.toPx() - sceneW.toPx() * 0.42f, effectiveH.toPx() * 0.36f),
                             radius = 7.dp.toPx(),
-                            coreColor = VividCyan,
-                            glowColor = VividAqua,
+                            coreColor = RoseDeep,
+                            glowColor = GoldDeep,
                             shimmerPhase = shimmerPhase + 0.8f
                         )
                         drawLuminousOrbPendant(
@@ -503,7 +503,7 @@ fun AuthScreen(
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp,
-                        color = VividCyan.copy(alpha = 0.92f),
+                        color = RoseDeep.copy(alpha = 0.92f),
                         letterSpacing = 1.8.sp,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -589,7 +589,7 @@ fun AuthScreen(
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
                                     contentDescription = "Sign-in error",
-                                    tint = VividCyan,
+                                    tint = RoseDeep,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -613,8 +613,8 @@ fun AuthScreen(
                         brush = Brush.horizontalGradient(
                             listOf(
                                 VividGold.copy(alpha = 0.55f),
-                                VividCyan.copy(alpha = 0.45f),
-                                VividPurple.copy(alpha = 0.40f)
+                                RoseDeep.copy(alpha = 0.45f),
+                                RosePrimary.copy(alpha = 0.40f)
                             )
                         )
                     ),
@@ -630,7 +630,7 @@ fun AuthScreen(
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = null,
-                            tint = VividAqua,
+                            tint = GoldDeep,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(7.dp))
@@ -675,8 +675,8 @@ private fun IlluminatedPersonalMedallion(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        VividCyan.copy(alpha = 0.55f),
-                        VividPurple.copy(alpha = 0.34f),
+                        RoseDeep.copy(alpha = 0.55f),
+                        RosePrimary.copy(alpha = 0.34f),
                         VividGold.copy(alpha = 0.16f),
                         Color.Transparent
                     ),
@@ -698,12 +698,12 @@ private fun IlluminatedPersonalMedallion(
             drawCircle(
                 brush = Brush.sweepGradient(
                     colors = listOf(
-                        SoftWhite.copy(alpha = 0.92f),
-                        VividCyan,
-                        VividPurple,
+                        CreamSoft.copy(alpha = 0.92f),
+                        RoseDeep,
+                        RosePrimary,
                         VividGold,
-                        VividAqua,
-                        SoftWhite.copy(alpha = 0.92f)
+                        GoldDeep,
+                        CreamSoft.copy(alpha = 0.92f)
                     ),
                     center = center
                 ),
@@ -740,7 +740,7 @@ private fun IlluminatedPersonalMedallion(
                 modifier = Modifier
                     .size(size * 0.80f)
                     .clip(CircleShape)
-                    .border(1.2.dp, SoftWhite.copy(alpha = 0.85f), CircleShape)
+                    .border(1.2.dp, CreamSoft.copy(alpha = 0.85f), CircleShape)
             )
         }
 
@@ -748,7 +748,7 @@ private fun IlluminatedPersonalMedallion(
         Canvas(modifier = Modifier.size(size * 0.80f)) {
             drawArc(
                 brush = Brush.verticalGradient(
-                    colors = listOf(SoftWhite.copy(alpha = 0.55f), Color.Transparent)
+                    colors = listOf(CreamSoft.copy(alpha = 0.55f), Color.Transparent)
                 ),
                 startAngle = 200f,
                 sweepAngle = 110f,
@@ -781,8 +781,8 @@ private fun HangingWorldTypography(
                 brush = Brush.verticalGradient(
                     colors = listOf(
                         InkWarm,
-                        VividCyan,
-                        VividAqua
+                        RoseDeep,
+                        GoldDeep
                     )
                 ),
             ),
@@ -804,7 +804,7 @@ private fun EnchantedPrismUnderline(modifier: Modifier = Modifier) {
         drawPath(
             path = vine,
             brush = Brush.horizontalGradient(
-                listOf(Color.Transparent, VividCyan, VividGold, VividMagenta, Color.Transparent)
+                listOf(Color.Transparent, RoseDeep, VividGold, VividMagenta, Color.Transparent)
             ),
             style = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round)
         )
@@ -850,10 +850,10 @@ private fun SpatialGlassGoogleSignInPill(
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            VividCyan.copy(alpha = 0.12f),
-                            VividPurple.copy(alpha = 0.30f),
+                            RoseDeep.copy(alpha = 0.12f),
+                            RosePrimary.copy(alpha = 0.30f),
                             VividMagenta.copy(alpha = 0.24f),
-                            VividAqua.copy(alpha = 0.24f)
+                            GoldDeep.copy(alpha = 0.24f)
                         )
                     )
                 )
@@ -865,7 +865,7 @@ private fun SpatialGlassGoogleSignInPill(
                 .fillMaxWidth()
                 .height(58.dp)
                 .minimumInteractiveComponentSize()
-                .shadow(18.dp, RoundedCornerShape(50), ambientColor = VividCyan, spotColor = VividPurple)
+                .shadow(18.dp, RoundedCornerShape(50), ambientColor = RoseDeep, spotColor = RosePrimary)
                 .clip(RoundedCornerShape(50))
                 .background(
                     Brush.verticalGradient(
@@ -880,8 +880,8 @@ private fun SpatialGlassGoogleSignInPill(
                     brush = Brush.linearGradient(
                         colors = listOf(
                             VividGold.copy(alpha = 0.72f),
-                            VividCyan.copy(alpha = 0.88f),
-                            VividPurple.copy(alpha = 0.85f),
+                            RoseDeep.copy(alpha = 0.88f),
+                            RosePrimary.copy(alpha = 0.85f),
                             VividGold.copy(alpha = 0.78f)
                         )
                     ),
@@ -890,7 +890,7 @@ private fun SpatialGlassGoogleSignInPill(
                 .clickable(
                     enabled = !isLoading,
                     interactionSource = interactionSource,
-                    indication = ripple(color = VividCyan),
+                    indication = ripple(color = RoseDeep),
                     role = Role.Button,
                     onClick = onClick
                 )
@@ -1159,7 +1159,7 @@ private fun DrawScope.drawTitleEyeletRing(
 ) {
     drawCircle(color = RopeShadow, radius = radius * 1.25f, center = center)
     drawCircle(color = VividGold, radius = radius, center = center, style = Stroke(width = 2.0f))
-    drawCircle(color = SoftWhite.copy(alpha = 0.78f), radius = radius * 0.50f, center = center)
+    drawCircle(color = CreamSoft.copy(alpha = 0.78f), radius = radius * 0.50f, center = center)
 }
 
 private fun DrawScope.drawLuminousOrbPendant(
@@ -1189,7 +1189,7 @@ private fun DrawScope.drawLuminousOrbPendant(
     )
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(SoftWhite, glowColor, coreColor),
+            colors = listOf(CreamSoft, glowColor, coreColor),
             center = orbCenter - Offset(radius * 0.28f, radius * 0.28f),
             radius = radius * 1.1f
         ),
@@ -1197,7 +1197,7 @@ private fun DrawScope.drawLuminousOrbPendant(
         center = orbCenter
     )
     drawCircle(
-        color = SoftWhite.copy(alpha = 0.7f),
+        color = CreamSoft.copy(alpha = 0.7f),
         radius = radius,
         center = orbCenter,
         style = Stroke(width = 1.2f, join = StrokeJoin.Round)
@@ -1208,12 +1208,12 @@ private fun DrawScope.drawAmbientFireflies(shimmerPhase: Float) {
     val w = size.width
     val h = size.height
     val motes = listOf(
-        Triple(0.14f, 0.44f, VividCyan),
+        Triple(0.14f, 0.44f, RoseDeep),
         Triple(0.84f, 0.42f, VividGold),
-        Triple(0.24f, 0.70f, VividAqua),
+        Triple(0.24f, 0.70f, GoldDeep),
         Triple(0.75f, 0.68f, VividMagenta),
         Triple(0.46f, 0.20f, VividGold),
-        Triple(0.62f, 0.84f, VividCyan)
+        Triple(0.62f, 0.84f, RoseDeep)
     )
     motes.forEachIndexed { idx, (fx, fy, color) ->
         val driftX = sin(shimmerPhase + idx * 1.4f).toFloat() * (w * 0.018f)
@@ -1257,16 +1257,16 @@ private fun DrawScope.drawDreamShootingStar(phase: Float) {
         strokeWidth = 2.2f,
         cap = StrokeCap.Round
     )
-    drawCircle(VividCyan.copy(alpha = alpha), radius = 2.6f, center = Offset(startX, startY))
+    drawCircle(RoseDeep.copy(alpha = alpha), radius = 2.6f, center = Offset(startX, startY))
 }
 
 /** Aurora colours per palette; every family stays in the TJ violet/pink identity. */
 private fun dreamPaletteColors(palette: DreamEntryPlanner.AuroraPalette): List<Color> =
     when (palette) {
-        DreamEntryPlanner.AuroraPalette.VIOLET_PINK -> listOf(VividPurple, VividMagenta, VividGold)
-        DreamEntryPlanner.AuroraPalette.INDIGO_MAGENTA -> listOf(VividGold, VividPurple, VividMagenta)
-        DreamEntryPlanner.AuroraPalette.PURPLE_GOLD -> listOf(VividPurple, VividGold, VividMagenta)
-        DreamEntryPlanner.AuroraPalette.VIOLET_CYAN -> listOf(VividMagenta, VividGold, VividPurple)
+        DreamEntryPlanner.AuroraPalette.VIOLET_PINK -> listOf(RosePrimary, VividMagenta, VividGold)
+        DreamEntryPlanner.AuroraPalette.INDIGO_MAGENTA -> listOf(VividGold, RosePrimary, VividMagenta)
+        DreamEntryPlanner.AuroraPalette.PURPLE_GOLD -> listOf(RosePrimary, VividGold, VividMagenta)
+        DreamEntryPlanner.AuroraPalette.VIOLET_CYAN -> listOf(VividMagenta, VividGold, RosePrimary)
     }
 
 /** Soft tilted aurora bands drifting at the variant speed. */
@@ -1355,5 +1355,5 @@ private fun DrawScope.drawVariantShootingStar(
         strokeWidth = 2.2f,
         cap = StrokeCap.Round
     )
-    drawCircle(VividCyan.copy(alpha = alpha), radius = 2.6f, center = Offset(headX, headY))
+    drawCircle(RoseDeep.copy(alpha = alpha), radius = 2.6f, center = Offset(headX, headY))
 }

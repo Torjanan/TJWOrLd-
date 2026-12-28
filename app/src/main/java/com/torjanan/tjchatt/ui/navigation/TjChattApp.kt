@@ -207,6 +207,9 @@ import com.torjanan.tjchatt.ui.theme.SunsetOrange
 import com.torjanan.tjchatt.ui.theme.TJChattTheme
 import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.isDark
+import com.torjanan.tjchatt.ui.theme.Cream
+import com.torjanan.tjchatt.ui.theme.DarkBackground
+import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.viewmodel.AiAssistantViewModel
 import com.torjanan.tjchatt.ui.viewmodel.LiveViewModel
 import com.torjanan.tjchatt.ui.viewmodel.MainViewModel
@@ -1105,7 +1108,7 @@ private fun AuthenticatedTjShell(
             val shellDark = accountPrefs.darkMode
             SideEffect {
                 val window = (shellView.context as? Activity)?.window ?: return@SideEffect
-                val barColor = if (shellDark) Color(0xFF211417) else Color(0xFFFFF6E8)
+                val barColor = if (shellDark) DarkBackground else Cream
                 window.statusBarColor = barColor.toArgb()
                 window.navigationBarColor = barColor.toArgb()
                 val controller = WindowCompat.getInsetsController(window, shellView)
@@ -1289,7 +1292,7 @@ private fun AuthenticatedTjShell(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-                                color = if (isDarkTheme) Color(0xE62E1D24) else Color(0xF2FFFBF2),
+                                color = if (isDarkTheme) UniverseGlassDark else Color(0xF2FFFBF2),
                                 border = BorderStroke(
                                     width = 0.95.dp,
                                     brush = Brush.verticalGradient(

@@ -51,6 +51,9 @@ import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.isDark
+import com.torjanan.tjchatt.ui.theme.CreamDeep
+import com.torjanan.tjchatt.ui.theme.CreamSoft
+import com.torjanan.tjchatt.ui.theme.UniverseNebula
 
 /**
  * Legacy base64 bitmap for display/fullscreen-click, decoded off the main
@@ -164,8 +167,8 @@ fun rememberShimmerBrush(): Brush {
         label = "tj_shimmer_offset"
     )
     // Creamy shimmer (warm plum-brown in dark), never blue-grey.
-    val base = if (isDark) Color(0xFF33202A) else Color(0xFFF3E3C8)
-    val highlight = if (isDark) Color(0xFF45303A) else Color(0xFFFFFBF2)
+    val base = if (isDark) UniverseNebula else CreamDeep
+    val highlight = if (isDark) Color(0xFF45303A) else CreamSoft
     return Brush.linearGradient(
         colors = listOf(base, highlight, base),
         start = Offset(translate - 280f, 0f),

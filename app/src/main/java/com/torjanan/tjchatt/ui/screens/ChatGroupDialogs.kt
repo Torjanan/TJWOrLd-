@@ -1,0 +1,431 @@
+package com.torjanan.tjchatt.ui.screens
+
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+import android.Manifest
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.automirrored.filled.Reply
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.GroupAdd
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsNone
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.torjanan.tjchatt.core.AudioNotePlayer
+import com.torjanan.tjchatt.core.AudioNoteRecorder
+import com.torjanan.tjchatt.core.RecordedAudioNote
+import com.torjanan.tjchatt.core.ChatVideoPayload
+import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.core.TjDownloadKind
+import com.torjanan.tjchatt.core.UiState
+import com.torjanan.tjchatt.core.VideoMediaMetadata
+import com.torjanan.tjchatt.core.VideoUploadState
+import com.torjanan.tjchatt.core.VideoUtils
+import com.torjanan.tjchatt.data.model.AppNotification
+import com.torjanan.tjchatt.data.model.ChatMessage
+import com.torjanan.tjchatt.data.model.ChatReactionLogic
+import com.torjanan.tjchatt.data.model.Conversation
+import com.torjanan.tjchatt.data.model.PublicProfile
+import com.torjanan.tjchatt.data.model.SharedContentPreview
+import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
+import com.torjanan.tjchatt.ui.components.EmptyStateCard
+import com.torjanan.tjchatt.ui.components.TjPremiumSkeletonRows
+import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
+import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
+import com.torjanan.tjchatt.ui.components.TjDownloadPill
+import com.torjanan.tjchatt.ui.components.TjDownloadRequest
+import com.torjanan.tjchatt.ui.components.TjUploadProgressCard
+import com.torjanan.tjchatt.ui.components.chatMessageDownloadRequest
+import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
+import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
+import com.torjanan.tjchatt.ui.components.OnlineSyncPill
+import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
+import com.torjanan.tjchatt.ui.components.UserAvatar
+import com.torjanan.tjchatt.ui.components.formatRelativeTime
+import com.torjanan.tjchatt.ui.theme.AquaTeal
+import com.torjanan.tjchatt.ui.theme.CallDeclineRed
+import com.torjanan.tjchatt.ui.theme.CoralWarm
+import com.torjanan.tjchatt.ui.theme.ElectricBlue
+import com.torjanan.tjchatt.ui.theme.ElectricBlueDeep
+import com.torjanan.tjchatt.ui.theme.EmeraldDark
+import com.torjanan.tjchatt.ui.theme.EmeraldDeep
+import com.torjanan.tjchatt.ui.theme.EmeraldNeon
+import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
+import com.torjanan.tjchatt.ui.theme.EmeraldTeal
+import com.torjanan.tjchatt.ui.theme.InfoBlue
+import com.torjanan.tjchatt.ui.theme.NeonCyan
+import com.torjanan.tjchatt.ui.theme.RoseSoft
+import com.torjanan.tjchatt.ui.theme.SkyCyan
+import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
+import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
+import com.torjanan.tjchatt.ui.theme.SunsetOrange
+import com.torjanan.tjchatt.ui.theme.TjUniverseSection
+import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
+import com.torjanan.tjchatt.ui.theme.YellowHeartGold
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjGlassIconButton
+import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjPhotoImage
+import com.torjanan.tjchatt.ui.components.rememberBase64Bitmap
+import com.torjanan.tjchatt.ui.components.tjUploadPhoto
+import com.torjanan.tjchatt.data.repository.PushNotifyClient
+import com.torjanan.tjchatt.data.repository.TjPush
+
+@Composable
+internal fun CreateGroupDialog(
+    otherUsers: List<PublicProfile>,
+    onDismiss: () -> Unit,
+    onCreate: (String, List<String>) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    var title by rememberSaveable { mutableStateOf("") }
+    val selectedUids = remember { mutableStateListOf<String>() }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text(strings.createGroup, style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Group Name (e.g. Friends Group)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text("Select Members (zyada se zyada 5, aap samait total 6)", style = MaterialTheme.typography.labelLarge)
+                if (otherUsers.isEmpty()) {
+                    Text(
+                        text = "You can create a group now and add members later when friends join.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.height(180.dp)) {
+                        itemsIndexed(otherUsers, key = { _, user -> "${user.userId.ifBlank { "user" }}" }) { _, user ->
+                            val checked = user.userId in selectedUids
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (checked) selectedUids.remove(user.userId)
+                                        else if (selectedUids.size < 5) selectedUids.add(user.userId)
+                                    }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    enabled = checked || selectedUids.size < 5,
+                                    onCheckedChange = { isChecked ->
+                                        if (isChecked) {
+                                            if (selectedUids.size < 5) selectedUids.add(user.userId)
+                                        } else selectedUids.remove(user.userId)
+                                    }
+                                )
+                                Text(user.displayName, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.cancel) }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    TjGlassButton(tone = TjGlassTone.PRIMARY,
+                        onClick = { onCreate(title, selectedUids.toList()) },
+                        enabled = title.isNotBlank()
+                    ) {
+                        Text(strings.createGroup)
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+internal fun GroupInfoDialog(
+    conversation: Conversation,
+    currentUserId: String,
+    allProfiles: List<PublicProfile>,
+    onAuthorClick: (String) -> Unit = {},
+    onDismiss: () -> Unit,
+    onAddMembers: (List<String>) -> Unit,
+    onLeaveGroup: () -> Unit = {}
+) {
+    val strings = LocalAppStrings.current
+    var showLeaveConfirm by remember { mutableStateOf(false) }
+    val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
+    val candidates = remember(allProfiles, conversation.participantUids) {
+        allProfiles.filter { it.userId != currentUserId && it.userId !in conversation.participantUids }
+    }
+    val selectedNew = remember { mutableStateListOf<String>() }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text(conversation.title.ifBlank { "Group Chat" }, style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    "Members (${conversation.participantUids.size}) — tap a name to see profile",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = EmeraldPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyColumn(modifier = Modifier.height(140.dp)) {
+                    itemsIndexed(conversation.participantUids.distinct(), key = { _, uid -> "${uid.ifBlank { "uid" }}" }) { _, uid ->
+                        val p = profileById[uid]
+                        val name = when {
+                            uid == currentUserId -> "You"
+                            p != null -> p.displayName
+                            else -> uid
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onDismiss()
+                                    onAuthorClick(uid)
+                                }
+                                .padding(vertical = 3.dp)
+                                .testTag("group_member_profile")
+                        ) {
+                            UserAvatar(
+                                displayName = name,
+                                avatarUrl = p?.avatarUrl.orEmpty(),
+                                avatarBase64 = p?.avatarBase64.orEmpty(),
+                                size = TjPremiumTokens.AvatarSm
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+                }
+                if (candidates.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        "Add Members (group full: ${conversation.participantUids.size}/6)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    LazyColumn(modifier = Modifier.height(140.dp)) {
+                        itemsIndexed(candidates, key = { _, user -> "${user.userId.ifBlank { "cand" }}" }) { _, user ->
+                            val checked = user.userId in selectedNew
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        if (checked) selectedNew.remove(user.userId)
+                                        else if (conversation.participantUids.size + selectedNew.size < 6) {
+                                            selectedNew.add(user.userId)
+                                        }
+                                    }
+                                    .padding(vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    enabled = checked ||
+                                        conversation.participantUids.size + selectedNew.size < 6,
+                                    onCheckedChange = { c ->
+                                        if (c) {
+                                            if (conversation.participantUids.size + selectedNew.size < 6) {
+                                                selectedNew.add(user.userId)
+                                            }
+                                        } else selectedNew.remove(user.userId)
+                                    }
+                                )
+                                Text(user.displayName, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    onClick = { showLeaveConfirm = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("leave_group_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                        contentDescription = null,
+                        tint = CallDeclineRed,
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Leave group", color = CallDeclineRed)
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.close) }
+                    if (selectedNew.isNotEmpty()) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
+                            onClick = { onAddMembers(selectedNew.toList()) }
+                        ) {
+                            Text("Add (${selectedNew.size})")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showLeaveConfirm) {
+        AlertDialog(
+            onDismissRequest = { showLeaveConfirm = false },
+            title = { Text("Leave this group?") },
+            text = {
+                Text(
+                    "Group chhorne ke baad naye messages nahi milenge. " +
+                        "Dobara join karne ke liye kisi member ko add karna hoga."
+                )
+            },
+            confirmButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    compact = true,
+                    onClick = {
+                        showLeaveConfirm = false
+                        onLeaveGroup()
+                    }
+                ) { Text("Leave group", color = CallDeclineRed) }
+            },
+            dismissButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.NEUTRAL,
+                    compact = true,
+                    onClick = { showLeaveConfirm = false }
+                ) { Text(strings.cancel) }
+            }
+        )
+    }
+}
+

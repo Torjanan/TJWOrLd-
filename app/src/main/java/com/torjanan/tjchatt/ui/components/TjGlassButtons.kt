@@ -49,6 +49,7 @@ import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
+import com.torjanan.tjchatt.ui.theme.CoralWarm
 
 /** Colour meaning for the shared transparent-glass button family. */
 enum class TjGlassTone { PRIMARY, SUCCESS, DANGER, GOLD, NEUTRAL }
@@ -59,7 +60,7 @@ internal fun TjGlassTone.gradient(): List<Color> = when (this) {
     // keeping onSurface writing above 5:1 in both light and dark modes.
     TjGlassTone.PRIMARY -> listOf(RoseSoft, RosePrimary, GoldSoft)
     TjGlassTone.SUCCESS -> listOf(Color(0xFF7FCB9B), Color(0xFF2E9E6B))
-    TjGlassTone.DANGER -> listOf(Color(0xFFFB7185), LiveCrimson)
+    TjGlassTone.DANGER -> listOf(CoralWarm, LiveCrimson)
     TjGlassTone.GOLD -> listOf(Color(0xFFFDE68A), YellowHeartGold)
     TjGlassTone.NEUTRAL -> listOf(GoldWarm, DustyRose)
 }

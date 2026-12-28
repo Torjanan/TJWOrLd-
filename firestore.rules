@@ -2459,7 +2459,7 @@ service cloud.firestore {
                          ((request.auth.uid in existing().get('seenBy', []) &&
                            incoming().seenBy.size() == existing().get('seenBy', []).size()) ||
                           (!(request.auth.uid in existing().get('seenBy', [])) &&
-                           incoming().seenBy.size() == existing().get('seenBy', []).size() + 1)));
+                           incoming().seenBy.size() == existing().get('seenBy', []).size() + 1))));
 
         allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && existing().senderId == request.auth.uid;
       }
