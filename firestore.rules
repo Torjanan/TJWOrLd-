@@ -583,10 +583,20 @@ service cloud.firestore {
       return uids.size() <= index || privateContactOk(uids[index]);
     }
 
-    function conversationCreatePrivateOk(uids) {
-      return privateContactOkAt(uids, 0) && privateContactOkAt(uids, 1) &&
-             privateContactOkAt(uids, 2) && privateContactOkAt(uids, 3) &&
-             privateContactOkAt(uids, 4) && privateContactOkAt(uids, 5);
+    // One combined per-slot check (block + private) keeps conversation
+    // create under Firestore's 1000-expression limit at 6 members.
+    function contactOkAt(uids, index) {
+      return uids.size() <= index ||
+             (notBlockedBy(uids[index], request.auth.uid) &&
+              privateContactOk(uids[index]));
+    }
+
+    function conversationCreateContactOk(uids) {
+      return !blockedUserIdsOf(request.auth.uid)
+               .hasAny(uids.removeAll([request.auth.uid])) &&
+             contactOkAt(uids, 0) && contactOkAt(uids, 1) &&
+             contactOkAt(uids, 2) && contactOkAt(uids, 3) &&
+             contactOkAt(uids, 4) && contactOkAt(uids, 5);
     }
 
     function addedMemberPrivateOkAt(uids, existingUids, fromEnd) {
@@ -2192,7 +2202,6 @@ service cloud.firestore {
                        // Group size capped at the block-checked slots so
                        // no participant can hide past the checks.
                        (incoming().groupChat != true || incoming().participantUids.size() <= 6) &&
-                       noDuplicateUids(incoming().participantUids) &&
                        // DM id is bound to the sorted participant pair;
                        // nobody can squat another pair's dm_ id, and a
                        // group may not use the dm_ prefix.
@@ -2211,8 +2220,7 @@ service cloud.firestore {
                        // S4: creator cannot pull in someone who blocked the
                        // creator, nor someone the creator blocked (index
                        // limits in conversationCreateBlockOk).
-                       conversationCreateBlockOk(incoming().participantUids) &&
-                       conversationCreatePrivateOk(incoming().participantUids) &&
+                       conversationCreateContactOk(incoming().participantUids) &&
                        // lastMessage* can only ever name the writer, at
                        // write time (no forged sender / backdated bump).
                        incoming().lastMessageSenderId == request.auth.uid &&
