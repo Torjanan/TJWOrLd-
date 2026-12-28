@@ -64,7 +64,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -329,7 +328,7 @@ fun AuthScreen(
             painter = painterResource(id = R.drawable.img_enchanted_tree_bg),
             contentDescription = "Enchanted Digital Universe Tree",
             contentScale = ContentScale.Crop,
-            alpha = 0.26f,
+            alpha = 1f,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -339,10 +338,9 @@ fun AuthScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color(0xE6FFF6E8),
-                        0.30f to Color(0xF2FFF6E8),
-                        0.62f to Color(0xF7FFF3E0),
-                        1.0f to Color(0xFAFFF3E0)
+                        0.0f to Color(0x14FFF6E8),
+                        0.45f to Color(0x0AFFF6E8),
+                        1.0f to Color(0x26FFF3E0)
                     )
                 )
         )
@@ -519,7 +517,11 @@ fun AuthScreen(
                         .padding(top = effectiveH * 0.16f)
                         .widthIn(max = 356.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
+                        .padding(horizontal = 20.dp)
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(Color(0xF7FFFBF2))
+                        .border(1.dp, VividGold.copy(alpha = 0.55f), RoundedCornerShape(28.dp))
+                        .padding(horizontal = 20.dp, vertical = 22.dp)
                 ) {
                     Text(
                         text = "Enter the Living Universe",
