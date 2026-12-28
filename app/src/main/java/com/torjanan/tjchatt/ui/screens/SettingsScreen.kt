@@ -647,7 +647,7 @@ fun SettingsScreen(
                                     cm?.setPrimaryClip(
                                         android.content.ClipData.newPlainText("TJ CHATT Crash Log", lastCrashReport)
                                     )
-                                    android.widget.Toast.makeText(context, "Crash log copied", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, strings.copied, android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (_: Throwable) {
                                 }
                             }
@@ -666,7 +666,7 @@ fun SettingsScreen(
                                     cm?.setPrimaryClip(
                                         android.content.ClipData.newPlainText("App Check Debug Token", diag?.debugTokenUuid)
                                     )
-                                    android.widget.Toast.makeText(context, "Debug token copied", android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(context, strings.copied, android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (_: Throwable) {
                                 }
                             }

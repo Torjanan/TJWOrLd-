@@ -886,7 +886,7 @@ internal fun AiErrorBanner(
                                 cm?.setPrimaryClip(
                                     ClipData.newPlainText("App Check Debug Token", debugTokenUuid)
                                 )
-                                Toast.makeText(context, "Debug token copied", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, strings.copied, Toast.LENGTH_SHORT).show()
                             }
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
