@@ -69,6 +69,8 @@ import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
+import com.torjanan.tjchatt.ui.components.TjPremiumBadge
+import com.torjanan.tjchatt.ui.components.TjPremiumBadgeKind
 import com.torjanan.tjchatt.ui.components.ShimmerFeedSkeletonList
 import com.torjanan.tjchatt.ui.components.UniverseGlassCard
 import com.torjanan.tjchatt.ui.components.UserAvatar
@@ -350,41 +352,9 @@ fun PulsingLiveBadge(
     label: String = "LIVE",
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "live_dot")
-    val alpha by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(750),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dot_alpha"
-    )
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = LiveCrimson,
-        modifier = modifier
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = alpha))
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-                letterSpacing = 0.6.sp
-            )
-        }
-    }
+    // One badge implementation app-wide (TjPremiumBadge); this wrapper
+    // keeps existing LIVE call sites unchanged.
+    TjPremiumBadge(label = label, kind = TjPremiumBadgeKind.LIVE, modifier = modifier)
 }
 
 @Composable

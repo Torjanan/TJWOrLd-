@@ -174,23 +174,9 @@ fun TjPremiumSkeletonRows(
     rows: Int = 4,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "tjShimmer")
-    val shift by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(TjPremiumTokens.ShimmerMs, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "tjShimmerShift"
-    )
-    val base = MaterialTheme.colorScheme.surfaceVariant
-    val highlight = RoseSoft.copy(alpha = 0.45f)
-    val brush = Brush.horizontalGradient(
-        colors = listOf(base, highlight, base),
-        startX = -320f + shift * 640f,
-        endX = shift * 640f
-    )
+    // One shimmer implementation for the whole app (TjGlassEffects):
+    // skeleton rows reuse it instead of a second copy drifting apart.
+    val brush = rememberShimmerBrush()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -200,27 +186,18 @@ fun TjPremiumSkeletonRows(
     ) {
         repeat(rows.coerceIn(1, 8)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(brush)
-                )
+                ShimmerBox(brush = brush, modifier = Modifier.size(48.dp), shape = CircleShape)
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.62f)
-                            .height(14.dp)
-                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                            .background(brush)
+                    ShimmerBox(
+                        brush = brush,
+                        modifier = Modifier.fillMaxWidth(0.62f).height(14.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
                     )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.88f)
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                            .background(brush)
+                    ShimmerBox(
+                        brush = brush,
+                        modifier = Modifier.fillMaxWidth(0.88f).height(12.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
                     )
                 }
             }
