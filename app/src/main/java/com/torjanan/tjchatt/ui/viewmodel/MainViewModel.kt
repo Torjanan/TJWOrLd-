@@ -28,6 +28,7 @@ import com.torjanan.tjchatt.data.model.PrivateAccount
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.ReelComment
 import com.torjanan.tjchatt.data.model.ReelItem
+import com.torjanan.tjchatt.data.model.SharedContentPreview
 import com.torjanan.tjchatt.data.model.Story
 import com.torjanan.tjchatt.data.model.StoryExpiry
 import com.torjanan.tjchatt.data.model.VideoComment
@@ -99,6 +100,59 @@ class MainViewModel(
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    private val _sharedPreviews =
+        MutableStateFlow<Map<String, SharedContentPreview>>(emptyMap())
+    val sharedPreviews: StateFlow<Map<String, SharedContentPreview>> =
+        _sharedPreviews.asStateFlow()
+    private val sharedPreviewLoading = mutableSetOf<String>()
+
+    /** Fetch shared post/video/reel live (rules enforce privacy); locked
+     *  card when deleted, made private, or don't-share turned on. */
+    fun loadSharedPreview(type: String, id: String) {
+        val key = "$type:$id"
+        if (id.isBlank() || key in _sharedPreviews.value || !sharedPreviewLoading.add(key)) return
+        viewModelScope.launch {
+            val locked = SharedContentPreview(
+                title = "🔒 Content unavailable",
+                subtitle = "Private, deleted, or sharing turned off",
+                locked = true
+            )
+            val preview = try {
+                when (type) {
+                    "post" -> socialRepository.getPostById(id).getOrNull()?.let { post ->
+                        if (!post.allowShare && post.authorId != currentUserId) locked
+                        else SharedContentPreview(
+                            title = "Shared post by ${post.authorName}",
+                            subtitle = post.content.ifBlank { "📷 Photo" },
+                            imageUrl = post.photoUrl
+                        )
+                    }
+                    "video" -> videoFeedRepository.getVideoById(id).getOrNull()?.let { v ->
+                        if (!v.allowShare && v.authorId != currentUserId) locked
+                        else SharedContentPreview(
+                            title = "🎬 Shared video by ${v.authorName}",
+                            subtitle = v.caption,
+                            imageUrl = v.thumbnailUrl
+                        )
+                    }
+                    "reel" -> reelsRepository.getReelById(id).getOrNull()?.let { r ->
+                        if (!r.allowShare && r.authorId != currentUserId) locked
+                        else SharedContentPreview(
+                            title = "🎥 Shared Reel by ${r.authorName}",
+                            subtitle = r.caption,
+                            imageUrl = r.thumbnailUrl
+                        )
+                    }
+                    else -> null
+                } ?: locked
+            } catch (_: Exception) {
+                locked
+            }
+            sharedPreviewLoading.remove(key)
+            _sharedPreviews.value = _sharedPreviews.value + (key to preview)
+        }
+    }
 
     // Voice notes uploading right now (conversationId -> durations), so
     // chat shows a "sending" bubble immediately instead of nothing
@@ -1001,7 +1055,6 @@ class MainViewModel(
                 if (video.description.isNotBlank()) {
                     append("\n${video.description.take(120)}")
                 }
-                append("\n${video.videoUrl}")
             }.take(1800)
             val result = chatAndCallRepository.sendMessage(
                 conversation = conversation,
@@ -1203,7 +1256,6 @@ class MainViewModel(
             val summary = buildString {
                 append("🎥 Shared Reel by ${reel.authorName}: ${reel.caption}")
                 append("\n🎵 $musicLabel")
-                append("\n${reel.videoUrl}")
             }.take(1800)
             val result = chatAndCallRepository.sendMessage(
                 conversation = conversation,
@@ -1800,9 +1852,63 @@ class MainViewModel(
      * existing URL, or re-upload legacy base64 bytes to Cloudinary once so
      * the new message never copies base64. Null + status message on failure.
      */
-    private suspend fun resolveSharedPhotoUrl(photoUrl: String, photoBase64: String): String? =
+    /** Bounded download of a Cloudinary photo for forward re-upload. */
+    private suspend fun downloadPhotoBytes(url: String): ByteArray? =
+        withContext(Dispatchers.IO) {
+            try {
+                if (!url.startsWith("https://res.cloudinary.com/")) return@withContext null
+                val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                    connectTimeout = 10000
+                    readTimeout = 20000
+                    instanceFollowRedirects = false
+                }
+                if (conn.responseCode !in 200..299) return@withContext null
+                conn.inputStream.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(16384)
+                    var total = 0
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > 8 * 1024 * 1024) return@withContext null
+                        out.write(buf, 0, n)
+                    }
+                    out.toByteArray().takeIf { it.isNotEmpty() }
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+    private suspend fun resolveSharedPhotoUrl(
+        photoUrl: String,
+        photoBase64: String,
+        originalSenderId: String = currentUserId
+    ): String? =
         when (ImageUtils.legacyMediaAction(photoUrl, photoBase64)) {
-            LegacyMediaAction.USE_URL -> photoUrl.trim()
+            LegacyMediaAction.USE_URL -> {
+                // Message rules only accept photoUrl in sender's own
+                // Cloudinary folder. Forwarding someone else's photo must
+                // re-upload into my folder, never copy their URL.
+                if (originalSenderId == currentUserId ||
+                    photoUrl.contains("/tj_chatt/images/$currentUserId/")
+                ) {
+                    photoUrl.trim()
+                } else {
+                    val bytes = downloadPhotoBytes(photoUrl.trim())
+                    if (bytes == null) {
+                        _statusMessage.value = "Photo download nahi hui, forward nahi hua. Dobara try karo."
+                        null
+                    } else {
+                        tjUploadPhotoBytes(bytes).getOrElse { err ->
+                            _statusMessage.value = err.localizedMessage
+                                ?: "Photo upload nahi hui, forward nahi hua. Dobara try karo."
+                            null
+                        }
+                    }
+                }
+            }
             LegacyMediaAction.NONE -> null
             LegacyMediaAction.REUPLOAD_BASE64 -> {
                 val bytes = ImageUtils.decodeBase64ToBytes(photoBase64)
@@ -1825,20 +1931,15 @@ class MainViewModel(
             return
         }
         viewModelScope.launch {
+            // No copied photo URL: chat renders a live shared card via
+            // sharedContentType/Id, so privacy/don't-share stays enforced
+            // and another author's folder URL never hits message rules.
             val summary = "Shared post by ${post.authorName}: ${post.content.ifBlank { "📷 Photo" }}".take(400)
-            val sharedPhotoUrl = resolveSharedPhotoUrl(post.photoUrl, post.photoBase64)
-            if (sharedPhotoUrl == null &&
-                ImageUtils.legacyMediaAction(post.photoUrl, post.photoBase64) ==
-                LegacyMediaAction.REUPLOAD_BASE64
-            ) {
-                return@launch
-            }
             val result = chatAndCallRepository.sendMessage(
                 conversation = conversation,
                 senderName = currentProfileOrDefault().displayName,
                 text = summary,
                 messageType = "text",
-                photoUrl = sharedPhotoUrl,
                 sharedContentType = "post",
                 sharedContentId = post.id
             )
@@ -2048,11 +2149,10 @@ class MainViewModel(
             val forwardedPhotoUrl = if (isVoice) {
                 null
             } else {
-                resolveSharedPhotoUrl(message.photoUrl, message.photoBase64)
+                resolveSharedPhotoUrl(message.photoUrl, message.photoBase64, message.senderId)
             }
             if (!isVoice && forwardedPhotoUrl == null &&
-                ImageUtils.legacyMediaAction(message.photoUrl, message.photoBase64) ==
-                LegacyMediaAction.REUPLOAD_BASE64
+                (message.photoUrl.isNotBlank() || message.photoBase64.isNotBlank())
             ) {
                 return@launch
             }

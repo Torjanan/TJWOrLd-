@@ -132,6 +132,7 @@ import com.torjanan.tjchatt.data.model.AppNotification
 import com.torjanan.tjchatt.data.model.ChatMessage
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.PublicProfile
+import com.torjanan.tjchatt.data.model.SharedContentPreview
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
@@ -1048,7 +1049,9 @@ fun ChatDetailScreen(
     isLoadingMoreMessages: Boolean = false,
     loadMoreMessagesFailed: Boolean = false,
     onRetryLoadMoreMessages: () -> Unit = {},
-    onRetryMessages: () -> Unit = {}
+    onRetryMessages: () -> Unit = {},
+    sharedPreviews: Map<String, SharedContentPreview> = emptyMap(),
+    onLoadSharedPreview: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -1526,7 +1529,9 @@ fun ChatDetailScreen(
                                     onVideoClick = { payload -> fullScreenVideoPayload = payload to msg.senderName },
                                     onLongClick = { actionTargetMessage = msg },
                                     onDownloadClick = { request -> downloadMedia(request) },
-                                    onAuthorClick = onAuthorClick
+                                    onAuthorClick = onAuthorClick,
+                                    sharedPreview = sharedPreviews["${msg.sharedContentType}:${msg.sharedContentId}"],
+                                    onLoadSharedPreview = onLoadSharedPreview
                                 )
                             }
                             itemsIndexed(pendingVoiceDurations, key = { i, d -> "pending_voice_${i}_$d" }) { _, duration ->
@@ -2425,8 +2430,15 @@ private fun ChatMessageBubble(
     onVideoClick: (ChatVideoPayload) -> Unit,
     onLongClick: () -> Unit,
     onDownloadClick: (TjDownloadRequest) -> Unit = {},
-    onAuthorClick: (String) -> Unit = {}
+    onAuthorClick: (String) -> Unit = {},
+    sharedPreview: SharedContentPreview? = null,
+    onLoadSharedPreview: (String, String) -> Unit = { _, _ -> }
 ) {
+    LaunchedEffect(message.sharedContentType, message.sharedContentId) {
+        if (message.sharedContentType.isNotBlank() && message.sharedContentId.isNotBlank()) {
+            onLoadSharedPreview(message.sharedContentType, message.sharedContentId)
+        }
+    }
     // Visible download for exactly the media this bubble shows.
     val downloadRequest = remember(message) { chatMessageDownloadRequest(message) }
     val photoBitmap = rememberBase64Bitmap(message.photoUrl, message.photoBase64)
@@ -2523,6 +2535,44 @@ private fun ChatMessageBubble(
                     if (message.text.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                     }
+                }
+                if (message.sharedContentType.isNotBlank() && message.sharedContentId.isNotBlank()) {
+                    val preview = sharedPreview
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isMine) Color.White.copy(alpha = 0.18f)
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth().testTag("shared_content_card")
+                    ) {
+                        Column {
+                            if (preview != null && !preview.locked && preview.imageUrl.isNotBlank()) {
+                                TjPhotoImage(
+                                    photoUrl = preview.imageUrl,
+                                    photoBase64 = "",
+                                    contentDescription = "Shared content",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().height(150.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = preview?.title ?: "Loading shared content…",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface
+                                )
+                                if (!preview?.subtitle.isNullOrBlank()) {
+                                    Text(
+                                        text = preview!!.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isMine) Color.White.copy(alpha = 0.85f)
+                                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
                 }
                 when (message.messageType) {
                     "voice_note" -> {

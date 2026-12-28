@@ -205,6 +205,15 @@ data class PrivateAccount(
 
 @Keep
 @IgnoreExtraProperties
+/** Chat shared-content card preview, fetched live so privacy/don't-share
+ *  changes after sharing lock the card instead of leaking a copied URL. */
+data class SharedContentPreview(
+    val title: String = "",
+    val subtitle: String = "",
+    val imageUrl: String = "",
+    val locked: Boolean = false
+)
+
 data class Post(
     @DocumentId val id: String = "",
     val authorId: String = "",

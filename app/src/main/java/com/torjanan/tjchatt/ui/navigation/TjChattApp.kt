@@ -442,6 +442,7 @@ private fun AuthenticatedTjShell(
     val myProfileState by mainViewModel.myProfileState.collectAsStateWithLifecycle()
     val publicProfilesState by mainViewModel.publicProfilesState.collectAsStateWithLifecycle()
     val postsState by mainViewModel.postsState.collectAsStateWithLifecycle()
+    val sharedPreviews by mainViewModel.sharedPreviews.collectAsStateWithLifecycle()
     val likedPostIdsState by mainViewModel.likedPostIdsState.collectAsStateWithLifecycle()
     val storiesState by mainViewModel.storiesState.collectAsStateWithLifecycle()
     val friendshipsState by mainViewModel.friendshipsState.collectAsStateWithLifecycle()
@@ -2064,6 +2065,8 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.retryLoadMoreMessages()
                                 },
                                 onRetryMessages = { mainViewModel.retryStreams() },
+                                sharedPreviews = sharedPreviews,
+                                onLoadSharedPreview = { type, id -> mainViewModel.loadSharedPreview(type, id) },
                                 onLoadMoreMessages = { mainViewModel.loadMoreMessages() },
                                 currentUserId = currentUserId,
                                 conversation = conversation,
