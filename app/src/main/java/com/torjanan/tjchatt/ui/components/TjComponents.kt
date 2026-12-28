@@ -141,6 +141,7 @@ fun UniverseOrbitalLogo(
     animate: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val orbitAngle = if (animate) {
         val transition = rememberInfiniteTransition(label = "universe_orbit")
         transition.animateFloat(
@@ -1153,6 +1154,7 @@ fun PostCard(
     canDownloadMedia: Boolean = true,
     onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
 ) {
+    val strings = LocalAppStrings.current
     val downloadMedia = rememberTjMediaDownloader()
     val canSharePost = post.allowShare || isOwnPost
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1517,11 +1519,11 @@ fun PostCard(
                         onDeleteClick()
                     }
                 ) {
-                    Text("Delete", color = CallDeclineRed)
+                    Text(strings.delete, color = CallDeclineRed)
                 }
             },
             dismissButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDeleteConfirm = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -1538,11 +1540,11 @@ fun PostCard(
                         onBlockAuthorClick()
                     }
                 ) {
-                    Text("Block", color = CallDeclineRed)
+                    Text(strings.block, color = CallDeclineRed)
                 }
             },
             dismissButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -1743,6 +1745,7 @@ fun SharePostDialog(
     onExternalShareDone: () -> Unit,
     launchExternalShare: (Intent, String) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
     // Privacy lock: friends/private or don't-share content may only be
     // shared by its owner; others never get the raw link/text out.
@@ -1829,7 +1832,7 @@ fun SharePostDialog(
                     onClick = onDismiss,
                     modifier = Modifier.align(Alignment.End)
                 ) {
-                    Text("Close")
+                    Text(strings.close)
                 }
             }
         }
@@ -1952,7 +1955,7 @@ fun PaginationFooter(
                 onClick = onRetryLoadMore,
                 modifier = Modifier.testTag("pagination_retry_button")
             ) {
-                Text("Retry")
+                Text(strings.retry)
             }
         }
     }

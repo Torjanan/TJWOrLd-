@@ -86,6 +86,7 @@ import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.viewmodel.FloatingGiftBanner
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import com.torjanan.tjchatt.core.LocalAppStrings
 
 data class FloatingHeartParticle(
     val id: Long,
@@ -661,6 +662,7 @@ fun LiveReportAndBlockDialog(
     onSubmitReport: (reason: String, details: String) -> Unit,
     onToggleBlockHost: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val reasons = listOf("Spam or scam", "Harassment", "Inappropriate content", "Impersonation")
     var selectedReason by remember { mutableStateOf(reasons.first()) }
     var details by remember { mutableStateOf("") }
@@ -715,7 +717,7 @@ fun LiveReportAndBlockDialog(
             }
         },
         dismissButton = {
-            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
+            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.cancel) }
         }
     )
 }

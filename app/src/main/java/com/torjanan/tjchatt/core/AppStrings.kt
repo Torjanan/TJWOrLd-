@@ -91,7 +91,8 @@ data class AppStrings(
     val photo: String = "Photo",
     val video: String = "Video",
     val writeComment: String = "Write a comment...",
-    val markAllRead: String = "Mark all read"
+    val markAllRead: String = "Mark all read",
+    val save: String = "Save"
 )
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -180,7 +181,8 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         photo = "تصویر",
         video = "ویڈیو",
         writeComment = "تبصرہ لکھیں...",
-        markAllRead = "سب پڑھا ہوا کریں"
+        markAllRead = "سب پڑھا ہوا کریں",
+        save = "محفوظ کریں"
     )
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -267,7 +269,8 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         photo = "انځور",
         video = "ویډیو",
         writeComment = "تبصره ولیکئ...",
-        markAllRead = "ټول لوستل شوي کړئ"
+        markAllRead = "ټول لوستل شوي کړئ",
+        save = "خوندي کړئ"
     )
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -354,7 +357,8 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         photo = "صورة",
         video = "فيديو",
         writeComment = "اكتب تعليقًا...",
-        markAllRead = "تعليم الكل كمقروء"
+        markAllRead = "تعليم الكل كمقروء",
+        save = "حفظ"
     )
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -441,7 +445,8 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         photo = "Foto",
         video = "Video",
         writeComment = "Escribe un comentario...",
-        markAllRead = "Marcar todo leído"
+        markAllRead = "Marcar todo leído",
+        save = "Guardar"
     )
     else -> AppStrings()
 }

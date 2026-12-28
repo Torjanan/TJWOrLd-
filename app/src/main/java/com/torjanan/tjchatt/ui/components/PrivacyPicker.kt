@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.data.model.ContentVisibility
+import com.torjanan.tjchatt.core.LocalAppStrings
 
 /**
  * Who-can-see picker used at every create surface (post / photo /
@@ -193,6 +194,7 @@ fun ChangePrivacyDialog(
     onDismiss: () -> Unit,
     onSave: (visibility: String, allowShare: Boolean) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var visibility by remember {
         mutableStateOf(ContentVisibility.normalize(initialVisibility))
     }
@@ -221,11 +223,11 @@ fun ChangePrivacyDialog(
                     onDismiss()
                 },
                 modifier = Modifier.testTag("change_privacy_save")
-            ) { Text("Save") }
+            ) { Text(strings.save) }
         },
         dismissButton = {
             TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) {
-                Text("Cancel")
+                Text(strings.cancel)
             }
         }
     )
