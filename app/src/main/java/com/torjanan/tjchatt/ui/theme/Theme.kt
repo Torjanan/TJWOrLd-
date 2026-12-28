@@ -63,9 +63,9 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val TjShapes = Shapes(
-    small = RoundedCornerShape(12.dp) // TjPremiumTokens.RadiusSm,
-    medium = RoundedCornerShape(20.dp) // TjPremiumTokens.RadiusMd,
-    large = RoundedCornerShape(28.dp) // TjPremiumTokens.RadiusLg,
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
     extraLarge = RoundedCornerShape(32.dp)
 )
 
