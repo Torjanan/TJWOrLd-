@@ -245,7 +245,7 @@ fun ReelsScreen(
     var shareTargetReel by remember { mutableStateOf<ReelItem?>(null) }
     var deleteConfirmReel by remember { mutableStateOf<ReelItem?>(null) }
     var isMuted by remember { mutableStateOf(false) }
-    var zoomToFill by remember { mutableStateOf(false) }
+    var zoomToFill by remember { mutableStateOf(true) } // default full-screen fill, Fit toggle se
     var userPaused by remember { mutableStateOf(false) }
     var lifecyclePaused by remember { mutableStateOf(false) }
     var showTapPlayPauseIndicator by remember { mutableStateOf(false) }
@@ -692,7 +692,7 @@ fun ReelsScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                                 .background(Brush.horizontalGradient(listOf(RoyalPurple, CosmicPink)))
-                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -701,7 +701,7 @@ fun ReelsScreen(
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text("Create", fontWeight = FontWeight.SemiBold)
+                            Text("Create", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -1065,7 +1065,8 @@ private fun ReelPagerPage(
                 .statusBarsPadding()
                 // Bottom 76dp: TJ AI floating pill (44dp + margin) rail ke
                 // aakhri button ko na dhake.
-                .padding(top = 74.dp, end = 10.dp, bottom = 76.dp)
+                .width(64.dp)
+                .padding(top = 74.dp, end = 8.dp, bottom = 24.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)
@@ -1303,7 +1304,7 @@ private fun ReelPagerPage(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .widthIn(max = 520.dp)
-                .padding(start = 16.dp, end = 82.dp, bottom = 16.dp),
+                .padding(start = 16.dp, end = 84.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             // Creator name, verified badge, and handle
@@ -1405,7 +1406,7 @@ private fun ReelRailActionButton(
         // circle, bold white glyph, readable on any video frame.
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .background(
                     Brush.verticalGradient(
@@ -1427,7 +1428,7 @@ private fun ReelRailActionButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
-                modifier = iconModifier.size(TjPremiumTokens.IconLg)
+                modifier = iconModifier.size(TjPremiumTokens.IconMd)
             )
         }
         Text(

@@ -1270,7 +1270,8 @@ private fun AuthenticatedTjShell(
                 // (showPrimaryNav), ek tap par TJ AI khulta hai. Wide screen
                 // par rail mein TJ AI pehle se hai, wahan yeh nahi aata.
                 floatingActionButton = {
-                    if (!isWideScreen && showPrimaryNav) {
+                    // Reels par pill rail/caption se takrata hai, wahan nahi dikhta
+                    if (!isWideScreen && showPrimaryNav && currentRoute != TjRoutes.REELS) {
                         FloatingTjAiButton(
                             onOpenAi = {
                                 navController.navigate(TjRoutes.AI) {
