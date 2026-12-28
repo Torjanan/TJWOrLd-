@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumGoalBar
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.Manifest
@@ -562,6 +563,11 @@ fun LiveRoomScreen(
                             }
                         }
 
+                        TjPremiumGoalBar(
+                            current = stream.giftsCoins,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
                         // Pinned Comment Banner
                         if (stream.pinnedCommentText.isNotBlank()) {
                             Surface(
@@ -592,7 +598,7 @@ fun LiveRoomScreen(
                                     if (isHost) {
                                         IconButton(
                                             onClick = { onPinComment(stream.id, null) },
-                                            modifier = Modifier.size(28.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.TouchTarget)
                                         ) {
                                             Icon(Icons.Default.Close, contentDescription = "Unpin", tint = LiveGold, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         }

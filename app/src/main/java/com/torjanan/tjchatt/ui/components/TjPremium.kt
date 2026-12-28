@@ -288,3 +288,71 @@ fun Modifier.tjPremiumPress(onClick: () -> Unit): Modifier {
         .scale(scale)
         .clickable(interactionSource = interactionSource, indication = null) { onClick() }
 }
+
+/**
+ * LIVE gift-score goal bar. Pattern learned from live apps (a visible
+ * goal + progress makes support feel recognised); TJ wording/design
+ * is original and this is score only — never a cash promise.
+ */
+@Composable
+fun TjPremiumGoalBar(
+    current: Long,
+    milestones: List<Long> = listOf(100L, 500L, 1000L, 5000L, 10000L, 20000L),
+    modifier: Modifier = Modifier
+) {
+    val safeCurrent = current.coerceAtLeast(0L)
+    val goal = milestones.firstOrNull { safeCurrent < it } ?: milestones.last()
+    val previous = milestones.lastOrNull { safeCurrent >= it } ?: 0L
+    val target = if (safeCurrent >= milestones.last()) 1f
+        else ((safeCurrent - previous).toFloat() / (goal - previous).coerceAtLeast(1L).toFloat())
+            .coerceIn(0f, 1f)
+    val progress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = target,
+        animationSpec = tween(TjPremiumTokens.MotionMediumMs),
+        label = "tjGoalProgress"
+    )
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+            .background(Color.Black.copy(alpha = 0.54f))
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+            .semantics {
+                contentDescription = "Gift score $safeCurrent, next goal $goal"
+            },
+        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "🌹 Gift score $safeCurrent",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+            Text(
+                text = if (safeCurrent >= milestones.last()) "Top goal complete"
+                    else "Goal $goal",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.82f)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(7.dp)
+                .clip(RoundedCornerShape(TjPremiumTokens.RadiusPill))
+                .background(Color.White.copy(alpha = 0.22f))
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress.coerceAtLeast(0.02f))
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusPill))
+                    .background(TjPremiumTokens.roseGoldBrush)
+            )
+        }
+    }
+}
