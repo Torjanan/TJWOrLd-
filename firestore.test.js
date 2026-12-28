@@ -3622,6 +3622,12 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     const db = ctx.firestore();
     await db.collection("public_profiles").doc(ALICE_UID)
       .update({ visibility: "private" });
+    await db.collection("users").doc(ALICE_UID).collection("private")
+      .doc("account").set({
+        userId: ALICE_UID, darkMode: false, notificationsEnabled: true,
+        language: "English", blockedUserIds: [], visibility: "private",
+        createdAt: new Date(), updatedAt: new Date(),
+      });
     await db.collection("friendships").doc(`${ALICE_UID}_${BOB_UID}`).set({
       participantUids: [ALICE_UID, BOB_UID], status: "accepted",
       requesterId: BOB_UID, recipientId: ALICE_UID,

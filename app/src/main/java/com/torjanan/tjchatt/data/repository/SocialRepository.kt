@@ -462,6 +462,7 @@ class SocialRepository(
                     "notificationsEnabled" to true,
                     "language" to "English",
                     "blockedUserIds" to emptyList<String>(),
+                    "visibility" to (existingPublic.getString("visibility") ?: "public"),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -490,6 +491,25 @@ class SocialRepository(
                     }
                     if (!confirmed) {
                         throw IllegalStateException(PROFILE_NOT_READY_MESSAGE)
+                    }
+                }
+            } else {
+                // Keep the private/account visibility mirror in sync:
+                // group-create rules read it (one doc per member).
+                val profileVisibility =
+                    existingPublic.getString("visibility") ?: "public"
+                if (existingPrivate.getString("visibility") != profileVisibility) {
+                    try {
+                        withTimeoutOrNull(5000L) {
+                            privateRef.update(
+                                mapOf(
+                                    "visibility" to profileVisibility,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            ).await()
+                        }
+                    } catch (_: Exception) {
+                        // Best effort; next profile load retries.
                     }
                 }
             }
@@ -1000,13 +1020,31 @@ class SocialRepository(
             require(ContentVisibility.isValid(visibility)) {
                 "Account privacy must be public, friends or private."
             }
-            db.collection("public_profiles").document(uid)
-                .update(
+            val privateRef = db.collection("users").document(uid)
+                .collection("private").document("account")
+            val privateExists = try {
+                privateRef.get(Source.SERVER).await().exists()
+            } catch (_: Exception) {
+                false
+            }
+            val batch = db.batch()
+            batch.update(
+                db.collection("public_profiles").document(uid),
+                mapOf(
+                    "visibility" to visibility,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            if (privateExists) {
+                batch.update(
+                    privateRef,
                     mapOf(
                         "visibility" to visibility,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
+            }
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

@@ -585,10 +585,17 @@ service cloud.firestore {
 
     // One combined per-slot check (block + private) keeps conversation
     // create under Firestore's 1000-expression limit at 6 members.
+    // Group create reads each member's private/account once: blocked
+    // list + visibility mirror (app keeps mirror in sync with
+    // public_profiles.visibility on profile load and on change).
+    // DM/call/group-add use the profile-based privateContactOk.
     function contactOkAt(uids, index) {
-      return uids.size() <= index ||
-             (notBlockedBy(uids[index], request.auth.uid) &&
-              privateContactOk(uids[index]));
+      let uid = uids.size() <= index ? request.auth.uid : uids[index];
+      let accountPath = /databases/$(database)/documents/users/$(uid)/private/account;
+      return uid == request.auth.uid || !exists(accountPath) ||
+             (!(request.auth.uid in get(accountPath).data.get('blockedUserIds', [])) &&
+              (get(accountPath).data.get('visibility', 'public') != 'private' ||
+               isAcceptedFriendOf(uid)));
     }
 
     function conversationCreateContactOk(uids) {
@@ -736,6 +743,7 @@ service cloud.firestore {
              data.notificationsEnabled is bool &&
              data.language is string && data.language.size() >= 2 && data.language.size() <= 32 &&
              isValidStringList(data.blockedUserIds, 200) &&
+             (!('visibility' in data) || data.visibility in ['public', 'friends', 'private']) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -1554,7 +1562,7 @@ service cloud.firestore {
                        (!('email' in incoming()) ||
                         ('email' in request.auth.token && incoming().email == request.auth.token.email)) &&
                        incoming().keys().hasAll(['userId', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'visibility', 'createdAt', 'updatedAt']) &&
                        isValidPrivateAccount(incoming());
 
       allow update: if isSignedIn() && docId == 'account' &&
@@ -1564,7 +1572,7 @@ service cloud.firestore {
                        isValidPrivateAccount(incoming()) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['email']) ||
                         ('email' in request.auth.token && incoming().email == request.auth.token.email)) &&
-                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'updatedAt']);
+                       incoming().diff(existing()).affectedKeys().hasOnly(['email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'visibility', 'updatedAt']);
 
       allow delete: if isSignedIn() && docId == 'account' && request.auth.uid == userId;
     }
