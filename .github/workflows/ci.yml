@@ -90,7 +90,7 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           compression-level: 0
-          retention-days: 30
+          retention-days: 14
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
