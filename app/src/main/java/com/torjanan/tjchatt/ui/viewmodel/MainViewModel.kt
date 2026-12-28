@@ -157,7 +157,7 @@ class MainViewModel(
                 locked
             }
             sharedPreviewLoading.remove(key)
-            _sharedPreviews.value = _sharedPreviews.value + (key to preview)
+            _sharedPreviews.value = (_sharedPreviews.value + (key to preview)).entries.takeLast(200).associate { it.key to it.value }
         }
     }
 
@@ -356,7 +356,7 @@ class MainViewModel(
         viewModelScope.launch {
             try {
                 socialRepository.countAcceptedFriends(uid).onSuccess { count ->
-                    _friendCounts.value = _friendCounts.value + (uid to count)
+                    _friendCounts.value = (_friendCounts.value + (uid to count)).entries.takeLast(500).associate { it.key to it.value }
                 }
             } finally {
                 synchronized(friendCountLoadsInFlight) { friendCountLoadsInFlight.remove(uid) }
@@ -373,7 +373,7 @@ class MainViewModel(
             socialRepository.getPublicProfile(uid).fold(
                 onSuccess = { profile ->
                     _fetchedProfiles.value = if (profile != null) {
-                        _fetchedProfiles.value + (uid to profile)
+                        (_fetchedProfiles.value + (uid to profile)).entries.takeLast(500).associate { it.key to it.value }
                     } else {
                         _fetchedProfiles.value - uid
                     }
