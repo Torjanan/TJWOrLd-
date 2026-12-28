@@ -38,6 +38,9 @@ import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.Transaction
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CancellationException
@@ -663,10 +666,16 @@ class SocialRepository(
     }
 
     /**
-     * Saved posts by id (document-id whereIn, chunked at Firestore's
-     * 30-value limit), newest first. Ids whose post was deleted or is
-     * no longer visible are simply absent. Capped at 300 ids so a
-     * huge saved list cannot fan out unbounded reads.
+     * Saved posts by id, newest first. Each id is fetched with its own
+     * document get(), never a document-id whereIn list query: the posts
+     * list rule requires canViewDoc(...) for every returned doc and
+     * Firestore rules are not filters, so a list query over mixed
+     * public/private saved ids fails PERMISSION_DENIED as a whole and
+     * older saved posts never load. A single get() is checked per doc,
+     * so a post that was deleted or turned private/friends-only is
+     * skipped on its own and the rest still load. Rules stay strict.
+     * Capped at 300 ids, 20 parallel reads, so a huge saved list
+     * cannot fan out unbounded reads or burn quota in one burst.
      */
     suspend fun getPostsByIds(postIds: Collection<String>): Result<List<Post>> {
         val ids = postIds.map { it.trim() }.filter { it.isNotBlank() }
@@ -675,26 +684,60 @@ class SocialRepository(
         return try {
             requireUserId()
             val found = mutableListOf<Post>()
-            for (chunk in ids.chunked(30)) {
-                val snapshot = db.collection("posts")
-                    .whereIn(com.google.firebase.firestore.FieldPath.documentId(), chunk)
-                    .get(Source.SERVER).await()
-                snapshot.documents.forEach { doc ->
-                    try {
-                        doc.toObject(Post::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                    } catch (_: Throwable) {
-                        null
-                    }?.let { found.add(it.copy(id = it.id.ifBlank { doc.id })) }
+            var firstHardFailure: Exception? = null
+            for (chunk in ids.chunked(20)) {
+                val outcomes = coroutineScope {
+                    chunk.map { id ->
+                        async<Pair<Post?, Exception?>> {
+                            try {
+                                val doc = db.collection("posts").document(id)
+                                    .get(Source.SERVER).await()
+                                if (!doc.exists()) {
+                                    null
+                                } else {
+                                    try {
+                                        doc.toObject(
+                                            Post::class.java,
+                                            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                                        )
+                                    } catch (_: Throwable) {
+                                        null
+                                    }?.copy(id = doc.id)
+                                } to null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                // PERMISSION_DENIED = post turned private or
+                                // friends-only since it was saved: skip just
+                                // this one. Anything else (offline etc.) is a
+                                // real failure worth surfacing if nothing loaded.
+                                val denied = e is FirebaseFirestoreException &&
+                                    e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED
+                                null to if (denied) null else e
+                            }
+                        }
+                    }.awaitAll()
+                }
+                outcomes.forEach { (post, failure) ->
+                    if (post != null) found.add(post)
+                    if (failure != null && firstHardFailure == null) {
+                        firstHardFailure = failure
+                    }
                 }
             }
-            Result.success(
-                found.distinctBy { it.id }
-                    .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
-            )
+            if (found.isEmpty() && firstHardFailure != null) {
+                handleFirestoreError(firstHardFailure!!, OperationType.GET, "posts")
+                Result.failure(firstHardFailure!!)
+            } else {
+                Result.success(
+                    found.distinctBy { it.id }
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                )
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.LIST, "posts")
+            handleFirestoreError(e, OperationType.GET, "posts")
             Result.failure(e)
         }
     }
