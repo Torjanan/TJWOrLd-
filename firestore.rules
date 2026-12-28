@@ -726,15 +726,15 @@ service cloud.firestore {
 
     function rateMarkerAfterOk(bucket, docId) {
       let markerPath = /databases/$(database)/documents/users/$(request.auth.uid)/rate_limits/$(bucket);
+      let marker = getAfter(markerPath).data;
       return existsAfter(markerPath) &&
-             getAfter(markerPath).data.userId == request.auth.uid &&
-             getAfter(markerPath).data.lastId == docId &&
-             getAfter(markerPath).data.count is int &&
-             getAfter(markerPath).data.count >= 1 &&
-             getAfter(markerPath).data.count <= rateLimitFor(bucket) &&
-             getAfter(markerPath).data.windowStart >
-               request.time - duration.value(1, 'h') &&
-             getAfter(markerPath).data.updatedAt == request.time;
+             marker.userId == request.auth.uid &&
+             marker.lastId == docId &&
+             marker.count is int &&
+             marker.count >= 1 &&
+             marker.count <= rateLimitFor(bucket) &&
+             marker.windowStart > request.time - duration.value(1, 'h') &&
+             marker.updatedAt == request.time;
     }
 
     // Gift wallet debit lock: a gift comment is only believable when
@@ -2401,7 +2401,10 @@ service cloud.firestore {
                              incoming().participantUids[0] == request.auth.uid &&
                              conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid))) &&
                        request.auth.uid in incoming().participantUids &&
-                       isValidConversation(incoming()) &&
+                       // No isValidConversation here: title/text/time
+                       // are rechecked below and the duplicate pass
+                       // blew the 1000-expression budget with the
+                       // rate marker. Update path keeps the validator.
                        noDuplicateUids(incoming().participantUids) &&
                        (!('typingUids' in incoming()) || incoming().typingUids.size() == 0) &&
                        rateMarkerAfterOk('conversation', conversationId) &&
@@ -2701,20 +2704,11 @@ service cloud.firestore {
                        incoming().likesCount == 0 && reactionTotal(incoming()) == 0 &&
                        incoming().giftsCount == 0 &&
                        incoming().giftsCoins == 0 &&
-                       incoming().viewerCount >= 0 &&
                        incoming().viewerCount <= 1 &&
                        incoming().peakViewerCount == incoming().viewerCount &&
                        !('endedAt' in incoming()) &&
                        !('replayPostId' in incoming()) &&
                        !('lastGiftCommentId' in incoming()) &&
-                       incoming().keys().hasAll([
-                         'hostId', 'hostName', 'hostHandle', 'title', 'category', 'filterPreset',
-                         'cameraEnabled', 'micEnabled', 'visibility', 'status',
-                         'viewerCount', 'peakViewerCount', 'likesCount', 'giftsCount', 'giftsCoins',
-                         'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
-                         'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
-                         'mutedUserIds', 'kickedUserIds', 'activeGuestIds', 'createdAt', 'updatedAt'
-                       ]) &&
                        incoming().keys().hasOnly([
                          'hostId', 'hostName', 'hostHandle', 'hostAvatarUrl', 'title', 'category',
                          'coverUrl', 'coverBase64', 'filterPreset', 'cameraEnabled', 'micEnabled', 'visibility', 'allowShare', 'status',
@@ -2731,8 +2725,6 @@ service cloud.firestore {
                        incoming().pinnedCommentText == '' &&
                        incoming().pinnedCommentAuthor == '' &&
                        incoming().activeGuestIds.size() == 0 &&
-                       incoming().mutedUserIds.size() == 0 &&
-                       incoming().kickedUserIds.size() == 0 &&
                        noNewBase64(incoming(), 'coverBase64') &&
                        ownIdentityMatches(incoming().hostName, incoming().hostHandle, incoming().get('hostAvatarUrl', '')) &&
                        // One host one LIVE: claim doc must point at

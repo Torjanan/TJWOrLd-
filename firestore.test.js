@@ -891,10 +891,10 @@ test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and
   await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
   // Private-doc email must match each account's auth token email.
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
-    email: "gmail1@example.com",
+    email: "gmail1@example.com", email_verified: true,
   }).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID, {
-    email: "gmail2@example.com",
+    email: "gmail2@example.com", email_verified: true,
   }).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
   const DM = `dm_${ALICE_UID}_${BOB_UID}`;
