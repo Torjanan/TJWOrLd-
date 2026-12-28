@@ -530,11 +530,6 @@ test("Conversations & Messages: participant isolation and membership checks", as
     })
   );
   await assertFails(
-    bobDb.collection("conversations").doc(DM).update({
-      pinnedMessageId: "msg_1", pinnedBy: ALICE_UID, updatedAt: serverTs(),
-    })
-  );
-  await assertFails(
     charlieDb.collection("conversations").doc(DM).update({
       pinnedMessageId: "", pinnedBy: "", updatedAt: serverTs(),
     })
@@ -542,6 +537,14 @@ test("Conversations & Messages: participant isolation and membership checks", as
   await assertSucceeds(
     bobDb.collection("conversations").doc(DM).update({
       pinnedMessageId: "", pinnedBy: "", updatedAt: serverTs(),
+    })
+  );
+  // Forged pinnedBy: bob pin karay lekin naam alice ka — fail.
+  // (Unpin ke baad test hai, warna values unchanged honay par update
+  // sirf updatedAt ka hota aur sahi tor par chal jata.)
+  await assertFails(
+    bobDb.collection("conversations").doc(DM).update({
+      pinnedMessageId: "msg_1", pinnedBy: ALICE_UID, updatedAt: serverTs(),
     })
   );
 
