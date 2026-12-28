@@ -40,6 +40,10 @@ import androidx.compose.material.icons.filled.Cameraswitch
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Videocam
@@ -79,7 +83,6 @@ import com.torjanan.tjchatt.data.model.LIVE_BROADCAST_CATEGORIES
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.CameraXPreviewBox
-import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.LiveRose
@@ -149,6 +152,9 @@ fun GoLivePreScreen(
     var bannedWordsEnabled by remember { mutableStateOf(true) }
     var bannedWordsRaw by remember { mutableStateOf("spam, scam") }
     var showModerationAdvanced by remember { mutableStateOf(false) }
+    // Seedha camera-first screen: categories/filters/moderation sirf
+    // "More options" kholne par; default mein title+privacy+Go Live.
+    var showMoreOptions by remember { mutableStateOf(false) }
     var isStarting by remember { mutableStateOf(false) }
     var visibility by remember(currentUser?.visibility) {
         mutableStateOf(ContentVisibility.normalize(currentUser?.visibility))
@@ -273,7 +279,7 @@ fun GoLivePreScreen(
                         color = Color.White.copy(alpha = 0.12f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                         modifier = Modifier
-                            .size(66.dp)
+                            .size(52.dp)
                             .testTag("pick_live_cover_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -305,7 +311,7 @@ fun GoLivePreScreen(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { if (it.length <= 100) title = it },
-                        placeholder = { Text("Add a catchy LIVE title...", color = Color.White.copy(alpha = 0.55f)) },
+                        placeholder = { Text("LIVE title likho...", color = Color.White.copy(alpha = 0.55f)) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
@@ -320,158 +326,218 @@ fun GoLivePreScreen(
                     )
                 }
 
-                // Categories
-                LazyRow(
-                    contentPadding = PaddingValues(end = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                // Privacy: ek chhoti line, text kabhi tootta nahi
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(LIVE_BROADCAST_CATEGORIES) { cat ->
+                    listOf(
+                        Triple(ContentVisibility.PUBLIC, "Public", Icons.Default.Public),
+                        Triple(ContentVisibility.FRIENDS, "Friends", Icons.Default.People),
+                        Triple(ContentVisibility.PRIVATE, "Private", Icons.Default.Lock)
+                    ).forEach { (value, label, icon) ->
                         TjGlassButton(
-                            tone = if (selectedCategory == cat) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                            tone = if (visibility == value) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
                             compact = true,
-                            selected = selectedCategory == cat,
-                            onClick = { selectedCategory = cat }
+                            selected = visibility == value,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                            onClick = { visibility = value },
+                            modifier = Modifier.weight(1f).testTag("visibility_$value")
                         ) {
-                            Text(cat)
+                            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
-
-                // Beauty / Filter options
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = LiveGold,
-                        modifier = Modifier.size(TjPremiumTokens.IconSm)
-                    )
-                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text(
-                        text = "Beauty & Filters",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(LiveFilterPreset.entries) { preset ->
-                        val active = selectedFilter == preset
-                        Surface(
-                            onClick = { selectedFilter = preset },
-                            shape = RoundedCornerShape(50),
-                            color = if (active) LiveGold.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (active) LiveGold else Color.White.copy(alpha = 0.18f)
-                            ),
-                            modifier = Modifier.testTag("prelive_filter_${preset.id}")
-                        ) {
-                            Text(
-                                text = preset.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (active) LiveGold else Color.White,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-                            )
-                        }
-                    }
+                    Text(
+                        text = if (allowShare) "Share / download allowed" else "Don't share",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1
+                    )
+                    Switch(
+                        checked = allowShare,
+                        onCheckedChange = { allowShare = it },
+                        modifier = Modifier.testTag("allow_share_toggle")
+                    )
                 }
 
-                // Moderation toggle header
+                // More options: category, filter, moderation (band default)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
-                        .clickable { showModerationAdvanced = !showModerationAdvanced }
-                        .padding(vertical = TjPremiumTokens.SpaceXs),
+                        .clickable { showMoreOptions = !showMoreOptions }
+                        .padding(vertical = TjPremiumTokens.SpaceXs)
+                        .testTag("live_more_options"),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Shield,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.82f),
-                            modifier = Modifier.size(TjPremiumTokens.IconSm)
-                        )
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
-                            text = "Moderation • Slow ${if (slowModeSeconds == 0) "Off" else "${slowModeSeconds}s"} • Filter ${if (bannedWordsEnabled) "On" else "Off"}",
+                            text = "$selectedCategory • ${selectedFilter.label}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = Color.White.copy(alpha = 0.85f),
+                            maxLines = 1
                         )
                     }
                     Text(
-                        text = if (showModerationAdvanced) "Hide" else "Configure",
+                        text = if (showMoreOptions) "Hide" else "More options",
                         style = MaterialTheme.typography.labelMedium,
                         color = LiveRose,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
 
-                if (showModerationAdvanced) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                if (showMoreOptions) {
+                    // Categories
+                    LazyRow(
+                        contentPadding = PaddingValues(end = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
-                        listOf(0, 5, 15, 30).forEach { sec ->
+                        items(LIVE_BROADCAST_CATEGORIES) { cat ->
                             TjGlassButton(
-                                tone = if (slowModeSeconds == sec) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                                tone = if (selectedCategory == cat) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
                                 compact = true,
-                                selected = slowModeSeconds == sec,
-                                onClick = { slowModeSeconds = sec }
+                                selected = selectedCategory == cat,
+                                onClick = { selectedCategory = cat }
                             ) {
-                                Text(if (sec == 0) "No slow" else "${sec}s")
+                                Text(cat)
                             }
                         }
                     }
+
+                    // Beauty / Filter options
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.AutoAwesome,
+                            contentDescription = null,
+                            tint = LiveGold,
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
+                        )
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                        Text(
+                            text = "Beauty & Filters",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                    ) {
+                        items(LiveFilterPreset.entries) { preset ->
+                            val active = selectedFilter == preset
+                            Surface(
+                                onClick = { selectedFilter = preset },
+                                shape = RoundedCornerShape(50),
+                                color = if (active) LiveGold.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.10f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (active) LiveGold else Color.White.copy(alpha = 0.18f)
+                                ),
+                                modifier = Modifier.testTag("prelive_filter_${preset.id}")
+                            ) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (active) LiveGold else Color.White,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                                )
+                            }
+                        }
+                    }
+
+                    // Moderation toggle header
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+                            .clickable { showModerationAdvanced = !showModerationAdvanced }
+                            .padding(vertical = TjPremiumTokens.SpaceXs),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.82f),
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
+                            )
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                            Text(
+                                text = "Moderation • Slow ${if (slowModeSeconds == 0) "Off" else "${slowModeSeconds}s"} • Filter ${if (bannedWordsEnabled) "On" else "Off"}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                        }
                         Text(
-                            text = "Auto-block banned words",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White
-                        )
-                        Switch(
-                            checked = bannedWordsEnabled,
-                            onCheckedChange = { bannedWordsEnabled = it }
+                            text = if (showModerationAdvanced) "Hide" else "Configure",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LiveRose,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
-                    if (bannedWordsEnabled) {
-                        OutlinedTextField(
-                            value = bannedWordsRaw,
-                            onValueChange = { bannedWordsRaw = it },
-                            label = { Text("Banned words (comma separated)", color = Color.White.copy(alpha = 0.7f)) },
-                            singleLine = true,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White,
-                                focusedBorderColor = LiveRose,
-                                unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
 
-                Surface(
-                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    PrivacyChoiceSection(
-                        visibility = visibility,
-                        onVisibilityChange = { visibility = it },
-                        allowShare = allowShare,
-                        onAllowShareChange = { allowShare = it },
-                        modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
-                    )
+                    if (showModerationAdvanced) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                        ) {
+                            listOf(0, 5, 15, 30).forEach { sec ->
+                                TjGlassButton(
+                                    tone = if (slowModeSeconds == sec) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                                    compact = true,
+                                    selected = slowModeSeconds == sec,
+                                    onClick = { slowModeSeconds = sec }
+                                ) {
+                                    Text(if (sec == 0) "No slow" else "${sec}s")
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Auto-block banned words",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White
+                            )
+                            Switch(
+                                checked = bannedWordsEnabled,
+                                onCheckedChange = { bannedWordsEnabled = it }
+                            )
+                        }
+                        if (bannedWordsEnabled) {
+                            OutlinedTextField(
+                                value = bannedWordsRaw,
+                                onValueChange = { bannedWordsRaw = it },
+                                label = { Text("Banned words (comma separated)", color = Color.White.copy(alpha = 0.7f)) },
+                                singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = LiveRose,
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                 }
 
                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
@@ -527,7 +593,7 @@ fun GoLivePreScreen(
                                 Icon(Icons.Default.Sensors, contentDescription = null, tint = Color.White)
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(
-                                    text = "Start LIVE Room",
+                                    text = "Go LIVE",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White

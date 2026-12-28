@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -106,11 +107,14 @@ private fun VisibilityChip(
         tone = if (selected) TjGlassTone.PRIMARY else TjGlassTone.NEUTRAL,
         compact = true,
         selected = selected,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
         modifier = modifier.testTag(testTag)
     ) {
-        Icon(imageVector = icon, contentDescription = null)
-        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-        Text(text)
+        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(4.dp))
+        // One line always: "Friends"/"Private" must never wrap mid-word
+        // on narrow phones (Abdul screenshot 2026-12-29).
+        Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
     }
 }
 
