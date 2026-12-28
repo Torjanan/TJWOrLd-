@@ -263,10 +263,10 @@ private data class BottomNavTab(
 )
 
 private val primaryTabs = listOf(
-    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.DynamicFeed, Icons.Filled.DynamicFeed, RoseDeep, "nav_feed"),
-    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.Forum, Icons.Filled.Forum, RoseDeep, "nav_inbox"),
-    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay, RoseDeep, "nav_reels"),
-    BottomNavTab(TjRoutes.CITIZENS, { it.tabExplore }, Icons.Filled.People, Icons.Filled.People, RoseDeep, "nav_citizens")
+    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.DynamicFeed, Icons.Filled.DynamicFeed, CosmicPink, "nav_feed"),
+    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.Forum, Icons.Filled.Forum, AquaTeal, "nav_inbox"),
+    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay, RoyalPurple, "nav_reels"),
+    BottomNavTab(TjRoutes.CITIZENS, { it.tabExplore }, Icons.Filled.People, Icons.Filled.People, SunsetOrange, "nav_citizens")
 )
 
 /**
@@ -485,6 +485,8 @@ private fun AuthenticatedTjShell(
     val focusedVideo by mainViewModel.focusedVideo.collectAsStateWithLifecycle()
     val focusedReel by mainViewModel.focusedReel.collectAsStateWithLifecycle()
     val savedPostsFetched by mainViewModel.savedPosts.collectAsStateWithLifecycle()
+    val favouriteVideosFetched by mainViewModel.favouriteVideos.collectAsStateWithLifecycle()
+    val favouriteReelsFetched by mainViewModel.favouriteReels.collectAsStateWithLifecycle()
     val fetchedConversation by mainViewModel.fetchedConversation.collectAsStateWithLifecycle()
     val postsLoadingMore by mainViewModel.postsLoadingMore.collectAsStateWithLifecycle()
     val postsLoadMoreError by mainViewModel.postsLoadMoreError.collectAsStateWithLifecycle()
@@ -1157,7 +1159,7 @@ private fun AuthenticatedTjShell(
                         val selected = currentRoute == tab.route
                         val label = tab.labelFor(strings)
                         val activeTint by animateColorAsState(
-                            targetValue = if (selected) tab.activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            targetValue = if (selected) tab.activeColor else tab.activeColor.copy(alpha = 0.62f),
                             label = "rail_tint_${tab.route}"
                         )
                         NavigationRailItem(
@@ -1281,23 +1283,6 @@ private fun AuthenticatedTjShell(
                 containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 contentWindowInsets = WindowInsets.navigationBars,
-                // TJ AI floating button: wahi jagah jahan pehle floating +
-                // chipka hota tha (right side, bottom dock se thora upar),
-                // ab us ki jagah TJ AI hai. Sirf main screens par dikhta hai
-                // (showPrimaryNav), ek tap par TJ AI khulta hai. Wide screen
-                // par rail mein TJ AI pehle se hai, wahan yeh nahi aata.
-                floatingActionButton = {
-                    // Reels par pill rail/caption se takrata hai, wahan nahi dikhta
-                    if (!isWideScreen && showPrimaryNav && currentRoute != TjRoutes.REELS) {
-                        FloatingTjAiButton(
-                            onOpenAi = {
-                                navController.navigate(TjRoutes.AI) {
-                                    launchSingleTop = true
-                                }
-                            }
-                        )
-                    }
-                },
                 bottomBar = {
                     if (!isWideScreen && showPrimaryNav) {
                         val isDarkTheme = accountPrefs.darkMode
@@ -1610,6 +1595,8 @@ private fun AuthenticatedTjShell(
                             CitizensScreen(
                                 currentUserId = currentUserId,
                                 profiles = visibleProfiles,
+                                isLiteMode = accountPrefs.universeLiteMode,
+                                onToggleLiteMode = { mainViewModel.setUniverseLiteMode(it) },
                                 onOpenProfile = navigateToAuthorProfile
                             )
                         }
@@ -1885,8 +1872,12 @@ private fun AuthenticatedTjShell(
                                 onAuthorClick = navigateToAuthorProfile,
                                 myReels = myReels,
                                 savedPosts = savedPosts,
-                                favouriteVideos = visibleVideos.filter { "video:${it.id}" in accountPrefs.savedPostIds },
-                                favouriteReels = visibleReels.filter { "reel:${it.id}" in accountPrefs.savedPostIds },
+                                favouriteVideos = (favouriteVideosFetched + visibleVideos)
+                                    .filter { "video:${it.id}" in accountPrefs.savedPostIds && it.authorId !in blockedSet }
+                                    .distinctBy { it.id },
+                                favouriteReels = (favouriteReelsFetched + visibleReels)
+                                    .filter { "reel:${it.id}" in accountPrefs.savedPostIds && it.authorId !in blockedSet }
+                                    .distinctBy { it.id },
                                 savedPostIds = accountPrefs.savedPostIds,
                                 onToggleSavePost = { postId -> mainViewModel.toggleSavedPost(postId) },
                                 onOpenReels = {
@@ -2786,61 +2777,6 @@ private fun CreateHubActionTile(
                 )
             }
         }
-    }
-}
-
-/**
- * TJ AI floating button, screen ke right side bottom dock se thora upar —
- * bilkul wahi jagah jahan pehle floating + post ke upar chipka hota tha.
- * Woh + khatam hai; uploading/create bottom dock ke centre + se hi hota hai.
- * Yeh chhota sa creamy-rose pill hai (sparkles + "TJ AI") taake content ko
- * zyada na dhake, aur ek tap par seedha TJ AI chat khulta hai.
- */
-@Composable
-private fun FloatingTjAiButton(
-    onOpenAi: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val pillShape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
-        modifier = modifier
-            .height(44.dp)
-            .shadow(12.dp, pillShape)
-            .clip(pillShape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        RosePrimary,
-                        RoseDeep,
-                        Color(0xFFA62B52)
-                    )
-                )
-            )
-            .border(
-                1.2.dp,
-                Color.White.copy(alpha = 0.72f),
-                pillShape
-            )
-            .clickable(role = Role.Button, onClick = onOpenAi)
-            .semantics(mergeDescendants = true) { contentDescription = "TJ AI" }
-            .padding(horizontal = TjPremiumTokens.SpaceMd)
-            .testTag("nav_ai")
-    ) {
-        Icon(
-            imageVector = Icons.Filled.AutoAwesome,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(TjPremiumTokens.IconSm)
-        )
-        Text(
-            text = "TJ AI",
-            color = Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
     }
 }
 

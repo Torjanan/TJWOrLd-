@@ -1125,7 +1125,7 @@ private fun ReelPagerPage(
             // Comment action + count
             ReelRailActionButton(
                 icon = Icons.Filled.ChatBubble,
-                iconTint = Color.White,
+                iconTint = Color(0xFF7DD3FC),
                 countText = formatCompactCount(reel.commentsCount),
                 contentDescription = "Comments",
                 testTag = "reel_comment_button_${reel.id}",
@@ -1136,10 +1136,11 @@ private fun ReelPagerPage(
             if (isOwnReel || reel.allowShare) {
             ReelRailActionButton(
                 icon = Icons.AutoMirrored.Filled.Reply,
-                iconTint = Color.White,
+                iconTint = Color(0xFFFF4D8D),
                 countText = formatCompactCount(reel.sharesCount),
                 contentDescription = "Share Reel",
                 testTag = "reel_share_button_${reel.id}",
+                bareIcon = true,
                 onClick = onShareClick
             )
             }
@@ -1158,7 +1159,7 @@ private fun ReelPagerPage(
             // Mute / Unmute toggle
             ReelRailActionButton(
                 icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                iconTint = if (isMuted) Color.White.copy(alpha = 0.78f) else YellowHeartGold,
+                iconTint = if (isMuted) Color.White.copy(alpha = 0.78f) else Color(0xFF2DD4BF),
                 countText = if (isMuted) "Muted" else "Sound",
                 contentDescription = if (isMuted) "Unmute Reel" else "Mute Reel",
                 testTag = "reel_mute_button_${reel.id}",
@@ -1413,6 +1414,7 @@ private fun ReelRailActionButton(
     contentDescription: String,
     testTag: String,
     iconModifier: Modifier = Modifier,
+    bareIcon: Boolean = false,
     onClick: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -1426,16 +1428,19 @@ private fun ReelRailActionButton(
         Box(
             modifier = Modifier
                 .size(48.dp)
-                .clip(CircleShape)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFFFFF3E4).copy(alpha = 0.30f),
-                            Color(0xFF2A1020).copy(alpha = 0.55f)
+                .then(
+                    if (bareIcon) Modifier else Modifier
+                        .clip(CircleShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFFFFF3E4).copy(alpha = 0.30f),
+                                    Color(0xFF2A1020).copy(alpha = 0.55f)
+                                )
+                            )
                         )
-                    )
+                        .border(1.dp, Color(0xFFFFD9C9).copy(alpha = 0.65f), CircleShape)
                 )
-                .border(1.dp, Color(0xFFFFD9C9).copy(alpha = 0.65f), CircleShape)
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onClick()
@@ -1447,7 +1452,7 @@ private fun ReelRailActionButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
-                modifier = iconModifier.size(TjPremiumTokens.IconMd)
+                modifier = iconModifier.size(if (bareIcon) 34.dp else TjPremiumTokens.IconMd)
             )
         }
         Text(

@@ -191,6 +191,12 @@ class MainViewModel(
     // Saved posts fetched by id (not filtered from the feed page).
     private val _savedPosts = MutableStateFlow<List<Post>>(emptyList())
     val savedPosts: StateFlow<List<Post>> = _savedPosts.asStateFlow()
+    // Favourite videos/reels bhi id se fetch (purani loaded list se bahar
+    // wali ghayab na hon).
+    private val _favouriteVideos = MutableStateFlow<List<VideoPost>>(emptyList())
+    val favouriteVideos: StateFlow<List<VideoPost>> = _favouriteVideos.asStateFlow()
+    private val _favouriteReels = MutableStateFlow<List<ReelItem>>(emptyList())
+    val favouriteReels: StateFlow<List<ReelItem>> = _favouriteReels.asStateFlow()
     private var lastSavedIdsKey: String? = null
 
     // Conversation fetched by id when an old chat is opened beyond
@@ -269,7 +275,34 @@ class MainViewModel(
         lastSavedIdsKey = key
         if (savedIds.isEmpty()) {
             _savedPosts.value = emptyList()
+            _favouriteVideos.value = emptyList()
+            _favouriteReels.value = emptyList()
             return
+        }
+        // "video:<id>" / "reel:<id>" favourites id se lao, bounded parallel.
+        viewModelScope.launch {
+            val videoIds = savedIds.filter { it.startsWith("video:") }
+                .map { it.removePrefix("video:") }.filter { it.isNotBlank() }.take(300)
+            val reelIds = savedIds.filter { it.startsWith("reel:") }
+                .map { it.removePrefix("reel:") }.filter { it.isNotBlank() }.take(300)
+            val videos = mutableListOf<VideoPost>()
+            for (chunk in videoIds.chunked(20)) {
+                videos += kotlinx.coroutines.coroutineScope {
+                    chunk.map { id -> async { videoFeedRepository.getVideoById(id).getOrNull() } }
+                        .mapNotNull { it.await() }
+                }
+            }
+            val reels = mutableListOf<ReelItem>()
+            for (chunk in reelIds.chunked(20)) {
+                reels += kotlinx.coroutines.coroutineScope {
+                    chunk.map { id -> async { reelsRepository.getReelById(id).getOrNull() } }
+                        .mapNotNull { it.await() }
+                }
+            }
+            if (lastSavedIdsKey == key) {
+                _favouriteVideos.value = videos
+                _favouriteReels.value = reels
+            }
         }
         viewModelScope.launch {
             socialRepository.getPostsByIds(savedIds).fold(
