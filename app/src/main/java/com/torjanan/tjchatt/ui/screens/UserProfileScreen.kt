@@ -704,8 +704,8 @@ fun UserProfileScreen(
                             onAuthorClick = { onAuthorClick(post.authorId) },
                             onPhotoClick = { bmp, canDownload -> fullScreenPhotoSource = null; fullScreenPhoto = Triple(bmp, profile.displayName, canDownload) },
                             canDownloadMedia = !isBlocked,
-                            isFavourite = "video:${video.id}" in savedPostIds,
-                            onFavouriteClick = onToggleSavePost?.let { toggle -> { toggle("video:${video.id}") } }
+                            isSaved = post.id in savedPostIds,
+                            onSaveClick = onToggleSavePost?.let { toggle -> { toggle(post.id) } }
                         )
                     }
                 }
