@@ -967,7 +967,7 @@ fun UserProfileScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = profile.displayName,
-            subtitle = if (profile.onlineStatus == "online") "Online now" else profile.handle,
+            subtitle = if (profile.isReallyOnline()) "Online now" else profile.handle,
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.PROFILE
@@ -1049,7 +1049,7 @@ fun UserProfileScreen(
                                     avatarUrl = profile.avatarUrl,
                                     avatarBase64 = profile.avatarBase64,
                                     size = 86.dp,
-                                    isOnline = profile.onlineStatus == "online",
+                                    isOnline = profile.isReallyOnline(),
                                     showVerifiedBadge = profile.verifiedBadge,
                                     ringColors = if (activeLiveStream != null) {
                                         listOf(LiveCrimson, LiveRose, GoldenAmber)

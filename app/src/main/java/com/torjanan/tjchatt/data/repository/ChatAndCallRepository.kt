@@ -26,6 +26,10 @@ import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -48,6 +52,11 @@ class ChatAndCallRepository(
     private val socialRepository: SocialRepository,
     private val cloudinaryClient: CloudinaryUploadClient = CloudinaryUploadClient()
 ) {
+    // Notification-doc writes run here so message/call send returns as
+    // soon as the real message/call doc commits; recipients still get
+    // the in-app notification + FCM push, just not on the sender's path.
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private fun requireUserId(): String {
         return auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
@@ -315,11 +324,10 @@ class ChatAndCallRepository(
             } else {
                 conversation.typingUids - uid
             }
+            // No updatedAt: typing must not reorder the inbox or contend
+            // with the message batch on the same fields.
             db.collection("conversations").document(conversation.id).update(
-                mapOf(
-                    "typingUids" to updated,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
+                mapOf("typingUids" to updated)
             ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -476,6 +484,7 @@ class ChatAndCallRepository(
 
             if (messageType != "call_log") {
                 conversation.participantUids.filter { it != uid }.forEach { recipient ->
+                  backgroundScope.launch {
                     socialRepository.sendNotification(
                         recipientId = recipient,
                         senderName = senderName,
@@ -485,6 +494,7 @@ class ChatAndCallRepository(
                         targetId = convId,
                         eventId = msgId
                     )
+                  }
                 }
             }
             Result.success(Unit)
@@ -794,36 +804,9 @@ class ChatAndCallRepository(
             val uid = requireUserId()
             require(calleeId.isNotBlank() && calleeId != uid) { "Invalid call recipient." }
             require(callType == "voice" || callType == "video") { "Invalid call type." }
-            // End any leftover ringing calls initiated by this caller so stale call docs don't shadow the new call
-            try {
-                val existingSnap = kotlinx.coroutines.withTimeoutOrNull(2000L) {
-                    db.collection("calls")
-                        .whereArrayContains("participantUids", uid)
-                        .orderBy("createdAt", Query.Direction.DESCENDING)
-                        .limit(20)
-                        .get().await()
-                }
-                existingSnap?.documents?.forEach { doc ->
-                    val status = doc.getString("status")
-                    val caller = doc.getString("callerId")
-                    if (status == "ringing" && caller == uid) {
-                        try {
-                            doc.reference.update(
-                                mapOf(
-                                    "status" to "ended",
-                                    "updatedAt" to FieldValue.serverTimestamp()
-                                )
-                            ).await()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-            }
+            // No stale-call pre-query on the dial path (it added up to
+            // seconds before ringing): observeActiveCalls is newest-first
+            // and ghost cleanup closes stale ringing docs in background.
             db.collection("calls").document(callId).set(
                 mapOf(
                     "callerId" to uid,
@@ -838,7 +821,8 @@ class ChatAndCallRepository(
                 )
             ).await()
 
-            socialRepository.sendNotification(
+            backgroundScope.launch {
+              socialRepository.sendNotification(
                 recipientId = calleeId,
                 senderName = callerName,
                 type = "call",
@@ -846,7 +830,8 @@ class ChatAndCallRepository(
                 body = "$callerName is calling you",
                 targetId = uid,
                 eventId = callId
-            )
+              )
+            }
             Result.success(callId)
         } catch (e: CancellationException) {
             throw e

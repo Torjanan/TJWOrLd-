@@ -697,7 +697,7 @@ fun FriendsScreen(
                 displayName = if (f.requesterId == partnerId) f.requesterName else f.recipientName,
                 handle = if (f.requesterId == partnerId) f.requesterHandle else f.recipientHandle
             )
-            val matchesOnline = !onlineOnly || partner.onlineStatus == "online"
+            val matchesOnline = !onlineOnly || partner.isReallyOnline()
             matchesOnline && matchesPersonQuery(partner, filterQuery)
         }
     }
@@ -706,7 +706,7 @@ fun FriendsScreen(
             if (f.status != "accepted") false
             else {
                 val partnerId = f.participantUids.firstOrNull { it != currentUserId }.orEmpty()
-                profileById[partnerId]?.onlineStatus == "online"
+                profileById[partnerId]?.isReallyOnline() == true
             }
         }
     }
@@ -738,7 +738,7 @@ fun FriendsScreen(
     val suggestions = remember(allProfiles, connectedUids, filterQuery, onlineOnly) {
         allProfiles.filter {
             it.userId !in connectedUids &&
-                (!onlineOnly || it.onlineStatus == "online") &&
+                (!onlineOnly || it.isReallyOnline()) &&
                 matchesPersonQuery(it, filterQuery)
         }
     }
@@ -995,7 +995,7 @@ fun FriendsScreen(
                                                     avatarUrl = requester.avatarUrl,
                                                     avatarBase64 = requester.avatarBase64,
                                                     size = 46.dp,
-                                                    isOnline = requester.onlineStatus == "online"
+                                                    isOnline = requester.isReallyOnline()
                                                 )
                                                 Spacer(modifier = Modifier.width(12.dp))
                                                 Column(modifier = Modifier.weight(1f)) {
@@ -1171,7 +1171,7 @@ private fun PersonActionRow(
                 avatarUrl = profile.avatarUrl,
                 avatarBase64 = profile.avatarBase64,
                 size = 48.dp,
-                isOnline = profile.onlineStatus == "online"
+                isOnline = profile.isReallyOnline()
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1246,15 +1246,15 @@ private fun FriendCard(
                 avatarUrl = profile.avatarUrl,
                 avatarBase64 = profile.avatarBase64,
                 size = 50.dp,
-                isOnline = profile.onlineStatus == "online"
+                isOnline = profile.isReallyOnline()
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(profile.displayName, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (profile.onlineStatus == "online") "Online • ${profile.handle}" else profile.handle,
+                    if (profile.isReallyOnline()) "Online • ${profile.handle}" else profile.handle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (profile.onlineStatus == "online") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (profile.isReallyOnline()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             TjGlassIconButton(onClick = onVoiceCall) {

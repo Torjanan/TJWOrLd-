@@ -829,7 +829,7 @@ private fun ReelPagerPage(
     val resolvedAvatarUrl = authorProfile?.avatarUrl?.ifBlank { reel.authorAvatarUrl } ?: reel.authorAvatarUrl
     val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
     val isVerified = authorProfile?.verifiedBadge == true
-    val isOnline = authorProfile?.onlineStatus == "online"
+    val isOnline = authorProfile?.isReallyOnline() == true
     val musicLabel = remember(reel.musicTitle, reel.musicArtist, resolvedName) {
         ReelsRepository.formatMusicLabel(
             reel.copy(authorName = resolvedName)

@@ -1153,10 +1153,9 @@ class PushNotifyClient(
         if (recipient.isEmpty() || type.isEmpty()) return
         scope.launch {
             try {
-                // Call push: screens fire this just before the call doc is
-                // created; the Worker verifies a ringing call exists, so
-                // wait for the doc to land first.
-                if (type == EVENT_CALL) kotlinx.coroutines.delay(5_000)
+                // No client delay: the Worker verifies the real event
+                // server-side and retries briefly if the Firestore doc
+                // has not landed yet, so push fires at tap time.
                 val user = FirebaseAuth.getInstance().currentUser ?: return@launch
                 if (recipient == user.uid && type != EVENT_LIVE) return@launch
                 val url = CloudinaryUploadClient.derivePushSendUrl(endpointProvider())

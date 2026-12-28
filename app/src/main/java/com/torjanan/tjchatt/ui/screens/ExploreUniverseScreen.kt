@@ -283,7 +283,7 @@ fun ExploreUniverseScreen(
 
     val discoverPeople = remember(profiles, currentUserId) {
         profiles.filter { it.userId != currentUserId }
-            .sortedByDescending { it.onlineStatus == "online" }
+            .sortedByDescending { it.isReallyOnline() }
             .take(12)
     }
     val communityGroups = remember(conversations) {
@@ -500,7 +500,7 @@ fun ExploreUniverseScreen(
             item {
                 val isDark = MaterialTheme.colorScheme.isDark
                 val onlineFriends = remember(discoverPeople) {
-                    discoverPeople.filter { it.onlineStatus == "online" }
+                    discoverPeople.filter { it.isReallyOnline() }
                 }
                 SectionHeaderRow(
                     title = "TJ AI",
@@ -684,7 +684,7 @@ fun ExploreUniverseScreen(
                                 border = BorderStroke(
                                     0.9.dp,
                                     Brush.verticalGradient(
-                                        if (profile.onlineStatus == "online") {
+                                        if (profile.isReallyOnline()) {
                                             listOf(EmeraldBright.copy(alpha = 0.65f), SkyCyan.copy(alpha = 0.25f))
                                         } else if (isDark) {
                                             listOf(SpecularWhiteHigh, SpecularWhiteLow)
@@ -704,7 +704,7 @@ fun ExploreUniverseScreen(
                                         avatarUrl = profile.avatarUrl,
                                         avatarBase64 = profile.avatarBase64,
                                         size = 54.dp,
-                                        isOnline = profile.onlineStatus == "online"
+                                        isOnline = profile.isReallyOnline()
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text(
@@ -714,9 +714,9 @@ fun ExploreUniverseScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (profile.onlineStatus == "online") "Online Now" else profile.handle,
+                                        text = if (profile.isReallyOnline()) "Online Now" else profile.handle,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (profile.onlineStatus == "online") EmeraldBright else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (profile.isReallyOnline()) EmeraldBright else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )

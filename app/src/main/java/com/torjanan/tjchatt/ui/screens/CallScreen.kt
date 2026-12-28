@@ -1096,7 +1096,7 @@ fun CallsHubScreen(
         profiles.filter { it.userId != currentUserId }
             .sortedWith(
                 compareByDescending<PublicProfile> { it.userId in acceptedFriendIds }
-                    .thenByDescending { it.onlineStatus == "online" }
+                    .thenByDescending { it.isReallyOnline() }
                     .thenBy { it.displayName.lowercase() }
             )
     }
@@ -1237,7 +1237,7 @@ fun CallsHubScreen(
                         shape = RoundedCornerShape(20.dp),
                         border = BorderStroke(
                             1.dp,
-                            if (user.onlineStatus == "online") AquaTeal.copy(alpha = 0.45f)
+                            if (user.isReallyOnline()) AquaTeal.copy(alpha = 0.45f)
                             else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                         ),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -1254,7 +1254,7 @@ fun CallsHubScreen(
                                 avatarUrl = user.avatarUrl,
                                 avatarBase64 = user.avatarBase64,
                                 size = 48.dp,
-                                isOnline = user.onlineStatus == "online",
+                                isOnline = user.isReallyOnline(),
                                 showVerifiedBadge = user.verifiedBadge
                             )
                             Spacer(modifier = Modifier.width(12.dp))
@@ -1268,11 +1268,11 @@ fun CallsHubScreen(
                                 )
                                 Text(
                                     text = buildString {
-                                        append(if (user.onlineStatus == "online") "Online" else "Offline")
+                                        append(if (user.isReallyOnline()) "Online" else "Offline")
                                         if (isFriend) append(" • Friend")
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (user.onlineStatus == "online") AquaTeal else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (user.isReallyOnline()) AquaTeal else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Surface(

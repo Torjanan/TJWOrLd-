@@ -756,7 +756,7 @@ fun InboxScreen(
                                                                 avatarUrl = partner?.avatarUrl.orEmpty(),
                                                                 avatarBase64 = partner?.avatarBase64.orEmpty(),
                                                                 size = 50.dp,
-                                                                isOnline = partner?.onlineStatus == "online"
+                                                                isOnline = partner?.isReallyOnline() == true
                                                             )
                                                         }
                                                     }
@@ -901,7 +901,7 @@ fun InboxScreen(
                                         avatarUrl = user.avatarUrl,
                                         avatarBase64 = user.avatarBase64,
                                         size = 40.dp,
-                                        isOnline = user.onlineStatus == "online"
+                                        isOnline = user.isReallyOnline()
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
@@ -1246,7 +1246,7 @@ fun ChatDetailScreen(
         otherTyping -> "typing..."
         isSavedMessages -> "Cloud notes & voice memos"
         conversation?.groupChat == true -> "${conversation.participantUids.size} members • Tap for members"
-        partner?.onlineStatus == "online" -> "Online"
+        partner?.isReallyOnline() == true -> "Online"
         else -> "Offline"
     }
 
@@ -1327,7 +1327,7 @@ fun ChatDetailScreen(
                                 avatarUrl = partner?.avatarUrl.orEmpty(),
                                 avatarBase64 = partner?.avatarBase64.orEmpty(),
                                 size = 40.dp,
-                                isOnline = partner?.onlineStatus == "online"
+                                isOnline = partner?.isReallyOnline() == true
                             )
                         }
                     }
@@ -1954,15 +1954,20 @@ fun ChatDetailScreen(
                                     )
                                     replyingToMessage = null
                                 } else if (canCompose && photoUri == null) {
-                                    isSendingMessage = true
-                                    onSendMessage(finalMessageText, null, sendInHd, null) { success ->
-                                        isSendingMessage = false
-                                        if (success) {
-                                            notifyMessagePush(finalMessageText)
-                                            if (messageInput.isNotBlank()) messageInput = ""
-                                            replyingToMessage = null
+                                    // Instant send: clear + push at tap time,
+                                    // no send lock. Firestore's local listener
+                                    // shows the pending bubble immediately and
+                                    // the Worker verifies the real message
+                                    // before pushing. On failure restore the
+                                    // text if the composer is still empty.
+                                    val sentText = finalMessageText
+                                    messageInput = ""
+                                    replyingToMessage = null
+                                    notifyMessagePush(sentText)
+                                    onSendMessage(sentText, null, sendInHd, null) { success ->
+                                        if (!success && messageInput.isBlank()) {
+                                            messageInput = sentText
                                         }
-                                        // Failure: text stays for retry.
                                     }
                                 } else if (canCompose && photoUri != null && !isUploadingPhoto) {
                                     // Cloudinary first; honest error + retry keeps the

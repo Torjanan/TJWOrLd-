@@ -172,7 +172,7 @@ fun VideoFeedCard(
     val resolvedHandle = authorProfile?.handle?.ifBlank { video.authorHandle } ?: video.authorHandle
     val resolvedAvatarUrl = authorProfile?.avatarUrl?.ifBlank { video.authorAvatarUrl } ?: video.authorAvatarUrl
     val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
-    val isOnline = authorProfile?.onlineStatus == "online"
+    val isOnline = authorProfile?.isReallyOnline() == true
 
     Card(
         modifier = Modifier
@@ -799,7 +799,7 @@ fun FullScreenVideoPlayerDialog(
                         avatarUrl = resolvedAvatarUrl,
                         avatarBase64 = resolvedAvatarBase64,
                         size = 38.dp,
-                        isOnline = authorProfile?.onlineStatus == "online"
+                        isOnline = authorProfile?.isReallyOnline() == true
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {

@@ -176,7 +176,18 @@ data class PublicProfile(
     val friendsCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
-)
+) {
+    /**
+     * True only while the app is really foreground: onlineStatus is
+     * refreshed by a 60s heartbeat (updatedAt), so a killed/crashed app
+     * stops looking online within ~2.5 minutes instead of forever.
+     */
+    fun isReallyOnline(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (onlineStatus != "online") return false
+        val seenMs = updatedAt?.toDate()?.time ?: return false
+        return nowMs - seenMs in -120_000L..150_000L
+    }
+}
 
 @Keep
 @IgnoreExtraProperties

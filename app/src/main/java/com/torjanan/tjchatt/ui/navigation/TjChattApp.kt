@@ -497,20 +497,36 @@ private fun AuthenticatedTjShell(
         mutableStateOf(TjNotificationHelper.canPostNotifications(appContext))
     }
 
-    // Real foreground/background presence tracking & runtime notification permission check
+    // Real foreground/background presence: ON_START/ON_STOP plus a 60s
+    // heartbeat while foreground, so a killed app stops showing online
+    // (isReallyOnline freshness window) instead of staying online forever.
+    var isForeground by remember { mutableStateOf(true) }
     DisposableEffect(lifecycleOwner, currentUserId) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_START -> mainViewModel.setOnlineStatus(true)
+                Lifecycle.Event.ON_START -> {
+                    isForeground = true
+                    mainViewModel.setOnlineStatus(true)
+                }
                 Lifecycle.Event.ON_RESUME -> {
                     hasNotificationPermission = TjNotificationHelper.canPostNotifications(appContext)
                 }
-                Lifecycle.Event.ON_STOP -> mainViewModel.setOnlineStatus(false)
+                Lifecycle.Event.ON_STOP -> {
+                    isForeground = false
+                    mainViewModel.setOnlineStatus(false)
+                }
                 else -> {}
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(currentUserId, isForeground) {
+        if (currentUserId.isBlank() || !isForeground) return@LaunchedEffect
+        while (true) {
+            delay(60_000L)
+            mainViewModel.setOnlineStatus(true)
+        }
     }
 
     LaunchedEffect(statusMessage) {

@@ -33,7 +33,7 @@ object PageSizes {
     const val FEED_OLDER = 50
     const val NOTIFICATIONS_FIRST = 50
     const val NOTIFICATIONS_OLDER = 50
-    const val MESSAGES_FIRST = 200
+    const val MESSAGES_FIRST = 80
     const val MESSAGES_OLDER = 100
     const val COMMENTS_FIRST = 200
     const val COMMENTS_OLDER = 100

@@ -1184,7 +1184,7 @@ fun PostCard(
     val resolvedName = authorProfile?.displayName?.ifBlank { post.authorName } ?: post.authorName
     val resolvedAvatarUrl = authorProfile?.avatarUrl?.ifBlank { post.authorAvatarUrl } ?: post.authorAvatarUrl
     val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
-    val isOnline = authorProfile?.onlineStatus == "online"
+    val isOnline = authorProfile?.isReallyOnline() == true
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
 
     Card(
