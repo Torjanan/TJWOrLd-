@@ -2152,7 +2152,7 @@ service cloud.firestore {
                           incoming().diff(existing()).affectedKeys().hasOnly(['offerSdp', 'updatedAt'])) ||
                          (request.auth.uid == existing().calleeId &&
                           ((existing().status == 'accepted' &&
-                            incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'updatedAt']) ||
+                            incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'updatedAt'])) ||
                            (incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'status', 'updatedAt']) &&
                             callStatusTransitionOk(existing(), incoming()))))
                        );
