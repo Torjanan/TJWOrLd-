@@ -1214,7 +1214,7 @@ fun UserProfileScreen(
                                     ) {
                                         Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                        Text("Message")
+                                        Text(strings.message)
                                     }
                                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                         onClick = {
@@ -1282,7 +1282,7 @@ fun UserProfileScreen(
                                             ) {
                                                 Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                                Text("Add Friend")
+                                                Text(strings.addFriend)
                                             }
                                         }
                                     }
@@ -1326,11 +1326,11 @@ fun UserProfileScreen(
                                     onToggleBlock()
                                 }
                             ) {
-                                Text("Block", color = CallDeclineRed)
+                                Text(strings.block, color = CallDeclineRed)
                             }
                         },
                         dismissButton = {
-                            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text(strings.cancel) }
                         }
                     )
                 }
@@ -1350,7 +1350,7 @@ fun UserProfileScreen(
                             }
                         },
                         dismissButton = {
-                            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showRemoveFriendConfirm = false }) { Text("Cancel") }
+                            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showRemoveFriendConfirm = false }) { Text(strings.cancel) }
                         }
                     )
                 }
@@ -1841,6 +1841,7 @@ private fun EditProfileDialog(
     onUseCreatorPhoto: (String, String, String) -> Unit,
     onSave: (String, String, String, Uri?, String?) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(initialName) }
@@ -1920,7 +1921,7 @@ private fun EditProfileDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Cancel") }
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = {

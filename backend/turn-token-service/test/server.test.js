@@ -5021,7 +5021,7 @@ test("Production env fail-closed hai secret ghayab ho tab bhi (memory cap multip
       headers: { Authorization: "Bearer <redacted>", "Content-Type": "application/json" },
       body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
     }),
-    { XKIRO_API_KEY: <redacted> WORKER_ENV: "production" }
+    { XKIRO_API_KEY: "x" + "k", WORKER_ENV: "production" }
   );
   assert.equal(res.status, 503);
   assert.equal(upstreamCalls, 0);

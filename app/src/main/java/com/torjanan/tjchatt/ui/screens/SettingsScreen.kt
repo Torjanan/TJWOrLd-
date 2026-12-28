@@ -427,7 +427,7 @@ fun SettingsScreen(
                 }
             },
             dismissButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showLogoutConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showLogoutConfirm = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -464,7 +464,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showLanguageDialog = false }) { Text("Close") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showLanguageDialog = false }) { Text(strings.close) }
             }
         )
     }
@@ -498,7 +498,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockedDialog = false }) { Text("Done") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockedDialog = false }) { Text(strings.done) }
             }
         )
     }
@@ -672,7 +672,7 @@ fun SettingsScreen(
                             }
                         ) { Text("Copy Token") }
                     }
-                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDiagnosticsDialog = false }) { Text("Close") }
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDiagnosticsDialog = false }) { Text(strings.close) }
                 }
             }
         )
@@ -691,7 +691,7 @@ fun SettingsScreen(
                 )
             },
             confirmButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showAboutDialog = false }) { Text("Close") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showAboutDialog = false }) { Text(strings.close) }
             }
         )
     }
