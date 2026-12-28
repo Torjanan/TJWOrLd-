@@ -4182,7 +4182,15 @@ export function createWorkerHandler({
         }
         // Doc weight by size (units of ~100KB, min 1, max 20); live = 1 session.
         const sizeKb = Math.max(0, Math.min(12288, Number(body?.sizeKb) || 0));
-        const amount = kind === "doc" ? Math.max(1, Math.min(20, Math.ceil(sizeKb / 100))) : 1;
+        // sizeKb client batata hai: doc par 0/ghayab size ka matlab sab se
+        // bara weight (20), warna bara doc 1 unit mein nikal jata tha.
+        // Imaandar app asal size bhejta hai, usay koi farq nahi.
+        const amount =
+          kind === "doc"
+            ? sizeKb > 0
+              ? Math.max(1, Math.min(20, Math.ceil(sizeKb / 100)))
+              : 20
+            : 1;
         const nowSeconds = nowSecondsFn();
         const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
         const caps = kind === "chat"
