@@ -374,6 +374,10 @@ class LiveViewModel(
     }
 
     fun sendGift(stream: LiveStream, sender: PublicProfile, gift: LiveGiftOption) {
+        if (sender.userId == stream.hostId) {
+            _statusMessage.value = "Apni LIVE par khud ko gift nahi bhej sakte."
+            return
+        }
         viewModelScope.launch {
             val result = liveRepository.sendLiveGift(stream, sender, gift)
             result.fold(

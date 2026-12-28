@@ -1261,8 +1261,9 @@ service cloud.firestore {
               liveLikesDeltaOk(before, after,
                 /databases/$(database)/documents/live_streams/$(streamId)/like_marks/$(request.auth.uid))) &&
              (!keys.hasAny(['giftsCount', 'giftsCoins', 'lastGiftCommentId']) ||
-              liveGiftDeltaOk(before, after,
-                /databases/$(database)/documents/live_streams/$(streamId)/comments/$(after.get('lastGiftCommentId', 'none'))));
+              (request.auth.uid != before.hostId &&
+               liveGiftDeltaOk(before, after,
+                /databases/$(database)/documents/live_streams/$(streamId)/comments/$(after.get('lastGiftCommentId', 'none')))));
     }
 
     function liveKickedViewerUpdateOk(streamId) {
@@ -1416,7 +1417,8 @@ service cloud.firestore {
              // Gift comments must move the gift counters in the same
              // batch, tied to this comment id.
              (incoming().commentType != 'gift' ||
-              (after.giftsCount == stream.giftsCount + 1 &&
+              (stream.hostId != request.auth.uid &&
+               after.giftsCount == stream.giftsCount + 1 &&
                after.giftsCoins == stream.giftsCoins + incoming().giftCoins &&
                after.get('lastGiftCommentId', '') == commentId &&
                giftWalletDebitOk(streamId, commentId, incoming().giftCoins))) &&
@@ -1673,7 +1675,7 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().balance is int &&
                        incoming().balance >= 0 &&
-                       existing().balance - incoming().balance in [1, 5, 15, 50, 150, 500] &&
+                       existing().balance - incoming().balance in [1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 20000] &&
                        incoming().lastGiftCommentId is string &&
                        incoming().lastGiftCommentId.size() >= 1 &&
                        incoming().lastGiftCommentId.size() <= 128 &&
@@ -1688,7 +1690,8 @@ service cloud.firestore {
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.authorId == request.auth.uid &&
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.commentType == 'gift' &&
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.giftCoins ==
-                         existing().balance - incoming().balance;
+                         existing().balance - incoming().balance &&
+                       getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.get('streamHostId', '') != request.auth.uid;
 
       allow delete: if false;
     }

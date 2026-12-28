@@ -178,7 +178,7 @@ fun LiveGiftCelebrationBanner(
                                 color = LiveGold
                             )
                             Text(
-                                text = "Sent ${banner.gift.name} (+${banner.gift.coins} coins)",
+                                text = "Sent ${banner.gift.name} • ${banner.gift.coins} coins gift score",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White
                             )

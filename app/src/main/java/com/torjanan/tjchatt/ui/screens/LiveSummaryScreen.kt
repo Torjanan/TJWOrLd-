@@ -192,7 +192,7 @@ fun LiveSummaryScreen(
                                     )
                                     SummaryStatTile(
                                         icon = Icons.Default.CardGiftcard,
-                                        label = "Gifts / Coins",
+                                        label = "Gifts / Score",
                                         value = "${stream.giftsCount} (${LiveModerationUtils.formatCompactCount(stream.giftsCoins)})",
                                         tint = LiveGold,
                                         modifier = Modifier.weight(1f)

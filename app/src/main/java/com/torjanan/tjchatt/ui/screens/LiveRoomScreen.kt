@@ -885,7 +885,8 @@ fun LiveRoomScreen(
                                 }
                             }
 
-                            // Gift button
+                            // Gift button (host apni LIVE par khud ko gift nahi bhej sakta)
+                            if (!isHost) {
                             Surface(
                                 onClick = { onRefreshGiftWallet(); showGiftSheet = true },
                                 shape = CircleShape,
@@ -897,6 +898,7 @@ fun LiveRoomScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = LiveGold, modifier = Modifier.size(21.dp))
                                 }
+                            }
                             }
 
                             // Share button (hidden when host set don't-share)
@@ -994,7 +996,7 @@ fun LiveRoomScreen(
                         )
                     }
 
-                    if (showGiftSheet && currentUser != null) {
+                    if (showGiftSheet && !isHost && currentUser != null) {
                         LiveGiftPickerSheet(
                             walletBalance = giftWalletBalance,
                             onDismiss = { showGiftSheet = false },

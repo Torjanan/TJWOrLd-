@@ -2285,6 +2285,59 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
     giftsCount: 2, giftsCoins: 501, lastGiftCommentId: "lg_2", updatedAt: serverTs(),
   });
   await assertFails(badGiftBatch.commit());
+  // New catalog price: Garam Chai 10 coins wallet debit succeeds
+  // (old wallet list had no 10). Reset mark/wallet with rules off.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("public_profiles").doc(ALICE_UID)
+      .set({ ...profilePayload(ALICE_UID, "Alice", "@alice"), createdAt: new Date(), updatedAt: new Date() });
+    await db.collection("live_streams").doc("stream_1")
+      .collection("comment_marks").doc(BOB_UID)
+      .set({ userId: BOB_UID, lastCommentAt: new Date(Date.now() - 10000) });
+  });
+  await seedWallet(BOB_UID, 10);
+  const chaiBatch = bobDb.batch();
+  chaiBatch.set(streamRef.collection("comment_marks").doc(BOB_UID), {
+    userId: BOB_UID, lastCommentAt: serverTs(),
+  });
+  chaiBatch.set(streamRef.collection("comments").doc("lg_chai"), {
+    streamId: "stream_1", streamVisibility: "public", streamHostId: ALICE_UID,
+    authorId: BOB_UID, authorName: "Bob", authorHandle: "@bob",
+    text: "Sent Garam Chai (10 coins)", commentType: "gift",
+    giftId: "garam_chai", giftName: "Garam Chai", giftCoins: 10,
+    createdAt: serverTs(),
+  });
+  chaiBatch.update(bobDb.collection("users").doc(BOB_UID)
+    .collection("wallet").doc("main"), {
+    balance: 0, lastGiftCommentId: "lg_chai", lastGiftStreamId: "stream_1",
+    updatedAt: serverTs(),
+  });
+  chaiBatch.update(streamRef, {
+    giftsCount: 2, giftsCoins: 11, lastGiftCommentId: "lg_chai",
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(chaiBatch.commit());
+  // Self-gift band: host Alice cannot gift own LIVE.
+  await seedWallet(ALICE_UID, 5000);
+  const aliceStreamRef = aliceDb.collection("live_streams").doc("stream_1");
+  const selfBatch = aliceDb.batch();
+  selfBatch.set(aliceStreamRef.collection("comments").doc("lg_self"), {
+    streamId: "stream_1", streamVisibility: "public", streamHostId: ALICE_UID,
+    authorId: ALICE_UID, authorName: "Alice", authorHandle: "@alice",
+    text: "Sent Sher Roar (5000 coins)", commentType: "gift",
+    giftId: "sher_roar", giftName: "Sher Roar", giftCoins: 5000,
+    createdAt: serverTs(),
+  });
+  selfBatch.update(aliceDb.collection("users").doc(ALICE_UID)
+    .collection("wallet").doc("main"), {
+    balance: 0, lastGiftCommentId: "lg_self", lastGiftStreamId: "stream_1",
+    updatedAt: serverTs(),
+  });
+  selfBatch.update(aliceStreamRef, {
+    giftsCount: 3, giftsCoins: 5011, lastGiftCommentId: "lg_self",
+    updatedAt: serverTs(),
+  });
+  await assertFails(selfBatch.commit());
   // Host cannot forge viewer/peak counts.
   await assertFails(
     aliceDb.collection("live_streams").doc("stream_1")

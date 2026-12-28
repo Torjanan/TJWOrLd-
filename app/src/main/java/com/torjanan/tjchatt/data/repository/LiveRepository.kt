@@ -636,6 +636,9 @@ class LiveRepository(
         rawText: String
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (uid == stream.hostId) {
+            return Result.failure(IllegalStateException("Apni LIVE par khud ko gift nahi bhej sakte."))
+        }
         val streamId = stream.id
         val commentId = "lc_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "live_streams/$streamId/comments/$commentId"
@@ -737,6 +740,9 @@ class LiveRepository(
         gift: LiveGiftOption
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (uid == stream.hostId) {
+            return Result.failure(IllegalStateException("Apni LIVE par khud ko gift nahi bhej sakte."))
+        }
         val streamId = stream.id
         val commentId = "lg_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "live_streams/$streamId"
