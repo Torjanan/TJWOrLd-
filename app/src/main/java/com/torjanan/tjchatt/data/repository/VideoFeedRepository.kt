@@ -214,6 +214,17 @@ class VideoFeedRepository(
         )
     }
 
+    suspend fun fetchOlderAuthorVideos(
+        uid: String, authorId: String, includeFriends: Boolean,
+        afterCreatedAt: com.google.firebase.Timestamp
+    ): Result<List<VideoPost>> = try {
+        Result.success(db.fetchOlderAuthorContent(
+            "videos", "authorId", uid, authorId, includeFriends, afterCreatedAt,
+            PageSizes.FEED_OLDER.toLong(), VideoPost::class.java, { it.id }, { it.createdAt }
+        ))
+    } catch (e: CancellationException) { throw e }
+    catch (e: Exception) { Result.failure(e) }
+
     /** Friends-only videos from accepted friends + own non-public videos. */
     fun observeFriendsFeedVideos(
         uid: String,

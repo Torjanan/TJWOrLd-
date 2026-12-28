@@ -443,6 +443,8 @@ private fun AuthenticatedTjShell(
     val publicProfilesState by mainViewModel.publicProfilesState.collectAsStateWithLifecycle()
     val postsState by mainViewModel.postsState.collectAsStateWithLifecycle()
     val sharedPreviews by mainViewModel.sharedPreviews.collectAsStateWithLifecycle()
+    val profileHasMore by mainViewModel.profileHasMore.collectAsStateWithLifecycle()
+    val profileLoadingMore by mainViewModel.profileLoadingMore.collectAsStateWithLifecycle()
     val likedPostIdsState by mainViewModel.likedPostIdsState.collectAsStateWithLifecycle()
     val storiesState by mainViewModel.storiesState.collectAsStateWithLifecycle()
     val friendshipsState by mainViewModel.friendshipsState.collectAsStateWithLifecycle()
@@ -1805,6 +1807,9 @@ private fun AuthenticatedTjShell(
                                 ?.firstOrNull { it.status == "live" }
                                 ?: liveStreamsByHost[currentUserId]
                             ProfileScreen(
+                                profileHasMore = profileHasMore,
+                                profileLoadingMore = profileLoadingMore,
+                                onLoadMoreProfileContent = { mainViewModel.loadMoreProfileContent() },
                                 onLoadMoreComments = { mainViewModel.loadMoreComments() },
                                 onLoadMoreVideoComments = { mainViewModel.loadMoreVideoComments() },
                                 currentUserId = currentUserId,
@@ -2191,6 +2196,9 @@ private fun AuthenticatedTjShell(
                                 friendships.firstOrNull { targetUid in it.participantUids }
                             }
                             UserProfileScreen(
+                                profileHasMore = profileHasMore,
+                                profileLoadingMore = profileLoadingMore,
+                                onLoadMoreProfileContent = { mainViewModel.loadMoreProfileContent() },
                                 onLoadMoreComments = { mainViewModel.loadMoreComments() },
                                 onLoadMoreVideoComments = { mainViewModel.loadMoreVideoComments() },
                                 currentUserId = currentUserId,

@@ -752,11 +752,69 @@ class MainViewModel(
     private val _profileAuthorUid = MutableStateFlow<String?>(null)
 
     fun loadProfileContent(authorUid: String) {
-        if (authorUid.isNotBlank()) _profileAuthorUid.value = authorUid
+        if (authorUid.isNotBlank() && _profileAuthorUid.value != authorUid) {
+            _profileOlder.value = ProfileContent(authorUid = authorUid)
+            _profileHasMore.value = true
+            _profileAuthorUid.value = authorUid
+        }
     }
 
     fun clearProfileContent(authorUid: String) {
         if (_profileAuthorUid.value == authorUid) _profileAuthorUid.value = null
+    }
+
+    // Profile load-more: older posts/videos/reels past the first 50.
+    private val _profileOlder = MutableStateFlow(ProfileContent())
+    private val _profileHasMore = MutableStateFlow(true)
+    val profileHasMore: StateFlow<Boolean> = _profileHasMore.asStateFlow()
+    private val _profileLoadingMore = MutableStateFlow(false)
+    val profileLoadingMore: StateFlow<Boolean> = _profileLoadingMore.asStateFlow()
+
+    fun loadMoreProfileContent() {
+        val authorUid = _profileAuthorUid.value ?: return
+        if (_profileLoadingMore.value || !_profileHasMore.value) return
+        val current = (profileContentState.value as? UiState.Success)?.data ?: return
+        if (current.authorUid != authorUid) return
+        _profileLoadingMore.value = true
+        viewModelScope.launch {
+            try {
+                val includeFriends = acceptedFriendIdsFlow.firstOrNull()
+                    ?.contains(authorUid) == true
+                suspend fun <T> older(
+                    items: List<T>, createdAtOf: (T) -> com.google.firebase.Timestamp?,
+                    fetch: suspend (com.google.firebase.Timestamp) -> Result<List<T>>
+                ): List<T> {
+                    val oldest = items.mapNotNull(createdAtOf).minOrNull() ?: return emptyList()
+                    if (items.size < 50) return emptyList()
+                    return fetch(oldest).getOrDefault(emptyList())
+                }
+                val olderPosts = older(current.posts, { it.createdAt }) {
+                    socialRepository.fetchOlderAuthorPosts(currentUserId, authorUid, includeFriends, it)
+                }
+                val olderVideos = older(current.videos, { it.createdAt }) {
+                    videoFeedRepository.fetchOlderAuthorVideos(currentUserId, authorUid, includeFriends, it)
+                }
+                val olderReels = older(current.reels, { it.createdAt }) {
+                    reelsRepository.fetchOlderAuthorReels(currentUserId, authorUid, includeFriends, it)
+                }
+                val prev = _profileOlder.value
+                fun <T> merge(old: List<T>, new: List<T>, idOf: (T) -> String): List<T> =
+                    (old + new).distinctBy(idOf)
+                _profileOlder.value = ProfileContent(
+                    authorUid = authorUid,
+                    posts = merge(prev.posts, olderPosts) { it.id },
+                    videos = merge(prev.videos, olderVideos) { it.id },
+                    reels = merge(prev.reels, olderReels) { it.id }
+                )
+                val anyFull = listOf(olderPosts.size, olderVideos.size, olderReels.size)
+                    .any { it >= 50 }
+                val anyNew = olderPosts.isNotEmpty() || olderVideos.isNotEmpty() ||
+                    olderReels.isNotEmpty()
+                _profileHasMore.value = anyNew && anyFull
+            } finally {
+                _profileLoadingMore.value = false
+            }
+        }
     }
 
     val profileContentState: StateFlow<UiState<ProfileContent>> =
@@ -781,6 +839,15 @@ class MainViewModel(
                         reels = reels,
                         stories = stories,
                         liveStreams = liveStreams
+                    )
+                }.combine(_profileOlder) { live, older ->
+                    if (older.authorUid != authorUid) live else live.copy(
+                        posts = (live.posts + older.posts).distinctBy { it.id }
+                            .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) },
+                        videos = (live.videos + older.videos).distinctBy { it.id }
+                            .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) },
+                        reels = (live.reels + older.reels).distinctBy { it.id }
+                            .sortedByDescending { it.createdAt ?: com.google.firebase.Timestamp(0, 0) }
                     )
                 }
             }

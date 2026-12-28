@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.tasks.await
 
 /**
  * Privacy-aware list queries. Firestore rules are NOT filters: a list
@@ -154,3 +155,43 @@ internal fun <T> FirebaseFirestore.observeAuthorContent(
 
 /** Empty friends/own stream used before friendships load. */
 internal fun <T> emptyPrivacyFlow(): Flow<List<T>> = flowOf(emptyList())
+
+
+/**
+ * Older page of one author's content (profile load-more), same
+ * privacy-aware query shapes as [observeAuthorContent]. Cursor is the
+ * oldest loaded createdAt; equal-timestamp items may repeat and are
+ * deduped by the caller.
+ */
+internal suspend fun <T> FirebaseFirestore.fetchOlderAuthorContent(
+    collection: String,
+    authorField: String,
+    uid: String,
+    authorId: String,
+    includeFriends: Boolean,
+    afterCreatedAt: Timestamp,
+    limit: Long,
+    clazz: Class<T>,
+    idOf: (T) -> String,
+    createdAtOf: (T) -> Timestamp?
+): List<T> {
+    suspend fun authorPage(visibility: String?): List<T> {
+        var query = collection(collection).whereEqualTo(authorField, authorId)
+        if (visibility != null) query = query.whereEqualTo("visibility", visibility)
+        val snap = query
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .startAfter(afterCreatedAt)
+            .limit(limit)
+            .get()
+            .await()
+        return snap.documents.mapNotNull { it.toObjectOrNull(clazz) }
+    }
+    return when {
+        authorId == uid -> authorPage(null)
+        includeFriends -> mergePrivacyLists(
+            listOf(authorPage(ContentVisibility.PUBLIC), authorPage(ContentVisibility.FRIENDS)),
+            idOf, createdAtOf
+        )
+        else -> authorPage(ContentVisibility.PUBLIC)
+    }
+}

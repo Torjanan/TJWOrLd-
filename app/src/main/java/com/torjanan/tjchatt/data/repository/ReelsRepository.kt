@@ -210,6 +210,17 @@ class ReelsRepository(
         )
     }
 
+    suspend fun fetchOlderAuthorReels(
+        uid: String, authorId: String, includeFriends: Boolean,
+        afterCreatedAt: com.google.firebase.Timestamp
+    ): Result<List<ReelItem>> = try {
+        Result.success(db.fetchOlderAuthorContent(
+            "reels", "authorId", uid, authorId, includeFriends, afterCreatedAt,
+            PageSizes.FEED_OLDER.toLong(), ReelItem::class.java, { it.id }, { it.createdAt }
+        ))
+    } catch (e: CancellationException) { throw e }
+    catch (e: Exception) { Result.failure(e) }
+
     /** Friends-only reels from accepted friends + own non-public reels. */
     fun observeFriendsFeedReels(
         uid: String,

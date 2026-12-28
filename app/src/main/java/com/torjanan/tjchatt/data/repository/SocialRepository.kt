@@ -1096,6 +1096,17 @@ class SocialRepository(
         )
     }
 
+    suspend fun fetchOlderAuthorPosts(
+        uid: String, authorId: String, includeFriends: Boolean,
+        afterCreatedAt: com.google.firebase.Timestamp
+    ): Result<List<Post>> = try {
+        Result.success(db.fetchOlderAuthorContent(
+            "posts", "authorId", uid, authorId, includeFriends, afterCreatedAt,
+            PageSizes.FEED_OLDER.toLong(), Post::class.java, { it.id }, { it.createdAt }
+        ))
+    } catch (e: CancellationException) { throw e }
+    catch (e: Exception) { Result.failure(e) }
+
     /**
      * Friends-only posts from accepted friends + own friends/private
      * posts (first page; merged over the public feed by the ViewModel).

@@ -211,7 +211,10 @@ fun ProfileScreen(
     onGoLive: () -> Unit = {},
     onLoadMoreComments: () -> Unit = {},
     onLoadMoreVideoComments: () -> Unit = {},
-    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
+    profileHasMore: Boolean = false,
+    profileLoadingMore: Boolean = false,
+    onLoadMoreProfileContent: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -425,9 +428,9 @@ fun ProfileScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     ProfileStatColumn(label = strings.tabFriends, value = "$friendsCount", modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = "Posts", value = "${myPosts.size}", modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = strings.openReels, value = "${myReels.size}", modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = strings.tabVideos, value = "${myVideos.size}", modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = "Posts", value = if (myPosts.size >= 50 && profileHasMore) "${myPosts.size}+" else "${myPosts.size}", modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = strings.openReels, value = if (myReels.size >= 50 && profileHasMore) "${myReels.size}+" else "${myReels.size}", modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = strings.tabVideos, value = if (myVideos.size >= 50 && profileHasMore) "${myVideos.size}+" else "${myVideos.size}", modifier = Modifier.weight(1f))
                                     ProfileStatColumn(label = "Stories", value = "$storiesCount", modifier = Modifier.weight(1f))
                                 }
                                 if (activeLiveStream != null) {
@@ -506,6 +509,18 @@ fun ProfileScreen(
                             "profile_tab_posts", "profile_tab_saved"
                         )
                     )
+                }
+
+                if (profileHasMore && (myPosts.size >= 50 || myVideos.size >= 50 || myReels.size >= 50)) {
+                    item {
+                        TjGlassButton(
+                            tone = TjGlassTone.NEUTRAL,
+                            onClick = onLoadMoreProfileContent,
+                            modifier = Modifier.fillMaxWidth().testTag("profile_load_more_button")
+                        ) {
+                            Text(if (profileLoadingMore) "Loading…" else "Purani posts/videos load karo")
+                        }
+                    }
                 }
 
                 when (ProfileContentLogic.OWN_PROFILE_TABS[selectedTab]) {
@@ -886,7 +901,10 @@ fun UserProfileScreen(
     userReels: List<ReelItem> = emptyList(),
     onOpenReels: () -> Unit = {},
     onOpenReel: (String) -> Unit = { onOpenReels() },
-    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
+    profileHasMore: Boolean = false,
+    profileLoadingMore: Boolean = false,
+    onLoadMoreProfileContent: () -> Unit = {}
 ) {
     if (targetProfile == null) {
         // Private/friends-only profile (or still loading): never invent a
@@ -1102,9 +1120,9 @@ fun UserProfileScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 ProfileStatColumn(label = "Friends", value = "${profile.friendsCount}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = "Posts", value = "${tabPosts.size}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = "Videos", value = "${tabVideos.size}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = "Reels", value = "${tabReels.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = "Posts", value = if (tabPosts.size >= 50 && profileHasMore) "${tabPosts.size}+" else "${tabPosts.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = "Videos", value = if (tabVideos.size >= 50 && profileHasMore) "${tabVideos.size}+" else "${tabVideos.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = "Reels", value = if (tabReels.size >= 50 && profileHasMore) "${tabReels.size}+" else "${tabReels.size}", modifier = Modifier.weight(1f))
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                             if (targetUserId != currentUserId) {
@@ -1274,6 +1292,18 @@ fun UserProfileScreen(
                         "user_profile_tab_posts"
                     )
                 )
+            }
+
+            if (profileHasMore && (userPosts.size >= 50 || userVideos.size >= 50 || userReels.size >= 50)) {
+                item {
+                    TjGlassButton(
+                        tone = TjGlassTone.NEUTRAL,
+                        onClick = onLoadMoreProfileContent,
+                        modifier = Modifier.fillMaxWidth().testTag("user_profile_load_more_button")
+                    ) {
+                        Text(if (profileLoadingMore) "Loading…" else "Purani posts/videos load karo")
+                    }
+                }
             }
 
             when (ProfileContentLogic.USER_PROFILE_TABS[selectedTab]) {
