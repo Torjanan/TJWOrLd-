@@ -210,7 +210,7 @@ fun NotificationsScreen(
                                 state = notificationsListState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
                                 itemsIndexed(filteredList, key = { _, notif -> "${notif.id.ifBlank { "notif" }}" }) { _, notif ->
                                     val (icon, tint) = when (notif.type) {
@@ -244,7 +244,7 @@ fun NotificationsScreen(
                                         )
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(14.dp),
+                                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             val senderProfile = profileById[notif.senderId]

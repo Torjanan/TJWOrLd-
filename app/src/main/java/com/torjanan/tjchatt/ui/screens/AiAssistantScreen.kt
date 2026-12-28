@@ -265,7 +265,7 @@ fun AiAssistantScreen(
                 state = listState,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
             ) {
                 itemsIndexed(messages, key = { index, msg -> "${msg.id.ifBlank { "ai" }}_$index" }) { _, msg ->
                     AiChatBubble(context = context, msg = msg, isDark = isDark, uiState = uiState)
@@ -275,7 +275,7 @@ fun AiAssistantScreen(
             if (suggestionChips.isNotEmpty()) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     items(suggestionChips) { (label, action) ->
                         Surface(
@@ -286,7 +286,7 @@ fun AiAssistantScreen(
                             border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -329,11 +329,11 @@ fun AiAssistantScreen(
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
                     .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp)
             ) {
                 if (attachedDoc != null || imageModeNext) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(bottom = 8.dp)
                     ) {
@@ -643,7 +643,7 @@ private fun AiChatBubble(
                     }
                 )
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 12.dp)) {
                 if (msg.attachmentName != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -731,7 +731,7 @@ private fun AiChatBubble(
                                 color = RoyalPurple.copy(alpha = 0.12f)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -764,7 +764,7 @@ private fun AiChatBubble(
                                     color = RoyalPurple.copy(alpha = 0.12f)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -811,9 +811,9 @@ internal fun AiErrorBanner(
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = message,
@@ -872,8 +872,8 @@ internal fun AiErrorBanner(
             if (hasRetry || isAppCheckError || !debugTokenUuid.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     if (!debugTokenUuid.isNullOrBlank()) {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL,

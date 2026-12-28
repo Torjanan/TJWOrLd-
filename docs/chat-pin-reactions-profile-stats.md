@@ -46,3 +46,7 @@ Instagram/TikTok (profile stats row) se seekha, copy nahi.
   nahi (screen reader duplicate parhega) — ye sahi accessibility hai.
 - Baki quality list (Crashlytics, bari files todna, saari strings)
   abhi baqi hai; is batch mein nahi hua.
+
+Quality batch 2: settings/chat/search/friends label AppStrings par
+(5 language), deprecated ScreenShare/Reply icon AutoMirrored,
+ChatGroupDialogs.kt + SettingsScreen.kt alag file (bari file tooti).

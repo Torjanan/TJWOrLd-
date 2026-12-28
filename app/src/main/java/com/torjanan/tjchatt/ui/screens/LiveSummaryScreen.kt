@@ -105,7 +105,7 @@ fun LiveSummaryScreen(
             }
             is UiState.Error -> {
                 Column(
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                    modifier = Modifier.align(Alignment.Center).padding(TjPremiumTokens.SpaceXl),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(streamState.message, textAlign = TextAlign.Center)
@@ -116,7 +116,7 @@ fun LiveSummaryScreen(
             is UiState.Success -> {
                 if (stream == null) {
                     Column(
-                        modifier = Modifier.align(Alignment.Center).padding(24.dp),
+                        modifier = Modifier.align(Alignment.Center).padding(TjPremiumTokens.SpaceXl),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text("Broadcast summary unavailable.")
@@ -134,9 +134,9 @@ fun LiveSummaryScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(20.dp),
+                            .padding(TjPremiumTokens.SpaceLg),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.ScreenPadding)
                     ) {
                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                         UserAvatar(
@@ -159,12 +159,12 @@ fun LiveSummaryScreen(
 
                         UniverseGlassCard(cornerRadius = 24.dp) {
                             Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                                modifier = Modifier.padding(TjPremiumTokens.SpaceLg),
+                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                                 ) {
                                     SummaryStatTile(
                                         icon = Icons.Default.Timer,
@@ -183,7 +183,7 @@ fun LiveSummaryScreen(
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                                 ) {
                                     SummaryStatTile(
                                         icon = Icons.Default.Favorite,
@@ -206,8 +206,8 @@ fun LiveSummaryScreen(
                         if (isHost && currentUser != null) {
                             UniverseGlassCard(cornerRadius = 24.dp) {
                                 Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    modifier = Modifier.padding(TjPremiumTokens.ScreenPadding),
+                                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
                                     Text(
                                         text = "Save & Share Replay",
@@ -301,7 +301,7 @@ private fun SummaryStatTile(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.padding(8.dp),
+        modifier = modifier.padding(TjPremiumTokens.SpaceSm),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconLg))

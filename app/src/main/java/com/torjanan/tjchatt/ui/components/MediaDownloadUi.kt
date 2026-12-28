@@ -283,7 +283,7 @@ fun TjDownloadPill(
             .background(Brush.horizontalGradient(listOf(CreamSoft, RoseSoft, GoldSoft)))
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(

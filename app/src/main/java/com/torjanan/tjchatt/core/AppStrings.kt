@@ -77,7 +77,16 @@ data class AppStrings(
     val retry: String = "Retry",
     val delete: String = "Delete",
     val searchChats: String = "Search chats or groups...",
-    val createGroup: String = "Create Group"
+    val createGroup: String = "Create Group",
+    val accept: String = "Accept",
+    val addFriend: String = "Add Friend",
+    val message: String = "Message",
+    val block: String = "Block",
+    val refresh: String = "Refresh",
+    val inviteFriend: String = "Invite Friend",
+    val viewProfile: String = "View Profile",
+    val online: String = "Online",
+    val findAnyone: String = "Find Anyone"
 )
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -152,7 +161,16 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         retry = "دوبارہ کوشش",
         delete = "حذف",
         searchChats = "چیٹس یا گروپس تلاش کریں...",
-        createGroup = "گروپ بنائیں"
+        createGroup = "گروپ بنائیں",
+        accept = "قبول کریں",
+        addFriend = "دوست شامل کریں",
+        message = "پیغام",
+        block = "بلاک",
+        refresh = "تازہ کریں",
+        inviteFriend = "دوست کو بلائیں",
+        viewProfile = "پروفائل دیکھیں",
+        online = "آن لائن",
+        findAnyone = "کسی کو تلاش کریں"
     )
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -225,7 +243,16 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         retry = "بیا هڅه",
         delete = "حذف",
         searchChats = "چټونه یا ډلې ولټوئ...",
-        createGroup = "ډله جوړه کړئ"
+        createGroup = "ډله جوړه کړئ",
+        accept = "ومنه",
+        addFriend = "ملګری اضافه کړئ",
+        message = "پیغام",
+        block = "بندول",
+        refresh = "تازه کړئ",
+        inviteFriend = "ملګری راوبلئ",
+        viewProfile = "پروفایل وګورئ",
+        online = "آنلاین",
+        findAnyone = "څوک ولټوئ"
     )
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -298,7 +325,16 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         retry = "إعادة المحاولة",
         delete = "حذف",
         searchChats = "ابحث في الدردشات أو المجموعات...",
-        createGroup = "إنشاء مجموعة"
+        createGroup = "إنشاء مجموعة",
+        accept = "قبول",
+        addFriend = "إضافة صديق",
+        message = "رسالة",
+        block = "حظر",
+        refresh = "تحديث",
+        inviteFriend = "دعوة صديق",
+        viewProfile = "عرض الملف",
+        online = "متصل",
+        findAnyone = "ابحث عن أي شخص"
     )
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -371,7 +407,16 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         retry = "Reintentar",
         delete = "Eliminar",
         searchChats = "Buscar chats o grupos...",
-        createGroup = "Crear grupo"
+        createGroup = "Crear grupo",
+        accept = "Aceptar",
+        addFriend = "Añadir amigo",
+        message = "Mensaje",
+        block = "Bloquear",
+        refresh = "Actualizar",
+        inviteFriend = "Invitar amigo",
+        viewProfile = "Ver perfil",
+        online = "En línea",
+        findAnyone = "Buscar a alguien"
     )
     else -> AppStrings()
 }

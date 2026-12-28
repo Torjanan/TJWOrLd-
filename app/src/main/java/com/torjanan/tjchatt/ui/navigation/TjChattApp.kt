@@ -1182,7 +1182,7 @@ private fun AuthenticatedTjShell(
                     }
                     HorizontalDivider(
                         modifier = Modifier
-                            .padding(vertical = 8.dp, horizontal = 12.dp),
+                            .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 12.dp),
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                     )
                     NavigationRailItem(
@@ -1317,7 +1317,7 @@ private fun AuthenticatedTjShell(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(64.dp)
-                                        .padding(horizontal = 8.dp),
+                                        .padding(horizontal = TjPremiumTokens.SpaceSm),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceEvenly
                                 ) {
@@ -2663,9 +2663,9 @@ private fun CreateUniverseBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = TjPremiumTokens.SpaceLg)
                 .padding(bottom = 26.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             Text(
                 text = "Create in TJ Universe",
@@ -2754,7 +2754,7 @@ private fun CreateHubActionTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
@@ -2805,7 +2805,7 @@ private fun FloatingTjAiButton(
     val pillShape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
         modifier = modifier
             .height(44.dp)
             .shadow(12.dp, pillShape)
@@ -2826,7 +2826,7 @@ private fun FloatingTjAiButton(
             )
             .clickable(role = Role.Button, onClick = onOpenAi)
             .semantics(mergeDescendants = true) { contentDescription = "TJ AI" }
-            .padding(horizontal = 14.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceMd)
             .testTag("nav_ai")
     ) {
         Icon(
@@ -2876,7 +2876,7 @@ private fun FloatingDockNavItem(
                 }
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 4.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceXs, vertical = 4.dp)
             .testTag(tab.testTag)
     ) {
         TabIconWithBadge(

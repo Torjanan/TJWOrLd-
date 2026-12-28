@@ -458,7 +458,7 @@ fun HomeFeedScreen(
                         modifier = Modifier.testTag("home_ai_button")
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -569,7 +569,7 @@ fun HomeFeedScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
                                 .clickable { showCreatePostDialog = true }
                                 .testTag("quick_create_post_card"),
                             colors = CardDefaults.cardColors(
@@ -587,7 +587,7 @@ fun HomeFeedScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(TjPremiumTokens.SpaceMd),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 UserAvatar(
@@ -610,7 +610,7 @@ fun HomeFeedScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 11.dp)
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -664,7 +664,7 @@ fun HomeFeedScreen(
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                         ) {
                             item {
                                 Surface(
@@ -675,7 +675,7 @@ fun HomeFeedScreen(
                                     modifier = Modifier.testTag("home_quick_go_live")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -708,7 +708,7 @@ fun HomeFeedScreen(
                                     modifier = Modifier.testTag("home_quick_explore")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -736,7 +736,7 @@ fun HomeFeedScreen(
                                     modifier = Modifier.testTag("home_quick_ai")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -765,7 +765,7 @@ fun HomeFeedScreen(
                                     modifier = Modifier.testTag("home_quick_friends")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -793,7 +793,7 @@ fun HomeFeedScreen(
                                     modifier = Modifier.testTag("home_quick_calls")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -821,7 +821,7 @@ fun HomeFeedScreen(
                                     modifier = Modifier.testTag("home_quick_ai")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -849,7 +849,7 @@ fun HomeFeedScreen(
                                     modifier = Modifier.testTag("home_quick_profile")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         UserAvatar(
@@ -876,7 +876,7 @@ fun HomeFeedScreen(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp),
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                                 ),
@@ -886,7 +886,7 @@ fun HomeFeedScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(14.dp),
+                                        .padding(TjPremiumTokens.SpaceMd),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -954,7 +954,7 @@ fun HomeFeedScreen(
                                             },
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 16.dp)
+                                                .padding(horizontal = TjPremiumTokens.ScreenPadding)
                                         ) {
                                             Icon(Icons.Filled.Videocam, contentDescription = null)
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -1071,8 +1071,8 @@ fun HomeFeedScreen(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                             ) {
                                                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                                     onClick = { selectedFeedTab = 1 },
@@ -1353,7 +1353,7 @@ fun PostCommentsBottomSheet(
                 .fillMaxHeight(0.92f)
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 8.dp)
         ) {
             Text(
                 text = "Comments on ${post.authorName}'s post",
@@ -1402,7 +1402,7 @@ fun PostCommentsBottomSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 6.dp),
+                                            .padding(vertical = TjPremiumTokens.SpaceSm),
                                         verticalAlignment = Alignment.Top
                                     ) {
                                         Box(
@@ -1466,7 +1466,7 @@ fun PostCommentsBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
@@ -1565,7 +1565,7 @@ private fun StoriesStrip(
     LazyRow(
         state = storiesListState,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
     ) {
         item {
             Column(
@@ -1574,7 +1574,7 @@ private fun StoriesStrip(
                     .width(72.dp)
                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .clickable { onAddStoryClick() }
-                    .padding(vertical = 2.dp)
+                    .padding(vertical = TjPremiumTokens.SpaceXs)
                     .testTag("add_story_button")
             ) {
                 Box(modifier = Modifier.size(66.dp), contentAlignment = Alignment.Center) {
@@ -1586,7 +1586,7 @@ private fun StoriesStrip(
                                 MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
                                 CircleShape
                             )
-                            .padding(3.dp)
+                            .padding(TjPremiumTokens.SpaceXs)
                     ) {
                         UserAvatar(
                             displayName = myProfile?.displayName?.takeIf { it.isNotBlank() } ?: "TJ User",
@@ -1632,7 +1632,7 @@ private fun StoriesStrip(
                     .width(72.dp)
                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .clickable { onWatchLive(stream.id) }
-                    .padding(vertical = 2.dp)
+                    .padding(vertical = TjPremiumTokens.SpaceXs)
                     .testTag("story_live_${stream.hostId}")
             ) {
                 Box(
@@ -1663,7 +1663,7 @@ private fun StoriesStrip(
                             color = Color.White,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
                         )
                     }
                 }
@@ -1687,7 +1687,7 @@ private fun StoriesStrip(
                     .width(72.dp)
                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .clickable { onStoryClick(story) }
-                    .padding(vertical = 2.dp)
+                    .padding(vertical = TjPremiumTokens.SpaceXs)
             ) {
                 Box(
                     modifier = Modifier.size(66.dp),
@@ -1769,7 +1769,7 @@ private fun CreatePostDialog(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(18.dp)
+                    .padding(TjPremiumTokens.SpaceLg)
             ) {
                 Text(
                     text = "Create Post",
@@ -1802,7 +1802,7 @@ private fun CreatePostDialog(
                             onClick = { selectedUri = null },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(6.dp)
+                                .padding(TjPremiumTokens.SpaceSm)
                                 .background(Color.Black.copy(alpha = 0.6f), CircleShape)
                         ) {
                             Icon(
@@ -1974,13 +1974,13 @@ private fun CreateStoryDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
-                .padding(16.dp)
+                .padding(TjPremiumTokens.ScreenPadding)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(18.dp)
+                    .padding(TjPremiumTokens.SpaceLg)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2009,7 +2009,7 @@ private fun CreateStoryDialog(
                         .testTag("story_caption_input")
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                     palette.forEach { hex ->
                         val color = Color(hex.toColorInt())
                         Box(
@@ -2044,7 +2044,7 @@ private fun CreateStoryDialog(
                             enabled = !inFlight,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(6.dp)
+                                .padding(TjPremiumTokens.SpaceSm)
                                 .background(Color.Black.copy(alpha = 0.6f), CircleShape)
                         ) {
                             Icon(
@@ -2067,9 +2067,9 @@ private fun CreateStoryDialog(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(TjPremiumTokens.SpaceMd),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
                                 val thumbBitmap = remember(inspectedVideoMeta?.thumbnailBytes) {
                                     inspectedVideoMeta?.thumbnailBytes?.let { bytes ->
@@ -2118,7 +2118,7 @@ private fun CreateStoryDialog(
                                     },
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
-                                        .padding(6.dp)
+                                        .padding(TjPremiumTokens.SpaceSm)
                                         .background(Color.Black.copy(alpha = 0.6f), CircleShape)
                                 ) {
                                     Icon(
@@ -2143,7 +2143,7 @@ private fun CreateStoryDialog(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
                             color = CallDeclineRed,
-                            modifier = Modifier.padding(10.dp)
+                            modifier = Modifier.padding(TjPremiumTokens.SpaceSm)
                         )
                     }
                 }
@@ -2180,7 +2180,7 @@ private fun CreateStoryDialog(
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
@@ -2530,7 +2530,7 @@ private fun StoryViewerDialog(
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .padding(24.dp),
+                            .padding(TjPremiumTokens.SpaceXl),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
@@ -2568,7 +2568,7 @@ private fun StoryViewerDialog(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(20.dp)
+                        .padding(TjPremiumTokens.SpaceLg)
                 )
             }
 
@@ -2580,7 +2580,7 @@ private fun StoryViewerDialog(
                     .background(
                         Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))
                     )
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -2698,7 +2698,7 @@ private fun StoryViewerDialog(
                     .background(
                         Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))
                     )
-                    .padding(horizontal = 20.dp, vertical = 18.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 18.dp)
             ) {
                 if (story.caption.isNotBlank()) {
                     Surface(
@@ -2709,7 +2709,7 @@ private fun StoryViewerDialog(
                             text = story.caption,
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(14.dp)
+                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
                         )
                     }
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))

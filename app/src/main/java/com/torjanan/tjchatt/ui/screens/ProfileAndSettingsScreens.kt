@@ -315,7 +315,7 @@ fun ProfileScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(TjPremiumTokens.SpaceMd),
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                         border = BorderStroke(
                             0.95.dp,
@@ -368,7 +368,7 @@ fun ProfileScreen(
                                             enabled = !profile?.avatarUrl.isNullOrBlank() ||
                                                 !profile?.avatarBase64.isNullOrBlank()
                                         ) { showAvatarPhoto = true }
-                                        .padding(4.dp),
+                                        .padding(TjPremiumTokens.SpaceXs),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     UserAvatar(
@@ -414,7 +414,7 @@ fun ProfileScreen(
                                             text = "$userEmail • ID ${currentUserId.take(6)}",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 3.dp)
                                         )
                                     }
                                 }
@@ -429,7 +429,7 @@ fun ProfileScreen(
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
                                     ProfileStatColumn(label = strings.tabFriends, value = ProfileContentLogic.formatCount(friendsCount.toLong()), modifier = Modifier.weight(1f))
                                     ProfileStatColumn(label = strings.posts, value = if (myPosts.size >= 50 && profileHasMore) "${myPosts.size}+" else "${myPosts.size}", modifier = Modifier.weight(1f))
@@ -444,7 +444,7 @@ fun ProfileScreen(
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 Row(
                                     modifier = Modifier.fillMaxWidth().testTag("profile_engagement_stats"),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
                                     ProfileStatColumn(label = strings.totalLikes, value = ProfileContentLogic.formatCount(ownStats.totalLikes), modifier = Modifier.weight(1f))
                                     ProfileStatColumn(label = strings.totalShares, value = ProfileContentLogic.formatCount(ownStats.totalShares), modifier = Modifier.weight(1f))
@@ -459,7 +459,7 @@ fun ProfileScreen(
                                         modifier = Modifier.testTag("profile_live_now_pill")
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
@@ -476,7 +476,7 @@ fun ProfileScreen(
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
                                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                         onClick = { showEditDialog = true },
@@ -611,7 +611,7 @@ fun ProfileScreen(
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
                                         .height(210.dp)
                                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                         .clickable {
@@ -950,7 +950,7 @@ fun UserProfileScreen(
             )
             TjGlassButton(
                 tone = TjGlassTone.PRIMARY,
-                modifier = Modifier.padding(horizontal = 16.dp),
+                modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding),
                 onClick = onToggleBlock
             ) { Text("Unblock karo") }
         }
@@ -978,7 +978,7 @@ fun UserProfileScreen(
                 friendship == null && knownAuthorName.isNotBlank() &&
                     knownAuthorHandle.isNotBlank() -> TjGlassButton(
                     tone = TjGlassTone.PRIMARY,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding),
                     onClick = {
                         onSendFriendRequest(
                             PublicProfile(
@@ -991,17 +991,17 @@ fun UserProfileScreen(
                 ) { Text("Friend request bhejo") }
                 friendship == null -> Text(
                     "Is member ka naam/handle abhi load nahi hua, ya account bilkul private hai — friend request nahi bheji ja sakti.",
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding)
                 )
                 friendship.status == "pending" &&
                     friendship.requesterId != currentUserId -> TjGlassButton(
                     tone = TjGlassTone.PRIMARY,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding),
                     onClick = { onAcceptRequest(friendship) }
                 ) { Text("Request accept karo") }
                 friendship.status == "pending" -> Text(
                     "Request bheji hui hai — jawab ka intezaar hai.",
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding)
                 )
             }
         }
@@ -1068,7 +1068,7 @@ fun UserProfileScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
+                        .padding(TjPremiumTokens.SpaceMd),
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     border = BorderStroke(
                         0.95.dp,
@@ -1124,7 +1124,7 @@ fun UserProfileScreen(
                                             (profile.avatarUrl.isNotBlank() ||
                                                 profile.avatarBase64.isNotBlank())
                                     ) { showAvatarPhoto = true }
-                                    .padding(4.dp),
+                                    .padding(TjPremiumTokens.SpaceXs),
                                 contentAlignment = Alignment.Center
                             ) {
                                 UserAvatar(
@@ -1165,7 +1165,7 @@ fun UserProfileScreen(
                                     modifier = Modifier.testTag("user_profile_live_now_pill")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
@@ -1182,7 +1182,7 @@ fun UserProfileScreen(
                             Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
                                 ProfileStatColumn(label = strings.tabFriends, value = ProfileContentLogic.formatCount(profile.friendsCount), modifier = Modifier.weight(1f))
                                 ProfileStatColumn(label = strings.posts, value = if (tabPosts.size >= 50 && profileHasMore) "${tabPosts.size}+" else "${tabPosts.size}", modifier = Modifier.weight(1f))
@@ -1195,7 +1195,7 @@ fun UserProfileScreen(
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Row(
                                 modifier = Modifier.fillMaxWidth().testTag("user_profile_engagement_stats"),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
                                 ProfileStatColumn(label = strings.totalLikes, value = ProfileContentLogic.formatCount(userStats.totalLikes), modifier = Modifier.weight(1f))
                                 ProfileStatColumn(label = strings.totalShares, value = ProfileContentLogic.formatCount(userStats.totalShares), modifier = Modifier.weight(1f))
@@ -1205,7 +1205,7 @@ fun UserProfileScreen(
                             if (targetUserId != currentUserId) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
                                     TjGlassButton(tone = TjGlassTone.PRIMARY,
                                         onClick = { onMessageUser(profile) },
@@ -1241,7 +1241,7 @@ fun UserProfileScreen(
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
                                     when (friendship?.status) {
                                         "accepted" -> {
@@ -1502,7 +1502,7 @@ fun UserProfileScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
                                     .height(210.dp)
                                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                     .clickable {
@@ -1670,14 +1670,14 @@ private fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
             .clickable { onOpenReels() },
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -1727,7 +1727,7 @@ private fun LazyListScope.profileRepostItems(
             text = "🔁 $totalShares shares • $ownerName ki sab se zyada share hui posts/videos/reels",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 8.dp)
         )
     }
     if (entries.isEmpty()) {
@@ -1747,7 +1747,7 @@ private fun LazyListScope.profileRepostItems(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
                     .then(
                         if (entry.kind == ProfileContentLogic.RepostKind.REEL) {
                             Modifier.clickable { onOpenReels(entry.id) }
@@ -1762,7 +1762,7 @@ private fun LazyListScope.profileRepostItems(
                 )
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
@@ -1820,7 +1820,7 @@ private fun ProfileStatColumn(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+            modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 6.dp)
         ) {
             Text(text = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
@@ -1858,7 +1858,7 @@ private fun EditProfileDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
                 Text("Edit Profile", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 TjGlassButton(tone = TjGlassTone.NEUTRAL,

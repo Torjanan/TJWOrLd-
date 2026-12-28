@@ -179,7 +179,7 @@ fun VideoFeedCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
             .tjCardPressDepth()
             .testTag("video_card_${video.id}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -187,7 +187,7 @@ fun VideoFeedCard(
         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(TjPremiumTokens.ScreenPadding)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -356,7 +356,7 @@ fun VideoFeedCard(
                         onClick = onOpenFullScreen,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(TjPremiumTokens.SpaceSm)
                             .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                             .testTag("fullscreen_video_${video.id}")
                     ) {
@@ -434,7 +434,7 @@ fun VideoFeedCard(
                         onClick = onOpenFullScreen,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(8.dp)
+                            .padding(TjPremiumTokens.SpaceSm)
                             .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                             .testTag("fullscreen_video_${video.id}")
                     ) {
@@ -450,7 +450,7 @@ fun VideoFeedCard(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -462,7 +462,7 @@ fun VideoFeedCard(
                                 text = VideoUtils.formatFileSizeMb(video.fileSizeBytes),
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 3.dp)
                             )
                         }
                         if (video.durationMs > 0L) {
@@ -475,7 +475,7 @@ fun VideoFeedCard(
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 3.dp)
                                 )
                             }
                         }
@@ -487,7 +487,7 @@ fun VideoFeedCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 HeartReactionButton(
@@ -514,7 +514,7 @@ fun VideoFeedCard(
                     modifier = Modifier.testTag("comment_video_${video.id}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -542,7 +542,7 @@ fun VideoFeedCard(
                     modifier = Modifier.testTag("share_video_${video.id}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -711,7 +711,7 @@ fun VideoExoPlayerView(
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(16.dp),
+                    .padding(TjPremiumTokens.ScreenPadding),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
@@ -787,7 +787,7 @@ fun FullScreenVideoPlayerDialog(
                     .background(
                         Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
                     )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -862,7 +862,7 @@ fun FullScreenVideoPlayerDialog(
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceLg)
                 ) {
                     HeartReactionButton(
                         current = currentReaction,
@@ -884,7 +884,7 @@ fun FullScreenVideoPlayerDialog(
                         modifier = Modifier
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             .clickable { onCommentClick() }
-                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                            .padding(vertical = TjPremiumTokens.SpaceXs, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -901,7 +901,7 @@ fun FullScreenVideoPlayerDialog(
                         modifier = Modifier
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             .clickable { onShareClick() }
-                            .padding(vertical = 4.dp, horizontal = 6.dp),
+                            .padding(vertical = TjPremiumTokens.SpaceXs, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -965,7 +965,7 @@ fun FullScreenMediaVideoDialog(
                     .background(
                         Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Transparent))
                     )
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -988,7 +988,7 @@ fun FullScreenMediaVideoDialog(
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
                                 )
                             }
                         }
@@ -1136,7 +1136,7 @@ fun UploadVideoDialog(
         ) {
             Column(
                 modifier = Modifier
-                    .padding(18.dp)
+                    .padding(TjPremiumTokens.SpaceLg)
                     .verticalScroll(rememberScrollState())
             ) {
                 Row(
@@ -1208,7 +1208,7 @@ fun UploadVideoDialog(
                             text = err,
                             color = CallDeclineRed,
                             style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(10.dp)
+                            modifier = Modifier.padding(TjPremiumTokens.SpaceSm)
                         )
                     }
                 }
@@ -1260,7 +1260,7 @@ fun UploadVideoDialog(
                                     .align(Alignment.BottomStart)
                                     .fillMaxWidth()
                                     .background(Color.Black.copy(alpha = 0.55f))
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
@@ -1287,7 +1287,7 @@ fun UploadVideoDialog(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL,
                             onClick = {
@@ -1466,7 +1466,7 @@ fun VideoCommentsBottomSheet(
                 .fillMaxHeight(0.92f)
                 .imePadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 8.dp)
         ) {
             Text(
                 text = "Comments on \"${video.caption}\"",
@@ -1515,7 +1515,7 @@ fun VideoCommentsBottomSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 6.dp),
+                                            .padding(vertical = TjPremiumTokens.SpaceSm),
                                         verticalAlignment = Alignment.Top
                                     ) {
                                         Box(
@@ -1576,7 +1576,7 @@ fun VideoCommentsBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
@@ -1639,7 +1639,7 @@ fun ShareVideoDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
                 Text("Share Video", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
@@ -1692,7 +1692,7 @@ fun ShareVideoDialog(
                                         onShareToChat(conv)
                                         onDismiss()
                                     }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = TjPremiumTokens.SpaceSm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (conv.groupChat) {

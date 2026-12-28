@@ -135,7 +135,7 @@ fun TjUploadProgressCard(
                 }
             }
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
@@ -258,7 +258,7 @@ fun TjUploadProgressCard(
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
                 // Cancel: cream pill, rose outline, dark readable writing.
                 Box(

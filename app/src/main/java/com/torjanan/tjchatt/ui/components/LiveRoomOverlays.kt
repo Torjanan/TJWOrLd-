@@ -160,12 +160,12 @@ fun LiveGiftCelebrationBanner(
                     shape = RoundedCornerShape(50),
                     color = Color.Transparent,
                     border = BorderStroke(1.2.dp, LiveGold),
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd)
                 ) {
                     Row(
                         modifier = Modifier
                             .background(Brush.horizontalGradient(listOf(RoyalPurple.copy(alpha = 0.92f), LiveCrimson.copy(alpha = 0.92f))))
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(text = banner.gift.emoji, fontSize = 24.sp)
@@ -203,7 +203,7 @@ fun LiveGiftPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 12.dp)
         ) {
             Text(
                 text = "TJ Gulab Bagh Gifts",
@@ -216,7 +216,7 @@ fun LiveGiftPickerSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 listOf<Pair<String, LiveGiftTier?>>(
                     "All" to null,
                     "Small" to LiveGiftTier.SMALL,
@@ -231,7 +231,7 @@ fun LiveGiftPickerSheet(
                     ) {
                         Text(
                             text = label,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (selectedTier == tier) Color.Black else MaterialTheme.colorScheme.onSurface
@@ -242,8 +242,8 @@ fun LiveGiftPickerSheet(
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                 modifier = Modifier.height(340.dp)
             ) {
                 items(gifts, key = { it.id }) { gift ->
@@ -263,7 +263,7 @@ fun LiveGiftPickerSheet(
                             .alpha(if (affordable) 1f else 0.55f)
                     ) {
                         Column(
-                            modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
+                            modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceMd, horizontal = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(text = gift.emoji, fontSize = 30.sp)
@@ -349,15 +349,15 @@ fun LiveGuestsAndViewersSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(TjPremiumTokens.ScreenPadding),
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                 ) {
                     if (!isHost) {
                         when (myRequest?.status) {
                             "accepted" -> {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
                                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                         onClick = { onToggleMyGuestMic(myRequest) },
@@ -387,7 +387,7 @@ fun LiveGuestsAndViewersSheet(
                                     Text(
                                         text = "Request sent — waiting for ${stream.hostName} to accept you as a co-host.",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.padding(14.dp)
+                                        modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
                                     )
                                 }
                             }
@@ -509,7 +509,7 @@ fun LiveGuestsAndViewersSheet(
             } else {
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                     modifier = Modifier.height(260.dp)
                 ) {
                     if (viewers.isEmpty()) {
@@ -593,8 +593,8 @@ fun LiveModerationSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Shield, contentDescription = null, tint = LiveCrimson)
@@ -606,7 +606,7 @@ fun LiveModerationSheet(
                 )
             }
             Text("Slow Mode (comment cooldown)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 listOf(0, 5, 15, 30).forEach { sec ->
                     TjGlassButton(
                         tone = if (slowMode == sec) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
@@ -669,13 +669,13 @@ fun LiveReportAndBlockDialog(
         onDismissRequest = onDismiss,
         title = { Text("Report or Block $hostName", fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 reasons.forEach { reason ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable { selectedReason = reason }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = TjPremiumTokens.SpaceXs),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         androidx.compose.material3.RadioButton(

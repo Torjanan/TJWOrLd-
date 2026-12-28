@@ -202,8 +202,8 @@ fun ShimmerFeedSkeletonList(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
     ) {
         repeat(itemCount) {
             Card(
@@ -212,11 +212,11 @@ fun ShimmerFeedSkeletonList(
                 colors = CardDefaults.cardColors(containerColor = tjGlassContainerColor(isDark)),
                 border = tjGlassBorder(isDark)
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(TjPremiumTokens.ScreenPadding)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ShimmerBox(brush, Modifier.size(44.dp), CircleShape)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                             ShimmerBox(brush, Modifier.width(140.dp).height(13.dp))
                             ShimmerBox(brush, Modifier.width(92.dp).height(10.dp))
                         }
@@ -228,7 +228,7 @@ fun ShimmerFeedSkeletonList(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     ShimmerBox(brush, Modifier.fillMaxWidth().height(168.dp), RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                         ShimmerBox(brush, Modifier.width(74.dp).height(30.dp), RoundedCornerShape(50))
                         ShimmerBox(brush, Modifier.width(74.dp).height(30.dp), RoundedCornerShape(50))
                         Spacer(modifier = Modifier.weight(1f))
@@ -255,7 +255,7 @@ fun ShimmerCompactList(
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         contentPadding = contentPadding,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
         userScrollEnabled = false
     ) {
         items(itemCount) {
@@ -266,14 +266,14 @@ fun ShimmerCompactList(
                 border = tjGlassBorder(isDark, accentColor = accentColor)
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ShimmerBox(brush, Modifier.size(48.dp), CircleShape)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(7.dp)
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         ShimmerBox(brush, Modifier.fillMaxWidth(0.55f).height(13.dp))
                         ShimmerBox(brush, Modifier.fillMaxWidth(0.82f).height(11.dp))

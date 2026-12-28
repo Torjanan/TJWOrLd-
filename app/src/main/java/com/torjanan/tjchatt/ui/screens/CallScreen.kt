@@ -126,6 +126,8 @@ import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import androidx.compose.material.icons.automirrored.filled.ScreenShare
+import androidx.compose.material.icons.automirrored.filled.StopScreenShare
 
 /**
  * Full-screen incoming and active Voice / Video Call overlay with Firestore SDP/ICE signaling,
@@ -525,7 +527,7 @@ fun ActiveCallScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(24.dp),
+                .padding(TjPremiumTokens.SpaceXl),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -569,7 +571,7 @@ fun ActiveCallScreen(
                         text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.9f),
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 5.dp)
                     )
                 }
 
@@ -582,10 +584,10 @@ fun ActiveCallScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 5.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ScreenShare,
+                                imageVector = Icons.AutoMirrored.Filled.ScreenShare,
                                 contentDescription = null,
                                 tint = EmeraldNeon,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
@@ -604,7 +606,7 @@ fun ActiveCallScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     .clickable { rtcManager.stopScreenShare() }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
                                     .testTag("stop_screen_share_pill")
                             )
                         }
@@ -617,10 +619,10 @@ fun ActiveCallScreen(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 5.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.ScreenShare,
+                                imageVector = Icons.AutoMirrored.Filled.ScreenShare,
                                 contentDescription = null,
                                 tint = EmeraldNeon,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
@@ -648,7 +650,7 @@ fun ActiveCallScreen(
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .clickable { screenShareError = null }
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
                         )
                     }
                 }
@@ -715,7 +717,7 @@ fun ActiveCallScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -773,7 +775,7 @@ fun ActiveCallScreen(
                             .size(136.dp)
                             .scale(if (call.status == "ringing") pulse else 1f)
                             .border(3.dp, AquaMint.copy(alpha = 0.78f), CircleShape)
-                            .padding(8.dp),
+                            .padding(TjPremiumTokens.SpaceSm),
                         contentAlignment = Alignment.Center
                     ) {
                         UserAvatar(
@@ -841,7 +843,7 @@ fun ActiveCallScreen(
                 ) {
                     if (call.status == "accepted" && (audioState.isBluetoothConnected || audioState.availableRoutes.size > 2)) {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.padding(bottom = 14.dp)
                         ) {
@@ -862,7 +864,7 @@ fun ActiveCallScreen(
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
                                     ) {
                                         Icon(
                                             imageVector = audioRouteIcon(route),
@@ -934,7 +936,7 @@ fun ActiveCallScreen(
                             CallToggleCircle(
                                 active = isScreenSharing,
                                 enabled = !screenShareStarting,
-                                icon = if (isScreenSharing) Icons.Filled.StopScreenShare else Icons.Filled.ScreenShare,
+                                icon = if (isScreenSharing) Icons.AutoMirrored.Filled.StopScreenShare else Icons.AutoMirrored.Filled.ScreenShare,
                                 label = if (isScreenSharing) "Stop" else "Share",
                                 testTag = "screen_share_button",
                                 onClick = {
@@ -993,7 +995,7 @@ fun ActiveCallScreen(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .statusBarsPadding()
-                    .padding(16.dp)
+                    .padding(TjPremiumTokens.ScreenPadding)
                     .size(width = 114.dp, height = 166.dp)
                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .background(Color.Black.copy(alpha = 0.72f))
@@ -1124,7 +1126,7 @@ fun CallsHubScreen(
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             if (callAlerts.isNotEmpty()) {
                 item {
@@ -1150,7 +1152,7 @@ fun CallsHubScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(12.dp),
+                                .padding(TjPremiumTokens.SpaceMd),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -1246,7 +1248,7 @@ fun CallsHubScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { onAuthorClick(user.userId) }
-                                .padding(14.dp),
+                                .padding(TjPremiumTokens.SpaceMd),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             UserAvatar(

@@ -134,7 +134,7 @@ fun LiveFeedScreen(
                     Row(
                         modifier = Modifier
                             .background(Brush.horizontalGradient(listOf(LiveCrimson, LiveRose)))
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -169,14 +169,14 @@ fun LiveFeedScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 8.dp)
                     .testTag("live_search_input")
             )
         }
 
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             items(LIVE_CATEGORIES) { category ->
                 val selected = selectedCategory == category
@@ -203,12 +203,12 @@ fun LiveFeedScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(24.dp),
+                        .padding(TjPremiumTokens.SpaceXl),
                     contentAlignment = Alignment.Center
                 ) {
                     UniverseGlassCard(cornerRadius = 24.dp) {
                         Column(
-                            modifier = Modifier.padding(24.dp),
+                            modifier = Modifier.padding(TjPremiumTokens.SpaceXl),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
@@ -255,7 +255,7 @@ fun LiveFeedScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(24.dp),
+                            .padding(TjPremiumTokens.SpaceXl),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -281,7 +281,7 @@ fun LiveFeedScreen(
                 } else {
                     LazyColumn(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                     ) {
                         if (activeStreams.isNotEmpty()) {
                             val featured = activeStreams.first()
@@ -297,7 +297,7 @@ fun LiveFeedScreen(
                             items(gridStreams, key = { row -> row.joinToString("_") { it.id } }) { row ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                                 ) {
                                     row.forEach { stream ->
                                         LiveGridCard(
@@ -408,12 +408,12 @@ private fun FeaturedLiveCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(TjPremiumTokens.SpaceMd),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     PulsingLiveBadge()
@@ -422,7 +422,7 @@ private fun FeaturedLiveCard(
                         color = Color.Black.copy(alpha = 0.56f)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -449,7 +449,7 @@ private fun FeaturedLiveCard(
                         text = "${stream.category} • $filterLabel",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 4.dp)
                     )
                 }
             }
@@ -458,7 +458,7 @@ private fun FeaturedLiveCard(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(TjPremiumTokens.ScreenPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -499,7 +499,7 @@ private fun FeaturedLiveCard(
                     color = LiveCrimson
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -564,7 +564,7 @@ private fun LiveGridCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(10.dp),
+                    .padding(TjPremiumTokens.SpaceSm),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -574,7 +574,7 @@ private fun LiveGridCard(
                     color = Color.Black.copy(alpha = 0.56f)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -595,7 +595,7 @@ private fun LiveGridCard(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(12.dp)
+                    .padding(TjPremiumTokens.SpaceMd)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -647,7 +647,7 @@ private fun LiveReplaySummaryRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(TjPremiumTokens.SpaceMd),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -692,7 +692,7 @@ private fun LiveReplaySummaryRow(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 5.dp)
                     )
                 }
             } else {

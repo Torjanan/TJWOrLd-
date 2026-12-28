@@ -182,6 +182,7 @@ import kotlin.math.abs
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import androidx.compose.material.icons.automirrored.filled.Reply
 
 /**
  * Full-screen vertical Reels experience powered by VerticalPager and a bounded
@@ -593,7 +594,7 @@ fun ReelsScreen(
                     )
                 )
                 .statusBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -638,7 +639,7 @@ fun ReelsScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
                                 maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 3.dp)
                             )
                         }
                     }
@@ -646,7 +647,7 @@ fun ReelsScreen(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     if (reels.isNotEmpty()) {
                         Surface(
@@ -656,7 +657,7 @@ fun ReelsScreen(
                             modifier = Modifier.testTag("reels_fit_toggle_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -689,7 +690,7 @@ fun ReelsScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                                 .background(Brush.horizontalGradient(listOf(RoyalPurple, CosmicPink)))
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
@@ -984,10 +985,10 @@ private fun ReelPagerPage(
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(24.dp)
+                    .padding(TjPremiumTokens.SpaceXl)
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.padding(TjPremiumTokens.SpaceLg),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
@@ -1077,7 +1078,7 @@ private fun ReelPagerPage(
                     modifier = Modifier
                         .clip(CircleShape)
                         .border(2.dp, Color(0xFFFFD9C9), CircleShape)
-                        .padding(2.dp)
+                        .padding(TjPremiumTokens.SpaceXs)
                 ) {
                     UserAvatar(
                         displayName = resolvedName,
@@ -1122,7 +1123,7 @@ private fun ReelPagerPage(
             // Share action + count (hidden when author set don't-share)
             if (isOwnReel || reel.allowShare) {
             ReelRailActionButton(
-                icon = Icons.Filled.Reply,
+                icon = Icons.AutoMirrored.Filled.Reply,
                 iconTint = Color.White,
                 countText = formatCompactCount(reel.sharesCount),
                 contentDescription = "Share Reel",
@@ -1300,7 +1301,7 @@ private fun ReelPagerPage(
                 .align(Alignment.BottomStart)
                 .widthIn(max = 520.dp)
                 .padding(start = 16.dp, end = 82.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             // Creator name, verified badge, and handle
             Row(
@@ -1358,7 +1359,7 @@ private fun ReelPagerPage(
                 modifier = Modifier.testTag("reel_music_badge_${reel.id}")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1394,7 +1395,7 @@ private fun ReelRailActionButton(
     val haptic = LocalHapticFeedback.current
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
     ) {
         // Modern short-video rail: 52dp frosted creamy-rose glass
         // circle, bold white glyph, readable on any video frame.
@@ -1433,7 +1434,7 @@ private fun ReelRailActionButton(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(Color.Black.copy(alpha = 0.38f))
-                .padding(horizontal = 7.dp, vertical = 1.dp)
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
         )
     }
 }
@@ -1454,7 +1455,7 @@ private fun ReelsEmptyOrErrorState(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
         ) {
             Box(
                 modifier = Modifier
@@ -1529,7 +1530,7 @@ private fun ReelCommentsBottomSheet(
                 .widthIn(max = 560.dp)
                 .fillMaxHeight(0.92f)
                 .align(Alignment.CenterHorizontally)
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = TjPremiumTokens.ScreenPadding)
                 .imePadding()
                 .navigationBarsPadding()
         ) {
@@ -1594,7 +1595,7 @@ private fun ReelCommentsBottomSheet(
                                 state = commentsListState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(top = 10.dp, bottom = 16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
                                 itemsIndexed(
                                     list,
@@ -1619,7 +1620,7 @@ private fun ReelCommentsBottomSheet(
                                             color = MaterialTheme.colorScheme.surfaceVariant,
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Column(modifier = Modifier.padding(10.dp)) {
+                                            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceSm)) {
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     verticalAlignment = Alignment.CenterVertically,
@@ -1671,7 +1672,7 @@ private fun ReelCommentsBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 OutlinedTextField(
@@ -1732,7 +1733,7 @@ private fun ShareReelDialog(
         onDismissRequest = onDismiss,
         title = { Text("Share Reel") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 Text(
                     text = reel.caption,
                     style = MaterialTheme.typography.bodyMedium,
@@ -1756,7 +1757,7 @@ private fun ShareReelDialog(
                 }
 
                 if ((reel.authorId == currentUserId || (reel.visibility == "public" && reel.allowShare)) && conversations.isNotEmpty()) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceXs))
                     Text(
                         text = "Send to a TJ CHATT Conversation",
                         style = MaterialTheme.typography.labelLarge,
@@ -1767,7 +1768,7 @@ private fun ShareReelDialog(
                             .fillMaxWidth()
                             .height(180.dp)
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         conversations.take(12).forEach { conv ->
                             val label = conv.title.ifBlank {
@@ -1782,7 +1783,7 @@ private fun ShareReelDialog(
                                     .testTag("share_reel_chat_${conv.id}")
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -1902,7 +1903,7 @@ private fun UploadReelDialog(
                 .fillMaxWidth()
                 .widthIn(max = 560.dp)
                 .imePadding()
-                .padding(16.dp),
+                .padding(TjPremiumTokens.ScreenPadding),
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
@@ -1911,8 +1912,8 @@ private fun UploadReelDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(TjPremiumTokens.SpaceLg),
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1944,9 +1945,9 @@ private fun UploadReelDialog(
                         .testTag("reel_video_preview_card")
                 ) {
                     Column(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         val thumbBitmap = remember(inspectedMetadata?.thumbnailBytes) {
                             inspectedMetadata?.thumbnailBytes?.let { bytes ->
@@ -2005,7 +2006,7 @@ private fun UploadReelDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
@@ -2058,7 +2059,7 @@ private fun UploadReelDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     OutlinedTextField(
                         value = musicTitle,
@@ -2092,7 +2093,7 @@ private fun UploadReelDialog(
                             text = err,
                             style = MaterialTheme.typography.bodySmall,
                             color = CallDeclineRed,
-                            modifier = Modifier.padding(10.dp)
+                            modifier = Modifier.padding(TjPremiumTokens.SpaceSm)
                         )
                     }
                 }

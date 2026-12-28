@@ -318,7 +318,7 @@ fun LiveRoomScreen(
                 }
             }
             is UiState.Error -> {
-                Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceXl), contentAlignment = Alignment.Center) {
                     Text(
                         text = streamState.message,
                         color = Color.White,
@@ -434,8 +434,8 @@ fun LiveRoomScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -496,7 +496,7 @@ fun LiveRoomScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
                                             )
                                         }
                                     }
@@ -507,7 +507,7 @@ fun LiveRoomScreen(
 
                             // Viewer count + LIVE timer + Close
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val elapsedMs = (nowEpochMs - (stream.createdAt?.toDate()?.time ?: nowEpochMs))
@@ -524,7 +524,7 @@ fun LiveRoomScreen(
                                     modifier = Modifier.testTag("live_viewers_pill")
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -577,7 +577,7 @@ fun LiveRoomScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -609,7 +609,7 @@ fun LiveRoomScreen(
 
                         // Co-Host Guest Slots
                         if (acceptedGuests.isNotEmpty()) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                                 items(acceptedGuests, key = { it.requesterId }) { guest ->
                                     Surface(
                                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
@@ -617,7 +617,7 @@ fun LiveRoomScreen(
                                         border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = TjPremiumTokens.AvatarSm)
@@ -669,7 +669,7 @@ fun LiveRoomScreen(
                                     text = rtcStatus.message ?: "Video LIVE ho raha hai…",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
                                 )
                             }
                         }
@@ -690,12 +690,12 @@ fun LiveRoomScreen(
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .imePadding()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         // Filter selector strip for host when toggled
                         if (isHost && showFilterStrip) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                                 items(LiveFilterPreset.entries) { preset ->
                                     val selected = activeFilter == preset
                                     Surface(
@@ -708,7 +708,7 @@ fun LiveRoomScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = if (selected) Color.Black else Color.White,
                                             fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
                                         )
                                     }
                                 }
@@ -718,7 +718,7 @@ fun LiveRoomScreen(
                         // Semi-transparent Live Comments Stream
                         LazyColumn(
                             state = commentListState,
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                             modifier = Modifier
                                 .fillMaxWidth(0.84f)
                                 .height(200.dp)
@@ -745,7 +745,7 @@ fun LiveRoomScreen(
                                                 onAuthorClick(item.authorId)
                                             }
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp)
                                 ) {
                                     Text(
                                         text = if (item.commentType == "system") item.text else "${item.authorName}: ${item.text}",
@@ -759,7 +759,7 @@ fun LiveRoomScreen(
                         // Host quick media bar
                         if (isHost) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 LiveActionPill(
@@ -822,7 +822,7 @@ fun LiveRoomScreen(
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                         ) {
                             OutlinedTextField(
                                 value = commentDraft,
@@ -975,7 +975,7 @@ fun LiveRoomScreen(
                             title = { Text("${comment.authorName} (${comment.authorHandle})") },
                             text = { Text("\"${comment.text}\"") },
                             confirmButton = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                                         onClick = {
                                             onPinComment(stream.id, comment)
@@ -1092,7 +1092,7 @@ private fun LiveActionPill(
         modifier = Modifier.testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))

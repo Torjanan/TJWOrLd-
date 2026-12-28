@@ -149,7 +149,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = TjPremiumTokens.SpaceLg)
                 .padding(bottom = 28.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,7 +176,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
 
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 items(FeedbackLogic.CATEGORIES) { cat ->
                     val selected = category == cat
                     Surface(
@@ -197,7 +197,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                             text = FeedbackLogic.categoryLabel(cat),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp)
                         )
                     }
                 }
@@ -245,7 +245,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
 
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 TjGlassButton(
                     tone = TjGlassTone.PRIMARY,
                     enabled = !sending && text.isNotBlank(),
@@ -359,7 +359,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 340.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     items(adminItems, key = { it.id }) { item ->
                         Surface(
@@ -368,7 +368,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                             border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.30f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.padding(12.dp)) {
+                            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
                                 Text(
                                     text = "${FeedbackLogic.categoryLabel(item.category)} • ${item.status}",
                                     style = MaterialTheme.typography.labelSmall,
@@ -387,7 +387,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                                     if (item.status == "new") {
                                         TjGlassButton(
                                             tone = TjGlassTone.NEUTRAL,

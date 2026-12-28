@@ -517,7 +517,7 @@ fun EmeraldHeaderBar(
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
                 content = actions
             )
         }
@@ -571,8 +571,8 @@ fun TjSegmentedTabs(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(TjPremiumTokens.SpaceXs),
+            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             tabs.forEachIndexed { index, label ->
@@ -608,7 +608,7 @@ fun TjSegmentedTabs(
                             color = textColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm)
                         )
                     }
                 }
@@ -713,11 +713,11 @@ fun HeartReactionButton(
                 if (breakdown.isNotEmpty()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(Color.Black.copy(alpha = 0.45f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
                     ) {
                         breakdown.take(3).forEach { (reaction, n) ->
                             FlowerReactionIcon(reaction, Modifier.size(TjPremiumTokens.IconSm))
@@ -758,7 +758,7 @@ fun HeartReactionButton(
                     .testTag("heart_reaction_button")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FlowerReactionIcon(
@@ -803,8 +803,8 @@ fun HeartReactionButton(
 
         DropdownMenu(expanded = pickerOpen, onDismissRequest = { pickerOpen = false }) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
             ) {
                 HeartReaction.entries.forEach { reaction ->
                     Surface(
@@ -833,7 +833,7 @@ fun HeartReactionButton(
                 text = "Apna phool chuno",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp)
             )
         }
     }
@@ -937,7 +937,7 @@ fun OfflineBanner(isOffline: Boolean) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -974,7 +974,7 @@ fun OnlineSyncPill(
         shape = RoundedCornerShape(50)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -1025,15 +1025,15 @@ fun HdQualityToggleChip(
             .testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                     .background(if (hdEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceXs, vertical = 2.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1082,7 +1082,7 @@ fun EmptyStateCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .padding(16.dp),
+            .padding(TjPremiumTokens.ScreenPadding),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
         border = BorderStroke(
             0.9.dp,
@@ -1176,7 +1176,7 @@ fun PostCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 7.dp)
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp)
             .tjCardPressDepth(),
         colors = CardDefaults.cardColors(
             containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
@@ -1203,7 +1203,7 @@ fun PostCard(
         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 6.dp else 3.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1213,7 +1213,7 @@ fun PostCard(
                         .weight(1f)
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         .clickable { onAuthorClick() }
-                        .padding(vertical = 2.dp),
+                        .padding(vertical = TjPremiumTokens.SpaceXs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     UserAvatar(
@@ -1232,7 +1232,7 @@ fun PostCard(
                     Column {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                         ) {
                             Text(
                                 text = resolvedName,
@@ -1254,7 +1254,7 @@ fun PostCard(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
                                     )
                                 }
                             }
@@ -1391,7 +1391,7 @@ fun PostCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 HeartReactionButton(
@@ -1417,7 +1417,7 @@ fun PostCard(
                     border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(RoseSoft.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -1445,7 +1445,7 @@ fun PostCard(
                     border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(RoseSoft.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -1578,7 +1578,7 @@ fun FullScreenPhotoDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .padding(16.dp)
+                .padding(TjPremiumTokens.ScreenPadding)
         ) {
             Image(
                 bitmap = bitmap,
@@ -1675,7 +1675,7 @@ fun FullScreenPhotoUrlDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
-                .padding(16.dp)
+                .padding(TjPremiumTokens.ScreenPadding)
         ) {
             AsyncImage(
                 model = photoUrl,
@@ -1755,7 +1755,7 @@ fun SharePostDialog(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
                 Text("Share Post", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
@@ -1805,7 +1805,7 @@ fun SharePostDialog(
                                         onShareToChat(conv)
                                         onDismiss()
                                     }
-                                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (conv.groupChat) {
@@ -1919,7 +1919,7 @@ fun PaginationFooter(
         isLoadingMore -> Row(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(vertical = 14.dp)
+                .padding(vertical = TjPremiumTokens.SpaceMd)
                 .testTag("pagination_loading_footer"),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
@@ -1935,10 +1935,10 @@ fun PaginationFooter(
         loadMoreFailed -> Column(
             modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 12.dp)
                 .testTag("pagination_error_footer"),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             Text(
                 text = "Could not load more. Check your connection.",

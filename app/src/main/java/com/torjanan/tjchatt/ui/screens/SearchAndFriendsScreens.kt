@@ -321,7 +321,7 @@ fun SearchScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp)
                     .testTag("search_input")
             )
 
@@ -368,7 +368,7 @@ fun SearchScreen(
                                             onClick = onRefreshDirectory,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 16.dp)
+                                                .padding(horizontal = TjPremiumTokens.ScreenPadding)
                                         ) {
                                             Icon(Icons.Filled.Refresh, contentDescription = null)
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -397,8 +397,8 @@ fun SearchScreen(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 16.dp),
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                    .padding(horizontal = TjPremiumTokens.ScreenPadding),
+                                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                             ) {
                                                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                                     onClick = onRefreshDirectory,
@@ -406,7 +406,7 @@ fun SearchScreen(
                                                 ) {
                                                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                                    Text("Refresh")
+                                                    Text(strings.refresh)
                                                 }
                                                 TjGlassButton(tone = TjGlassTone.PRIMARY,
                                                     onClick = shareInvite,
@@ -414,7 +414,7 @@ fun SearchScreen(
                                                 ) {
                                                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                                    Text("Invite Friend")
+                                                    Text(strings.inviteFriend)
                                                 }
                                             }
                                         }
@@ -533,7 +533,7 @@ fun SearchScreen(
                                     Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 5.dp),
+                                            .padding(vertical = TjPremiumTokens.SpaceXs),
                                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                         border = BorderStroke(
                                             1.dp,
@@ -543,7 +543,7 @@ fun SearchScreen(
                                         onClick = { onOpenReel(reel.id) }
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(14.dp),
+                                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
@@ -584,7 +584,7 @@ fun SearchScreen(
                                     Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(vertical = 5.dp),
+                                            .padding(vertical = TjPremiumTokens.SpaceXs),
                                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                         border = BorderStroke(
                                             1.dp,
@@ -594,7 +594,7 @@ fun SearchScreen(
                                         onClick = { onOpenGroup(group.id) }
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(14.dp),
+                                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
@@ -875,9 +875,9 @@ fun FriendsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
                 OutlinedTextField(
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Search),
@@ -948,7 +948,7 @@ fun FriendsScreen(
                     state = friendsListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     if (friendsLoading) {
                         item {
@@ -957,7 +957,7 @@ fun FriendsScreen(
                                     .fillMaxWidth()
                                     .padding(vertical = 40.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                             ) {
                                 CircularProgressIndicator(color = FriendsIndigo)
                                 Text(
@@ -989,8 +989,8 @@ fun FriendsScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            .padding(horizontal = TjPremiumTokens.ScreenPadding),
+                                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                     ) {
                                         TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                             onClick = onOpenSearch,
@@ -998,7 +998,7 @@ fun FriendsScreen(
                                         ) {
                                             Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                            Text("Find Anyone")
+                                            Text(strings.findAnyone)
                                         }
                                         TjGlassButton(tone = TjGlassTone.PRIMARY,
                                             onClick = shareInvite,
@@ -1052,7 +1052,7 @@ fun FriendsScreen(
                                             text = "Incoming Requests",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = 2.dp)
                                         )
                                     }
                                     itemsIndexed(incomingRequests, key = { _, req -> "${req.id.ifBlank { "in" }}" }) { _, req ->
@@ -1073,7 +1073,7 @@ fun FriendsScreen(
                                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(12.dp),
+                                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 UserAvatar(
@@ -1098,7 +1098,7 @@ fun FriendsScreen(
                                                 ) {
                                                     Icon(Icons.Filled.Check, contentDescription = "Accept", modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                                    Text("Accept")
+                                                    Text(strings.accept)
                                                 }
                                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                                 TjGlassIconButton(onClick = { onRemoveFriendship(req.id) }) {
@@ -1116,7 +1116,7 @@ fun FriendsScreen(
                                             text = "Sent Requests",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = 2.dp)
                                         )
                                     }
                                     itemsIndexed(outgoingRequests, key = { _, req -> "${req.id.ifBlank { "out" }}" }) { _, req ->
@@ -1137,7 +1137,7 @@ fun FriendsScreen(
                                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(12.dp),
+                                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 UserAvatar(
@@ -1156,7 +1156,7 @@ fun FriendsScreen(
                                                     )
                                                 }
                                                 TjGlassButton(tone = TjGlassTone.NEUTRAL, onClick = { onRemoveFriendship(req.id) }) {
-                                                    Text("Cancel")
+                                                    Text(strings.cancel)
                                                 }
                                             }
                                         }
@@ -1175,8 +1175,8 @@ fun FriendsScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            .padding(horizontal = TjPremiumTokens.ScreenPadding),
+                                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                     ) {
                                         TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                             onClick = onRefreshDirectory,
@@ -1184,7 +1184,7 @@ fun FriendsScreen(
                                         ) {
                                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                            Text("Refresh")
+                                            Text(strings.refresh)
                                         }
                                         TjGlassButton(tone = TjGlassTone.PRIMARY,
                                             onClick = shareInvite,
@@ -1192,7 +1192,7 @@ fun FriendsScreen(
                                         ) {
                                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                            Text("Invite Friend")
+                                            Text(strings.inviteFriend)
                                         }
                                     }
                                 }
@@ -1239,17 +1239,18 @@ private fun PersonActionRow(
     onMessage: () -> Unit,
     onOpenProfile: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
+            .padding(vertical = TjPremiumTokens.SpaceXs)
             .clickable { onOpenProfile() },
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
             verticalAlignment = Alignment.CenterVertically
         ) {
             UserAvatar(
@@ -1274,7 +1275,7 @@ private fun PersonActionRow(
                         onClick = onMessage,
                         shape = RoundedCornerShape(50)
                     ) {
-                        Text("Message")
+                        Text(strings.message)
                     }
                 }
                 "pending" -> {
@@ -1283,17 +1284,17 @@ private fun PersonActionRow(
                             onClick = onAcceptRequest,
                             shape = RoundedCornerShape(50)
                         ) {
-                            Text("Accept")
+                            Text(strings.accept)
                         }
                     } else {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, onClick = onCancelOrRemove, shape = RoundedCornerShape(50)) {
-                            Text("Cancel")
+                            Text(strings.cancel)
                         }
                     }
                 }
                 else -> {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, onClick = onAddFriend, shape = RoundedCornerShape(50)) {
-                        Text("Add Friend")
+                        Text(strings.addFriend)
                     }
                 }
             }
@@ -1311,6 +1312,7 @@ private fun FriendCard(
     onUnfriend: () -> Unit,
     onBlock: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var menuExpanded by remember { mutableStateOf(false) }
     var showUnfriendConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
@@ -1324,7 +1326,7 @@ private fun FriendCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Row(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
             verticalAlignment = Alignment.CenterVertically
         ) {
             UserAvatar(
@@ -1362,7 +1364,7 @@ private fun FriendCard(
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(
-                        text = { Text("View Profile") },
+                        text = { Text(strings.viewProfile) },
                         onClick = {
                             menuExpanded = false
                             onOpenProfile()
@@ -1377,7 +1379,7 @@ private fun FriendCard(
                     )
                     DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null, tint = CallDeclineRed) },
-                        text = { Text("Block", color = CallDeclineRed) },
+                        text = { Text(strings.block, color = CallDeclineRed) },
                         onClick = {
                             menuExpanded = false
                             showBlockConfirm = true
@@ -1404,7 +1406,7 @@ private fun FriendCard(
                 }
             },
             dismissButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showUnfriendConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showUnfriendConfirm = false }) { Text(strings.cancel) }
             }
         )
     }
@@ -1421,11 +1423,11 @@ private fun FriendCard(
                         onBlock()
                     }
                 ) {
-                    Text("Block", color = CallDeclineRed)
+                    Text(strings.block, color = CallDeclineRed)
                 }
             },
             dismissButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text("Cancel") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showBlockConfirm = false }) { Text(strings.cancel) }
             }
         )
     }

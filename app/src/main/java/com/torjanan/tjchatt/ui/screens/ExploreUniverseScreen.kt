@@ -329,7 +329,7 @@ fun ExploreUniverseScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     border = BorderStroke(
                         width = 1.2.dp,
@@ -389,7 +389,7 @@ fun ExploreUniverseScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 12.dp)
                                 .align(Alignment.TopCenter),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -400,7 +400,7 @@ fun ExploreUniverseScreen(
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -446,12 +446,12 @@ fun ExploreUniverseScreen(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .padding(12.dp)
+                                .padding(TjPremiumTokens.SpaceMd)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -474,7 +474,7 @@ fun ExploreUniverseScreen(
                                     color = RoyalPurple
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -518,11 +518,11 @@ fun ExploreUniverseScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp)
+                        .padding(horizontal = TjPremiumTokens.SpaceMd)
                         .testTag("universe_ai_card")
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
@@ -556,7 +556,7 @@ fun ExploreUniverseScreen(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         items(onlineFriends, key = { "live_${it.userId}" }) { friend ->
                             Surface(
@@ -567,7 +567,7 @@ fun ExploreUniverseScreen(
                                 modifier = Modifier.width(210.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(10.dp),
+                                    modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     UserAvatar(
@@ -640,13 +640,13 @@ fun ExploreUniverseScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = TjPremiumTokens.SpaceMd),
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     portals.chunked(2).forEach { pair ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                         ) {
                             pair.forEach { portal ->
                                 UniversePortalCard(
@@ -674,7 +674,7 @@ fun ExploreUniverseScreen(
                     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         items(discoverPeople, key = { it.userId }) { profile ->
                             Surface(
@@ -696,7 +696,7 @@ fun ExploreUniverseScreen(
                                 modifier = Modifier.width(142.dp)
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     UserAvatar(
@@ -740,8 +740,8 @@ fun ExploreUniverseScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(horizontal = TjPremiumTokens.SpaceMd),
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         communityGroups.forEach { group ->
                             Surface(
@@ -755,7 +755,7 @@ fun ExploreUniverseScreen(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(14.dp),
+                                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Box(
@@ -802,7 +802,7 @@ fun ExploreUniverseScreen(
                     if (trendingReels.isNotEmpty()) {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = 12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                         ) {
                             items(trendingReels, key = { it.id }) { reel ->
                                 Surface(
@@ -822,7 +822,7 @@ fun ExploreUniverseScreen(
                                                     listOf(UniverseMidnight, RoyalPurple.copy(alpha = 0.55f), CosmicPink.copy(alpha = 0.35f))
                                                 )
                                             )
-                                            .padding(12.dp)
+                                            .padding(TjPremiumTokens.SpaceMd)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.PlayCircle,
@@ -859,7 +859,7 @@ fun ExploreUniverseScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp)
                                 .clickable { onOpenPost(post.id) },
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
@@ -872,7 +872,7 @@ fun ExploreUniverseScreen(
                             )
                         ) {
                             Row(
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 UserAvatar(
@@ -1010,7 +1010,7 @@ private fun UniversePortalCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(13.dp),
+                .padding(TjPremiumTokens.SpaceMd),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
@@ -1058,7 +1058,7 @@ private fun SectionHeaderRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1085,7 +1085,7 @@ private fun SectionHeaderRow(
                     style = MaterialTheme.typography.labelMedium,
                     color = SkyCyan,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp)
                 )
             }
         }

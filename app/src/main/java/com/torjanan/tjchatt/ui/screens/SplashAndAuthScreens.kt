@@ -231,7 +231,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
             modifier = Modifier
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = TjPremiumTokens.SpaceXl)
                 .scale(dream.portalStartScale + (1f - dream.portalStartScale) * portal)
         ) {
             // Poora gulab, bina kisi gol ghairay ke: phool, dono kaliyan,
@@ -519,11 +519,11 @@ fun AuthScreen(
                         .padding(top = effectiveH * 0.16f)
                         .widthIn(max = 356.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = TjPremiumTokens.SpaceLg)
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                         .background(Color(0xF7FFFBF2))
                         .border(1.dp, VividGold.copy(alpha = 0.55f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
-                        .padding(horizontal = 20.dp, vertical = 22.dp)
+                        .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 22.dp)
                 ) {
                     Text(
                         text = "Enter the Living Universe",
@@ -584,7 +584,7 @@ fun AuthScreen(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 10.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
@@ -625,7 +625,7 @@ fun AuthScreen(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 7.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.AutoAwesome,

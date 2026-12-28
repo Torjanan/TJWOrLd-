@@ -185,13 +185,13 @@ internal fun AiLiveWorkspace(
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 4.dp)
             ) {
                 Text(
                     text = "Microphone access is required for real-time TJ Live AI voice conversations. Please allow RECORD_AUDIO when prompted.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(12.dp)
+                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
                 )
             }
         }
@@ -200,7 +200,7 @@ internal fun AiLiveWorkspace(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 6.dp),
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(
                 containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
@@ -216,7 +216,7 @@ internal fun AiLiveWorkspace(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(TjPremiumTokens.ScreenPadding),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -237,7 +237,7 @@ internal fun AiLiveWorkspace(
                         )
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
@@ -357,7 +357,7 @@ internal fun AiLiveWorkspace(
 
                 // Voice Picker Pills (locked cleanly while active)
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                     contentPadding = PaddingValues(horizontal = 4.dp)
                 ) {
                     items(AiAssistantRepository.LIVE_VOICE_PRESETS, key = { it.id }) { preset ->
@@ -373,7 +373,7 @@ internal fun AiLiveWorkspace(
                             )
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -444,7 +444,7 @@ internal fun AiLiveWorkspace(
             state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             if (transcripts.isEmpty() && liveState !is LiveAiUiState.Active) {
                 item {
@@ -454,7 +454,7 @@ internal fun AiLiveWorkspace(
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
+                        Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
                             Text(
                                 text = "Live Voice Features",
                                 style = MaterialTheme.typography.titleSmall,
@@ -530,7 +530,7 @@ private fun LiveTranscriptBubble(
             ),
             modifier = Modifier.widthIn(max = 310.dp)
         ) {
-            Column(modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)) {
+            Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 9.dp)) {
                 Text(
                     text = if (fromUser) {
                         if (isLiveDraft) "You (Speaking...)" else "You"

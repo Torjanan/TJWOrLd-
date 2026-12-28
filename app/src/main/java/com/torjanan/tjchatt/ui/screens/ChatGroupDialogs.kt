@@ -195,7 +195,7 @@ internal fun CreateGroupDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
                 Text(strings.createGroup, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
@@ -212,7 +212,7 @@ internal fun CreateGroupDialog(
                         text = "You can create a group now and add members later when friends join.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
+                        modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceSm)
                     )
                 } else {
                     LazyColumn(modifier = Modifier.height(180.dp)) {
@@ -225,7 +225,7 @@ internal fun CreateGroupDialog(
                                         if (checked) selectedUids.remove(user.userId)
                                         else if (selectedUids.size < 5) selectedUids.add(user.userId)
                                     }
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = TjPremiumTokens.SpaceXs),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
@@ -282,7 +282,7 @@ internal fun GroupInfoDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
                 Text(conversation.title.ifBlank { "Group Chat" }, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
@@ -307,7 +307,7 @@ internal fun GroupInfoDialog(
                                     onDismiss()
                                     onAuthorClick(uid)
                                 }
-                                .padding(vertical = 3.dp)
+                                .padding(vertical = TjPremiumTokens.SpaceXs)
                                 .testTag("group_member_profile")
                         ) {
                             UserAvatar(
@@ -342,7 +342,7 @@ internal fun GroupInfoDialog(
                                             selectedNew.add(user.userId)
                                         }
                                     }
-                                    .padding(vertical = 3.dp),
+                                    .padding(vertical = TjPremiumTokens.SpaceXs),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(

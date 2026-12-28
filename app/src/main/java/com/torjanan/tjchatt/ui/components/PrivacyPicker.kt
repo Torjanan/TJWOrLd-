@@ -52,7 +52,7 @@ fun VisibilityPicker(
         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             VisibilityChip(
                 text = "Public",

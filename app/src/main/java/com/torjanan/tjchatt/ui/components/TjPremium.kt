@@ -159,7 +159,7 @@ fun TjPremiumLoadingDots(
     val transition = rememberInfiniteTransition(label = "tjDots")
     Row(
         modifier = modifier.semantics { contentDescription = "Loading" },
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically
     ) {
         repeat(3) { index ->
@@ -206,7 +206,7 @@ fun TjPremiumSkeletonRows(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ShimmerBox(brush = brush, modifier = Modifier.size(48.dp), shape = CircleShape)
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                     ShimmerBox(
                         brush = brush,
                         modifier = Modifier.fillMaxWidth(0.62f).height(14.dp),
@@ -251,7 +251,7 @@ fun TjPremiumBadge(
             )
             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
     ) {
         if (kind == TjPremiumBadgeKind.LIVE) {
             Box(

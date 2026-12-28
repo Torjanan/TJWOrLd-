@@ -224,7 +224,7 @@ fun SettingsScreen(
                 .widthIn(max = 700.dp)
                 .align(Alignment.CenterHorizontally),
             contentPadding = PaddingValues(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             item {
                 val isDark = MaterialTheme.colorScheme.background.red < 0.2f
@@ -447,7 +447,7 @@ fun SettingsScreen(
                                     onChangeLanguage(lang)
                                     showLanguageDialog = false
                                 }
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = TjPremiumTokens.SpaceSm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
@@ -484,7 +484,7 @@ fun SettingsScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 6.dp),
+                                    .padding(vertical = TjPremiumTokens.SpaceSm),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -535,7 +535,7 @@ fun SettingsScreen(
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     Text(
                         "TJ CHATT tumhara data sirf app chalane ke liye istemal karta hai: " +
@@ -579,7 +579,7 @@ fun SettingsScreen(
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     Text(
                         text = if (turnConfigured) {
@@ -631,7 +631,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)) {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                         onClick = {
                             scope.launch {
@@ -708,7 +708,7 @@ private fun SettingsActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -754,7 +754,7 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

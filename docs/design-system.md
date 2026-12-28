@@ -20,3 +20,9 @@ token chuno. Creamy-rose identity apni hai, kisi app ki copy nahi.
 LIVE, feed, reels, chat, profile, call, AI — sab isi scale par hain.
 Naya feature banate waqt pehle token dekho; size na mile to token add
 karo aur yahan likho, screen mein naya number mat dalo.
+
+2026-12-28 quality batch: Spacer (411 jagah), padding (299) aur
+Arrangement.spacedBy (118) bhi isi scale ke token par hain —
+6/10/14 jaise off-scale size nearest token (8/8/12) par aye.
+IconButton touch target 48dp. Rang jo token se exact match thay
+(12 jagah) token par aye; gradient ke khaas rang waisay hi hain.

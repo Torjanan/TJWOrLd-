@@ -177,7 +177,7 @@ fun GoLivePreScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -195,7 +195,7 @@ fun GoLivePreScreen(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 StudioCircleToggle(
                     icon = Icons.Default.Cameraswitch,
                     contentDescription = "Flip camera",
@@ -235,8 +235,8 @@ fun GoLivePreScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
             ) {
                 if (!hasCameraPerm || !hasMicPerm) {
                     Surface(
@@ -253,7 +253,7 @@ fun GoLivePreScreen(
                             text = "Camera preview is only on your phone for now — viewers join the LIVE chat room",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 8.dp)
                         )
                     }
                 }
@@ -261,7 +261,7 @@ fun GoLivePreScreen(
                 // Cover picker + Title row
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                 ) {
                     Surface(
                         onClick = {
@@ -323,7 +323,7 @@ fun GoLivePreScreen(
                 // Categories
                 LazyRow(
                     contentPadding = PaddingValues(end = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     items(LIVE_BROADCAST_CATEGORIES) { cat ->
                         TjGlassButton(
@@ -355,7 +355,7 @@ fun GoLivePreScreen(
                 }
 
                 LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     items(LiveFilterPreset.entries) { preset ->
                         val active = selectedFilter == preset
@@ -374,7 +374,7 @@ fun GoLivePreScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (active) LiveGold else Color.White,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 7.dp)
                             )
                         }
                     }
@@ -386,7 +386,7 @@ fun GoLivePreScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         .clickable { showModerationAdvanced = !showModerationAdvanced }
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = TjPremiumTokens.SpaceXs),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -415,7 +415,7 @@ fun GoLivePreScreen(
                 if (showModerationAdvanced) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
                         listOf(0, 5, 15, 30).forEach { sec ->
                             TjGlassButton(
@@ -470,7 +470,7 @@ fun GoLivePreScreen(
                         onVisibilityChange = { visibility = it },
                         allowShare = allowShare,
                         onAllowShareChange = { allowShare = it },
-                        modifier = Modifier.padding(12.dp)
+                        modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
                     )
                 }
 
