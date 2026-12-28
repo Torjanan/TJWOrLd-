@@ -62,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.data.model.DEFAULT_LIVE_GIFTS
 import com.torjanan.tjchatt.data.model.LiveGiftOption
+import com.torjanan.tjchatt.data.model.LiveGiftTier
 import com.torjanan.tjchatt.data.model.LiveGuestRequest
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.LiveViewer
@@ -133,32 +135,54 @@ fun LiveGiftCelebrationBanner(
         modifier = modifier
     ) {
         if (banner != null) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.Transparent,
-                border = BorderStroke(1.2.dp, LiveGold),
-                modifier = Modifier.padding(horizontal = 12.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .background(Brush.horizontalGradient(listOf(RoyalPurple.copy(alpha = 0.92f), LiveCrimson.copy(alpha = 0.92f))))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            val legendary = banner.gift.tier == LiveGiftTier.LEGENDARY
+            val pulse = remember(banner.id) { Animatable(0.7f) }
+            LaunchedEffect(banner.id) {
+                pulse.animateTo(1.15f, animationSpec = tween(450))
+                pulse.animateTo(1f, animationSpec = tween(350))
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (legendary) {
+                    Text(
+                        text = banner.gift.emoji,
+                        fontSize = 92.sp,
+                        modifier = Modifier.scale(pulse.value)
+                    )
+                    Text(
+                        text = banner.gift.emote,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = LiveGold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Color.Transparent,
+                    border = BorderStroke(1.2.dp, LiveGold),
+                    modifier = Modifier.padding(horizontal = 12.dp)
                 ) {
-                    Text(text = banner.gift.emoji, fontSize = 24.sp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column {
-                        Text(
-                            text = banner.senderName,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = LiveGold
-                        )
-                        Text(
-                            text = "Sent ${banner.gift.name} (+${banner.gift.coins} coins)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White
-                        )
+                    Row(
+                        modifier = Modifier
+                            .background(Brush.horizontalGradient(listOf(RoyalPurple.copy(alpha = 0.92f), LiveCrimson.copy(alpha = 0.92f))))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = banner.gift.emoji, fontSize = 24.sp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = banner.senderName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = LiveGold
+                            )
+                            Text(
+                                text = "Sent ${banner.gift.name} (+${banner.gift.coins} coins)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
             }
@@ -169,9 +193,12 @@ fun LiveGiftCelebrationBanner(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveGiftPickerSheet(
+    walletBalance: Long = 0L,
     onDismiss: () -> Unit,
     onSendGift: (LiveGiftOption) -> Unit
 ) {
+    var selectedTier by remember { mutableStateOf<LiveGiftTier?>(null) }
+    val gifts = DEFAULT_LIVE_GIFTS.filter { selectedTier == null || it.tier == selectedTier }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -179,32 +206,61 @@ fun LiveGiftPickerSheet(
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             Text(
-                text = "Send a Virtual Gift",
+                text = "TJ Gulab Bagh Gifts",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Support the creator with animated social gifts",
+                text = "Balance: $walletBalance coins  •  Gift sirf appreciation hai, cash ka promise nahi",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf<Pair<String, LiveGiftTier?>>(
+                    "All" to null,
+                    "Small" to LiveGiftTier.SMALL,
+                    "Big" to LiveGiftTier.BIG,
+                    "Legendary" to LiveGiftTier.LEGENDARY
+                ).forEach { (label, tier) ->
+                    Surface(
+                        onClick = { selectedTier = tier },
+                        shape = RoundedCornerShape(50),
+                        color = if (selectedTier == tier) LiveGold else MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.testTag("gift_tier_$label")
+                    ) {
+                        Text(
+                            text = label,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (selectedTier == tier) Color.Black else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(14.dp))
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.height(250.dp)
+                modifier = Modifier.height(340.dp)
             ) {
-                items(DEFAULT_LIVE_GIFTS, key = { it.id }) { gift ->
+                items(gifts, key = { it.id }) { gift ->
+                    val affordable = walletBalance >= gift.coins
                     Surface(
                         onClick = {
-                            onSendGift(gift)
-                            onDismiss()
+                            if (affordable) {
+                                onSendGift(gift)
+                                onDismiss()
+                            }
                         },
                         shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, LiveGold.copy(alpha = 0.35f)),
-                        modifier = Modifier.testTag("gift_option_${gift.id}")
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (affordable) 0.65f else 0.3f),
+                        border = BorderStroke(1.dp, LiveGold.copy(alpha = if (gift.tier == LiveGiftTier.LEGENDARY) 0.9f else 0.35f)),
+                        modifier = Modifier
+                            .testTag("gift_option_${gift.id}")
+                            .alpha(if (affordable) 1f else 0.55f)
                     ) {
                         Column(
                             modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
@@ -218,6 +274,11 @@ fun LiveGiftPickerSheet(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
+                                text = gift.emote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
                                 text = "${gift.coins} coins",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = LiveGold,
@@ -226,6 +287,13 @@ fun LiveGiftPickerSheet(
                         }
                     }
                 }
+            }
+            if (walletBalance <= 0L) {
+                Text(
+                    text = "Coins balance 0 hai. Coins earning/buying system alag faislay ke baad ayega.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = LiveCrimson
+                )
             }
             Spacer(modifier = Modifier.height(12.dp))
         }

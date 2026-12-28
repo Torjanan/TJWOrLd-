@@ -436,6 +436,7 @@ private fun AuthenticatedTjShell(
     val liveGuestRequestsState by liveViewModel.activeGuestRequestsState.collectAsStateWithLifecycle()
     val liveViewersState by liveViewModel.activeViewersState.collectAsStateWithLifecycle()
     val liveFloatingGift by liveViewModel.floatingGift.collectAsStateWithLifecycle()
+    val liveGiftWalletBalance by liveViewModel.giftWalletBalance.collectAsStateWithLifecycle()
     val liveLastCommentEpochMs by liveViewModel.lastCommentEpochMs.collectAsStateWithLifecycle()
     val liveStatusMessage by liveViewModel.statusMessage.collectAsStateWithLifecycle()
 
@@ -2371,6 +2372,8 @@ private fun AuthenticatedTjShell(
                                 followingIds = followingIdsState,
                                 blockedUserIds = blockedSet.toList(),
                                 floatingGift = liveFloatingGift,
+                                giftWalletBalance = liveGiftWalletBalance,
+                                onRefreshGiftWallet = { liveViewModel.refreshGiftWalletBalance() },
                                 lastCommentEpochMs = liveLastCommentEpochMs,
                                 isPausedByCall = activeCall != null,
                                 onEnterRoom = { sid, user -> liveViewModel.openStream(sid, user) },

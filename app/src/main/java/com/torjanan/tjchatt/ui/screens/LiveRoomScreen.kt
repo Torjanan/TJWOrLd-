@@ -126,6 +126,8 @@ fun LiveRoomScreen(
     followingIds: Set<String>,
     blockedUserIds: List<String>,
     floatingGift: FloatingGiftBanner?,
+    giftWalletBalance: Long = 0L,
+    onRefreshGiftWallet: () -> Unit = {},
     lastCommentEpochMs: Long,
     isPausedByCall: Boolean,
     onEnterRoom: (String, PublicProfile?) -> Unit,
@@ -885,7 +887,7 @@ fun LiveRoomScreen(
 
                             // Gift button
                             Surface(
-                                onClick = { showGiftSheet = true },
+                                onClick = { onRefreshGiftWallet(); showGiftSheet = true },
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.56f),
                                 modifier = Modifier
@@ -994,6 +996,7 @@ fun LiveRoomScreen(
 
                     if (showGiftSheet && currentUser != null) {
                         LiveGiftPickerSheet(
+                            walletBalance = giftWalletBalance,
                             onDismiss = { showGiftSheet = false },
                             onSendGift = { gift -> onSendGift(stream, currentUser, gift) }
                         )

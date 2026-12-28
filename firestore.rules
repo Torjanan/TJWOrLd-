@@ -1036,9 +1036,21 @@ service cloud.firestore {
              data.text is string && data.text.size() >= 1 && data.text.size() <= 300 &&
              data.commentType in ['chat', 'gift', 'system'] &&
              (!('giftName' in data) || (data.giftName is string && data.giftName.size() <= 40)) &&
-             (!('giftCoins' in data) || data.giftCoins in [1, 5, 15, 50, 150, 500]) &&
+             (!('giftCoins' in data) || data.giftCoins in [1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 20000]) &&
              (data.commentType != 'gift' ||
-              (('giftCoins' in data) && ('giftName' in data))) &&
+              (('giftId' in data) && ('giftCoins' in data) && ('giftName' in data) &&
+               ((data.giftId == 'gulab' && data.giftName == 'Gulab' && data.giftCoins == 1) ||
+                (data.giftId == 'dil_spark' && data.giftName == 'Dil Spark' && data.giftCoins == 5) ||
+                (data.giftId == 'garam_chai' && data.giftName == 'Garam Chai' && data.giftCoins == 10) ||
+                (data.giftId == 'mor_pankh' && data.giftName == 'Mor Pankh' && data.giftCoins == 25) ||
+                (data.giftId == 'noor_lantern' && data.giftName == 'Noor Lantern' && data.giftCoins == 50) ||
+                (data.giftId == 'sitara_jhoomar' && data.giftName == 'Sitara Jhoomar' && data.giftCoins == 100) ||
+                (data.giftId == 'kohinoor' && data.giftName == 'Kohinoor' && data.giftCoins == 250) ||
+                (data.giftId == 'tj_rocket' && data.giftName == 'TJ Rocket' && data.giftCoins == 500) ||
+                (data.giftId == 'baaz_flight' && data.giftName == 'Baaz Flight' && data.giftCoins == 1000) ||
+                (data.giftId == 'sher_roar' && data.giftName == 'Sher Roar' && data.giftCoins == 5000) ||
+                (data.giftId == 'gulab_bagh' && data.giftName == 'Gulab Bagh' && data.giftCoins == 10000) ||
+                (data.giftId == 'noor_jahan' && data.giftName == 'Noor Jahan' && data.giftCoins == 20000)))) &&
              isValidTimestamp(data.createdAt);
     }
 
@@ -2518,7 +2530,7 @@ service cloud.firestore {
                          incoming().authorId == request.auth.uid &&
                          incoming().streamId == streamId &&
                          incoming().keys().hasAll(['streamId', 'streamVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'commentType', 'createdAt']) &&
-                         incoming().keys().hasOnly(['streamId', 'streamVisibility', 'streamHostId', 'authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'text', 'commentType', 'giftName', 'giftCoins', 'createdAt']) &&
+                         incoming().keys().hasOnly(['streamId', 'streamVisibility', 'streamHostId', 'authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'text', 'commentType', 'giftId', 'giftName', 'giftCoins', 'createdAt']) &&
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                          incoming().createdAt == request.time &&
                          isValidLiveComment(incoming()) &&

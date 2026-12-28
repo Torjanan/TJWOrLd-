@@ -1762,7 +1762,7 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
       authorHandle: "@charlie",
       text: "Sent Crown",
       commentType: "gift",
-      giftName: "Crown",
+      giftId: "noor_lantern", giftName: "Noor Lantern",
       giftCoins: 50,
       createdAt: serverTs(),
     }
@@ -2264,7 +2264,7 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
   giftBatch.set(streamRef.collection("comments").doc("lg_1"), {
     streamId: "stream_1", streamVisibility: "public", authorId: BOB_UID,
     authorName: "Bob", authorHandle: "@bob", text: "Sent Rose (1 coins)",
-    commentType: "gift", giftName: "Rose", giftCoins: 1, createdAt: serverTs(),
+    commentType: "gift", giftId: "gulab", giftName: "Gulab", giftCoins: 1, createdAt: serverTs(),
   });
   giftBatch.update(bobDb.collection("users").doc(BOB_UID)
     .collection("wallet").doc("main"), {
@@ -2279,7 +2279,7 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
   badGiftBatch.set(streamRef.collection("comments").doc("lg_2"), {
     streamId: "stream_1", streamVisibility: "public", authorId: BOB_UID,
     authorName: "Bob", authorHandle: "@bob", text: "Sent Rose (1 coins)",
-    commentType: "gift", giftName: "Rose", giftCoins: 1, createdAt: serverTs(),
+    commentType: "gift", giftId: "gulab", giftName: "Gulab", giftCoins: 1, createdAt: serverTs(),
   });
   badGiftBatch.update(streamRef, {
     giftsCount: 2, giftsCoins: 501, lastGiftCommentId: "lg_2", updatedAt: serverTs(),

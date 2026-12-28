@@ -802,6 +802,7 @@ class LiveRepository(
                 "authorHandle" to serverSender.handle.ifBlank { "@fan" }.take(32),
                 "text" to "Sent ${gift.emoji} ${gift.name} (${gift.coins} coins)",
                 "commentType" to "gift",
+                "giftId" to gift.id,
                 "giftName" to gift.name.take(40),
                 "giftCoins" to gift.coins,
                 "createdAt" to FieldValue.serverTimestamp()
@@ -826,6 +827,17 @@ class LiveRepository(
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
+        }
+    }
+
+    suspend fun getGiftWalletBalance(): Long {
+        val uid = auth.currentUser?.uid ?: return 0L
+        return try {
+            db.collection("users").document(uid)
+                .collection("wallet").document("main")
+                .get().await().getLong("balance") ?: 0L
+        } catch (_: Exception) {
+            0L
         }
     }
 

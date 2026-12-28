@@ -9,6 +9,7 @@ import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.LiveComment
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.data.model.LiveGiftOption
+import com.torjanan.tjchatt.data.model.liveGiftFromComment
 import com.torjanan.tjchatt.data.model.LiveGuestRequest
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.LiveViewer
@@ -57,6 +58,12 @@ class LiveViewModel(
 
     private val _floatingGift = MutableStateFlow<FloatingGiftBanner?>(null)
     val floatingGift: StateFlow<FloatingGiftBanner?> = _floatingGift.asStateFlow()
+
+    private val _giftWalletBalance = MutableStateFlow(0L)
+    val giftWalletBalance: StateFlow<Long> = _giftWalletBalance.asStateFlow()
+
+    private var seenGiftCommentIds: Set<String>? = null
+    private var seenGiftStreamId: String? = null
 
     private val _lastCommentEpochMs = MutableStateFlow(0L)
     val lastCommentEpochMs: StateFlow<Long> = _lastCommentEpochMs.asStateFlow()
@@ -145,6 +152,38 @@ class LiveViewModel(
             emptyValue = emptyList(),
             fallbackError = "Failed to load LIVE comments"
         ) { streamId -> liveRepository.observeLiveComments(currentUserId, streamId) }
+
+    init {
+        // Every viewer (not only the sender) sees a gift celebration:
+        // new gift comments in the active room drive the banner. The
+        // first snapshot only seeds seen ids so old gifts do not replay.
+        viewModelScope.launch {
+            activeCommentsState.collect { state ->
+                val comments = (state as? UiState.Success)?.data ?: return@collect
+                val streamId = _activeStreamId.value
+                val giftComments = comments.filter { it.commentType == "gift" }
+                if (seenGiftStreamId != streamId || seenGiftCommentIds == null) {
+                    seenGiftStreamId = streamId
+                    seenGiftCommentIds = giftComments.map { it.id }.toSet()
+                    return@collect
+                }
+                val fresh = giftComments.filter { it.id !in seenGiftCommentIds.orEmpty() }
+                seenGiftCommentIds = seenGiftCommentIds.orEmpty() + giftComments.map { it.id }
+                fresh.lastOrNull()?.let { comment ->
+                    liveGiftFromComment(comment)?.let { gift ->
+                        showGiftBanner(comment.authorName.ifBlank { "TJ Fan" }, gift)
+                    }
+                }
+            }
+        }
+        refreshGiftWalletBalance()
+    }
+
+    fun refreshGiftWalletBalance() {
+        viewModelScope.launch {
+            _giftWalletBalance.value = liveRepository.getGiftWalletBalance()
+        }
+    }
 
     val activeGuestRequestsState: StateFlow<UiState<List<LiveGuestRequest>>> =
         _activeStreamId.switchStreamFlow(
@@ -340,6 +379,7 @@ class LiveViewModel(
             result.fold(
                 onSuccess = {
                     showGiftBanner(sender.displayName.ifBlank { "You" }, gift)
+                    refreshGiftWalletBalance()
                 },
                 onFailure = { err ->
                     _statusMessage.value = err.localizedMessage ?: "Couldn't send gift."
@@ -352,7 +392,7 @@ class LiveViewModel(
         giftBannerJob?.cancel()
         _floatingGift.value = FloatingGiftBanner(senderName = senderName, gift = gift)
         giftBannerJob = viewModelScope.launch {
-            delay(2800L)
+            delay(gift.tier.bannerMillis)
             _floatingGift.value = null
         }
     }
