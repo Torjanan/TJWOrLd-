@@ -58,6 +58,7 @@ import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
+import com.torjanan.tjchatt.core.LocalAppStrings
 
 /**
  * TJ AI Feedback assistant — a separate sheet inside the TJ AI screen.
@@ -69,6 +70,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FeedbackSheet(onDismiss: () -> Unit) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember {
@@ -426,14 +428,14 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                                     }
                                                 }
                                             }
-                                        ) { Text("Done") }
+                                        ) { Text(strings.done) }
                                     }
                                     TjGlassButton(
                                         tone = TjGlassTone.DANGER,
                                         compact = true,
                                         onClick = { deleteTarget = item },
                                         modifier = Modifier.testTag("feedback_delete_${item.id}")
-                                    ) { Text("Delete") }
+                                    ) { Text(strings.delete) }
                                 }
                             }
                         }
@@ -493,7 +495,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         }
                     },
                     modifier = Modifier.testTag("feedback_delete_confirm")
-                ) { Text("Delete") }
+                ) { Text(strings.delete) }
             },
             dismissButton = {
                 TjGlassButton(

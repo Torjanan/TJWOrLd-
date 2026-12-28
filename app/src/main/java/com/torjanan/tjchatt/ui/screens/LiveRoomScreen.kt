@@ -983,7 +983,7 @@ fun LiveRoomScreen(
                                             onPinComment(stream.id, comment)
                                             selectedCommentForHostAction = null
                                         }
-                                    ) { Text("Pin") }
+                                    ) { Text(strings.pin) }
                                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                                         onClick = {
                                             onToggleMuteViewer(stream, comment.authorId, comment.authorName)
