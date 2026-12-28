@@ -11,7 +11,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 private const val TAG = "AppCheckInit"
-private const val DEBUG_TOKEN_EXTRA = "FIREBASE_APPCHECK_DEBUG_TOKEN"
 private const val DEBUG_STORE_PREFIX = "com.google.firebase.appcheck.debug.store."
 private const val DEBUG_SECRET_KEY = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
 private const val FORCE_REFRESH_COOLDOWN_MS = 10_000L
@@ -59,21 +58,14 @@ fun configureAppCheck(context: Context, intent: Intent?) {
         }
 
         if (BuildConfig.DEBUG) {
-            val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
-            if (!debugToken.isNullOrEmpty()) {
-                val persistenceKey = FirebaseApp.getInstance().persistenceKey
-                val prefs = context.getSharedPreferences(
-                    "$DEBUG_STORE_PREFIX$persistenceKey",
-                    Context.MODE_PRIVATE
-                )
-                prefs.edit()
-                    .putString(DEBUG_SECRET_KEY, debugToken)
-                    .commit()
-                Log.d(TAG, "App Check debug secret configured successfully.")
-                installDebugAppCheckFactory()
-                appCheckFactoryInstalled = true
-                Log.d(TAG, "DebugAppCheckProviderFactory installed.")
-            } else if (!appCheckFactoryInstalled) {
+            // Security: never accept a debug secret from an intent extra.
+            // MainActivity is exported, so any other app could otherwise
+            // overwrite the registered secret and break App Check. The
+            // debug provider generates its own secret; the tester reads
+            // it in-app (getLocalAppCheckDebugTokenOrNull) and registers
+            // that value in Firebase Console.
+            @Suppress("UNUSED_PARAMETER") val ignoredIntent = intent
+            if (!appCheckFactoryInstalled) {
                 installDebugAppCheckFactory()
                 appCheckFactoryInstalled = true
                 Log.d(TAG, "DebugAppCheckProviderFactory installed.")

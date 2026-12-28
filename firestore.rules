@@ -568,6 +568,82 @@ service cloud.firestore {
              addedMemberParticipantBlockOkAt(uids, existingUids, 3);
     }
 
+    // Private-account contact lock: a private account may only be
+    // contacted (new DM, call, group add/create) by an accepted friend.
+    // Public/friends accounts keep the old behaviour. A missing profile
+    // is not private (no real recipient to protect); call create already
+    // requires the callee profile to exist.
+    function privateContactOk(uid) {
+      let profilePath = /databases/$(database)/documents/public_profiles/$(uid);
+      return uid == request.auth.uid ||
+             !exists(profilePath) ||
+             visibilityOf(get(profilePath).data) != 'private' ||
+             isAcceptedFriendOf(uid);
+    }
+
+    function privateContactOkAt(uids, index) {
+      return uids.size() <= index || privateContactOk(uids[index]);
+    }
+
+    function conversationCreatePrivateOk(uids) {
+      return privateContactOkAt(uids, 0) && privateContactOkAt(uids, 1) &&
+             privateContactOkAt(uids, 2) && privateContactOkAt(uids, 3) &&
+             privateContactOkAt(uids, 4) && privateContactOkAt(uids, 5);
+    }
+
+    function addedMemberPrivateOkAt(uids, existingUids, fromEnd) {
+      return uids.size() <= fromEnd ||
+             uids[uids.size() - 1 - fromEnd] in existingUids ||
+             privateContactOk(uids[uids.size() - 1 - fromEnd]);
+    }
+
+    function addedMembersPrivateOk(uids, existingUids) {
+      return addedMemberPrivateOkAt(uids, existingUids, 0) &&
+             addedMemberPrivateOkAt(uids, existingUids, 1) &&
+             addedMemberPrivateOkAt(uids, existingUids, 2) &&
+             addedMemberPrivateOkAt(uids, existingUids, 3);
+    }
+
+    // Spam rate limit: every content/comment/message create must bump
+    // users/{uid}/rate_limits/{bucket} in the same batch, tied by
+    // lastId to the exact new doc. The marker itself only moves
+    // count+1 inside its 1-hour window (or resets to 1 after it), so a
+    // modified client cannot reset, delete, or forge the counter.
+    function rateLimitFor(bucket) {
+      return bucket == 'content' ? 30 :
+             bucket == 'comment' ? 120 : 600;
+    }
+
+    function rateMarkerAfterOk(bucket, docId) {
+      let markerPath = /databases/$(database)/documents/users/$(request.auth.uid)/rate_limits/$(bucket);
+      return existsAfter(markerPath) &&
+             getAfter(markerPath).data.userId == request.auth.uid &&
+             getAfter(markerPath).data.lastId == docId &&
+             getAfter(markerPath).data.count is int &&
+             getAfter(markerPath).data.count >= 1 &&
+             getAfter(markerPath).data.count <= rateLimitFor(bucket) &&
+             getAfter(markerPath).data.windowStart >
+               request.time - duration.value(1, 'h') &&
+             getAfter(markerPath).data.updatedAt == request.time;
+    }
+
+    // Gift wallet debit lock: a gift comment is only believable when
+    // the sender wallet (users/{uid}/wallet/main) drops by exactly
+    // giftCoins in the same batch, tied by lastGiftCommentId/stream.
+    // Wallet balance can never increase through client rules (credit
+    // is a future server/admin route only), so coins cannot be forged.
+    function giftWalletDebitOk(streamId, commentId, giftCoins) {
+      let walletPath = /databases/$(database)/documents/users/$(request.auth.uid)/wallet/main;
+      return exists(walletPath) && existsAfter(walletPath) &&
+             get(walletPath).data.balance is int &&
+             getAfter(walletPath).data.balance is int &&
+             getAfter(walletPath).data.balance >= 0 &&
+             get(walletPath).data.balance - getAfter(walletPath).data.balance == giftCoins &&
+             getAfter(walletPath).data.lastGiftCommentId == commentId &&
+             getAfter(walletPath).data.lastGiftStreamId == streamId &&
+             getAfter(walletPath).data.updatedAt == request.time;
+    }
+
     // S4 group-message lock: sender must not be blocked by any participant.
     // exists+get per participant account doc (10 service-call limit, sender
     // profile + conversation already read), so only the first 3 slots are
@@ -1295,7 +1371,8 @@ service cloud.firestore {
              (incoming().commentType != 'gift' ||
               (after.giftsCount == stream.giftsCount + 1 &&
                after.giftsCoins == stream.giftsCoins + incoming().giftCoins &&
-               after.get('lastGiftCommentId', '') == commentId)) &&
+               after.get('lastGiftCommentId', '') == commentId &&
+               giftWalletDebitOk(streamId, commentId, incoming().giftCoins))) &&
              notBlockedBy(stream.hostId, request.auth.uid) &&
              // Banned words (host moderation), server-side: whole-word
              // token match on lowercased text. Host exempt.
@@ -1482,6 +1559,91 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'updatedAt']);
 
       allow delete: if isSignedIn() && docId == 'account' && request.auth.uid == userId;
+    }
+
+    // Spam rate-limit markers (see rateMarkerAfterOk). Owner-only,
+    // count only moves +1 in-window or resets after the hour, never
+    // decreases in-window, never deletable.
+    match /users/{userId}/rate_limits/{bucket} {
+      allow get: if isSignedIn() && request.auth.uid == userId &&
+                    bucket in ['content', 'comment', 'message'];
+      allow list: if false;
+
+      allow create: if isSignedIn() && request.auth.uid == userId &&
+                       bucket in ['content', 'comment', 'message'] &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().count == 1 &&
+                       incoming().lastId is string &&
+                       incoming().lastId.size() >= 1 &&
+                       incoming().lastId.size() <= 128 &&
+                       incoming().windowStart == request.time &&
+                       incoming().updatedAt == request.time &&
+                       incoming().keys().hasAll(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']);
+
+      allow update: if isSignedIn() && request.auth.uid == userId &&
+                       bucket in ['content', 'comment', 'message'] &&
+                       incoming().userId == existing().userId &&
+                       incoming().lastId is string &&
+                       incoming().lastId.size() >= 1 &&
+                       incoming().lastId.size() <= 128 &&
+                       incoming().lastId != existing().lastId &&
+                       incoming().updatedAt == request.time &&
+                       incoming().keys().hasAll(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
+                       ((existing().windowStart > request.time - duration.value(1, 'h') &&
+                         incoming().windowStart == existing().windowStart &&
+                         incoming().count == existing().count + 1 &&
+                         incoming().count <= rateLimitFor(bucket)) ||
+                        (existing().windowStart <= request.time - duration.value(1, 'h') &&
+                         incoming().windowStart == request.time &&
+                         incoming().count == 1));
+
+      allow delete: if false;
+    }
+
+    // Gift wallet. Owner reads own balance; client may only create an
+    // empty wallet and debit it tied to a real new gift comment.
+    // Balance increases are denied here: crediting coins is a future
+    // server/admin route, never a client write, so coins cannot be
+    // forged and no cash promise is implied.
+    match /users/{userId}/wallet/{walletId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && walletId == 'main';
+      allow list: if false;
+
+      allow create: if isSignedIn() && request.auth.uid == userId &&
+                       walletId == 'main' &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().balance == 0 &&
+                       incoming().lastGiftCommentId == '' &&
+                       incoming().lastGiftStreamId == '' &&
+                       incoming().updatedAt == request.time &&
+                       incoming().keys().hasAll(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']);
+
+      allow update: if isSignedIn() && request.auth.uid == userId &&
+                       walletId == 'main' &&
+                       incoming().userId == existing().userId &&
+                       incoming().balance is int &&
+                       incoming().balance >= 0 &&
+                       existing().balance - incoming().balance in [1, 5, 15, 50, 150, 500] &&
+                       incoming().lastGiftCommentId is string &&
+                       incoming().lastGiftCommentId.size() >= 1 &&
+                       incoming().lastGiftCommentId.size() <= 128 &&
+                       incoming().lastGiftCommentId != existing().lastGiftCommentId &&
+                       incoming().lastGiftStreamId is string &&
+                       incoming().lastGiftStreamId.size() >= 1 &&
+                       incoming().lastGiftStreamId.size() <= 128 &&
+                       incoming().updatedAt == request.time &&
+                       incoming().keys().hasAll(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']) &&
+                       existsAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)) &&
+                       getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.authorId == request.auth.uid &&
+                       getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.commentType == 'gift' &&
+                       getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.giftCoins ==
+                         existing().balance - incoming().balance;
+
+      allow delete: if false;
     }
 
     match /users/{userId}/liked_posts/{postId} {
@@ -1734,6 +1896,7 @@ service cloud.firestore {
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'content', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        noNewBase64(incoming(), 'photoBase64') &&
+                       rateMarkerAfterOk('content', postId) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidPost(incoming());
 
@@ -1757,6 +1920,7 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidComment(incoming()) &&
                          exists(/databases/$(database)/documents/posts/$(postId)) &&
+                         rateMarkerAfterOk('comment', commentId) &&
                          postCommentParentOk(postId, commentId);
 
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
@@ -1798,6 +1962,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
                        isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
+                       rateMarkerAfterOk('content', videoId) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidVideoPost(incoming());
 
@@ -1823,6 +1988,7 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidVideoComment(incoming()) &&
                          exists(/databases/$(database)/documents/videos/$(videoId)) &&
+                         rateMarkerAfterOk('comment', commentId) &&
                          videoCommentParentOk(videoId, commentId);
 
         allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
@@ -1864,6 +2030,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
                        isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
+                       rateMarkerAfterOk('content', reelId) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidReel(incoming());
 
@@ -1889,6 +2056,7 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidReelComment(incoming()) &&
                          exists(/databases/$(database)/documents/reels/$(reelId)) &&
+                         rateMarkerAfterOk('comment', commentId) &&
                          reelCommentParentOk(reelId, commentId);
 
         allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
@@ -1934,6 +2102,7 @@ service cloud.firestore {
                        (!('videoUrl' in incoming()) || incoming().videoUrl == '' ||
                         isValidOwnVideoUrl(incoming())) &&
                        isValidOwnThumbnailUrl(incoming()) &&
+                       rateMarkerAfterOk('content', storyId) &&
                        ownIdentityMatches(incoming().authorName, '', incoming().get('authorAvatarUrl', '')) &&
                        isValidStory(incoming());
 
@@ -2045,6 +2214,7 @@ service cloud.firestore {
                        // creator, nor someone the creator blocked (index
                        // limits in conversationCreateBlockOk).
                        conversationCreateBlockOk(incoming().participantUids) &&
+                       conversationCreatePrivateOk(incoming().participantUids) &&
                        // lastMessage* can only ever name the writer, at
                        // write time (no forged sender / backdated bump).
                        incoming().lastMessageSenderId == request.auth.uid &&
@@ -2091,6 +2261,7 @@ service cloud.firestore {
                           // the adder, nor be blocked by the adder (index
                           // limits in addedMembersBlockOk).
                           addedMembersBlockOk(incoming().participantUids, existing().participantUids) &&
+                          addedMembersPrivateOk(incoming().participantUids, existing().participantUids) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'participantUids', 'updatedAt'])) ||
                          // Leave group: a member may remove ONLY
                          // themselves (exact list minus own uid);
@@ -2119,6 +2290,7 @@ service cloud.firestore {
                          incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'participantUids', 'createdAt']) &&
                          incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioUrl', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'sharedContentType', 'sharedContentId', 'createdAt']) &&
                          sharedContentForwardOk(incoming()) &&
+                         rateMarkerAfterOk('message', messageId) &&
                          noNewBase64(incoming(), 'photoBase64') &&
                          noNewBase64(incoming(), 'audioBase64') &&
                          // seenBy starts with only the sender; nobody can
@@ -2167,6 +2339,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(callId) &&
                        incoming().callerId == request.auth.uid &&
                        exists(/databases/$(database)/documents/public_profiles/$(incoming().calleeId)) &&
+                       privateContactOk(incoming().calleeId) &&
                        (exists(/databases/$(database)/documents/users/$(incoming().calleeId)/private/account)
                         ? !(request.auth.uid in get(/databases/$(database)/documents/users/$(incoming().calleeId)/private/account).data.get('blockedUserIds', []))
                         : true) &&

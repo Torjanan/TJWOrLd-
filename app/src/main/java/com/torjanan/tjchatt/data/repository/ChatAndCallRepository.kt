@@ -471,6 +471,7 @@ class ChatAndCallRepository(
 
             val batch = db.batch()
             batch.set(msgRef, msgPayload)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_MESSAGE, msgId)
             batch.update(
                 convRef,
                 mapOf(

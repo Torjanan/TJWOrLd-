@@ -533,7 +533,10 @@ class ReelsRepository(
                 payload["thumbnailStoragePath"] = uploadedThumbPublicId.take(256)
             }
 
-            db.collection("reels").document(reelId).set(payload).await()
+            val batch = db.batch()
+            batch.set(db.collection("reels").document(reelId), payload)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, reelId)
+            batch.commit().await()
             Result.success(reelId)
         } catch (e: CancellationException) {
             onCancelHandle(null)
@@ -666,6 +669,7 @@ class ReelsRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_COMMENT, commentId)
             batch.commit().await()
 
             if (reel.authorId != uid && reel.authorId.isNotBlank()) {

@@ -524,7 +524,10 @@ class VideoFeedRepository(
                 payload["thumbnailStoragePath"] = uploadedThumbPublicId.take(256)
             }
 
-            db.collection("videos").document(videoId).set(payload).await()
+            val batch = db.batch()
+            batch.set(db.collection("videos").document(videoId), payload)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, videoId)
+            batch.commit().await()
             Result.success(videoId)
         } catch (e: CancellationException) {
             onCancelHandle(null)
@@ -657,6 +660,7 @@ class VideoFeedRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_COMMENT, commentId)
             batch.commit().await()
 
             if (video.authorId != uid && video.authorId.isNotBlank()) {

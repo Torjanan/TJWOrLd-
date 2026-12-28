@@ -743,6 +743,33 @@ class LiveRepository(
             // Server profile identity (like comments): a stale client
             // profile after a name/handle change must not fail gifts.
             val serverSender = socialRepository.requireServerProfile().getOrThrow()
+            // Gift wallet debit lock: rules only accept a gift when the
+            // sender wallet drops by exactly gift.coins in the same
+            // batch. Balance can never be credited by the client, so
+            // with no coins the gift honestly fails here instead of
+            // forging gift counters.
+            val walletRef = db.collection("users").document(uid)
+                .collection("wallet").document("main")
+            val walletSnap = walletRef.get().await()
+            val balance = walletSnap.getLong("balance") ?: 0L
+            if (!walletSnap.exists()) {
+                walletRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "balance" to 0L,
+                        "lastGiftCommentId" to "",
+                        "lastGiftStreamId" to "",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            if (balance < gift.coins.toLong()) {
+                return Result.failure(
+                    IllegalStateException(
+                        "Coins balance kam hai ($balance). Gift coins earning system ke baad chalega."
+                    )
+                )
+            }
             val streamRef = db.collection("live_streams").document(streamId)
             val commentRef = streamRef.collection("comments").document(commentId)
             val batch = db.batch()
@@ -783,6 +810,15 @@ class LiveRepository(
                 commentPayload["authorAvatarUrl"] = serverSender.avatarUrl.take(1000)
             }
             batch.set(commentRef, commentPayload)
+            batch.update(
+                walletRef,
+                mapOf(
+                    "balance" to FieldValue.increment(-gift.coins.toLong()),
+                    "lastGiftCommentId" to commentId,
+                    "lastGiftStreamId" to streamId,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1190,6 +1226,7 @@ class LiveRepository(
 
             val batch = db.batch()
             batch.set(db.collection("posts").document(postId), postPayload)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, postId)
             batch.update(
                 db.collection("live_streams").document(stream.id),
                 mapOf(

@@ -1265,7 +1265,10 @@ class SocialRepository(
             if (validPhotoUrl != null) {
                 payload["photoUrl"] = validPhotoUrl
             }
-            db.collection("posts").document(docId).set(payload).await()
+            val batch = db.batch()
+            batch.set(db.collection("posts").document(docId), payload)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, docId)
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1555,6 +1558,7 @@ class SocialRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_COMMENT, commentId)
             batch.commit().await()
 
             if (post.authorId != uid && post.authorId.isNotBlank()) {
@@ -1764,7 +1768,10 @@ class SocialRepository(
             if (validPhotoUrl != null) {
                 payload["photoUrl"] = validPhotoUrl
             }
-            db.collection("stories").document(storyId).set(payload).await()
+            val batch = db.batch()
+            batch.set(db.collection("stories").document(storyId), payload)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, storyId)
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1900,7 +1907,10 @@ class SocialRepository(
                 payload["thumbnailStoragePath"] = uploadedThumbPublicId.take(256)
             }
 
-            db.collection("stories").document(storyId).set(payload).await()
+            val batch = db.batch()
+            batch.set(db.collection("stories").document(storyId), payload)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, storyId)
+            batch.commit().await()
             Result.success(storyId)
         } catch (e: CancellationException) {
             onCancelHandle(null)
