@@ -305,7 +305,7 @@ class MainViewModel(
             }
         }
         viewModelScope.launch {
-            socialRepository.getPostsByIds(savedIds).fold(
+            socialRepository.getPostsByIds(savedIds.filter { !it.contains(":") }).fold(
                 onSuccess = { posts ->
                     // Only publish if the saved set did not change mid-fetch.
                     if (lastSavedIdsKey == key) _savedPosts.value = posts
