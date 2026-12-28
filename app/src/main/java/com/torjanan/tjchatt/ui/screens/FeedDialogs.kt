@@ -203,8 +203,6 @@ import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
 
-@OptIn(ExperimentalMaterial3Api::class)
-
 @Composable
 internal fun CreatePostDialog(
     defaultVisibility: String = ContentVisibility.PUBLIC,

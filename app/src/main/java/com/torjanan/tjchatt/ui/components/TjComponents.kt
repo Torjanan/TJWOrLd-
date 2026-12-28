@@ -1918,6 +1918,7 @@ fun PaginationFooter(
     onRetryLoadMore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     when {
         isLoadingMore -> Row(
             modifier = modifier

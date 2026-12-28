@@ -189,8 +189,6 @@ import com.torjanan.tjchatt.core.LocalAppStrings
  * Full-screen vertical Reels experience powered by VerticalPager and a bounded
  * 2-instance Media3 ExoPlayer pool (active + next-reel preload).
  */
-@androidx.annotation.OptIn(UnstableApi::class)
-@Composable
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ReelCommentsBottomSheet(

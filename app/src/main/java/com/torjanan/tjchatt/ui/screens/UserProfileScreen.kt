@@ -165,7 +165,6 @@ import com.torjanan.tjchatt.data.repository.TjPush
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Composable
 fun UserProfileScreen(
     currentUserId: String,
     targetUserId: String,

@@ -184,11 +184,6 @@ import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
 
-/**
- * TikTok-style unified Inbox merging Messages, Groups, and Activity Notifications.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ChatMessageBubble(
