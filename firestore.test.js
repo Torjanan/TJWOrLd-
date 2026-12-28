@@ -34,6 +34,16 @@ try {
 }
 const serverTs = () =>
   FieldValue ? FieldValue.serverTimestamp() : new Date();
+function liveCommentBatch(db, streamId, uid, commentId, payload, extraUpdate) {
+  const batch = db.batch();
+  const ref = db.collection("live_streams").doc(streamId);
+  batch.set(ref.collection("comment_marks").doc(uid), {
+    userId: uid, lastCommentAt: serverTs(),
+  });
+  batch.set(ref.collection("comments").doc(commentId), payload);
+  if (extraUpdate) batch.update(ref, extraUpdate);
+  return batch.commit();
+}
 const DAVE_UID = "dave_000";
 const IDENTITIES = {
   [ALICE_UID]: ["Alice Khan", "@alice"],

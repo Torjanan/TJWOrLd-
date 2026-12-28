@@ -1307,8 +1307,7 @@ service cloud.firestore {
              // previous mark must be older than max(slowMode, 2s).
              (stream.hostId == request.auth.uid ||
               incoming().commentType == 'system' ||
-              (existsAfter(/databases/$(database)/documents/live_streams/$(streamId)/comment_marks/$(request.auth.uid)) &&
-               getAfter(/databases/$(database)/documents/live_streams/$(streamId)/comment_marks/$(request.auth.uid)).data.lastCommentAt == request.time &&
+              (getAfter(/databases/$(database)/documents/live_streams/$(streamId)/comment_marks/$(request.auth.uid)).data.lastCommentAt == request.time &&
                (!exists(/databases/$(database)/documents/live_streams/$(streamId)/comment_marks/$(request.auth.uid)) ||
                 get(/databases/$(database)/documents/live_streams/$(streamId)/comment_marks/$(request.auth.uid)).data.lastCommentAt <=
                   request.time - duration.value(
@@ -2212,7 +2211,6 @@ service cloud.firestore {
                          incoming().lastCommentAt == request.time &&
                          incoming().keys().hasAll(['userId', 'lastCommentAt']) &&
                          incoming().keys().hasOnly(['userId', 'lastCommentAt']) &&
-                         exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
                          liveLikeParentOk(streamId);
         allow delete: if false;
       }
