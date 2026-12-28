@@ -2,6 +2,7 @@ package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -106,6 +107,7 @@ fun NotificationsScreen(
         onLoadMoreNotifications()
     }
     val strings = LocalAppStrings.current
+    BackHandler { onBack() }
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
     var filterTab by remember { mutableIntStateOf(0) }

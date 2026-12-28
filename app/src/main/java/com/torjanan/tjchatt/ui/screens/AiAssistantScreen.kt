@@ -10,6 +10,7 @@ import android.content.Intent
 import android.net.Uri
 import android.speech.RecognizerIntent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -142,6 +143,7 @@ fun AiAssistantScreen(
     onFeedbackInboxConsumed: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
+    BackHandler { onBack() }
     val context = LocalContext.current
     val isDark = MaterialTheme.colorScheme.isDark
     var input by rememberSaveable { mutableStateOf("") }

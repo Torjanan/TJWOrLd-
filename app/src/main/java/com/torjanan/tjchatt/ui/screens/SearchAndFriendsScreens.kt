@@ -3,6 +3,7 @@ package com.torjanan.tjchatt.ui.screens
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -174,6 +175,7 @@ fun SearchScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    BackHandler { onBack() }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeCommentsPost by remember { mutableStateOf<Post?>(null) }
@@ -758,6 +760,7 @@ fun FriendsScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    BackHandler { onBack() }
     var selectedTab by remember { mutableIntStateOf(0) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
     var onlineOnly by remember { mutableStateOf(false) }

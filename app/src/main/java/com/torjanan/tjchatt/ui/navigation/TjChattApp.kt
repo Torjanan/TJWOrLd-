@@ -12,6 +12,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -1065,6 +1066,23 @@ private fun AuthenticatedTjShell(
     val currentRoute = navBackStackEntry?.destination?.route
     val showPrimaryNav = currentRoute in primaryTabs.map { it.route }
 
+    // Har jagah back: pichli screen par jao; stack khaali ho (deep link)
+    // to app band honay ke bajaye Home khul jaye. Screen/dialog ke apne
+    // BackHandler baad mein register hotay hain, is liye woh pehle chaltay
+    // hain (call, LIVE room, reels, sheets apna kaam pehle karte hain).
+    val navigateBackOrHome: () -> Unit = {
+        if (!navController.popBackStack()) {
+            navController.navigate(TjRoutes.FEED) {
+                popUpTo(TjRoutes.FEED) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+    BackHandler(
+        enabled = currentRoute != null && currentRoute != TjRoutes.FEED &&
+            activeCall == null && !showCreateHubSheet
+    ) { navigateBackOrHome() }
+
     if (accountPrefsLoaded == null) {
         // Creamy branded holding screen until the stored theme choice
         // loads: the shell never paints in the wrong mode first, and the
@@ -1671,7 +1689,7 @@ private fun AuthenticatedTjShell(
                                 profiles = visibleProfiles,
                                 acceptedFriendIds = acceptedFriendIds,
                                 notificationsState = notificationsState,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navigateBackOrHome() },
                                 onVoiceCall = { friend -> mainViewModel.startCall(friend, "voice") },
                                 onVideoCall = { friend -> mainViewModel.startCall(friend, "video") },
                                 onAuthorClick = navigateToAuthorProfile
@@ -1781,7 +1799,7 @@ private fun AuthenticatedTjShell(
                                     mainViewModel.toggleBlockUser(targetUid, blockedSet.toList())
                                 },
                                 showBack = true,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navigateBackOrHome() },
                                 onLoadMoreFriendships = { mainViewModel.loadMoreFriendships() },
                                 onLoadMoreProfiles = { mainViewModel.loadMoreProfiles() },
                                 onRetry = {
@@ -1812,7 +1830,7 @@ private fun AuthenticatedTjShell(
                                 appCheckDiagnostic = aiAppCheckDiagnostic,
                                 onBack = {
                                     aiViewModel.stopLiveSession()
-                                    navController.popBackStack()
+                                    navigateBackOrHome()
                                 },
                                 onSendPrompt = { prompt, forceImage ->
                                     aiViewModel.sendPrompt(context, prompt, forceImage = forceImage)
@@ -1978,7 +1996,7 @@ private fun AuthenticatedTjShell(
                                 isRefreshingDirectory = isRefreshingDirectory,
                                 onRefreshDirectory = { mainViewModel.refreshDirectory() },
                                 onQueryChange = { mainViewModel.searchProfiles(it) },
-                                onBack = { navController.popBackStack() },
+                                onBack = { navigateBackOrHome() },
                                 onAddFriend = { mainViewModel.sendFriendRequest(it) },
                                 onAcceptRequest = { mainViewModel.acceptFriendRequest(it) },
                                 onRemoveFriendship = { mainViewModel.removeFriendship(it) },
@@ -2025,7 +2043,7 @@ private fun AuthenticatedTjShell(
                             NotificationsScreen(
                                 onLoadMoreNotifications = { mainViewModel.loadMoreNotifications() },
                                 notificationsState = notificationsState,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navigateBackOrHome() },
                                 onMarkAllRead = {
                                     mainViewModel.markAllNotificationsRead(it)
                                     TjNotificationHelper.cancelSocialNotifications(appContext)
@@ -2171,7 +2189,7 @@ private fun AuthenticatedTjShell(
                                 },
                                 onBack = {
                                     mainViewModel.selectConversation(null)
-                                    navController.popBackStack()
+                                    navigateBackOrHome()
                                 },
                                 onSendMessage = { text, uri, hd, photoUrl, onResult ->
                                     if (conversation != null) {
@@ -2305,7 +2323,7 @@ private fun AuthenticatedTjShell(
                                 likedVideoIds = likedVideoIds,
                                 videoCommentsState = visibleVideoCommentsState,
                                 isBlocked = targetUid in blockedSet,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navigateBackOrHome() },
                                 onMessageUser = { target ->
                                     mainViewModel.openDirectChat(target.userId, openChatById)
                                 },
@@ -2382,7 +2400,7 @@ private fun AuthenticatedTjShell(
                             GoLivePreScreen(
                                 currentUser = effectiveMyProfile,
                                 isPausedByCall = activeCall != null,
-                                onClose = { navController.popBackStack() },
+                                onClose = { navigateBackOrHome() },
                                 onStartLive = { title, category, coverUri, filter, camOn, micOn, slowMode, bannedEnabled, bannedWords, visibility, allowShare, onFinished ->
                                     liveViewModel.startLiveStream(
                                         context = context,
@@ -2525,7 +2543,7 @@ private fun AuthenticatedTjShell(
                                 localPrefs = accountPrefs,
                                 privateAccount = privateAccount,
                                 allProfiles = rawProfiles,
-                                onBack = { navController.popBackStack() },
+                                onBack = { navigateBackOrHome() },
                                 onToggleDarkMode = { mainViewModel.setDarkMode(it) },
                                 onToggleNotifications = { mainViewModel.setNotificationsEnabled(it) },
                                 onToggleTurnRelayOnly = { mainViewModel.setTurnRelayOnlyTest(it) },

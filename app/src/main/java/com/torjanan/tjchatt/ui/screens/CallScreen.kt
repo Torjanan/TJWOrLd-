@@ -1097,6 +1097,7 @@ fun CallsHubScreen(
     showHeader: Boolean = true
 ) {
     val strings = LocalAppStrings.current
+    BackHandler { onBack() }
     val otherUsers = remember(profiles, currentUserId, acceptedFriendIds) {
         profiles.filter { it.userId != currentUserId }
             .sortedWith(

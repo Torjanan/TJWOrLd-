@@ -10,6 +10,7 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -221,6 +222,7 @@ fun UserProfileScreen(
     knownAuthorHandle: String = ""
 ) {
     val strings = LocalAppStrings.current
+    BackHandler { onBack() }
     if (isBlocked) {
         Column(modifier = Modifier.fillMaxSize()) {
             EmeraldHeaderBar(

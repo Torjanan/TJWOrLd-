@@ -6,6 +6,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -219,6 +220,7 @@ fun InboxScreen(
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     var selectedTab by remember { mutableIntStateOf(0) }
+    BackHandler(enabled = selectedTab != 0) { selectedTab = 0 }
     var chatFilterQuery by rememberSaveable { mutableStateOf("") }
     var showCreateGroupDialog by remember { mutableStateOf(false) }
     var showNewChatDialog by remember { mutableStateOf(false) }
@@ -800,6 +802,7 @@ fun ChatDetailScreen(
     var forwardCandidateMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var deleteCandidateMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var showSearchBar by remember { mutableStateOf(false) }
+    BackHandler { if (showSearchBar) showSearchBar = false else onBack() }
     var messageSearchQuery by rememberSaveable { mutableStateOf("") }
     var showGroupInfoDialog by remember { mutableStateOf(false) }
     var micNotice by remember { mutableStateOf<String?>(null) }

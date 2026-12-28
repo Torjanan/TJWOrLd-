@@ -7,6 +7,7 @@ import android.net.Uri
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -305,6 +306,7 @@ fun HomeFeedScreen(
     // Default tab is Discover (public): stories and posts of everyone are
     // visible first; My Feed (friends-only) is one tap away, not the gate.
     var selectedFeedTab by remember { mutableIntStateOf(1) }
+    BackHandler(enabled = selectedFeedTab != 1) { selectedFeedTab = 1 }
     val feedListState = rememberLazyListState()
     com.torjanan.tjchatt.ui.components.LoadMoreNearEndEffect(feedListState) {
         when (selectedFeedTab) {
