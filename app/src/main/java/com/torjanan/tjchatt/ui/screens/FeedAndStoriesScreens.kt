@@ -48,6 +48,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
@@ -55,10 +56,12 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -66,9 +69,12 @@ import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sensors
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -260,6 +266,9 @@ fun HomeFeedScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenCalls: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
+    onOpenChats: () -> Unit = {},
+    onOpenLive: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
     unreadNotificationsCount: Int = 0,
     externalCreateTrigger: Int = 0,
     externalCreateAction: String? = null,
@@ -303,6 +312,7 @@ fun HomeFeedScreen(
             2 -> onLoadMoreVideos()
         }
     }
+    var showHomeMenu by remember { mutableStateOf(false) }
     var showCreatePostDialog by remember { mutableStateOf(false) }
     var showUploadVideoDialog by remember { mutableStateOf(false) }
     var showCreateStoryDialog by remember { mutableStateOf(false) }
@@ -501,12 +511,12 @@ fun HomeFeedScreen(
                         }
                     }
                     TjGlassIconButton(
-                        onClick = onOpenSearch,
-                        modifier = Modifier.testTag("home_search_button")
+                        onClick = { showHomeMenu = true },
+                        modifier = Modifier.testTag("home_menu_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = strings.headerSearch,
+                            imageVector = Icons.Filled.Menu,
+                            contentDescription = "Menu",
                             tint = LocalContentColor.current
                         )
                     }
@@ -657,161 +667,6 @@ fun HomeFeedScreen(
                         }
                     }
 
-                    // Quick Universe Hub Strip (Go LIVE, Explore, TJ AI, Calls, Profile) — Friends header mein hai
-                    item {
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
-                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                        ) {
-                            item {
-                                Surface(
-                                    onClick = onGoLive,
-                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                    color = LiveCrimson.copy(alpha = 0.18f),
-                                    border = BorderStroke(1.dp, LiveCrimson.copy(alpha = 0.65f)),
-                                    modifier = Modifier.testTag("home_quick_go_live")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Sensors,
-                                            contentDescription = "Go LIVE",
-                                            tint = LiveCrimson,
-                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
-                                        )
-                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                        Text(
-                                            text = if (activeLiveStreams.isNotEmpty()) {
-                                                "${strings.goLive} (${activeLiveStreams.size})"
-                                            } else {
-                                                strings.goLive
-                                            },
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = LiveCrimson,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                Surface(
-                                    onClick = onOpenExplore,
-                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                    color = SkyCyan.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.45f)),
-                                    modifier = Modifier.testTag("home_quick_explore")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Explore,
-                                            contentDescription = strings.tabExplore,
-                                            tint = SkyCyan,
-                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
-                                        )
-                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                        Text(
-                                            text = strings.tabExplore,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                Surface(
-                                    onClick = onOpenAi,
-                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                    color = EmeraldPrimary.copy(alpha = 0.16f),
-                                    border = BorderStroke(1.dp, EmeraldNeon.copy(alpha = 0.55f)),
-                                    modifier = Modifier.testTag("home_quick_ai")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.GraphicEq,
-                                            contentDescription = "TJ AI",
-                                            tint = EmeraldNeon,
-                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
-                                        )
-                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                        Text(
-                                            text = "TJ AI",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = EmeraldNeon,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                Surface(
-                                    onClick = onOpenCalls,
-                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                    color = AquaTeal.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, AquaTeal.copy(alpha = 0.35f)),
-                                    modifier = Modifier.testTag("home_quick_calls")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Call,
-                                            contentDescription = strings.tabCalls,
-                                            tint = AquaTeal,
-                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
-                                        )
-                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                        Text(
-                                            text = strings.tabCalls,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                Surface(
-                                    onClick = onOpenProfile,
-                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                    color = GoldenAmber.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, GoldenAmber.copy(alpha = 0.35f)),
-                                    modifier = Modifier.testTag("home_quick_profile")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        UserAvatar(
-                                            displayName = activeDisplayName,
-                                            avatarUrl = myProfile?.avatarUrl.orEmpty(),
-                                            avatarBase64 = myProfile?.avatarBase64.orEmpty(),
-                                            size = 16.dp
-                                        )
-                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                        Text(
-                                            text = strings.tabProfile,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
 
                     if (selectedFeedTab == 2) {
                         item {
@@ -1094,6 +949,76 @@ fun HomeFeedScreen(
         // the bottom dock centre button and the composer card.
     }
 
+
+    if (showHomeMenu) {
+        ModalBottomSheet(
+            onDismissRequest = { showHomeMenu = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                    .testTag("home_menu_sheet")
+            ) {
+                // Profile sab se upar
+                Surface(
+                    onClick = { showHomeMenu = false; onOpenProfile() },
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+                    color = RoseDeep.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, RoseDeep.copy(alpha = 0.30f)),
+                    modifier = Modifier.fillMaxWidth().testTag("home_menu_profile")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        UserAvatar(
+                            displayName = activeDisplayName,
+                            avatarUrl = myProfile?.avatarUrl.orEmpty(),
+                            avatarBase64 = myProfile?.avatarBase64.orEmpty(),
+                            size = TjPremiumTokens.AvatarMd
+                        )
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(activeDisplayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(activeHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(strings.tabProfile, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = RoseDeep, maxLines = 1)
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = RoseDeep)
+                    }
+                }
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                HomeMenuRow(Icons.Filled.Group, strings.headerFriends, RoseDeep, "home_menu_friends") { showHomeMenu = false; onOpenFriends() }
+                HomeMenuRow(Icons.Filled.Forum, strings.tabChats, EmeraldPrimary, "home_menu_chats") { showHomeMenu = false; onOpenChats() }
+                HomeMenuRow(Icons.Filled.Call, strings.tabCalls, AquaTeal, "home_menu_calls") { showHomeMenu = false; onOpenCalls() }
+                HomeMenuRow(
+                    Icons.Filled.Notifications,
+                    if (unreadNotificationsCount > 0) "${strings.headerNotifications} (${unreadNotificationsCount.coerceAtMost(99)})" else strings.headerNotifications,
+                    SunsetOrangeOnLight,
+                    "home_menu_notifications"
+                ) { showHomeMenu = false; onOpenNotifications() }
+                HomeMenuRow(Icons.Filled.Search, strings.headerSearch, SkyCyan, "home_menu_search") { showHomeMenu = false; onOpenSearch() }
+                HomeMenuRow(Icons.Filled.Explore, strings.tabExplore, SkyCyan, "home_menu_explore") { showHomeMenu = false; onOpenExplore() }
+                HomeMenuRow(Icons.Filled.SmartDisplay, strings.openReels, RoseDeep, "home_menu_reels") { showHomeMenu = false; onOpenReels() }
+                HomeMenuRow(
+                    Icons.Filled.WifiTethering,
+                    if (activeLiveStreams.isNotEmpty()) "${strings.tabLive} (${activeLiveStreams.size})" else strings.tabLive,
+                    LiveCrimson,
+                    "home_menu_live"
+                ) { showHomeMenu = false; onOpenLive() }
+                HomeMenuRow(Icons.Filled.Sensors, strings.goLive, LiveCrimson, "home_menu_go_live") { showHomeMenu = false; onGoLive() }
+                HomeMenuRow(Icons.Filled.GraphicEq, strings.tabAi, EmeraldNeon, "home_menu_ai") { showHomeMenu = false; onOpenAi() }
+                HomeMenuRow(Icons.Filled.VideoLibrary, strings.tabVideos, RoyalPurple, "home_menu_videos") { showHomeMenu = false; selectedFeedTab = 2 }
+                HomeMenuRow(Icons.Filled.Bookmark, strings.savedPosts, GoldenAmber, "home_menu_saved") { showHomeMenu = false; selectedFeedTab = 3 }
+                HomeMenuRow(Icons.Filled.Settings, strings.headerSettings, MaterialTheme.colorScheme.onSurfaceVariant, "home_menu_settings") { showHomeMenu = false; onOpenSettings() }
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
+            }
+        }
+    }
+
     if (showCreatePostDialog) {
         CreatePostDialog(
             defaultVisibility = ContentVisibility.normalize(myProfile?.visibility),
@@ -1254,6 +1179,41 @@ fun HomeFeedScreen(
             canDownload = canDownload,
             onDismiss = { fullScreenPhoto = null }
         )
+    }
+}
+
+
+@Composable
+private fun HomeMenuRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    tint: Color,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth().testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconMd))
+            }
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+            Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

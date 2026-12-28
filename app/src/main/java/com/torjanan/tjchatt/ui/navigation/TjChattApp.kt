@@ -1562,6 +1562,23 @@ private fun AuthenticatedTjShell(
                                 onOpenProfile = {
                                     navController.navigate(TjRoutes.PROFILE) { launchSingleTop = true }
                                 },
+                                onOpenChats = {
+                                    navController.navigate(TjRoutes.INBOX) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onOpenLive = {
+                                    navController.navigate(TjRoutes.LIVE_FEED) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                },
+                                onOpenSettings = {
+                                    navController.navigate(TjRoutes.SETTINGS) { launchSingleTop = true }
+                                },
                                 unreadNotificationsCount = unreadNotifications,
                                 externalCreateTrigger = externalFeedCreateTrigger,
                                 externalCreateAction = externalFeedCreateAction,
