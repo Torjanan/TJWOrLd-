@@ -2201,20 +2201,6 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() && isValidId(callId) && existing().callerId == request.auth.uid;
 
-      // Slow-mode/rate marker: only own, server time, no delete
-      // (deleting would reset the slow-mode clock).
-      match /comment_marks/{markUid} {
-        allow get: if isSignedIn() && request.auth.uid == markUid;
-        allow list: if false;
-        allow create, update: if isSignedIn() && request.auth.uid == markUid &&
-                         incoming().userId == request.auth.uid &&
-                         incoming().lastCommentAt == request.time &&
-                         incoming().keys().hasAll(['userId', 'lastCommentAt']) &&
-                         incoming().keys().hasOnly(['userId', 'lastCommentAt']) &&
-                         liveLikeParentOk(streamId);
-        allow delete: if false;
-      }
-
       match /candidates/{candidateId} {
         allow get: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
         allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
@@ -2479,6 +2465,20 @@ service cloud.firestore {
                          incoming().updatedAt == request.time &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+                         liveLikeParentOk(streamId);
+        allow delete: if false;
+      }
+
+      // Slow-mode/rate marker: only own, server time, no delete
+      // (deleting would reset the slow-mode clock).
+      match /comment_marks/{markUid} {
+        allow get: if isSignedIn() && request.auth.uid == markUid;
+        allow list: if false;
+        allow create, update: if isSignedIn() && request.auth.uid == markUid &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().lastCommentAt == request.time &&
+                         incoming().keys().hasAll(['userId', 'lastCommentAt']) &&
+                         incoming().keys().hasOnly(['userId', 'lastCommentAt']) &&
                          liveLikeParentOk(streamId);
         allow delete: if false;
       }
