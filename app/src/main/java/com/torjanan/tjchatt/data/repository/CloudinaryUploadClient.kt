@@ -1147,7 +1147,7 @@ class PushNotifyClient(
             .build()
     }
 
-    fun notify(recipientUid: String, eventType: String, preview: String? = null) {
+    fun notify(recipientUid: String, eventType: String, preview: String? = null, callId: String? = null, conversationId: String? = null) {
         val recipient = recipientUid.trim()
         val type = eventType.trim()
         if (recipient.isEmpty() || type.isEmpty()) return
@@ -1165,7 +1165,7 @@ class PushNotifyClient(
                 val request = Request.Builder()
                     .url(url)
                     .post(
-                        buildPushPayloadJson(recipient, type, preview)
+                        buildPushPayloadJson(recipient, type, preview, callId, conversationId)
                             .toRequestBody("application/json; charset=utf-8".toMediaType())
                     )
                     .header("Authorization", "Bearer $token")
@@ -1197,7 +1197,9 @@ class PushNotifyClient(
         internal fun buildPushPayloadJson(
             recipientUid: String,
             eventType: String,
-            preview: String? = null
+            preview: String? = null,
+            callId: String? = null,
+            conversationId: String? = null
         ): String = buildString {
             append("{\"recipientUid\":\"")
             append(CloudinaryUploadClient.escapeJson(recipientUid.trim()))
@@ -1205,6 +1207,16 @@ class PushNotifyClient(
             append(CloudinaryUploadClient.escapeJson(eventType.trim()))
             append('"')
             val cleanPreview = preview?.trim()?.take(MAX_PREVIEW_CHARS).orEmpty()
+            if (!callId.isNullOrBlank()) {
+                append(",\"callId\":\"")
+                append(CloudinaryUploadClient.escapeJson(callId.trim()))
+                append('"')
+            }
+            if (!conversationId.isNullOrBlank()) {
+                append(",\"conversationId\":\"")
+                append(CloudinaryUploadClient.escapeJson(conversationId.trim()))
+                append('"')
+            }
             if (cleanPreview.isNotEmpty()) {
                 append(",\"preview\":\"")
                 append(CloudinaryUploadClient.escapeJson(cleanPreview))
@@ -1218,6 +1230,11 @@ class PushNotifyClient(
 /** Shared instance for screen/component call sites. */
 object TjPush {
     private val client = PushNotifyClient()
-    fun notify(recipientUid: String, eventType: String, preview: String? = null) =
-        client.notify(recipientUid, eventType, preview)
+    fun notify(
+        recipientUid: String,
+        eventType: String,
+        preview: String? = null,
+        callId: String? = null,
+        conversationId: String? = null
+    ) = client.notify(recipientUid, eventType, preview, callId, conversationId)
 }

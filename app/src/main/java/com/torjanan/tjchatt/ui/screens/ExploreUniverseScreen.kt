@@ -592,7 +592,6 @@ fun ExploreUniverseScreen(
                                     }
                                     IconButton(
                                         onClick = {
-                                            TjPush.notify(friend.userId, PushNotifyClient.EVENT_CALL, "Voice call")
                                             onVoiceCall(friend)
                                         },
                                         modifier = Modifier.size(36.dp)
@@ -606,7 +605,6 @@ fun ExploreUniverseScreen(
                                     }
                                     IconButton(
                                         onClick = {
-                                            TjPush.notify(friend.userId, PushNotifyClient.EVENT_CALL, "Video call")
                                             onVideoCall(friend)
                                         },
                                         modifier = Modifier.size(36.dp)

@@ -1753,6 +1753,16 @@ class MainViewModel(
                 result.fold(
                     onSuccess = { mediaId ->
                         _chatVideoUploadState.value = VideoUploadState.Success(mediaId)
+                        conversation.participantUids
+                            .filter { it.isNotBlank() && it != currentUserId }
+                            .forEach { recipient ->
+                                TjPush.notify(
+                                    recipient,
+                                    PushNotifyClient.EVENT_MESSAGE,
+                                    caption.ifBlank { "🎬 Video" },
+                                    conversationId = conversation.id
+                                )
+                            }
                     },
                     onFailure = { err ->
                         val msg = err.message ?: "Failed to send video."
@@ -1859,6 +1869,16 @@ class MainViewModel(
                 calleeName = callee.displayName,
                 callType = callType
             )
+            result.onSuccess { callId ->
+                // Push after the ringing doc exists, with its exact id:
+                // Worker does one doc-get, no query, no retry wait.
+                TjPush.notify(
+                    callee.userId,
+                    PushNotifyClient.EVENT_CALL,
+                    if (callType == "video") "Video call" else "Voice call",
+                    callId = callId
+                )
+            }
             result.onFailure {
                 _statusMessage.value = it.localizedMessage ?: "Could not place call."
             }

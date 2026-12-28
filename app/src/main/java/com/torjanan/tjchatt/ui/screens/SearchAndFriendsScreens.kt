@@ -935,11 +935,9 @@ fun FriendsScreen(
                                         onOpenProfile = { onAuthorClick(partner.userId) },
                                         onMessage = { onMessageFriend(partner) },
                                         onVoiceCall = {
-                                            TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Voice call")
                                             onVoiceCall(partner)
                                         },
                                         onVideoCall = {
-                                            TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Video call")
                                             onVideoCall(partner)
                                         },
                                         onUnfriend = { onRemoveFriendship(f.id) },

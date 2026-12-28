@@ -1123,7 +1123,6 @@ fun UserProfileScreen(
                                     }
                                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                         onClick = {
-                                            TjPush.notify(profile.userId, PushNotifyClient.EVENT_CALL, "Voice call")
                                             onVoiceCall(profile)
                                         },
                                         shape = RoundedCornerShape(50),
@@ -1138,7 +1137,6 @@ fun UserProfileScreen(
                                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                                     ) {
                                         TjGlassIconButton(onClick = {
-                                            TjPush.notify(profile.userId, PushNotifyClient.EVENT_CALL, "Video call")
                                             onVideoCall(profile)
                                         }) {
                                             Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = MaterialTheme.colorScheme.primary)

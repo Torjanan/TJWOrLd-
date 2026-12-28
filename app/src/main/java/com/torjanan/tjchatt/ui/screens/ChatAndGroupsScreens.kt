@@ -1084,7 +1084,7 @@ fun ChatDetailScreen(
         conversation?.participantUids
             ?.filter { it.isNotBlank() && it != currentUserId }
             ?.forEach { recipient ->
-                TjPush.notify(recipient, PushNotifyClient.EVENT_MESSAGE, preview)
+                TjPush.notify(recipient, PushNotifyClient.EVENT_MESSAGE, preview, conversationId = conversation?.id)
             }
     }
 
@@ -1371,7 +1371,6 @@ fun ChatDetailScreen(
                 } else if (partner != null && !isSavedMessages) {
                     TjGlassIconButton(
                         onClick = {
-                            TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Video call")
                             onVideoCall(partner)
                         },
                         modifier = Modifier.testTag("chat_video_call_button")
@@ -1384,7 +1383,6 @@ fun ChatDetailScreen(
                     }
                     TjGlassIconButton(
                         onClick = {
-                            TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Voice call")
                             onVoiceCall(partner)
                         },
                         modifier = Modifier.testTag("chat_voice_call_button")
@@ -1949,9 +1947,8 @@ fun ChatDetailScreen(
                                 val photoUri = pendingImageUri
                                 if (videoUri != null && sendReady) {
                                     onSendVideoMessage(videoUri, finalMessageText, sendInHd, pendingVideoMeta)
-                                    notifyMessagePush(
-                                        finalMessageText.ifBlank { "🎬 Video" }
-                                    )
+                                    // Push fires on upload success in the
+                                    // ViewModel, not at upload start.
                                     replyingToMessage = null
                                 } else if (canCompose && photoUri == null) {
                                     // Instant send: clear + push at tap time,

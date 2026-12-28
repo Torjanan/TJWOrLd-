@@ -630,6 +630,13 @@ test("Calls: stale ghost ringing cannot be accepted/offered/ICE-filled, cleanup 
   await assertSucceeds(
     bobDb.collection("calls").doc("call_long").collection("candidates").doc("ice_long").set(ice(BOB_UID))
   );
+  // Long accepted call: caller ICE-restart offer still allowed.
+  await assertSucceeds(
+    aliceDb.collection("calls").doc("call_long").update({
+      offerSdp: "v=0\r\no=- 789 2 IN IP4 127.0.0.1\r\n",
+      updatedAt: serverTs(),
+    })
+  );
   // Ghost cleanup: callee can always decline a stale ringing call.
   await assertSucceeds(
     bobDb.collection("calls").doc("call_ghost").update({ status: "declined", updatedAt: serverTs() })

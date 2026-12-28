@@ -2715,7 +2715,7 @@ export function createWorkerHandler({
   imagePollDeadlineMs = AI_IMAGE_POLL_DEADLINE_MS,
   // The Android client fires /push/send at tap time, often before its own
   // Firestore write lands; verification retries after these waits.
-  pushVerifyDelaysMs = [2000, 3000],
+  pushVerifyDelaysMs = [300, 700, 1500],
   // Injectable for tests; production uses Math.random (see
   // EXPIRED_CLEANUP_PROBABILITY).
   expiredCleanupRandomFn = Math.random,

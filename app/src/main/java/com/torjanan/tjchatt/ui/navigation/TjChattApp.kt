@@ -293,6 +293,10 @@ fun TjChattRoot(
         onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
+    LaunchedEffect(pendingDeepLink?.type) {
+        // Incoming-call tap must not wait behind the 3.3s splash.
+        if (pendingDeepLink?.type == "call") splashComplete = true
+    }
     LaunchedEffect(Unit) {
         val credentialManager = CredentialManager.create(context)
         attemptAutoSignIn(
@@ -837,7 +841,7 @@ private fun AuthenticatedTjShell(
     }
 
     val currentActiveCall by rememberUpdatedState(activeCall)
-    LaunchedEffect(pendingDeepLink, currentUserId) {
+    LaunchedEffect(pendingDeepLink, currentUserId, activeCall?.id, activeCall?.status) {
         val link = pendingDeepLink ?: return@LaunchedEffect
         if (link.recipientId.isNotBlank() && link.recipientId != currentUserId) {
             onDeepLinkConsumed()
@@ -869,6 +873,11 @@ private fun AuthenticatedTjShell(
                     (link.callId.isBlank() || ringing.id == link.callId)
                 if (callAlreadyVisible && link.action == "accept" && ringing!!.status == "ringing") {
                     mainViewModel.updateCallStatus(ringing, "accepted")
+                } else if (link.action == "accept" && !callAlreadyVisible) {
+                    // Cold start: listener has not emitted yet. Keep the
+                    // link pending; this effect re-runs when the call
+                    // arrives instead of losing the Answer tap.
+                    return@LaunchedEffect
                 } else if (!callAlreadyVisible && link.targetId.isNotBlank()) {
                     mainViewModel.openDirectChat(link.targetId, openChatById)
                 }

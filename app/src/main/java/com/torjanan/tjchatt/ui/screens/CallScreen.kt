@@ -1184,7 +1184,6 @@ fun CallsHubScreen(
                             }
                             if (partner != null) {
                                 TjGlassIconButton(onClick = {
-                                    TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Voice call")
                                     onVoiceCall(partner)
                                 }) {
                                     Icon(
@@ -1194,7 +1193,6 @@ fun CallsHubScreen(
                                     )
                                 }
                                 TjGlassIconButton(onClick = {
-                                    TjPush.notify(partner.userId, PushNotifyClient.EVENT_CALL, "Video call")
                                     onVideoCall(partner)
                                 }) {
                                     Icon(
@@ -1281,7 +1279,6 @@ fun CallsHubScreen(
                             ) {
                                 TjGlassIconButton(
                                     onClick = {
-                                        TjPush.notify(user.userId, PushNotifyClient.EVENT_CALL, "Voice call")
                                         onVoiceCall(user)
                                     },
                                     modifier = Modifier.testTag("calls_hub_voice_${user.userId}")
@@ -1300,7 +1297,6 @@ fun CallsHubScreen(
                             ) {
                                 TjGlassIconButton(
                                     onClick = {
-                                        TjPush.notify(user.userId, PushNotifyClient.EVENT_CALL, "Video call")
                                         onVideoCall(user)
                                     },
                                     modifier = Modifier.testTag("calls_hub_video_${user.userId}")
