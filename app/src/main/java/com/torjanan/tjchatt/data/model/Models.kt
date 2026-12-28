@@ -633,7 +633,7 @@ object ContentSearchTokens {
     const val MAX_TOKENS = 100
     const val MIN_WORD_CHARS = 2
     const val MAX_PREFIX_CHARS = 10
-    const val SEARCH_PAGE_SIZE = 50
+    const val SEARCH_PAGE_SIZE = 25
 
     private val wordSplitter = Regex("[^\\p{L}\\p{N}]+")
 

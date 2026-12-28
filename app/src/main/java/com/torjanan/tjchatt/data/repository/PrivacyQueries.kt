@@ -84,7 +84,13 @@ internal fun <T> FirebaseFirestore.observeFriendsAndOwnContent(
     statusEquals: String? = null
 ): Flow<List<T>> {
     val queries = mutableListOf<Flow<List<T>>>()
-    for (chunk in ContentVisibility.friendIdChunks(friendIds)) {
+    val chunks = ContentVisibility.friendIdChunks(friendIds)
+    // Quota lock: dost zyada hon to har chunk poora limit na parhay —
+    // kul friends reads limit ke aas paas rahen (kam se kam 10/chunk
+    // taake har dost ki nayi post phir bhi nazar aye).
+    val perChunkLimit = if (chunks.size <= 1) limit
+        else maxOf(10L, limit / chunks.size)
+    for (chunk in chunks) {
         var query = collection(collection)
             .whereIn(authorField, chunk)
             .whereEqualTo("visibility", ContentVisibility.FRIENDS)
@@ -93,7 +99,7 @@ internal fun <T> FirebaseFirestore.observeFriendsAndOwnContent(
         }
         queries += query
             .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(limit)
+            .limit(perChunkLimit)
             .observePrivacyList(clazz, swallowErrors = true)
     }
     var ownQuery = collection(collection)

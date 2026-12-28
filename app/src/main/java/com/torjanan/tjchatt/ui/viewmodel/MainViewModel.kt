@@ -403,7 +403,7 @@ class MainViewModel(
             return
         }
         searchJob = viewModelScope.launch {
-            kotlinx.coroutines.delay(250L)
+            kotlinx.coroutines.delay(400L)
             coroutineScope {
                 val people = async { socialRepository.searchProfiles(query) }
                 val posts = async { socialRepository.searchPublicPosts(query) }
