@@ -1631,9 +1631,9 @@ service cloud.firestore {
                           exists(/databases/$(database)/documents/reels/$(incoming().targetId)/comments/$(incoming().eventId)) &&
                           get(/databases/$(database)/documents/reels/$(incoming().targetId)/comments/$(incoming().eventId)).data.authorId == incoming().senderId) ||
                          (incoming().type == 'message' &&
-                          exists(/databases/$(database)/documents/conversations/$(incoming().targetId)/messages/$(incoming().eventId)) &&
-                          get(/databases/$(database)/documents/conversations/$(incoming().targetId)/messages/$(incoming().eventId)).data.senderId == incoming().senderId &&
-                          incoming().recipientId in get(/databases/$(database)/documents/conversations/$(incoming().targetId)/messages/$(incoming().eventId)).data.participantUids) ||
+                          existsAfter(/databases/$(database)/documents/conversations/$(incoming().targetId)/messages/$(incoming().eventId)) &&
+                          getAfter(/databases/$(database)/documents/conversations/$(incoming().targetId)/messages/$(incoming().eventId)).data.senderId == incoming().senderId &&
+                          incoming().recipientId in getAfter(/databases/$(database)/documents/conversations/$(incoming().targetId)/messages/$(incoming().eventId)).data.participantUids) ||
                          (incoming().type == 'call' && incoming().targetId == incoming().senderId &&
                           exists(/databases/$(database)/documents/calls/$(incoming().eventId)) &&
                           get(/databases/$(database)/documents/calls/$(incoming().eventId)).data.callerId == incoming().senderId &&
@@ -1670,7 +1670,17 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
 
-      allow delete: if isSignedIn() && isValidId(notificationId) && request.auth.uid == userId;
+      // Recipient deletes own; sender may delete own message
+      // notification only when that message is being deleted in the
+      // same batch (delete-for-everyone must not leave badge/preview).
+      allow delete: if isSignedIn() && isValidId(notificationId) && (
+        request.auth.uid == userId ||
+        (existing().type == 'message' &&
+         existing().senderId == request.auth.uid &&
+         notificationId == 'n_message_' + existing().eventId &&
+         exists(/databases/$(database)/documents/conversations/$(existing().targetId)/messages/$(existing().eventId)) &&
+         !existsAfter(/databases/$(database)/documents/conversations/$(existing().targetId)/messages/$(existing().eventId)))
+      );
     }
 
     match /users/{userId}/fcm_tokens/{tokenId} {

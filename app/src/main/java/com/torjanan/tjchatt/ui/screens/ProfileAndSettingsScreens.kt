@@ -1890,7 +1890,8 @@ fun SettingsScreen(
     accountVisibility: String = ContentVisibility.PUBLIC,
     onAccountVisibilityChange: (String) -> Unit = {},
     onToggleUniverseLiteMode: (Boolean) -> Unit = {},
-    onToggleHideLockscreen: (Boolean) -> Unit = {}
+    onToggleHideLockscreen: (Boolean) -> Unit = {},
+    onToggleHideOnline: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -1972,6 +1973,15 @@ fun SettingsScreen(
                             subtitle = "Calls, messages & friend requests (in-app + background)",
                             checked = localPrefs.notificationsEnabled,
                             onCheckedChange = onToggleNotifications
+                        )
+                        HorizontalDivider()
+                        SettingsToggleRow(
+                            icon = Icons.Filled.Lock,
+                            title = "Online status chhupao",
+                            subtitle = "Doosron ko online/last-active nahi dikhega",
+                            checked = localPrefs.hideOnlineStatus,
+                            onCheckedChange = onToggleHideOnline,
+                            testTag = "hide_online_switch"
                         )
                         HorizontalDivider()
                         SettingsToggleRow(

@@ -138,8 +138,16 @@ class TjRealtimeNotificationService : Service() {
                     val fresh = items
                         .filter { !it.read && it.type != "call" && it.id !in seenNotificationIds }
                         .sortedBy { it.createdAt ?: Timestamp(0, 0) }
-                        .takeLast(10)
-                    items.forEach { if (it.id.isNotBlank()) seenNotificationIds.add(it.id) }
+                        .takeLast(50)
+                    // Only alerted/read ids become seen; anything beyond
+                    // the cap alerts on the next snapshot instead of
+                    // vanishing forever.
+                    val freshIds = fresh.map { it.id }.toSet()
+                    items.forEach {
+                        if (it.id.isNotBlank() && (it.read || it.id in freshIds)) {
+                            seenNotificationIds.add(it.id)
+                        }
+                    }
                     if (seenNotificationIds.size > 200) {
                         val keep = items.map { it.id }.toSet()
                         seenNotificationIds.retainAll(keep)
@@ -165,7 +173,7 @@ class TjRealtimeNotificationService : Service() {
                     stopEverything()
                     return@addSnapshotListener
                 }
-                val incomingCall = snapshot.documents.mapNotNull { doc ->
+                val allCalls = snapshot.documents.mapNotNull { doc ->
                     try {
                         doc.toObject(
                             CallSession::class.java,
@@ -175,15 +183,29 @@ class TjRealtimeNotificationService : Service() {
                         null
                     }
                 }
+                val inAcceptedCall = allCalls.any { it.status == "accepted" }
+                val incomingCall = allCalls
                     // Fresh ringing only: an old ghost ringing doc (caller
                     // app died / modified client) must not re-alert forever.
+                    // While a call is accepted, a second ringing call is
+                    // busy-declined instead of hijacking the live call.
                     .filter {
                         it.calleeId == uid &&
                             CallFreshness.isFreshRinging(it, System.currentTimeMillis())
                     }
                     .maxByOrNull { it.createdAt ?: Timestamp(0, 0) }
+                if (inAcceptedCall && incomingCall != null) {
+                    db.collection("calls").document(incomingCall.id)
+                        .update(
+                            mapOf(
+                                "status" to "declined",
+                                "updatedAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            )
+                        )
+                        .addOnFailureListener { }
+                }
 
-                if (incomingCall != null) {
+                if (incomingCall != null && !inAcceptedCall) {
                     if (incomingCall.id != lastCallId) {
                         lastCallId = incomingCall.id
                         serviceScope.launch {

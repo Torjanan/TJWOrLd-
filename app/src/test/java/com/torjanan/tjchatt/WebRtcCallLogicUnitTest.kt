@@ -41,8 +41,10 @@ class WebRtcCallLogicUnitTest {
                 hasLocalVideoTrack = true
             )
         )
+        // Video call without a track yet is still SEND_RECV so a late
+        // camera can attach without callee-started renegotiation.
         assertEquals(
-            RtpTransceiver.RtpTransceiverDirection.RECV_ONLY,
+            RtpTransceiver.RtpTransceiverDirection.SEND_RECV,
             WebRtcCallManager.desiredVideoTransceiverDirection(
                 isVideoCall = true,
                 hasLocalVideoTrack = false

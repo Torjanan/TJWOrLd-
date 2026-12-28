@@ -140,7 +140,10 @@ class TjMessageActionReceiver : BroadcastReceiver() {
         conversation.participantUids
             .filter { it.isNotBlank() && it != uid }
             .forEach { recipient ->
-                TjPush.notify(recipient, PushNotifyClient.EVENT_MESSAGE, text.take(140))
+                TjPush.notify(
+                    recipient, PushNotifyClient.EVENT_MESSAGE, text.take(140),
+                    conversationId = conversationId
+                )
             }
         markConversationRead(db, uid, conversationId)
         return true

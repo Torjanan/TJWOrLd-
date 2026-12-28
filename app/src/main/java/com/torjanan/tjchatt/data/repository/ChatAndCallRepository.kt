@@ -264,7 +264,10 @@ class ChatAndCallRepository(
             val uid = requireUserId()
             val trimmedTitle = title.trim()
             require(trimmedTitle.length in 1..80) { "Group name must be 1 to 80 characters." }
-            val allMembers = (memberUids + uid).distinct().take(50)
+            val allMembers = (memberUids + uid).distinct()
+            require(allMembers.size <= 6) {
+                "Group mein zyada se zyada 6 log ho sakte hain (aap samait)."
+            }
             db.collection("conversations").document(convId).set(
                 mapOf(
                     "title" to trimmedTitle,
@@ -296,7 +299,10 @@ class ChatAndCallRepository(
         return try {
             requireUserId()
             require(conversation.groupChat) { "Only group chats support adding members." }
-            val updated = (conversation.participantUids + newMemberUids).distinct().take(50)
+            val updated = (conversation.participantUids + newMemberUids).distinct()
+            require(updated.size <= 6) {
+                "Group full hai: zyada se zyada 6 log ho sakte hain."
+            }
             db.collection("conversations").document(conversation.id).update(
                 mapOf(
                     "participantUids" to updated,
@@ -315,19 +321,14 @@ class ChatAndCallRepository(
     suspend fun updateTypingStatus(conversation: Conversation, isTyping: Boolean): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.success(Unit)
         if (conversation.participantUids.size <= 1) return Result.success(Unit)
-        val currentlyTyping = uid in conversation.typingUids
-        if (currentlyTyping == isTyping) return Result.success(Unit)
         val path = "conversations/${conversation.id}"
         return try {
-            val updated = if (isTyping) {
-                (conversation.typingUids + uid).distinct().take(50)
-            } else {
-                conversation.typingUids - uid
-            }
-            // No updatedAt: typing must not reorder the inbox or contend
-            // with the message batch on the same fields.
+            // Atomic arrayUnion/arrayRemove: a stale local snapshot can
+            // never erase the partner's typing flag (or fail the send).
+            // No updatedAt: typing must not reorder the inbox.
             db.collection("conversations").document(conversation.id).update(
-                mapOf("typingUids" to updated)
+                "typingUids",
+                if (isTyping) FieldValue.arrayUnion(uid) else FieldValue.arrayRemove(uid)
             ).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -475,28 +476,38 @@ class ChatAndCallRepository(
                 mapOf(
                     "lastMessageText" to preview,
                     "lastMessageSenderId" to uid,
-                    "typingUids" to (conversation.typingUids - uid),
+                    "typingUids" to FieldValue.arrayRemove(uid),
                     "lastMessageAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
-            batch.commit().await()
-
+            // Notification docs ride the SAME batch: if the sender app
+            // dies right after commit, unread badge + notification can
+            // no longer be lost. Rules verify the event message with
+            // getAfter, so the in-batch message satisfies them.
             if (messageType != "call_log") {
                 conversation.participantUids.filter { it != uid }.forEach { recipient ->
-                  backgroundScope.launch {
-                    socialRepository.sendNotification(
-                        recipientId = recipient,
-                        senderName = senderName,
-                        type = "message",
-                        title = "New Message",
-                        body = "$senderName sent you a message",
-                        targetId = convId,
-                        eventId = msgId
+                    val notifId = "n_message_$msgId".take(128)
+                    batch.set(
+                        db.collection("users").document(recipient)
+                            .collection("notifications").document(notifId),
+                        mapOf(
+                            "recipientId" to recipient,
+                            "senderId" to uid,
+                            "senderName" to senderName.ifBlank { "TJ User" }.take(60),
+                            "type" to "message",
+                            "title" to "New Message",
+                            "body" to "$senderName sent you a message".take(240),
+                            "targetId" to convId,
+                            "eventId" to msgId,
+                            "read" to false,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                  }
                 }
             }
+            batch.commit().await()
+
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -723,10 +734,67 @@ class ChatAndCallRepository(
     suspend fun deleteMessage(conversationId: String, messageId: String): Result<Unit> {
         val path = "conversations/$conversationId/messages/$messageId"
         return try {
-            requireUserId()
-            db.collection("conversations").document(conversationId)
-                .collection("messages").document(messageId)
-                .delete().await()
+            val uid = requireUserId()
+            val convRef = db.collection("conversations").document(conversationId)
+            val msgRef = convRef.collection("messages").document(messageId)
+            val msgSnap = msgRef.get().await()
+            val convSnap = convRef.get().await()
+            val participants = (msgSnap.get("participantUids") as? List<*>)
+                ?.filterIsInstance<String>().orEmpty()
+            val photoUrl = msgSnap.getString("photoUrl").orEmpty()
+            val audioUrl = msgSnap.getString("audioUrl").orEmpty()
+            val batch = db.batch()
+            batch.delete(msgRef)
+            // Recipient notification docs go in the same batch (rules
+            // allow sender delete only tied to this message delete).
+            participants.filter { it != uid }.forEach { recipient ->
+                batch.delete(
+                    db.collection("users").document(recipient)
+                        .collection("notifications")
+                        .document("n_message_$messageId".take(128))
+                )
+            }
+            // Inbox preview must not keep deleted text: if this was the
+            // latest message, preview becomes "Message deleted".
+            val msgAt = msgSnap.getTimestamp("createdAt")
+            val lastAt = convSnap.getTimestamp("lastMessageAt")
+            if (convSnap.exists() && msgAt != null && lastAt != null &&
+                msgAt >= lastAt && convSnap.getString("lastMessageSenderId") == uid
+            ) {
+                batch.update(
+                    convRef,
+                    mapOf(
+                        "lastMessageText" to "Message deleted",
+                        "lastMessageSenderId" to uid,
+                        "lastMessageAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            // Own Cloudinary media: raw link must die with the message.
+            val token = auth.currentUser?.getIdToken(false)?.await()?.token.orEmpty()
+            if (token.isNotBlank()) {
+                val imageId = Regex("/tj_chatt/images/${Regex.escape(uid)}/([A-Za-z0-9_-]+)")
+                    .find(photoUrl)?.groupValues?.getOrNull(1)
+                if (!imageId.isNullOrBlank()) {
+                    runCatching { cloudinaryClient.deleteImageAsset(token, imageId) }
+                }
+                val voiceId = Regex("/tj_chatt/voice/${Regex.escape(uid)}/([A-Za-z0-9_-]+)")
+                    .find(audioUrl)?.groupValues?.getOrNull(1)
+                if (!voiceId.isNullOrBlank()) {
+                    runCatching {
+                        cloudinaryClient.deleteVoiceAsset(token, voiceId)
+                    }
+                }
+                val chatVideoId = Regex("/tj_chatt/videos/${Regex.escape(uid)}/([A-Za-z0-9_-]+)")
+                    .find(msgSnap.getString("text").orEmpty())?.groupValues?.getOrNull(1)
+                if (!chatVideoId.isNullOrBlank()) {
+                    runCatching {
+                        cloudinaryClient.deleteVideoAssets(token, chatVideoId, "both")
+                    }
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -786,7 +854,10 @@ class ChatAndCallRepository(
                     calls.filter {
                         it.status == "accepted" ||
                             CallFreshness.isFreshRinging(it, nowMs)
-                    }.sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    }.sortedWith(
+                        compareByDescending<CallSession> { it.status == "accepted" }
+                            .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    )
                 }
                 .logAndRethrow(uid, path)
         )
@@ -946,6 +1017,7 @@ class ChatAndCallRepository(
             db.collection("calls").document(callId)
                 .collection("candidates")
                 .whereArrayContains("participantUids", uid)
+                .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(100)
                 .snapshots()
                 .map { snapshot ->

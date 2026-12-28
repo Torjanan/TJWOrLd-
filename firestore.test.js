@@ -2862,6 +2862,56 @@ test("Audit notification body: template lock per type", async (t) => {
   await assertSucceeds(notifs.doc("n_live_started_stream_notif").set(live("Meri Live")));
 });
 
+test("Message batch: notification rides send batch; delete-for-everyone clears it", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const DM = `dm_${ALICE_UID}_${BOB_UID}`;
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("conversations").doc(DM).set({
+      title: "", groupChat: false, participantUids: [ALICE_UID, BOB_UID],
+      createdBy: ALICE_UID, lastMessageText: "", lastMessageSenderId: ALICE_UID,
+      typingUids: [ALICE_UID], createdAt: new Date(), updatedAt: new Date(),
+    });
+  });
+  const convRef = bobDb.collection("conversations").doc(DM);
+  const msgRef = convRef.collection("messages").doc("msg_batch_1");
+  const notifRef = bobDb.collection("users").doc(ALICE_UID)
+    .collection("notifications").doc("n_message_msg_batch_1");
+  // Same batch: message + conversation preview (typing arrayRemove
+  // must keep Alice's typing flag) + recipient notification.
+  const sendBatch = bobDb.batch();
+  sendBatch.set(msgRef, {
+    conversationId: DM, senderId: BOB_UID, senderName: "Bob",
+    text: "salam", messageType: "text",
+    participantUids: [ALICE_UID, BOB_UID], seenBy: [BOB_UID],
+    createdAt: serverTs(),
+  });
+  sendBatch.update(convRef, {
+    lastMessageText: "salam", lastMessageSenderId: BOB_UID,
+    typingUids: FieldValue.arrayRemove(BOB_UID),
+    lastMessageAt: serverTs(), updatedAt: serverTs(),
+  });
+  sendBatch.set(notifRef, {
+    recipientId: ALICE_UID, senderId: BOB_UID, senderName: "Bob",
+    type: "message", title: "New Message", body: "Bob sent you a message",
+    targetId: DM, eventId: "msg_batch_1", read: false, createdAt: serverTs(),
+  });
+  await assertSucceeds(sendBatch.commit());
+  // Sender cannot delete the recipient notification on its own...
+  await assertFails(notifRef.delete());
+  // ...only together with deleting the message itself.
+  const delBatch = bobDb.batch();
+  delBatch.delete(msgRef);
+  delBatch.delete(notifRef);
+  delBatch.update(convRef, {
+    lastMessageText: "Message deleted", lastMessageSenderId: BOB_UID,
+    lastMessageAt: serverTs(), updatedAt: serverTs(),
+  });
+  await assertSucceeds(delBatch.commit());
+});
+
 test("Audit base64: new writes banned, legacy doc updates still work", async (t) => {
   if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
   await seedAudit();

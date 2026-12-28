@@ -19,6 +19,7 @@ data class LocalAppPreferences(
     val darkMode: Boolean = false,
     val notificationsEnabled: Boolean = true,
     val hideLockscreenPreview: Boolean = true,
+    val hideOnlineStatus: Boolean = false,
     val language: String = "English",
     val turnRelayOnlyTest: Boolean = false,
     val universeLiteMode: Boolean = false,
@@ -34,6 +35,7 @@ class PreferencesManager(private val context: Context) {
     private fun creamyDefaultKey(uid: String) = booleanPreferencesKey("${uid}_creamy_default_v2")
     private fun notificationsKey(uid: String) = booleanPreferencesKey("${uid}_notifications_enabled")
     private fun hideLockscreenKey(uid: String) = booleanPreferencesKey("${uid}_hide_lockscreen_preview")
+    private fun hideOnlineKey(uid: String) = booleanPreferencesKey("${uid}_hide_online_status")
     private fun languageKey(uid: String) = stringPreferencesKey("${uid}_language")
     private fun turnRelayOnlyKey(uid: String) = booleanPreferencesKey("${uid}_turn_relay_only_test")
     private fun universeLiteKey(uid: String) = booleanPreferencesKey("${uid}_universe_lite_mode")
@@ -56,6 +58,7 @@ class PreferencesManager(private val context: Context) {
             darkMode = if (prefs[creamyDefaultKey(uid)] == true) prefs[darkModeKey(uid)] ?: false else false,
             notificationsEnabled = prefs[notificationsKey(uid)] ?: true,
             hideLockscreenPreview = prefs[hideLockscreenKey(uid)] ?: true,
+            hideOnlineStatus = prefs[hideOnlineKey(uid)] ?: false,
             language = prefs[languageKey(uid)] ?: "English",
             turnRelayOnlyTest = prefs[turnRelayOnlyKey(uid)] ?: false,
             universeLiteMode = prefs[universeLiteKey(uid)] ?: false,
@@ -85,6 +88,10 @@ class PreferencesManager(private val context: Context) {
         // Mirror for TjNotificationHelper (synchronous, may run in FCM service).
         context.getSharedPreferences("tj_notif_privacy", Context.MODE_PRIVATE)
             .edit().putBoolean("hide_lockscreen_preview", enabled).apply()
+    }
+
+    suspend fun setHideOnlineStatus(uid: String, enabled: Boolean) {
+        context.tjDataStore.edit { it[hideOnlineKey(uid)] = enabled }
     }
 
     suspend fun setLanguage(uid: String, language: String) {

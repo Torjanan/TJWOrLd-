@@ -319,16 +319,24 @@ class CloudinaryUploadClient(
         fileName: String,
         mimeType: String,
         onCallCreated: (Call?) -> Unit = {},
-        stage: String = "upload"
-    ): CloudinaryUploadedAsset = retryUpload {
+        stage: String = "upload",
+        firstGrant: CloudinaryUploadGrant? = null
+    ): CloudinaryUploadedAsset {
+        var pendingFirst = firstGrant
+        return retryUpload {
+        // First attempt reuses the already-issued grant (size check);
+        // only retries mint a fresh signature.
+        val grant = pendingFirst ?: signGrant()
+        pendingFirst = null
         uploadBytes(
-            grant = signGrant(),
+            grant = grant,
             bytes = bytes,
             fileName = fileName,
             mimeType = mimeType,
             onCallCreated = onCallCreated,
             stage = stage
         )
+        }
     }
 
     private suspend fun <T> retryUpload(block: suspend () -> T): T {
@@ -404,7 +412,8 @@ class CloudinaryUploadClient(
         firebaseIdToken: String,
         bytes: ByteArray,
         imageId: String = UUID.randomUUID().toString(),
-        mimeType: String = "image/jpeg"
+        mimeType: String = "image/jpeg",
+        onCallCreated: (Call?) -> Unit = {}
     ): String {
         require(bytes.isNotEmpty()) { "Photo is empty." }
         val grant = requestImageUploadSignature(
@@ -430,7 +439,9 @@ class CloudinaryUploadClient(
             },
             bytes = bytes,
             fileName = "$imageId.$extension",
-            mimeType = mimeType
+            mimeType = mimeType,
+            onCallCreated = onCallCreated,
+            firstGrant = grant
         ).secureUrl
     }
 
@@ -445,11 +456,12 @@ class CloudinaryUploadClient(
         context: Context,
         uri: Uri,
         hd: Boolean = false,
-        imageId: String = UUID.randomUUID().toString()
+        imageId: String = UUID.randomUUID().toString(),
+        onCallCreated: (Call?) -> Unit = {}
     ): String {
         val bytes = ImageUtils.encodeUriToJpegBytes(context, uri, hd = hd)
             ?: throw IllegalStateException("Could not read that photo. Try another one.")
-        return uploadImageBytesAuthed(bytes = bytes, imageId = imageId)
+        return uploadImageBytesAuthed(bytes = bytes, imageId = imageId, onCallCreated = onCallCreated)
     }
 
     /**
@@ -460,20 +472,21 @@ class CloudinaryUploadClient(
      */
     suspend fun uploadImageBytesAuthed(
         bytes: ByteArray,
-        imageId: String = UUID.randomUUID().toString()
+        imageId: String = UUID.randomUUID().toString(),
+        onCallCreated: (Call?) -> Unit = {}
     ): String {
         val user = FirebaseAuth.getInstance().currentUser
             ?: throw IllegalStateException("Please sign in again before uploading a photo.")
         val token = user.getIdToken(false).await()?.token?.takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("Please sign in again before uploading a photo.")
         return try {
-            uploadImageBytes(firebaseIdToken = token, bytes = bytes, imageId = imageId)
+            uploadImageBytes(firebaseIdToken = token, bytes = bytes, imageId = imageId, onCallCreated = onCallCreated)
         } catch (e: CloudinaryHttpException) {
             if (e.statusCode != 401) throw e
             // One forced-refresh retry for an expired ID token.
             val refreshed = user.getIdToken(true).await()?.token?.takeIf { it.isNotBlank() }
                 ?: throw e
-            uploadImageBytes(firebaseIdToken = refreshed, bytes = bytes, imageId = imageId)
+            uploadImageBytes(firebaseIdToken = refreshed, bytes = bytes, imageId = imageId, onCallCreated = onCallCreated)
         }
     }
 
@@ -534,7 +547,8 @@ class CloudinaryUploadClient(
      */
     suspend fun uploadVoiceNote(
         bytes: ByteArray,
-        voiceId: String = UUID.randomUUID().toString().replace("-", "")
+        voiceId: String = UUID.randomUUID().toString().replace("-", ""),
+        onCallCreated: (Call?) -> Unit = {}
     ): String {
         require(bytes.isNotEmpty()) { "Voice note file khali hai, dobara record karo." }
         require(bytes.size.toLong() <= MAX_VOICE_NOTE_BYTES) {
@@ -555,6 +569,7 @@ class CloudinaryUploadClient(
             bytes = bytes,
             fileName = "$voiceId.m4a",
             mimeType = "audio/mp4",
+            onCallCreated = onCallCreated,
             stage = "voice-upload"
         ).secureUrl
         val token = user.getIdToken(false).await()?.token?.takeIf { it.isNotBlank() }
@@ -609,6 +624,28 @@ class CloudinaryUploadClient(
             require(deleteUrl.isNotBlank()) { "Worker endpoint not configured." }
             val payloadJson =
                 "{\"purpose\":\"image\",\"imageId\":\"${escapeJson(imageId)}\"}"
+            val request = Request.Builder()
+                .url(deleteUrl)
+                .post(payloadJson.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .header("Authorization", "Bearer $firebaseIdToken")
+                .header("Accept", "application/json")
+                .build()
+            signingHttpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw CloudinaryHttpException(
+                        statusCode = response.code,
+                        message = mapHttpFailure(response.code, response.body?.string().orEmpty(), stage = "delete")
+                    )
+                }
+            }
+        }
+
+    suspend fun deleteVoiceAsset(firebaseIdToken: String, voiceId: String) =
+        withContext(Dispatchers.IO) {
+            val deleteUrl = deriveCloudinaryDeleteUrl(endpointProvider())
+            require(deleteUrl.isNotBlank()) { "Worker endpoint not configured." }
+            val payloadJson =
+                "{\"purpose\":\"voice\",\"voiceId\":\"${escapeJson(voiceId)}\"}"
             val request = Request.Builder()
                 .url(deleteUrl)
                 .post(payloadJson.toRequestBody("application/json; charset=utf-8".toMediaType()))

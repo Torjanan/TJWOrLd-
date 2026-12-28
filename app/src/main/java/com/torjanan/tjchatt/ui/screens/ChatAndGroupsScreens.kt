@@ -963,7 +963,7 @@ private fun CreateGroupDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("Select Members", style = MaterialTheme.typography.labelLarge)
+                Text("Select Members (zyada se zyada 5, aap samait total 6)", style = MaterialTheme.typography.labelLarge)
                 if (otherUsers.isEmpty()) {
                     Text(
                         text = "You can create a group now and add members later when friends join.",
@@ -980,16 +980,18 @@ private fun CreateGroupDialog(
                                     .fillMaxWidth()
                                     .clickable {
                                         if (checked) selectedUids.remove(user.userId)
-                                        else selectedUids.add(user.userId)
+                                        else if (selectedUids.size < 5) selectedUids.add(user.userId)
                                     }
                                     .padding(vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
                                     checked = checked,
+                                    enabled = checked || selectedUids.size < 5,
                                     onCheckedChange = { isChecked ->
-                                        if (isChecked) selectedUids.add(user.userId)
-                                        else selectedUids.remove(user.userId)
+                                        if (isChecked) {
+                                            if (selectedUids.size < 5) selectedUids.add(user.userId)
+                                        } else selectedUids.remove(user.userId)
                                     }
                                 )
                                 Text(user.displayName, style = MaterialTheme.typography.bodyMedium)
@@ -1081,6 +1083,7 @@ fun ChatDetailScreen(
     var micNotice by remember { mutableStateOf<String?>(null) }
     var isUploadingPhoto by remember { mutableStateOf(false) }
     var photoUploadJob by remember { mutableStateOf<Job?>(null) }
+    var photoUploadCall by remember { mutableStateOf<okhttp3.Call?>(null) }
 
     // Fire-and-forget push to every other participant (silent if unconfigured).
     fun notifyMessagePush(preview: String) {
@@ -1208,6 +1211,17 @@ fun ChatDetailScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+
+    // Background / incoming-call overlay: never keep recording and
+    // never auto-send a voice note the user did not finish.
+    LaunchedEffect(isResumed) {
+        if (!isResumed && isRecordingAudio) {
+            audioRecorder.cancelRecording()
+            isRecordingAudio = false
+            recordingSeconds = 0
+            micNotice = "Recording rok di gayi (app background mein gaya)."
+        }
+    }
 
     val messages = (messagesState as? UiState.Success)?.data.orEmpty()
     com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(listState) {
@@ -1719,6 +1733,10 @@ fun ChatDetailScreen(
                         state = VideoUploadState.Preparing,
                         title = "Sending your photo",
                         onCancel = {
+                            // Cancel the real network call too, not just
+                            // the coroutine, or the photo still uploads.
+                            photoUploadCall?.cancel()
+                            photoUploadCall = null
                             photoUploadJob?.cancel()
                             photoUploadJob = null
                             isUploadingPhoto = false
@@ -1977,7 +1995,10 @@ fun ChatDetailScreen(
                                     isUploadingPhoto = true
                                     micNotice = null
                                     photoUploadJob = scope.launch {
-                                        tjUploadPhoto(context, photoUri, hd = sendInHd).fold(
+                                        tjUploadPhoto(
+                                            context, photoUri, hd = sendInHd,
+                                            onCallCreated = { photoUploadCall = it }
+                                        ).fold(
                                             onSuccess = { photoUrl ->
                                                 isUploadingPhoto = false
                                                 isSendingMessage = true
@@ -2325,7 +2346,10 @@ private fun GroupInfoDialog(
                 }
                 if (candidates.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    Text("Add Members", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Add Members (group full: ${conversation.participantUids.size}/6)",
+                        style = MaterialTheme.typography.labelLarge
+                    )
                     LazyColumn(modifier = Modifier.height(140.dp)) {
                         itemsIndexed(candidates, key = { _, user -> "${user.userId.ifBlank { "cand" }}" }) { _, user ->
                             val checked = user.userId in selectedNew
@@ -2334,15 +2358,23 @@ private fun GroupInfoDialog(
                                     .fillMaxWidth()
                                     .clickable {
                                         if (checked) selectedNew.remove(user.userId)
-                                        else selectedNew.add(user.userId)
+                                        else if (conversation.participantUids.size + selectedNew.size < 6) {
+                                            selectedNew.add(user.userId)
+                                        }
                                     }
                                     .padding(vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Checkbox(
                                     checked = checked,
+                                    enabled = checked ||
+                                        conversation.participantUids.size + selectedNew.size < 6,
                                     onCheckedChange = { c ->
-                                        if (c) selectedNew.add(user.userId) else selectedNew.remove(user.userId)
+                                        if (c) {
+                                            if (conversation.participantUids.size + selectedNew.size < 6) {
+                                                selectedNew.add(user.userId)
+                                            }
+                                        } else selectedNew.remove(user.userId)
                                     }
                                 )
                                 Text(user.displayName, style = MaterialTheme.typography.bodyMedium)

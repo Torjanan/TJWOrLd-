@@ -342,7 +342,11 @@ class WebRtcCallManager(
                 return@runOnWebRtc
             }
             ensureVideoTransceiverConfigured(pc)
-            requestRenegotiation("enableLocalVideoIfPermitted")
+            if (isCaller) {
+                requestRenegotiation("enableLocalVideoIfPermitted")
+            } else {
+                sendControlMessage(CONTROL_RENEGOTIATE_REQUEST)
+            }
         }
     }
 
@@ -857,11 +861,12 @@ class WebRtcCallManager(
                 offerStarted = true
                 createOfferInternal(pc, iceRestart = true)
             } else {
-                val offer = lastAppliedOfferSdp
-                if (!offer.isNullOrBlank()) {
-                    lastAppliedOfferSdp = null
-                    applyRemoteOfferAndCreateAnswer(offer)
-                }
+                // Callee never re-applies the stale offer (glare with
+                // caller's ICE-restart offer). Ask caller over the
+                // control channel; if data channel is dead, caller's
+                // own ICE watchdog restarts and the new offer arrives
+                // through Firestore signaling.
+                sendControlMessage(CONTROL_RENEGOTIATE_REQUEST)
             }
         }
     }
@@ -1467,6 +1472,20 @@ class WebRtcCallManager(
     private fun handleControlMessage(message: String) {
         Log.d(TAG, "Received remote control message: $message")
         when (message) {
+            CONTROL_RENEGOTIATE_REQUEST -> {
+                // Callee asked for a fresh offer (ICE trouble / late
+                // camera). Only the caller offers, so no glare.
+                if (isCaller) {
+                    runOnWebRtc {
+                        if (!disposed) {
+                            reconnectAttempts = 0
+                            publishStatus(CallMediaPhase.RECONNECTING)
+                            scheduleConnectingWatchdog()
+                            peerConnection?.let { createOfferInternal(it, iceRestart = true) }
+                        }
+                    }
+                }
+            }
             CONTROL_VIDEO_SCREEN -> {
                 postMain {
                     mainThreadRemoteScreenMode = true
@@ -1559,6 +1578,14 @@ class WebRtcCallManager(
             publishStatus(CallMediaPhase.RECONNECTING)
             scheduleConnectingWatchdog()
             createOfferInternal(pc, iceRestart = true)
+        } else if (!isCaller && reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
+            // Callee waits in RECONNECTING for caller's restart offer
+            // instead of flashing FAILED while caller is recovering.
+            reconnectAttempts++
+            Log.d(TAG, "Callee waiting for caller ICE restart #$reconnectAttempts")
+            publishStatus(CallMediaPhase.RECONNECTING)
+            sendControlMessage(CONTROL_RENEGOTIATE_REQUEST)
+            scheduleConnectingWatchdog()
         } else {
             cancelConnectingWatchdog()
             val detail = when {
@@ -1832,6 +1859,7 @@ class WebRtcCallManager(
         private const val CONTROL_VIDEO_SCREEN = "video_mode:screen"
         private const val CONTROL_VIDEO_CAMERA = "video_mode:camera"
         private const val CONTROL_VIDEO_OFF = "video_mode:off"
+        private const val CONTROL_RENEGOTIATE_REQUEST = "renegotiate:request"
         val factoryInitialized = AtomicBoolean(false)
 
         fun ensureFactoryInitialized(context: Context) {
@@ -1869,8 +1897,10 @@ class WebRtcCallManager(
             hasLocalVideoTrack: Boolean
         ): RtpTransceiver.RtpTransceiverDirection = when {
             !isVideoCall -> RtpTransceiver.RtpTransceiverDirection.INACTIVE
-            hasLocalVideoTrack -> RtpTransceiver.RtpTransceiverDirection.SEND_RECV
-            else -> RtpTransceiver.RtpTransceiverDirection.RECV_ONLY
+            // Always SEND_RECV on a video call: if camera permission /
+            // capture arrives late, the track can attach without a
+            // renegotiation the callee is not allowed to start.
+            else -> RtpTransceiver.RtpTransceiverDirection.SEND_RECV
         }
 
         internal fun evaluateRenegotiationAction(

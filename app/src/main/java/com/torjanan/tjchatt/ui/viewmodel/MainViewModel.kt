@@ -1786,7 +1786,8 @@ class MainViewModel(
                                 TjPush.notify(
                                     recipient,
                                     PushNotifyClient.EVENT_MESSAGE,
-                                    "🎤 Voice note"
+                                    "🎤 Voice note",
+                                    conversationId = conversation.id
                                 )
                             }
                     },
@@ -2282,6 +2283,18 @@ class MainViewModel(
         }
     }
 
+    @Volatile private var hideOnlineStatusCached = false
+
+    fun setHideOnlineStatus(enabled: Boolean) {
+        hideOnlineStatusCached = enabled
+        viewModelScope.launch {
+            preferencesManager.setHideOnlineStatus(currentUserId, enabled)
+            // Apply immediately: hiding goes offline now; unhiding
+            // comes back online without waiting for next heartbeat.
+            socialRepository.updateOnlineStatus(!enabled)
+        }
+    }
+
     fun setHideLockscreenPreview(enabled: Boolean) {
         viewModelScope.launch {
             preferencesManager.setHideLockscreenPreview(currentUserId, enabled)
@@ -2349,7 +2362,16 @@ class MainViewModel(
 
     fun setOnlineStatus(online: Boolean) {
         viewModelScope.launch {
-            socialRepository.updateOnlineStatus(online)
+            // Read the hide choice fresh each heartbeat so a cold
+            // start never leaks "online" before settings load.
+            val hide = try {
+                preferencesManager.preferencesFor(currentUserId)
+                    .firstOrNull()?.hideOnlineStatus ?: hideOnlineStatusCached
+            } catch (_: Throwable) {
+                hideOnlineStatusCached
+            }
+            hideOnlineStatusCached = hide
+            socialRepository.updateOnlineStatus(online && !hide)
         }
     }
 

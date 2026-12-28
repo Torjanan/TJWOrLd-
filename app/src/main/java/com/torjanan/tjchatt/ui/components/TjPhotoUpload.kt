@@ -16,13 +16,15 @@ private val tjPhotoUploadClient = CloudinaryUploadClient()
 suspend fun tjUploadPhoto(
     context: Context,
     uri: Uri,
-    hd: Boolean = false
+    hd: Boolean = false,
+    onCallCreated: (okhttp3.Call?) -> Unit = {}
 ): Result<String> = try {
     Result.success(
         tjPhotoUploadClient.uploadImageUri(
             context = context.applicationContext,
             uri = uri,
-            hd = hd
+            hd = hd,
+            onCallCreated = onCallCreated
         )
     )
 } catch (e: CancellationException) {

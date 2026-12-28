@@ -526,7 +526,14 @@ private fun AuthenticatedTjShell(
                 }
                 Lifecycle.Event.ON_STOP -> {
                     isForeground = false
-                    mainViewModel.setOnlineStatus(false)
+                    // A live accepted call keeps presence online even
+                    // when the app backgrounds for the call.
+                    val inAcceptedCall =
+                        (mainViewModel.activeCallsState.value as? UiState.Success)
+                            ?.data?.any { it.status == "accepted" } == true
+                    if (!inAcceptedCall) {
+                        mainViewModel.setOnlineStatus(false)
+                    }
                 }
                 else -> {}
             }
@@ -576,7 +583,9 @@ private fun AuthenticatedTjShell(
     val friendships = (friendshipsState as? UiState.Success)?.data.orEmpty()
     val conversations = (conversationsState as? UiState.Success)?.data.orEmpty()
     val notifications = (notificationsState as? UiState.Success)?.data.orEmpty()
-    val activeCall = (activeCallsState as? UiState.Success)?.data?.firstOrNull()
+    val activeCall = (activeCallsState as? UiState.Success)?.data
+        ?.firstOrNull { it.status == "accepted" }
+        ?: (activeCallsState as? UiState.Success)?.data?.firstOrNull()
     val privateAccount = (privateAccountState as? UiState.Success)?.data
     val blockedSet = remember(privateAccount) { privateAccount?.blockedUserIds.orEmpty().toSet() }
     var requestedFeedTab by remember { mutableStateOf<Int?>(null) }
@@ -802,8 +811,12 @@ private fun AuthenticatedTjShell(
     var lastCallNotifId by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(activeCallsState, accountPrefs.notificationsEnabled) {
         val callsState = activeCallsState
-        val call = (callsState as? UiState.Success)?.data?.firstOrNull()
+        val allCalls = (callsState as? UiState.Success)?.data.orEmpty()
+        val call = allCalls.firstOrNull {
+            it.status == "ringing" && it.calleeId == currentUserId
+        }
         if (call != null &&
+            allCalls.none { it.status == "accepted" } &&
             call.calleeId == currentUserId &&
             call.status == "ringing" &&
             accountPrefs.notificationsEnabled
@@ -2434,6 +2447,7 @@ private fun AuthenticatedTjShell(
                                 onAccountVisibilityChange = { mainViewModel.setAccountVisibility(it) },
                                 onToggleUniverseLiteMode = { mainViewModel.setUniverseLiteMode(it) },
                                 onToggleHideLockscreen = { mainViewModel.setHideLockscreenPreview(it) },
+                                onToggleHideOnline = { mainViewModel.setHideOnlineStatus(it) },
                                 onLogout = {
                                     val credManager = CredentialManager.create(context)
                                     val logoutUid = currentUserId
