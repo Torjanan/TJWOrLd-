@@ -329,7 +329,7 @@ fun AuthScreen(
             painter = painterResource(id = R.drawable.img_enchanted_tree_bg),
             contentDescription = "Enchanted Digital Universe Tree",
             contentScale = ContentScale.Crop,
-            alpha = 0.50f,
+            alpha = 0.26f,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -339,11 +339,10 @@ fun AuthScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to CreamWashTop,
-                        0.28f to CreamWashMid,
-                        0.55f to CreamWashMid,
-                        0.82f to CreamWashBottom,
-                        1.0f to CreamWashBottom
+                        0.0f to Color(0xE6FFF6E8),
+                        0.30f to Color(0xF2FFF6E8),
+                        0.62f to Color(0xF7FFF3E0),
+                        1.0f to Color(0xFAFFF3E0)
                     )
                 )
         )
@@ -530,13 +529,6 @@ fun AuthScreen(
                         color = InkWarm,
                         letterSpacing = 0.3.sp,
                         textAlign = TextAlign.Center,
-                        style = TextStyle(
-                            shadow = Shadow(
-                                color = CreamDream.copy(alpha = 0.85f),
-                                offset = Offset(0f, 3f),
-                                blurRadius = 14f
-                            )
-                        )
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
@@ -544,7 +536,7 @@ fun AuthScreen(
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = 12.sp,
-                        color = VividAqua.copy(alpha = 0.95f),
+                        color = Color(0xFF6B3A14),
                         letterSpacing = 0.5.sp,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -781,22 +773,6 @@ private fun HangingWorldTypography(
             fontWeight = FontWeight.Bold,
             fontSize = fontSizeSp.sp,
             letterSpacing = 2.0.sp,
-            color = VividPurple.copy(alpha = 0.35f),
-            style = TextStyle(
-                shadow = Shadow(
-                    color = VividGold.copy(alpha = 0.55f),
-                    offset = Offset(0f, 4f),
-                    blurRadius = 22f
-                )
-            ),
-            maxLines = 1
-        )
-        Text(
-            text = "TJWOrLd",
-            fontFamily = CinzelFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = fontSizeSp.sp,
-            letterSpacing = 2.0.sp,
             style = TextStyle(
                 brush = Brush.verticalGradient(
                     colors = listOf(
@@ -805,11 +781,6 @@ private fun HangingWorldTypography(
                         VividAqua
                     )
                 ),
-                shadow = Shadow(
-                    color = CreamDream.copy(alpha = 0.88f),
-                    offset = Offset(0f, 3.5f),
-                    blurRadius = 8f
-                )
             ),
             maxLines = 1
         )
@@ -875,7 +846,7 @@ private fun SpatialGlassGoogleSignInPill(
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            VividCyan.copy(alpha = 0.26f),
+                            VividCyan.copy(alpha = 0.12f),
                             VividPurple.copy(alpha = 0.30f),
                             VividMagenta.copy(alpha = 0.24f),
                             VividAqua.copy(alpha = 0.24f)
@@ -895,8 +866,8 @@ private fun SpatialGlassGoogleSignInPill(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xF2FFFBF2),
-                            Color(0xE6FFE9D6)
+                            Color(0xFFFFFFFF),
+                            Color(0xFFFFF3E0)
                         )
                     )
                 )

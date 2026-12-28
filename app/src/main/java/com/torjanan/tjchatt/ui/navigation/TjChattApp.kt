@@ -47,6 +47,12 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.DynamicFeed
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.WifiTethering
+import androidx.compose.material.icons.filled.SmartDisplay
+import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Group
@@ -251,11 +257,11 @@ private data class BottomNavTab(
 )
 
 private val primaryTabs = listOf(
-    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.Home, Icons.Outlined.Home, RoseDeep, "nav_feed"),
-    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.ChatBubble, Icons.Outlined.ChatBubbleOutline, RoseDeep, "nav_inbox"),
-    BottomNavTab(TjRoutes.LIVE_FEED, { it.tabLive }, Icons.Filled.Sensors, Icons.Outlined.Sensors, LiveCrimson, "nav_live"),
-    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.Movie, Icons.Outlined.Movie, RoseDeep, "nav_reels"),
-    BottomNavTab(TjRoutes.EXPLORE, { it.tabExplore }, Icons.Filled.Explore, Icons.Outlined.Explore, RoseDeep, "nav_explore")
+    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.DynamicFeed, Icons.Filled.DynamicFeed, RoseDeep, "nav_feed"),
+    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.Forum, Icons.Filled.Forum, RoseDeep, "nav_inbox"),
+    BottomNavTab(TjRoutes.LIVE_FEED, { it.tabLive }, Icons.Filled.WifiTethering, Icons.Filled.WifiTethering, LiveCrimson, "nav_live"),
+    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay, RoseDeep, "nav_reels"),
+    BottomNavTab(TjRoutes.EXPLORE, { it.tabExplore }, Icons.Filled.Explore, Icons.Filled.Explore, RoseDeep, "nav_explore")
 )
 
 /**
@@ -1121,10 +1127,10 @@ private fun AuthenticatedTjShell(
                         icon = {
                             if (pendingRequestsCount > 0) {
                                 BadgedBox(badge = { Badge { Text("$pendingRequestsCount") } }) {
-                                    Icon(Icons.Filled.Group, contentDescription = strings.tabFriends)
+                                    Icon(Icons.Filled.People, contentDescription = strings.tabFriends)
                                 }
                             } else {
-                                Icon(Icons.Filled.Group, contentDescription = strings.tabFriends)
+                                Icon(Icons.Filled.People, contentDescription = strings.tabFriends)
                             }
                         },
                         label = { Text(strings.tabFriends, maxLines = 1) },
@@ -1137,7 +1143,7 @@ private fun AuthenticatedTjShell(
                     NavigationRailItem(
                         selected = false,
                         onClick = { navController.navigate(TjRoutes.CALLS) { launchSingleTop = true } },
-                        icon = { Icon(Icons.Filled.Call, contentDescription = strings.tabCalls) },
+                        icon = { Icon(Icons.Filled.PhoneInTalk, contentDescription = strings.tabCalls) },
                         label = { Text(strings.tabCalls, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2577,7 +2583,7 @@ private fun CreateUniverseBottomSheet(
             CreateHubActionTile(
                 title = "Go LIVE Broadcast",
                 subtitle = "Start a TikTok-style live stream with filters, gifts & co-hosts",
-                icon = Icons.Filled.Sensors,
+                icon = Icons.Filled.WifiTethering,
                 accentColor = LiveCrimson,
                 testTag = "create_hub_go_live",
                 onClick = onGoLive
@@ -2609,7 +2615,7 @@ private fun CreateUniverseBottomSheet(
             CreateHubActionTile(
                 title = "Create Reel",
                 subtitle = "Publish a full-screen vertical reel with music",
-                icon = Icons.Filled.Movie,
+                icon = Icons.Filled.SmartDisplay,
                 accentColor = CosmicPink,
                 testTag = "create_hub_reel",
                 onClick = onCreateReel
@@ -2823,10 +2829,10 @@ private fun TabIconWithBadge(
                 }
             }
         ) {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (selected) 25.dp else 23.dp))
         }
     } else {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(21.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (selected) 25.dp else 23.dp))
     }
 }
 
