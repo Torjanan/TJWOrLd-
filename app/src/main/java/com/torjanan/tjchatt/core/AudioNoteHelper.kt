@@ -136,8 +136,8 @@ class AudioNoteRecorder(private val context: Context) {
 
     companion object {
         private const val TAG = "AudioNoteRecorder"
-        /** Matches the Worker voice sign cap (2 MB declared size). */
-        const val MAX_VOICE_NOTE_BYTES = 2_097_152L
+        /** Matches the Worker voice sign cap (512 KB declared size). */
+        const val MAX_VOICE_NOTE_BYTES = 524_288L
     }
 }
 

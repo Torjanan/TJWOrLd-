@@ -1033,6 +1033,7 @@ fun ChatDetailScreen(
     onCancelVideoUpload: () -> Unit = {},
     onResetVideoUploadState: () -> Unit = {},
     onSendVoiceNote: (RecordedAudioNote) -> Unit,
+    pendingVoiceDurations: List<Long> = emptyList(),
     onTypingChanged: (Boolean) -> Unit,
     onDeleteMessage: (String) -> Unit,
     onMarkMessagesSeen: (List<ChatMessage>) -> Unit,
@@ -1211,10 +1212,10 @@ fun ChatDetailScreen(
     }
     // Scroll to bottom on open / new message only — not when older
     // messages prepend via pagination.
-    LaunchedEffect(messages.lastOrNull()?.id) {
+    LaunchedEffect(messages.lastOrNull()?.id, pendingVoiceDurations.size) {
         if (messages.isNotEmpty()) {
             // +1 for the pagination header item at the top.
-            listState.animateScrollToItem(messages.lastIndex + 1)
+            listState.animateScrollToItem(messages.lastIndex + 1 + pendingVoiceDurations.size)
         }
     }
     LaunchedEffect(conversation?.id, messages, isResumed) {
@@ -1480,7 +1481,7 @@ fun ChatDetailScreen(
                                 it.senderName.contains(q, ignoreCase = true)
                         }
                     }
-                    if (displayedMessages.isEmpty()) {
+                    if (displayedMessages.isEmpty() && pendingVoiceDurations.isEmpty()) {
                         EmptyStateCard(
                             icon = Icons.AutoMirrored.Filled.Chat,
                             title = if (messageSearchQuery.isNotBlank()) "No matching messages" else if (isSavedMessages) strings.savedMessages else "Say hello!",
@@ -1529,6 +1530,17 @@ fun ChatDetailScreen(
                                     onDownloadClick = { request -> downloadMedia(request) },
                                     onAuthorClick = onAuthorClick
                                 )
+                            }
+                            itemsIndexed(pendingVoiceDurations, key = { i, d -> "pending_voice_${i}_$d" }) { _, duration ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("🎤 Voice note bhej raha hai... 0:%02d".format(duration), style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }

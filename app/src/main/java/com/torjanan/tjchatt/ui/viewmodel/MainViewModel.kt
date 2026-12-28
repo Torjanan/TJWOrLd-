@@ -100,6 +100,12 @@ class MainViewModel(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    // Voice notes uploading right now (conversationId -> durations), so
+    // chat shows a "sending" bubble immediately instead of nothing
+    // until the upload + Firestore write finish.
+    private val _pendingVoiceNotes = MutableStateFlow<Map<String, List<Long>>>(emptyMap())
+    val pendingVoiceNotes: StateFlow<Map<String, List<Long>>> = _pendingVoiceNotes.asStateFlow()
+
     // Honest accepted-friends counts by uid (server aggregate count()),
     // loaded on demand when another user's profile opens.
     private val _friendCounts = MutableStateFlow<Map<String, Long>>(emptyMap())
@@ -1631,6 +1637,8 @@ class MainViewModel(
      * Firestore base64.
      */
     fun sendVoiceNote(conversation: Conversation, note: RecordedAudioNote) {
+        _pendingVoiceNotes.value = _pendingVoiceNotes.value +
+            (conversation.id to ((_pendingVoiceNotes.value[conversation.id] ?: emptyList()) + note.durationSec))
         viewModelScope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) {
@@ -1674,6 +1682,13 @@ class MainViewModel(
                 _statusMessage.value =
                     "Voice note nahi bheja ja saka. Dobara try karo."
             } finally {
+                val remaining = (_pendingVoiceNotes.value[conversation.id] ?: emptyList())
+                    .toMutableList().apply { remove(note.durationSec) }
+                _pendingVoiceNotes.value = if (remaining.isEmpty()) {
+                    _pendingVoiceNotes.value - conversation.id
+                } else {
+                    _pendingVoiceNotes.value + (conversation.id to remaining)
+                }
                 runCatching { note.file.delete() }
             }
         }

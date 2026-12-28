@@ -66,8 +66,8 @@ class VoiceNoteLogicUnitTest {
 
     @Test
     fun voiceSizeCap_matchesWorker() {
-        assertEquals(2_097_152L, CloudinaryUploadClient.MAX_VOICE_NOTE_BYTES)
-        assertEquals(2_097_152L, AudioNoteRecorder.MAX_VOICE_NOTE_BYTES)
+        assertEquals(524_288L, CloudinaryUploadClient.MAX_VOICE_NOTE_BYTES)
+        assertEquals(524_288L, AudioNoteRecorder.MAX_VOICE_NOTE_BYTES)
     }
 
     @Test

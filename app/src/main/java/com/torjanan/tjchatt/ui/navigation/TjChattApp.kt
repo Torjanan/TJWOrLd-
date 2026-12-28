@@ -454,6 +454,7 @@ private fun AuthenticatedTjShell(
     val storyUploadState by mainViewModel.storyUploadState.collectAsStateWithLifecycle()
     val chatVideoUploadState by mainViewModel.chatVideoUploadState.collectAsStateWithLifecycle()
     val statusMessage by mainViewModel.statusMessage.collectAsStateWithLifecycle()
+    val pendingVoiceNotes by mainViewModel.pendingVoiceNotes.collectAsStateWithLifecycle()
     val friendCounts by mainViewModel.friendCounts.collectAsStateWithLifecycle()
     val fetchedProfiles by mainViewModel.fetchedProfiles.collectAsStateWithLifecycle()
     val searchResults by mainViewModel.searchResults.collectAsStateWithLifecycle()
@@ -2039,6 +2040,7 @@ private fun AuthenticatedTjShell(
                                 allProfiles = visibleProfiles,
                                 messagesState = activeMessagesState,
                                 chatVideoUploadState = chatVideoUploadState,
+                                pendingVoiceDurations = pendingVoiceNotes[convId].orEmpty(),
                                 allConversations = conversations,
                                 onForwardMessage = { msg, targetConv ->
                                     mainViewModel.forwardChatMessageToConversation(msg, targetConv)

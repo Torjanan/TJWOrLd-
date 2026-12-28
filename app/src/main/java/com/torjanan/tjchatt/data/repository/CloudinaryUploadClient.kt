@@ -480,7 +480,7 @@ class CloudinaryUploadClient(
     /**
      * Signed grant for a chat voice note (purpose:"voice"), scoped by the
      * Worker to tj_chatt/voice/<uid>/<voiceId> with an audio format lock,
-     * 2 MB declared-size cap and daily caps. Cloudinary stores audio under
+     * 512 KB declared-size cap and daily caps. Cloudinary stores audio under
      * resource_type "video".
      */
     suspend fun requestVoiceUploadSignature(
@@ -725,8 +725,8 @@ class CloudinaryUploadClient(
             append('}')
         }
 
-        /** Matches the Worker voice sign cap (2 MB declared size). */
-        internal const val MAX_VOICE_NOTE_BYTES = 2_097_152L
+        /** Matches the Worker voice sign cap (512 KB declared size). */
+        internal const val MAX_VOICE_NOTE_BYTES = 524_288L
 
         /**
          * Voice sign request: purpose "voice" + voiceId tells the Worker
