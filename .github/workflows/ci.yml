@@ -1,5 +1,9 @@
 name: CI
 on: [push, pull_request]
+# Least privilege: CI never writes to the repo. Fork PRs run untrusted
+# code, so the token must not be able to push or change anything.
+permissions:
+  contents: read
 jobs:
   android:
     runs-on: ubuntu-latest
@@ -9,11 +13,13 @@ jobs:
       TURN_CREDENTIALS_ENDPOINT: https://tj-chatt-turn-service.vikitj4.workers.dev/turn-credentials
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '25' }
       - name: google-services.json (real from secret, else dummy for CI)
         env:
-          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+          GOOGLE_SERVICES_JSON_B64: ${{ github.event_name == 'push' && secrets.GOOGLE_SERVICES_JSON_B64 || '' }}
         run: |
           mkdir -p app
           if [ -n "$GOOGLE_SERVICES_JSON_B64" ]; then
@@ -28,7 +34,13 @@ jobs:
       # Keep one stable debug signing key across runs (cached, never committed)
       # so a newer GitHub APK can install over the previous GitHub APK.
       # It is a debug key only; the release/upload key is never used in CI.
+      # SECURITY: restore (and therefore re-save) the cached keystore ONLY on
+      # push. A fork PR can read base-branch cache content and its build
+      # script runs here, so restoring on pull_request would let a stranger
+      # steal the signing key and sign a fake TJ CHATT update. PR runs fall
+      # through to the throwaway keystore created below and never cache it.
       - name: Restore cached debug keystore
+        if: github.event_name == 'push'
         uses: actions/cache@v4
         with:
           path: debug.keystore
@@ -76,6 +88,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
       - run: |
@@ -88,6 +102,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
