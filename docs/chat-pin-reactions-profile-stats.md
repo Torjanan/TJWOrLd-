@@ -50,3 +50,9 @@ Instagram/TikTok (profile stats row) se seekha, copy nahi.
 Quality batch 2: settings/chat/search/friends label AppStrings par
 (5 language), deprecated ScreenShare/Reply icon AutoMirrored,
 ChatGroupDialogs.kt + SettingsScreen.kt alag file (bari file tooti).
+
+Worker audit (Agent 10 style) 2026-12-28 raat: LIVE session 4 ghantay
+max (ek join dinon nahi chal sakta), production mein secret ghayab ho
+tab bhi quota fail-closed, AI image job submit ke baad cap refund
+band, Gemini doc size ghayab ho to max weight. Worker test 80/80 +
+naya production fail-closed test.
