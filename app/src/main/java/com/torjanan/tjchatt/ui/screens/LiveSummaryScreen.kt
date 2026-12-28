@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -140,7 +142,7 @@ fun LiveSummaryScreen(
                         UserAvatar(
                             displayName = stream.hostName,
                             avatarUrl = stream.hostAvatarUrl,
-                            size = 86.dp
+                            size = TjPremiumTokens.AvatarXl
                         )
                         Text(
                             text = "LIVE Broadcast Ended",
@@ -235,7 +237,7 @@ fun LiveSummaryScreen(
                                             .testTag("save_replay_feed_button")
                                     ) {
                                         if (isSaving) {
-                                            CircularProgressIndicator(color = LocalContentColor.current, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                                            CircularProgressIndicator(color = LocalContentColor.current, strokeWidth = 2.dp, modifier = Modifier.size(TjPremiumTokens.IconMd))
                                         } else {
                                             Icon(
                                                 imageVector = if (alreadySaved) Icons.Default.CheckCircle else Icons.Default.AutoAwesome,
@@ -302,7 +304,7 @@ private fun SummaryStatTile(
         modifier = modifier.padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconLg))
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = value,

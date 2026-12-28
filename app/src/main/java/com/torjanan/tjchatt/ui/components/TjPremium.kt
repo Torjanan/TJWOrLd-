@@ -64,15 +64,33 @@ import com.torjanan.tjchatt.ui.theme.RoseSoft
  * share spacing/radius/motion instead of drifting apart.
  */
 object TjPremiumTokens {
+    // ONE scale for the whole app (Abdul, 2026-12-28: kuch bara kuch
+    // chota kuch purana lagta tha). Every screen — LIVE, feed, reels,
+    // chat, profile — picks from these sizes only, so nothing drifts:
+    // spacing 4/8/12/16/20/24, radius 12/20/28/pill, icon 18/22/26,
+    // avatar 32/44/56/88, touch 48, button 52, chip 36, rail 52.
     val SpaceXs: Dp = 4.dp
     val SpaceSm: Dp = 8.dp
-    val SpaceMd: Dp = 14.dp
+    val SpaceMd: Dp = 12.dp
+    val ScreenPadding: Dp = 16.dp
     val SpaceLg: Dp = 20.dp
-    val SpaceXl: Dp = 28.dp
+    val SpaceXl: Dp = 24.dp
     val RadiusSm: Dp = 12.dp
-    val RadiusMd: Dp = 18.dp
-    val RadiusLg: Dp = 26.dp
+    val RadiusMd: Dp = 20.dp
+    val RadiusLg: Dp = 28.dp
     val RadiusPill: Dp = 50.dp
+    val IconSm: Dp = 18.dp
+    val IconMd: Dp = 22.dp
+    val IconLg: Dp = 26.dp
+    val AvatarSm: Dp = 32.dp
+    val AvatarMd: Dp = 44.dp
+    val AvatarLg: Dp = 56.dp
+    val AvatarXl: Dp = 88.dp
+    val TouchTarget: Dp = 48.dp
+    val ButtonHeight: Dp = 52.dp
+    val ChipHeight: Dp = 36.dp
+    val RailButton: Dp = 52.dp
+    val HeaderIconButton: Dp = 44.dp
     const val MotionFastMs: Int = 160
     const val MotionMediumMs: Int = 280
     const val ShimmerMs: Int = 1300
@@ -231,7 +249,7 @@ fun TjPremiumBadge(
                 if (kind == TjPremiumBadgeKind.LIVE) TjPremiumTokens.liveBrush
                 else TjPremiumTokens.roseGoldBrush
             )
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {

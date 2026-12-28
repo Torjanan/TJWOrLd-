@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -139,7 +141,7 @@ fun LiveFeedScreen(
                             imageVector = Icons.Default.Sensors,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -160,7 +162,7 @@ fun LiveFeedScreen(
                 placeholder = { Text("Search hosts or stream titles...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LiveCrimson,
                     unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
@@ -322,7 +324,7 @@ fun LiveFeedScreen(
                                         imageVector = Icons.Default.History,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
@@ -366,7 +368,7 @@ private fun FeaturedLiveCard(
     val filterLabel = LiveFilterPreset.fromId(stream.filterPreset).label
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         border = BorderStroke(1.2.dp, Brush.horizontalGradient(listOf(LiveCrimson, CosmicPink, LiveGold))),
         modifier = Modifier
             .fillMaxWidth()
@@ -427,7 +429,7 @@ private fun FeaturedLiveCard(
                                 imageVector = Icons.Default.Visibility,
                                 contentDescription = "Viewers",
                                 tint = Color.White,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -468,7 +470,7 @@ private fun FeaturedLiveCard(
                     UserAvatar(
                         displayName = stream.hostName,
                         avatarUrl = stream.hostAvatarUrl,
-                        size = 46.dp
+                        size = TjPremiumTokens.AvatarMd
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -504,7 +506,7 @@ private fun FeaturedLiveCard(
                             imageVector = Icons.Default.PlayArrow,
                             contentDescription = "Watch",
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(
@@ -529,7 +531,7 @@ private fun LiveGridCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.16f)),
         modifier = modifier
             .aspectRatio(0.78f)
@@ -604,7 +606,7 @@ private fun LiveGridCard(
                     UserAvatar(
                         displayName = stream.hostName,
                         avatarUrl = stream.hostAvatarUrl,
-                        size = 28.dp
+                        size = TjPremiumTokens.AvatarSm
                     )
                     Spacer(modifier = Modifier.width(7.dp))
                     Text(
@@ -657,7 +659,7 @@ private fun LiveReplaySummaryRow(
                 UserAvatar(
                     displayName = stream.hostName,
                     avatarUrl = stream.hostAvatarUrl,
-                    size = 44.dp
+                    size = TjPremiumTokens.AvatarMd
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -698,7 +700,7 @@ private fun LiveReplaySummaryRow(
                     imageVector = Icons.Default.AutoAwesome,
                     contentDescription = "View summary",
                     tint = LiveGold,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(TjPremiumTokens.IconMd)
                 )
             }
         }

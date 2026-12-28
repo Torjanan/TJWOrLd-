@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -461,7 +463,7 @@ fun LiveRoomScreen(
                                         UserAvatar(
                                             displayName = stream.hostName,
                                             avatarUrl = stream.hostAvatarUrl,
-                                            size = 36.dp
+                                            size = TjPremiumTokens.AvatarSm
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Column(modifier = Modifier.weight(1f, fill = false)) {
@@ -528,7 +530,7 @@ fun LiveRoomScreen(
                                             imageVector = Icons.Default.Visibility,
                                             contentDescription = "Viewers",
                                             tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
@@ -545,7 +547,7 @@ fun LiveRoomScreen(
                                     shape = CircleShape,
                                     color = Color.Black.copy(alpha = 0.56f),
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(TjPremiumTokens.HeaderIconButton)
                                         .testTag("live_close_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -553,7 +555,7 @@ fun LiveRoomScreen(
                                             imageVector = Icons.Default.Close,
                                             contentDescription = if (isHost) "End LIVE" else "Leave LIVE",
                                             tint = Color.White,
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconMd)
                                         )
                                     }
                                 }
@@ -563,7 +565,7 @@ fun LiveRoomScreen(
                         // Pinned Comment Banner
                         if (stream.pinnedCommentText.isNotBlank()) {
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                 color = Color.Black.copy(alpha = 0.62f),
                                 border = BorderStroke(1.dp, LiveGold.copy(alpha = 0.65f)),
                                 modifier = Modifier.fillMaxWidth()
@@ -576,7 +578,7 @@ fun LiveRoomScreen(
                                         imageVector = Icons.Default.PushPin,
                                         contentDescription = "Pinned",
                                         tint = LiveGold,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
@@ -592,7 +594,7 @@ fun LiveRoomScreen(
                                             onClick = { onPinComment(stream.id, null) },
                                             modifier = Modifier.size(28.dp)
                                         ) {
-                                            Icon(Icons.Default.Close, contentDescription = "Unpin", tint = LiveGold, modifier = Modifier.size(15.dp))
+                                            Icon(Icons.Default.Close, contentDescription = "Unpin", tint = LiveGold, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         }
                                     }
                                 }
@@ -604,7 +606,7 @@ fun LiveRoomScreen(
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(acceptedGuests, key = { it.requesterId }) { guest ->
                                     Surface(
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                         color = Color.Black.copy(alpha = 0.65f),
                                         border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
                                     ) {
@@ -612,7 +614,7 @@ fun LiveRoomScreen(
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = 28.dp)
+                                            UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = TjPremiumTokens.AvatarSm)
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text(
                                                 text = guest.requesterName,
@@ -625,7 +627,7 @@ fun LiveRoomScreen(
                                                 imageVector = if (guest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
                                                 contentDescription = null,
                                                 tint = if (guest.micMuted) LiveCrimson else NeonCyan,
-                                                modifier = Modifier.size(14.dp)
+                                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                                             )
                                             if (isHost) {
                                                 Spacer(modifier = Modifier.width(4.dp))
@@ -634,7 +636,7 @@ fun LiveRoomScreen(
                                                     contentDescription = "Remove co-host",
                                                     tint = Color.White.copy(alpha = 0.8f),
                                                     modifier = Modifier
-                                                        .size(15.dp)
+                                                        .size(TjPremiumTokens.IconSm)
                                                         .clickable { onRemoveGuest(stream, guest.requesterId) }
                                                 )
                                             }
@@ -723,7 +725,7 @@ fun LiveRoomScreen(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .background(bgColor, RoundedCornerShape(14.dp))
+                                        .background(bgColor, RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                         .clickable(
                                             enabled = item.commentType != "system" &&
                                                 item.authorId.isNotBlank() &&
@@ -869,7 +871,7 @@ fun LiveRoomScreen(
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.56f),
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(TjPremiumTokens.RailButton)
                                     .testTag("live_cohost_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -880,7 +882,7 @@ fun LiveRoomScreen(
                                             }
                                         }
                                     ) {
-                                        Icon(Icons.Default.GroupAdd, contentDescription = "Co-Host", tint = Color.White, modifier = Modifier.size(21.dp))
+                                        Icon(Icons.Default.GroupAdd, contentDescription = "Co-Host", tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
                                     }
                                 }
                             }
@@ -892,11 +894,11 @@ fun LiveRoomScreen(
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.56f),
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(TjPremiumTokens.RailButton)
                                     .testTag("live_gift_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = LiveGold, modifier = Modifier.size(21.dp))
+                                    Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = LiveGold, modifier = Modifier.size(TjPremiumTokens.IconMd))
                                 }
                             }
                             }
@@ -917,11 +919,11 @@ fun LiveRoomScreen(
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.56f),
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(TjPremiumTokens.RailButton)
                                     .testTag("live_share_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Share, contentDescription = "Share LIVE", tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Default.Share, contentDescription = "Share LIVE", tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
                                 }
                             }
                             }
@@ -932,11 +934,11 @@ fun LiveRoomScreen(
                                     shape = CircleShape,
                                     color = Color.Black.copy(alpha = 0.56f),
                                     modifier = Modifier
-                                        .size(46.dp)
+                                        .size(TjPremiumTokens.RailButton)
                                         .testTag("live_report_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Flag, contentDescription = "Report or Block", tint = Color.White, modifier = Modifier.size(20.dp))
+                                        Icon(Icons.Default.Flag, contentDescription = "Report or Block", tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
                                     }
                                 }
                             }
@@ -954,7 +956,7 @@ fun LiveRoomScreen(
                                     .testTag("live_heart_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    FlowerReactionIcon(HeartReaction.RED, Modifier.size(26.dp))
+                                    FlowerReactionIcon(HeartReaction.RED, Modifier.size(TjPremiumTokens.IconLg))
                                 }
                             }
                         }
@@ -1087,7 +1089,7 @@ private fun LiveActionPill(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(15.dp))
+            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
             Spacer(modifier = Modifier.width(4.dp))
             Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White, fontWeight = FontWeight.SemiBold)
         }

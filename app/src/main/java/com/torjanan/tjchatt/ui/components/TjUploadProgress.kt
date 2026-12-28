@@ -115,13 +115,13 @@ fun TjUploadProgressCard(
         .orEmpty()
 
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         color = Color.Transparent,
         border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.45f)),
         modifier = modifier
             .fillMaxWidth()
-            .shadow(14.dp, RoundedCornerShape(24.dp), ambientColor = RosePrimary, spotColor = RosePrimary)
-            .clip(RoundedCornerShape(24.dp))
+            .shadow(14.dp, RoundedCornerShape(TjPremiumTokens.RadiusLg), ambientColor = RosePrimary, spotColor = RosePrimary)
+            .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
             .background(
                 Brush.linearGradient(
                     listOf(CreamSoft, Cream, Color(0xFFFFE3EC), RoseSoft.copy(alpha = 0.55f))
@@ -156,7 +156,7 @@ fun TjUploadProgressCard(
                         imageVector = if (isError) Icons.Filled.ErrorOutline else Icons.Filled.CloudUpload,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconLg)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -296,7 +296,7 @@ fun TjUploadProgressCard(
                                 imageVector = Icons.Filled.Refresh,
                                 contentDescription = null,
                                 tint = Color.White,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(

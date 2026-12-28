@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -135,7 +137,7 @@ fun NotificationsScreen(
                             imageVector = Icons.Filled.DoneAll,
                             contentDescription = "Mark all as read",
                             tint = CoralWarm,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Mark all read", color = LocalContentColor.current)
@@ -224,7 +226,7 @@ fun NotificationsScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { onNotificationClick(notif) },
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                         border = BorderStroke(
                                             1.dp,
                                             if (notif.read) {
@@ -263,14 +265,14 @@ fun NotificationsScreen(
                                                             .ifBlank { notif.senderName },
                                                         avatarUrl = senderProfile.avatarUrl,
                                                         avatarBase64 = senderProfile.avatarBase64,
-                                                        size = 46.dp
+                                                        size = TjPremiumTokens.AvatarMd
                                                     )
                                                 } else {
                                                     Icon(
                                                         imageVector = icon,
                                                         contentDescription = notif.title,
                                                         tint = tint,
-                                                        modifier = Modifier.size(22.dp)
+                                                        modifier = Modifier.size(TjPremiumTokens.IconMd)
                                                     )
                                                 }
                                             }

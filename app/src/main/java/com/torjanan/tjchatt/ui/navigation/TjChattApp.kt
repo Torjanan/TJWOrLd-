@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.navigation
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -1123,7 +1125,7 @@ private fun AuthenticatedTjShell(
                             contentDescription = strings.tabCreate,
                             onClick = { showCreateHubSheet = true },
                             tone = TjGlassTone.PRIMARY,
-                            size = 56.dp,
+                            size = TjPremiumTokens.AvatarLg,
                             modifier = Modifier
                                 .padding(top = 8.dp, bottom = 6.dp)
                                 .testTag("nav_create")
@@ -1282,11 +1284,11 @@ private fun AuthenticatedTjShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm),
                             contentAlignment = Alignment.Center
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(32.dp),
+                                shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                                 color = if (isDarkTheme) Color(0xE62E1D24) else Color(0xF2FFFBF2),
                                 border = BorderStroke(
                                     width = 0.95.dp,
@@ -1374,7 +1376,7 @@ private fun AuthenticatedTjShell(
                                                 imageVector = Icons.Filled.Add,
                                                 contentDescription = strings.tabCreate,
                                                 tint = Color.White,
-                                                modifier = Modifier.size(25.dp)
+                                                modifier = Modifier.size(TjPremiumTokens.IconLg)
                                             )
                                         }
                                     }
@@ -2731,7 +2733,7 @@ private fun CreateHubActionTile(
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         colors = CardDefaults.cardColors(
             containerColor = accentColor.copy(alpha = 0.09f)
         ),
@@ -2756,7 +2758,7 @@ private fun CreateHubActionTile(
                         imageVector = icon,
                         contentDescription = title,
                         tint = Color.White,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconMd)
                     )
                 }
             }
@@ -2791,7 +2793,7 @@ private fun FloatingTjAiButton(
     onOpenAi: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val pillShape = RoundedCornerShape(22.dp)
+    val pillShape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -2822,7 +2824,7 @@ private fun FloatingTjAiButton(
             imageVector = Icons.Filled.AutoAwesome,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(TjPremiumTokens.IconSm)
         )
         Text(
             text = "TJ AI",
@@ -2854,12 +2856,12 @@ private fun FloatingDockNavItem(
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .height(54.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
             .then(
                 if (selected) {
                     Modifier
                         .background(tab.activeColor.copy(alpha = 0.16f))
-                        .border(0.8.dp, tab.activeColor.copy(alpha = 0.38f), RoundedCornerShape(22.dp))
+                        .border(0.8.dp, tab.activeColor.copy(alpha = 0.38f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
                 } else {
                     Modifier
                 }
@@ -2917,10 +2919,10 @@ private fun TabIconWithBadge(
                 }
             }
         ) {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (selected) 25.dp else 23.dp))
+            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconLg))
         }
     } else {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(if (selected) 25.dp else 23.dp))
+        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconLg))
     }
 }
 

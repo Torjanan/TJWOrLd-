@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -182,7 +184,7 @@ fun VideoFeedCard(
             .testTag("video_card_${video.id}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -201,7 +203,7 @@ fun VideoFeedCard(
                         displayName = resolvedName,
                         avatarUrl = resolvedAvatarUrl,
                         avatarBase64 = resolvedAvatarBase64,
-                        size = 42.dp,
+                        size = TjPremiumTokens.AvatarMd,
                         isOnline = isOnline
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -341,7 +343,7 @@ fun VideoFeedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(230.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .background(Color.Black)
             ) {
                 if (isActivePlayer) {
@@ -454,7 +456,7 @@ fun VideoFeedCard(
                     ) {
                         Surface(
                             color = Color.Black.copy(alpha = 0.68f),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
                         ) {
                             Text(
                                 text = VideoUtils.formatFileSizeMb(video.fileSizeBytes),
@@ -466,7 +468,7 @@ fun VideoFeedCard(
                         if (video.durationMs > 0L) {
                             Surface(
                                 color = Color.Black.copy(alpha = 0.72f),
-                                shape = RoundedCornerShape(8.dp)
+                                shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
                             ) {
                                 Text(
                                     text = VideoUtils.formatVideoDuration(video.durationMs),
@@ -519,7 +521,7 @@ fun VideoFeedCard(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = "Comment on video",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -547,7 +549,7 @@ fun VideoFeedCard(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = "Share video",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -801,7 +803,7 @@ fun FullScreenVideoPlayerDialog(
                         displayName = resolvedName,
                         avatarUrl = resolvedAvatarUrl,
                         avatarBase64 = resolvedAvatarBase64,
-                        size = 38.dp,
+                        size = TjPremiumTokens.AvatarSm,
                         isOnline = authorProfile?.isReallyOnline() == true
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -880,7 +882,7 @@ fun FullScreenVideoPlayerDialog(
                     )
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             .clickable { onCommentClick() }
                             .padding(vertical = 4.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -889,7 +891,7 @@ fun FullScreenVideoPlayerDialog(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = "Comments",
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("${video.commentsCount}", color = Color.White, style = MaterialTheme.typography.labelLarge)
@@ -897,7 +899,7 @@ fun FullScreenVideoPlayerDialog(
                     if (isOwnVideo || video.allowShare) {
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             .clickable { onShareClick() }
                             .padding(vertical = 4.dp, horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -906,7 +908,7 @@ fun FullScreenVideoPlayerDialog(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = "Share",
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -979,7 +981,7 @@ fun FullScreenMediaVideoDialog(
                             Spacer(modifier = Modifier.width(8.dp))
                             Surface(
                                 color = EmeraldPrimary,
-                                shape = RoundedCornerShape(6.dp)
+                                shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
                             ) {
                                 Text(
                                     text = "HD",
@@ -1129,7 +1131,7 @@ fun UploadVideoDialog(
         }
     ) {
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Column(
@@ -1183,7 +1185,7 @@ fun UploadVideoDialog(
                     Spacer(modifier = Modifier.height(10.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(TjPremiumTokens.IconSm),
                             strokeWidth = 2.dp,
                             color = EmeraldPrimary
                         )
@@ -1199,7 +1201,7 @@ fun UploadVideoDialog(
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -1218,7 +1220,7 @@ fun UploadVideoDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(155.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                             .background(EmeraldDeep)
                     ) {
                         when {
@@ -1298,7 +1300,7 @@ fun UploadVideoDialog(
                                 .weight(1f)
                                 .testTag("pick_video_thumbnail_button")
                         ) {
-                            Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(if (customThumbnailUri == null) "Custom Thumbnail" else "Change Thumbnail")
                         }
@@ -1525,7 +1527,7 @@ fun VideoCommentsBottomSheet(
                                                 displayName = cmt.authorName,
                                                 avatarUrl = cmtAuthor?.avatarUrl.orEmpty(),
                                                 avatarBase64 = cmtAuthor?.avatarBase64.orEmpty(),
-                                                size = 32.dp
+                                                size = TjPremiumTokens.AvatarSm
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(10.dp))
@@ -1559,7 +1561,7 @@ fun VideoCommentsBottomSheet(
                                                     imageVector = Icons.Filled.Delete,
                                                     contentDescription = "Delete comment",
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.size(16.dp)
+                                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                                                 )
                                             }
                                         }
@@ -1582,7 +1584,7 @@ fun VideoCommentsBottomSheet(
                     onValueChange = { commentText = it },
                     placeholder = { Text("Write a comment...") },
                     singleLine = true,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("video_comment_input")
@@ -1636,7 +1638,7 @@ fun ShareVideoDialog(
         (video.visibility == "public" && video.allowShare)
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(22.dp)) {
+        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("Share Video", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1700,7 +1702,7 @@ fun ShareVideoDialog(
                                         displayName = name,
                                         avatarUrl = partner?.avatarUrl.orEmpty(),
                                         avatarBase64 = partner?.avatarBase64.orEmpty(),
-                                        size = 34.dp
+                                        size = TjPremiumTokens.AvatarSm
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(10.dp))

@@ -255,7 +255,7 @@ fun LiveGiftPickerSheet(
                                 onDismiss()
                             }
                         },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (affordable) 0.65f else 0.3f),
                         border = BorderStroke(1.dp, LiveGold.copy(alpha = if (gift.tier == LiveGiftTier.LEGENDARY) 0.9f else 0.35f)),
                         modifier = Modifier
@@ -380,7 +380,7 @@ fun LiveGuestsAndViewersSheet(
                             }
                             "pending" -> {
                                 Surface(
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
@@ -427,7 +427,7 @@ fun LiveGuestsAndViewersSheet(
                                         }
                                         .testTag("live_guest_request_profile")
                                 ) {
-                                    UserAvatar(displayName = req.requesterName, avatarUrl = req.requesterAvatarUrl, size = 40.dp)
+                                    UserAvatar(displayName = req.requesterName, avatarUrl = req.requesterAvatarUrl, size = TjPremiumTokens.AvatarMd)
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         Text(req.requesterName, fontWeight = FontWeight.SemiBold)
@@ -471,7 +471,7 @@ fun LiveGuestsAndViewersSheet(
                                         }
                                         .testTag("live_guest_profile")
                                 ) {
-                                    UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = 40.dp)
+                                    UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = TjPremiumTokens.AvatarMd)
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         Text(guest.requesterName, fontWeight = FontWeight.SemiBold)
@@ -537,7 +537,7 @@ fun LiveGuestsAndViewersSheet(
                                     }
                                     .testTag("live_viewer_profile")
                             ) {
-                                UserAvatar(displayName = viewer.displayName, avatarUrl = viewer.avatarUrl, size = 40.dp)
+                                UserAvatar(displayName = viewer.displayName, avatarUrl = viewer.avatarUrl, size = TjPremiumTokens.AvatarMd)
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
                                     Text(viewer.displayName, fontWeight = FontWeight.SemiBold)

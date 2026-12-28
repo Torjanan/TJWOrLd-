@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
@@ -264,7 +266,7 @@ fun InboxScreen(
                                 imageVector = Icons.Filled.DoneAll,
                                 contentDescription = "Mark all as read",
                                 tint = CoralWarm,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Mark all read", color = LocalContentColor.current)
@@ -393,7 +395,7 @@ fun InboxScreen(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .clickable { onNotificationClick(notif) },
-                                                shape = RoundedCornerShape(22.dp),
+                                                shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                                                 border = BorderStroke(
                                                     0.9.dp,
                                                     if (notif.read) {
@@ -432,14 +434,14 @@ fun InboxScreen(
                                                                     .ifBlank { notif.senderName },
                                                                 avatarUrl = senderProfile.avatarUrl,
                                                                 avatarBase64 = senderProfile.avatarBase64,
-                                                                size = 46.dp
+                                                                size = TjPremiumTokens.AvatarMd
                                                             )
                                                         } else {
                                                             Icon(
                                                                 imageVector = icon,
                                                                 contentDescription = notif.title,
                                                                 tint = tint,
-                                                                modifier = Modifier.size(22.dp)
+                                                                modifier = Modifier.size(TjPremiumTokens.IconMd)
                                                             )
                                                         }
                                                     }
@@ -544,7 +546,7 @@ fun InboxScreen(
                                                 .fillMaxWidth()
                                                 .clickable { selectedTab = 2 }
                                                 .testTag("inbox_activity_banner"),
-                                            shape = RoundedCornerShape(20.dp),
+                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                             border = BorderStroke(1.dp, SunsetOrange.copy(alpha = 0.42f)),
                                             colors = CardDefaults.cardColors(
                                                 containerColor = SunsetOrange.copy(alpha = 0.12f)
@@ -607,7 +609,7 @@ fun InboxScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { onOpenSavedMessages() },
-                                            shape = RoundedCornerShape(20.dp),
+                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                             border = BorderStroke(
                                                 1.dp,
                                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
@@ -693,7 +695,7 @@ fun InboxScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { onOpenConversation(conv.id) },
-                                            shape = RoundedCornerShape(22.dp),
+                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                                             border = BorderStroke(
                                                 0.9.dp,
                                                 Brush.verticalGradient(
@@ -755,7 +757,7 @@ fun InboxScreen(
                                                                 displayName = displayTitle,
                                                                 avatarUrl = partner?.avatarUrl.orEmpty(),
                                                                 avatarBase64 = partner?.avatarBase64.orEmpty(),
-                                                                size = 50.dp,
+                                                                size = TjPremiumTokens.AvatarMd,
                                                                 isOnline = partner?.isReallyOnline() == true
                                                             )
                                                         }
@@ -849,8 +851,8 @@ fun InboxScreen(
                 contentDescription = "Start new chat",
                 onClick = { showNewChatDialog = true },
                 tone = TjGlassTone.PRIMARY,
-                size = 56.dp,
-                shape = RoundedCornerShape(18.dp),
+                size = TjPremiumTokens.AvatarLg,
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
@@ -861,7 +863,7 @@ fun InboxScreen(
 
     if (showNewChatDialog) {
         Dialog(onDismissRequest = { showNewChatDialog = false }) {
-            Card(shape = RoundedCornerShape(22.dp)) {
+            Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("Start New Chat", style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(10.dp))
@@ -900,7 +902,7 @@ fun InboxScreen(
                                         displayName = user.displayName,
                                         avatarUrl = user.avatarUrl,
                                         avatarBase64 = user.avatarBase64,
-                                        size = 40.dp,
+                                        size = TjPremiumTokens.AvatarMd,
                                         isOnline = user.isReallyOnline()
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
@@ -950,7 +952,7 @@ private fun CreateGroupDialog(
     val selectedUids = remember { mutableStateListOf<String>() }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(22.dp)) {
+        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("Create Group", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1296,7 +1298,7 @@ fun ChatDetailScreen(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
                             tint = Color.White,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
                     }
                 }
@@ -1304,7 +1306,7 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         .clickable {
                             when {
                                 conversation?.groupChat == true -> showGroupInfoDialog = true
@@ -1342,7 +1344,7 @@ fun ChatDetailScreen(
                                 displayName = title,
                                 avatarUrl = partner?.avatarUrl.orEmpty(),
                                 avatarBase64 = partner?.avatarBase64.orEmpty(),
-                                size = 40.dp,
+                                size = TjPremiumTokens.AvatarMd,
                                 isOnline = partner?.isReallyOnline() == true
                             )
                         }
@@ -1549,9 +1551,9 @@ fun ChatDetailScreen(
                             }
                             itemsIndexed(pendingVoiceDurations, key = { i, d -> "pending_voice_${i}_$d" }) { _, duration ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Surface(shape = RoundedCornerShape(TjPremiumTokens.RadiusMd), color = MaterialTheme.colorScheme.primaryContainer) {
                                         Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                            CircularProgressIndicator(modifier = Modifier.size(TjPremiumTokens.IconSm), strokeWidth = 2.dp)
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text("🎤 Voice note bhej raha hai... 0:%02d".format(duration), style = MaterialTheme.typography.bodyMedium)
                                         }
@@ -1576,8 +1578,8 @@ fun ChatDetailScreen(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { micNotice = null }, modifier = Modifier.size(24.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
+                    IconButton(onClick = { micNotice = null }, modifier = Modifier.size(TjPremiumTokens.IconLg)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Dismiss", modifier = Modifier.size(TjPremiumTokens.IconSm))
                     }
                 }
             }
@@ -1607,7 +1609,7 @@ fun ChatDetailScreen(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
@@ -1620,7 +1622,7 @@ fun ChatDetailScreen(
                         Box(
                             modifier = Modifier
                                 .size(52.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                 .background(EmeraldDeep),
                             contentAlignment = Alignment.Center
                         ) {
@@ -1697,7 +1699,7 @@ fun ChatDetailScreen(
                             imageVector = Icons.Filled.ErrorOutline,
                             contentDescription = "Upload error",
                             tint = CallDeclineRed,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -1760,7 +1762,7 @@ fun ChatDetailScreen(
                         imageVector = Icons.AutoMirrored.Filled.Reply,
                         contentDescription = "Replying",
                         tint = NeonCyan,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -1783,7 +1785,7 @@ fun ChatDetailScreen(
                         onClick = { replyingToMessage = null },
                         modifier = Modifier.size(28.dp)
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Cancel reply", modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Close, contentDescription = "Cancel reply", modifier = Modifier.size(TjPremiumTokens.IconSm))
                     }
                 }
             }
@@ -1910,7 +1912,7 @@ fun ChatDetailScreen(
                             )
                         },
                         maxLines = 4,
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -2078,7 +2080,7 @@ fun ChatDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             .clickable {
                                 replyingToMessage = msg
                                 actionTargetMessage = null
@@ -2098,7 +2100,7 @@ fun ChatDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                 .clickable {
                                     downloadMedia(downloadRequest)
                                     actionTargetMessage = null
@@ -2126,7 +2128,7 @@ fun ChatDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                 .clickable {
                                     forwardCandidateMessage = msg
                                     actionTargetMessage = null
@@ -2143,7 +2145,7 @@ fun ChatDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                 .clickable {
                                     try {
                                         val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
@@ -2165,7 +2167,7 @@ fun ChatDetailScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                 .clickable {
                                     deleteCandidateMessage = msg
                                     actionTargetMessage = null
@@ -2189,7 +2191,7 @@ fun ChatDetailScreen(
     forwardCandidateMessage?.let { msg ->
         val profileMap = remember(allProfiles) { allProfiles.associateBy { it.userId } }
         Dialog(onDismissRequest = { forwardCandidateMessage = null }) {
-            Card(shape = RoundedCornerShape(22.dp)) {
+            Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text("Forward Message", style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(6.dp))
@@ -2214,7 +2216,7 @@ fun ChatDetailScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     .clickable {
                                         onForwardMessage(msg, conv)
                                         forwardCandidateMessage = null
@@ -2226,7 +2228,7 @@ fun ChatDetailScreen(
                                     imageVector = if (conv.groupChat) Icons.Filled.Group else Icons.AutoMirrored.Filled.Chat,
                                     contentDescription = null,
                                     tint = ElectricBlue,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Text(label, style = MaterialTheme.typography.titleSmall)
@@ -2300,7 +2302,7 @@ private fun GroupInfoDialog(
     val selectedNew = remember { mutableStateListOf<String>() }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(22.dp)) {
+        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text(conversation.title.ifBlank { "Group Chat" }, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(6.dp))
@@ -2333,7 +2335,7 @@ private fun GroupInfoDialog(
                                 displayName = name,
                                 avatarUrl = p?.avatarUrl.orEmpty(),
                                 avatarBase64 = p?.avatarBase64.orEmpty(),
-                                size = 30.dp
+                                size = TjPremiumTokens.AvatarSm
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -2393,7 +2395,7 @@ private fun GroupInfoDialog(
                         imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                         contentDescription = null,
                         tint = CallDeclineRed,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Leave group", color = CallDeclineRed)
@@ -2541,7 +2543,7 @@ private fun ChatMessageBubble(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(170.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                 .combinedClickable(
                                     onClick = {
                                         if (message.photoUrl.isNotBlank()) {
@@ -2570,7 +2572,7 @@ private fun ChatMessageBubble(
                 if (message.sharedContentType.isNotBlank() && message.sharedContentId.isNotBlank()) {
                     val preview = sharedPreview
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         color = if (isMine) Color.White.copy(alpha = 0.18f)
                             else MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth().testTag("shared_content_card")
@@ -2611,7 +2613,7 @@ private fun ChatMessageBubble(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                 .combinedClickable(
                                     enabled = message.hasPlayableVoice,
                                     onClick = { onPlayAudioClick() },
@@ -2637,7 +2639,7 @@ private fun ChatMessageBubble(
                                     },
                                     contentDescription = if (isPlayingAudio) "Pause voice note" else "Play voice note",
                                     tint = if (isMine) Color.White else EmeraldPrimary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
                             }
                             Spacer(modifier = Modifier.width(8.dp))
@@ -2668,7 +2670,7 @@ private fun ChatMessageBubble(
                                 imageVector = Icons.Filled.Call,
                                 contentDescription = "Call log",
                                 tint = if (isMine) Color.White else EmeraldPrimary,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
@@ -2685,7 +2687,7 @@ private fun ChatMessageBubble(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(176.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                         .background(EmeraldDeep)
                                         .combinedClickable(
                                             onClick = { onVideoClick(videoPayload) },
@@ -2718,7 +2720,7 @@ private fun ChatMessageBubble(
                                     if (videoPayload.hd) {
                                         Surface(
                                             color = EmeraldPrimary,
-                                            shape = RoundedCornerShape(8.dp),
+                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .padding(8.dp)
@@ -2735,7 +2737,7 @@ private fun ChatMessageBubble(
                                     if (videoPayload.durationMs > 0L) {
                                         Surface(
                                             color = Color.Black.copy(alpha = 0.68f),
-                                            shape = RoundedCornerShape(8.dp),
+                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
                                             modifier = Modifier
                                                 .align(Alignment.BottomStart)
                                                 .padding(8.dp)
@@ -2800,7 +2802,7 @@ private fun ChatMessageBubble(
                                 isSeen -> EmeraldNeon
                                 else -> Color.White.copy(alpha = 0.72f)
                             },
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         if (message.messageType != "call_log") {
                             Spacer(modifier = Modifier.width(3.dp))

@@ -255,7 +255,7 @@ fun LiveStageFallbackBackdrop(
                 UserAvatar(
                     displayName = hostName,
                     avatarUrl = hostAvatarUrl,
-                    size = 96.dp
+                    size = TjPremiumTokens.AvatarXl
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(

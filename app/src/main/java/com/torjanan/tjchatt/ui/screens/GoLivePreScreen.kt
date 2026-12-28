@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -243,7 +245,7 @@ fun GoLivePreScreen(
                                 arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
                             )
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         color = LiveCrimson.copy(alpha = 0.24f),
                         border = BorderStroke(1.dp, LiveCrimson)
                     ) {
@@ -267,7 +269,7 @@ fun GoLivePreScreen(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         color = Color.White.copy(alpha = 0.12f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                         modifier = Modifier
@@ -280,7 +282,7 @@ fun GoLivePreScreen(
                                     model = coverUri,
                                     contentDescription = "LIVE cover",
                                     contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                 )
                             } else {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -288,7 +290,7 @@ fun GoLivePreScreen(
                                         imageVector = Icons.Default.AddPhotoAlternate,
                                         contentDescription = "Add cover",
                                         tint = Color.White,
-                                        modifier = Modifier.size(22.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconMd)
                                     )
                                     Text(
                                         text = "Cover",
@@ -311,7 +313,7 @@ fun GoLivePreScreen(
                             focusedBorderColor = LiveRose,
                             unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
                         ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("live_title_input")
@@ -341,7 +343,7 @@ fun GoLivePreScreen(
                         imageVector = Icons.Default.AutoAwesome,
                         contentDescription = null,
                         tint = LiveGold,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -382,7 +384,7 @@ fun GoLivePreScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         .clickable { showModerationAdvanced = !showModerationAdvanced }
                         .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -393,7 +395,7 @@ fun GoLivePreScreen(
                             imageVector = Icons.Default.Shield,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.82f),
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -459,7 +461,7 @@ fun GoLivePreScreen(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -518,7 +520,7 @@ fun GoLivePreScreen(
                             CircularProgressIndicator(
                                 color = Color.White,
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconLg)
                             )
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -557,7 +559,7 @@ private fun StudioCircleToggle(
             .testTag(testTag)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(21.dp))
+            Icon(icon, contentDescription = contentDescription, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
         }
     }
 }

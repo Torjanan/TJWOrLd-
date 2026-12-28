@@ -172,13 +172,13 @@ fun TjGlassButton(
     ) {
         if (loading) {
             CircularProgressIndicator(
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(TjPremiumTokens.IconSm),
                 strokeWidth = 2.dp,
                 color = LocalContentColor.current
             )
         } else if (icon != null) {
             Icon(
-                icon, contentDescription = null, modifier = Modifier.size(19.dp),
+                icon, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconMd),
                 tint = LocalContentColor.current
             )
         }

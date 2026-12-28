@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -155,7 +157,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     imageVector = Icons.Filled.Feedback,
                     contentDescription = null,
                     tint = VioletNeon,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(TjPremiumTokens.IconLg)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
@@ -209,7 +211,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 placeholder = { Text("Apna feedback likho...") },
                 minLines = 3,
                 maxLines = 6,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("feedback_input")
@@ -280,7 +282,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Feedback Bhejo", fontWeight = FontWeight.Bold)
@@ -309,7 +311,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     Icon(
                         imageVector = Icons.Filled.Email,
                         contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Email")
@@ -330,7 +332,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     )
                     if (adminLoading) {
                         CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(TjPremiumTokens.IconSm),
                             strokeWidth = 2.dp,
                             color = VioletNeon
                         )
@@ -361,7 +363,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 ) {
                     items(adminItems, key = { it.id }) { item ->
                         Surface(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.30f)),
                             modifier = Modifier.fillMaxWidth()

@@ -427,7 +427,7 @@ fun SpatialBackdrop(
 fun UniverseGlassCard(
     modifier: Modifier = Modifier,
     borderColors: List<Color> = listOf(SpecularWhiteHigh, RoseSoft.copy(alpha = 0.35f), SpecularWhiteLow),
-    cornerRadius: Dp = 24.dp,
+    cornerRadius: Dp = TjPremiumTokens.RadiusLg,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f || isSystemInDarkTheme() && MaterialTheme.colorScheme.surface.red < 0.2f
@@ -470,20 +470,20 @@ fun EmeraldHeaderBar(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showBack) {
                 TjGlassIconButton(
                     onClick = onBack,
-                    size = 44.dp,
+                    size = TjPremiumTokens.AvatarMd,
                     modifier = Modifier.minimumInteractiveComponentSize()
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Back",
                         tint = LocalContentColor.current,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconMd)
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
@@ -557,7 +557,7 @@ fun TjSegmentedTabs(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm),
         shape = RoundedCornerShape(50),
         color = if (isDark) Color(0xA62E1D24) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
         border = BorderStroke(
@@ -594,7 +594,7 @@ fun TjSegmentedTabs(
                     shadowElevation = if (selected) 3.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .height(38.dp)
+                        .height(TjPremiumTokens.ChipHeight)
                         .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier)
                 ) {
                     Box(
@@ -720,7 +720,7 @@ fun HeartReactionButton(
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         breakdown.take(3).forEach { (reaction, n) ->
-                            FlowerReactionIcon(reaction, Modifier.size(16.dp))
+                            FlowerReactionIcon(reaction, Modifier.size(TjPremiumTokens.IconSm))
                             Text(
                                 text = "$n",
                                 style = MaterialTheme.typography.labelSmall,
@@ -764,7 +764,7 @@ fun HeartReactionButton(
                     FlowerReactionIcon(
                         reaction = current ?: HeartReaction.RED,
                         muted = current == null,
-                        modifier = Modifier.size(24.dp).scale(scale)
+                        modifier = Modifier.size(TjPremiumTokens.IconLg).scale(scale)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -781,7 +781,7 @@ fun HeartReactionButton(
                     if (breakdown.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         breakdown.take(3).forEach { (reaction, n) ->
-                            FlowerReactionIcon(reaction, Modifier.size(17.dp))
+                            FlowerReactionIcon(reaction, Modifier.size(TjPremiumTokens.IconSm))
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = "$n",
@@ -847,7 +847,7 @@ fun UserAvatar(
     displayName: String,
     avatarUrl: String = "",
     avatarBase64: String = "",
-    size: Dp = 44.dp,
+    size: Dp = TjPremiumTokens.AvatarMd,
     isOnline: Boolean = false,
     showVerifiedBadge: Boolean = false,
     ringColors: List<Color> = listOf(CreamDeep, RoseSoft, RosePrimary),
@@ -945,7 +945,7 @@ fun OfflineBanner(isOffline: Boolean) {
                 imageVector = Icons.Filled.CloudOff,
                 contentDescription = strings.offlineQueued,
                 tint = YellowHeartGold,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(TjPremiumTokens.IconSm)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
@@ -1031,7 +1031,7 @@ fun HdQualityToggleChip(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                     .background(if (hdEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f))
                     .padding(horizontal = 5.dp, vertical = 2.dp),
                 contentAlignment = Alignment.Center
@@ -1040,7 +1040,7 @@ fun HdQualityToggleChip(
                     imageVector = Icons.Filled.Hd,
                     contentDescription = if (hdEnabled) "HD quality enabled" else "Standard quality",
                     tint = if (hdEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                 )
             }
             Column {
@@ -1200,7 +1200,7 @@ fun PostCard(
                 }
             )
         ),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 6.dp else 3.dp)
     ) {
         Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
@@ -1211,7 +1211,7 @@ fun PostCard(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         .clickable { onAuthorClick() }
                         .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -1220,7 +1220,7 @@ fun PostCard(
                         displayName = resolvedName,
                         avatarUrl = resolvedAvatarUrl,
                         avatarBase64 = resolvedAvatarBase64,
-                        size = 44.dp,
+                        size = TjPremiumTokens.AvatarMd,
                         isOnline = isOnline,
                         ringColors = if (isAuthorLive) {
                             listOf(LiveCrimson, LiveRose, GoldenAmber)
@@ -1371,11 +1371,11 @@ fun PostCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(235.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         .border(
                             1.dp,
                             MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                            RoundedCornerShape(18.dp)
+                            RoundedCornerShape(TjPremiumTokens.RadiusMd)
                         )
                         .clickable {
                             if (photoSource.kind == com.torjanan.tjchatt.core.ImageSourceKind.URL) {
@@ -1424,7 +1424,7 @@ fun PostCard(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = "Comment on post",
                             tint = RoseSoft,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -1452,7 +1452,7 @@ fun PostCard(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = "Share post",
                             tint = CosmicPink,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
@@ -1751,7 +1751,7 @@ fun SharePostDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
         ) {
@@ -1774,7 +1774,7 @@ fun SharePostDialog(
                         launchExternalShare(shareIntent, "Share via")
                         onDismiss()
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = "Share outside app")
@@ -1800,7 +1800,7 @@ fun SharePostDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     .clickable {
                                         onShareToChat(conv)
                                         onDismiss()
@@ -1815,7 +1815,7 @@ fun SharePostDialog(
                                         displayName = name,
                                         avatarUrl = partner?.avatarUrl.orEmpty(),
                                         avatarBase64 = partner?.avatarBase64.orEmpty(),
-                                        size = 34.dp
+                                        size = TjPremiumTokens.AvatarSm
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(10.dp))

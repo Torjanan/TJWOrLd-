@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -518,9 +520,9 @@ fun AuthScreen(
                         .widthIn(max = 356.dp)
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .clip(RoundedCornerShape(28.dp))
+                        .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                         .background(Color(0xF7FFFBF2))
-                        .border(1.dp, VividGold.copy(alpha = 0.55f), RoundedCornerShape(28.dp))
+                        .border(1.dp, VividGold.copy(alpha = 0.55f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
                         .padding(horizontal = 20.dp, vertical = 22.dp)
                 ) {
                     Text(
@@ -588,7 +590,7 @@ fun AuthScreen(
                                     imageVector = Icons.Filled.ErrorOutline,
                                     contentDescription = "Sign-in error",
                                     tint = VividCyan,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
@@ -629,7 +631,7 @@ fun AuthScreen(
                             imageVector = Icons.Filled.AutoAwesome,
                             contentDescription = null,
                             tint = VividAqua,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(
@@ -902,7 +904,7 @@ private fun SpatialGlassGoogleSignInPill(
                     CircularProgressIndicator(
                         color = VividGold,
                         strokeWidth = 2.4.dp,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconMd)
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
@@ -926,7 +928,7 @@ private fun SpatialGlassGoogleSignInPill(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            OfficialGoogleGLogo(modifier = Modifier.size(19.dp))
+                            OfficialGoogleGLogo(modifier = Modifier.size(TjPremiumTokens.IconMd))
                         }
                     }
                     Spacer(modifier = Modifier.width(14.dp))

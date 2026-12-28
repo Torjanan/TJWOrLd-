@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -291,7 +293,7 @@ fun AiAssistantScreen(
                                     imageVector = Icons.Filled.AutoAwesome,
                                     contentDescription = label,
                                     tint = YellowHeartGold,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
@@ -349,7 +351,7 @@ fun AiAssistantScreen(
                                         Icons.Filled.Description,
                                         contentDescription = null,
                                         tint = VioletNeon,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Text(
@@ -366,7 +368,7 @@ fun AiAssistantScreen(
                                         Icon(
                                             Icons.Filled.Close,
                                             contentDescription = "File hatao",
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                     }
                                 }
@@ -386,7 +388,7 @@ fun AiAssistantScreen(
                                         Icons.Filled.Image,
                                         contentDescription = null,
                                         tint = VioletNeon,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(5.dp))
                                     Text(
@@ -401,7 +403,7 @@ fun AiAssistantScreen(
                                         Icon(
                                             Icons.Filled.Close,
                                             contentDescription = "Image mode band karo",
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                     }
                                 }
@@ -467,7 +469,7 @@ fun AiAssistantScreen(
                             )
                         },
                         maxLines = 4,
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -648,7 +650,7 @@ private fun AiChatBubble(
                             Icons.Filled.Description,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
@@ -670,7 +672,7 @@ private fun AiChatBubble(
                         CircularProgressIndicator(
                             color = VioletNeon,
                             strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(
@@ -688,7 +690,7 @@ private fun AiChatBubble(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(260.dp)
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                     }
@@ -697,7 +699,7 @@ private fun AiChatBubble(
                             CircularProgressIndicator(
                                 color = VioletNeon,
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
@@ -736,7 +738,7 @@ private fun AiChatBubble(
                                         imageVector = Icons.Filled.ContentCopy,
                                         contentDescription = "Copy",
                                         tint = VioletNeon,
-                                        modifier = Modifier.size(13.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
@@ -769,7 +771,7 @@ private fun AiChatBubble(
                                             imageVector = Icons.Filled.Share,
                                             contentDescription = "Share image",
                                             tint = VioletNeon,
-                                            modifier = Modifier.size(13.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
@@ -806,7 +808,7 @@ internal fun AiErrorBanner(
     Surface(
         color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.28f)),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 4.dp)
@@ -883,7 +885,7 @@ internal fun AiErrorBanner(
                                 Toast.makeText(context, "Debug token copied", Toast.LENGTH_SHORT).show()
                             }
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Copy Debug Token", style = MaterialTheme.typography.labelSmall)
                         }
@@ -893,7 +895,7 @@ internal fun AiErrorBanner(
                             onClick = onVerifyAppCheck,
                             modifier = Modifier.testTag("ai_verify_appcheck_button")
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Verify Token", style = MaterialTheme.typography.labelSmall)
                         }
@@ -903,7 +905,7 @@ internal fun AiErrorBanner(
                             onClick = onRetry,
                             modifier = Modifier.testTag("ai_retry_button")
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Retry", style = MaterialTheme.typography.labelSmall)
                         }

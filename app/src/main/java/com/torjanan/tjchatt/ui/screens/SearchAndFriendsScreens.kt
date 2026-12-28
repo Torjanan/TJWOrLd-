@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -402,7 +404,7 @@ fun SearchScreen(
                                                     onClick = onRefreshDirectory,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
-                                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text("Refresh")
                                                 }
@@ -410,7 +412,7 @@ fun SearchScreen(
                                                     onClick = shareInvite,
                                                     modifier = Modifier.weight(1f)
                                                 ) {
-                                                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                                    Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text("Invite Friend")
                                                 }
@@ -532,7 +534,7 @@ fun SearchScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = 5.dp),
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                         border = BorderStroke(
                                             1.dp,
                                             MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
@@ -583,7 +585,7 @@ fun SearchScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(vertical = 5.dp),
-                                        shape = RoundedCornerShape(20.dp),
+                                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                         border = BorderStroke(
                                             1.dp,
                                             MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
@@ -994,7 +996,7 @@ fun FriendsScreen(
                                             onClick = onOpenSearch,
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text("Find Anyone")
                                         }
@@ -1002,7 +1004,7 @@ fun FriendsScreen(
                                             onClick = shareInvite,
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text("Invite")
                                         }
@@ -1063,7 +1065,7 @@ fun FriendsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { onAuthorClick(requester.userId) },
-                                            shape = RoundedCornerShape(20.dp),
+                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                             border = BorderStroke(
                                                 1.dp,
                                                 MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
@@ -1078,7 +1080,7 @@ fun FriendsScreen(
                                                     displayName = requester.displayName,
                                                     avatarUrl = requester.avatarUrl,
                                                     avatarBase64 = requester.avatarBase64,
-                                                    size = 46.dp,
+                                                    size = TjPremiumTokens.AvatarMd,
                                                     isOnline = requester.isReallyOnline()
                                                 )
                                                 Spacer(modifier = Modifier.width(12.dp))
@@ -1094,7 +1096,7 @@ fun FriendsScreen(
                                                     onClick = { onAcceptRequest(req) },
                                                     contentPadding = PaddingValues(horizontal = 12.dp)
                                                 ) {
-                                                    Icon(Icons.Filled.Check, contentDescription = "Accept", modifier = Modifier.size(16.dp))
+                                                    Icon(Icons.Filled.Check, contentDescription = "Accept", modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                     Spacer(modifier = Modifier.width(4.dp))
                                                     Text("Accept")
                                                 }
@@ -1127,7 +1129,7 @@ fun FriendsScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clickable { onAuthorClick(recipient.userId) },
-                                            shape = RoundedCornerShape(20.dp),
+                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                             border = BorderStroke(
                                                 1.dp,
                                                 MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
@@ -1142,7 +1144,7 @@ fun FriendsScreen(
                                                     displayName = recipient.displayName,
                                                     avatarUrl = recipient.avatarUrl,
                                                     avatarBase64 = recipient.avatarBase64,
-                                                    size = 44.dp
+                                                    size = TjPremiumTokens.AvatarMd
                                                 )
                                                 Spacer(modifier = Modifier.width(12.dp))
                                                 Column(modifier = Modifier.weight(1f)) {
@@ -1180,7 +1182,7 @@ fun FriendsScreen(
                                             onClick = onRefreshDirectory,
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text("Refresh")
                                         }
@@ -1188,7 +1190,7 @@ fun FriendsScreen(
                                             onClick = shareInvite,
                                             modifier = Modifier.weight(1f)
                                         ) {
-                                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(6.dp))
                                             Text("Invite Friend")
                                         }
@@ -1242,7 +1244,7 @@ private fun PersonActionRow(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clickable { onOpenProfile() },
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -1254,7 +1256,7 @@ private fun PersonActionRow(
                 displayName = profile.displayName,
                 avatarUrl = profile.avatarUrl,
                 avatarBase64 = profile.avatarBase64,
-                size = 48.dp,
+                size = TjPremiumTokens.AvatarMd,
                 isOnline = profile.isReallyOnline()
             )
             Spacer(modifier = Modifier.width(12.dp))
@@ -1317,7 +1319,7 @@ private fun FriendCard(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onOpenProfile() },
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -1329,7 +1331,7 @@ private fun FriendCard(
                 displayName = profile.displayName,
                 avatarUrl = profile.avatarUrl,
                 avatarBase64 = profile.avatarBase64,
-                size = 50.dp,
+                size = TjPremiumTokens.AvatarMd,
                 isOnline = profile.isReallyOnline()
             )
             Spacer(modifier = Modifier.width(12.dp))

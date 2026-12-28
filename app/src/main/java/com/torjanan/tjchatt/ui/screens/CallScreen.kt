@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -586,7 +588,7 @@ fun ActiveCallScreen(
                                 imageVector = Icons.Filled.ScreenShare,
                                 contentDescription = null,
                                 tint = EmeraldNeon,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
@@ -600,7 +602,7 @@ fun ActiveCallScreen(
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = EmeraldNeon,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     .clickable { rtcManager.stopScreenShare() }
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                                     .testTag("stop_screen_share_pill")
@@ -621,7 +623,7 @@ fun ActiveCallScreen(
                                 imageVector = Icons.Filled.ScreenShare,
                                 contentDescription = null,
                                 tint = EmeraldNeon,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
@@ -637,7 +639,7 @@ fun ActiveCallScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.24f),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
                     ) {
                         Text(
                             text = shareErr,
@@ -684,7 +686,7 @@ fun ActiveCallScreen(
                             .height(36.dp)
                             .testTag("grant_camera_permission_button")
                     ) {
-                        Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Enable Camera", style = MaterialTheme.typography.labelMedium)
                     }
@@ -699,7 +701,7 @@ fun ActiveCallScreen(
                             .height(34.dp)
                             .testTag("retry_camera_button")
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Retry Camera", style = MaterialTheme.typography.labelMedium)
                     }
@@ -709,7 +711,7 @@ fun ActiveCallScreen(
                     Spacer(modifier = Modifier.height(14.dp))
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.24f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -721,7 +723,7 @@ fun ActiveCallScreen(
                                     imageVector = Icons.Filled.Warning,
                                     contentDescription = "Connection error",
                                     tint = Color(0xFFFFB4AB),
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
@@ -755,7 +757,7 @@ fun ActiveCallScreen(
                                         .height(34.dp)
                                         .testTag("retry_call_connection_button")
                                 ) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text("Retry Connection", style = MaterialTheme.typography.labelMedium)
                                 }
@@ -866,7 +868,7 @@ fun ActiveCallScreen(
                                             imageVector = audioRouteIcon(route),
                                             contentDescription = chipLabel,
                                             tint = if (selected) EmeraldDeep else Color.White,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
@@ -993,9 +995,9 @@ fun ActiveCallScreen(
                     .statusBarsPadding()
                     .padding(16.dp)
                     .size(width = 114.dp, height = 166.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .background(Color.Black.copy(alpha = 0.72f))
-                    .border(2.dp, EmeraldNeon, RoundedCornerShape(16.dp))
+                    .border(2.dp, EmeraldNeon, RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .testTag("local_camera_pip"),
                 contentAlignment = Alignment.Center
             ) {
@@ -1014,7 +1016,7 @@ fun ActiveCallScreen(
                     CircularProgressIndicator(
                         color = EmeraldNeon,
                         strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconLg)
                     )
                 }
             }
@@ -1139,7 +1141,7 @@ fun CallsHubScreen(
                 ) { _, alert ->
                     val partner = profileById[alert.targetId]
                     Card(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         border = BorderStroke(1.dp, AquaTeal.copy(alpha = 0.35f)),
                         colors = CardDefaults.cardColors(
                             containerColor = AquaTeal.copy(alpha = 0.08f)
@@ -1162,7 +1164,7 @@ fun CallsHubScreen(
                                     imageVector = Icons.Filled.PhoneInTalk,
                                     contentDescription = alert.title,
                                     tint = AquaMint,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
@@ -1232,7 +1234,7 @@ fun CallsHubScreen(
                 ) { _, user ->
                     val isFriend = user.userId in acceptedFriendIds
                     Card(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         border = BorderStroke(
                             1.dp,
                             if (user.isReallyOnline()) AquaTeal.copy(alpha = 0.45f)
@@ -1251,7 +1253,7 @@ fun CallsHubScreen(
                                 displayName = user.displayName,
                                 avatarUrl = user.avatarUrl,
                                 avatarBase64 = user.avatarBase64,
-                                size = 48.dp,
+                                size = TjPremiumTokens.AvatarMd,
                                 isOnline = user.isReallyOnline(),
                                 showVerifiedBadge = user.verifiedBadge
                             )

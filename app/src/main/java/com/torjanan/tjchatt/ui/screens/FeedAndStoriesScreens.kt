@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.view.LayoutInflater
@@ -463,7 +465,7 @@ fun HomeFeedScreen(
                                 imageVector = Icons.Filled.AutoAwesome,
                                 contentDescription = strings.tabAi,
                                 tint = RoseSoft,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -580,7 +582,7 @@ fun HomeFeedScreen(
                                     else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                                 )
                             ),
-                            shape = RoundedCornerShape(24.dp)
+                            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -592,7 +594,7 @@ fun HomeFeedScreen(
                                     displayName = activeDisplayName,
                                     avatarUrl = myProfile?.avatarUrl.orEmpty(),
                                     avatarBase64 = myProfile?.avatarBase64.orEmpty(),
-                                    size = 42.dp,
+                                    size = TjPremiumTokens.AvatarMd,
                                     isOnline = true,
                                     modifier = Modifier.clickable { onOpenProfile() }
                                 )
@@ -626,7 +628,7 @@ fun HomeFeedScreen(
                                             imageVector = Icons.Filled.Image,
                                             contentDescription = "Add photo post",
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconMd)
                                         )
                                     }
                                 }
@@ -649,7 +651,7 @@ fun HomeFeedScreen(
                                             imageVector = Icons.Filled.Videocam,
                                             contentDescription = "Upload video",
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconMd)
                                         )
                                     }
                                 }
@@ -667,7 +669,7 @@ fun HomeFeedScreen(
                             item {
                                 Surface(
                                     onClick = onGoLive,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = LiveCrimson.copy(alpha = 0.18f),
                                     border = BorderStroke(1.dp, LiveCrimson.copy(alpha = 0.65f)),
                                     modifier = Modifier.testTag("home_quick_go_live")
@@ -680,7 +682,7 @@ fun HomeFeedScreen(
                                             imageVector = Icons.Filled.Sensors,
                                             contentDescription = "Go LIVE",
                                             tint = LiveCrimson,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
@@ -700,7 +702,7 @@ fun HomeFeedScreen(
                             item {
                                 Surface(
                                     onClick = onOpenExplore,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = SkyCyan.copy(alpha = 0.14f),
                                     border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.45f)),
                                     modifier = Modifier.testTag("home_quick_explore")
@@ -713,7 +715,7 @@ fun HomeFeedScreen(
                                             imageVector = Icons.Filled.Explore,
                                             contentDescription = strings.tabExplore,
                                             tint = SkyCyan,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
@@ -728,7 +730,7 @@ fun HomeFeedScreen(
                             item {
                                 Surface(
                                     onClick = onOpenAi,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = EmeraldPrimary.copy(alpha = 0.16f),
                                     border = BorderStroke(1.dp, EmeraldNeon.copy(alpha = 0.55f)),
                                     modifier = Modifier.testTag("home_quick_ai")
@@ -741,7 +743,7 @@ fun HomeFeedScreen(
                                             imageVector = Icons.Filled.GraphicEq,
                                             contentDescription = "TJ AI",
                                             tint = EmeraldNeon,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
@@ -757,7 +759,7 @@ fun HomeFeedScreen(
                             item {
                                 Surface(
                                     onClick = onOpenFriends,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = FriendsIndigo.copy(alpha = 0.14f),
                                     border = BorderStroke(1.dp, FriendsIndigo.copy(alpha = 0.35f)),
                                     modifier = Modifier.testTag("home_quick_friends")
@@ -770,7 +772,7 @@ fun HomeFeedScreen(
                                             imageVector = Icons.Filled.Group,
                                             contentDescription = strings.tabFriends,
                                             tint = FriendsIndigo,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
@@ -785,7 +787,7 @@ fun HomeFeedScreen(
                             item {
                                 Surface(
                                     onClick = onOpenCalls,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = AquaTeal.copy(alpha = 0.14f),
                                     border = BorderStroke(1.dp, AquaTeal.copy(alpha = 0.35f)),
                                     modifier = Modifier.testTag("home_quick_calls")
@@ -798,7 +800,7 @@ fun HomeFeedScreen(
                                             imageVector = Icons.Filled.Call,
                                             contentDescription = strings.tabCalls,
                                             tint = AquaTeal,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
@@ -813,7 +815,7 @@ fun HomeFeedScreen(
                             item {
                                 Surface(
                                     onClick = onOpenAi,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = RoyalPurple.copy(alpha = 0.14f),
                                     border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f)),
                                     modifier = Modifier.testTag("home_quick_ai")
@@ -826,7 +828,7 @@ fun HomeFeedScreen(
                                             imageVector = Icons.Filled.AutoAwesome,
                                             contentDescription = strings.tabAi,
                                             tint = VioletNeon,
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
@@ -841,7 +843,7 @@ fun HomeFeedScreen(
                             item {
                                 Surface(
                                     onClick = onOpenProfile,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = GoldenAmber.copy(alpha = 0.14f),
                                     border = BorderStroke(1.dp, GoldenAmber.copy(alpha = 0.35f)),
                                     modifier = Modifier.testTag("home_quick_profile")
@@ -879,7 +881,7 @@ fun HomeFeedScreen(
                                     containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
                                 ),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                                shape = RoundedCornerShape(20.dp)
+                                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd)
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -909,7 +911,7 @@ fun HomeFeedScreen(
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier.testTag("upload_video_cta_button")
                                     ) {
-                                        Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Upload")
                                     }
@@ -1413,7 +1415,7 @@ fun PostCommentsBottomSheet(
                                                 displayName = cmt.authorName,
                                                 avatarUrl = cmtAuthor?.avatarUrl.orEmpty(),
                                                 avatarBase64 = cmtAuthor?.avatarBase64.orEmpty(),
-                                                size = 32.dp
+                                                size = TjPremiumTokens.AvatarSm
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(10.dp))
@@ -1449,7 +1451,7 @@ fun PostCommentsBottomSheet(
                                                     imageVector = Icons.Filled.Delete,
                                                     contentDescription = "Delete my comment",
                                                     tint = CallDeclineRed,
-                                                    modifier = Modifier.size(17.dp)
+                                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                                                 )
                                             }
                                         }
@@ -1472,7 +1474,7 @@ fun PostCommentsBottomSheet(
                     onValueChange = { commentText = it },
                     placeholder = { Text("Write a comment...") },
                     singleLine = true,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("comment_input")
@@ -1570,7 +1572,7 @@ private fun StoriesStrip(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .width(72.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .clickable { onAddStoryClick() }
                     .padding(vertical = 2.dp)
                     .testTag("add_story_button")
@@ -1590,13 +1592,13 @@ private fun StoriesStrip(
                             displayName = myProfile?.displayName?.takeIf { it.isNotBlank() } ?: "TJ User",
                             avatarUrl = myProfile?.avatarUrl.orEmpty(),
                             avatarBase64 = myProfile?.avatarBase64.orEmpty(),
-                            size = 60.dp
+                            size = TjPremiumTokens.AvatarLg
                         )
                     }
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .size(23.dp)
+                            .size(TjPremiumTokens.IconLg)
                             .clip(CircleShape)
                             .background(EmeraldPrimary)
                             .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
@@ -1606,7 +1608,7 @@ private fun StoriesStrip(
                             imageVector = Icons.Filled.Add,
                             contentDescription = strings.addStory,
                             tint = Color.White,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                     }
                 }
@@ -1628,7 +1630,7 @@ private fun StoriesStrip(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .width(72.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .clickable { onWatchLive(stream.id) }
                     .padding(vertical = 2.dp)
                     .testTag("story_live_${stream.hostId}")
@@ -1647,7 +1649,7 @@ private fun StoriesStrip(
                             displayName = hostProfile?.displayName ?: stream.hostName,
                             avatarUrl = hostProfile?.avatarUrl?.ifBlank { stream.hostAvatarUrl } ?: stream.hostAvatarUrl,
                             avatarBase64 = hostProfile?.avatarBase64.orEmpty(),
-                            size = 59.dp
+                            size = TjPremiumTokens.AvatarLg
                         )
                     }
                     Surface(
@@ -1683,7 +1685,7 @@ private fun StoriesStrip(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .width(72.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .clickable { onStoryClick(story) }
                     .padding(vertical = 2.dp)
             ) {
@@ -1701,14 +1703,14 @@ private fun StoriesStrip(
                             displayName = author?.displayName ?: story.authorName,
                             avatarUrl = author?.avatarUrl?.ifBlank { story.authorAvatarUrl } ?: story.authorAvatarUrl,
                             avatarBase64 = author?.avatarBase64.orEmpty(),
-                            size = 59.dp
+                            size = TjPremiumTokens.AvatarLg
                         )
                     }
                     if (story.videoUrl.isNotBlank()) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
-                                .size(22.dp)
+                                .size(TjPremiumTokens.IconMd)
                                 .clip(CircleShape)
                                 .background(EmeraldPrimary)
                                 .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
@@ -1760,7 +1762,7 @@ private fun CreatePostDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.imePadding()
         ) {
@@ -1794,7 +1796,7 @@ private fun CreatePostDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(160.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
                         IconButton(
                             onClick = { selectedUri = null },
@@ -1968,7 +1970,7 @@ private fun CreateStoryDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Card(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
@@ -2035,7 +2037,7 @@ private fun CreateStoryDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(150.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
                         IconButton(
                             onClick = { selectedPhotoUri = null },
@@ -2057,7 +2059,7 @@ private fun CreateStoryDialog(
                 if (selectedVideoUri != null) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         color = MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -2082,7 +2084,7 @@ private fun CreateStoryDialog(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(150.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     )
                                 } else {
                                     Icon(
@@ -2095,7 +2097,7 @@ private fun CreateStoryDialog(
                                 if (isInspecting) {
                                     CircularProgressIndicator(
                                         color = EmeraldPrimary,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconMd)
                                     )
                                     Text("Inspecting video...", style = MaterialTheme.typography.bodySmall)
                                 } else inspectedVideoMeta?.let { meta ->
@@ -2134,7 +2136,7 @@ private fun CreateStoryDialog(
                     Spacer(modifier = Modifier.height(10.dp))
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -2191,7 +2193,7 @@ private fun CreateStoryDialog(
                             .weight(1f)
                             .testTag("story_pick_photo_button")
                     ) {
-                        Icon(Icons.Filled.Image, contentDescription = "Pick story photo", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Image, contentDescription = "Pick story photo", modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Photo")
                     }
@@ -2206,7 +2208,7 @@ private fun CreateStoryDialog(
                             .weight(1f)
                             .testTag("story_pick_video_button")
                     ) {
-                        Icon(Icons.Filled.Videocam, contentDescription = "Pick story video", modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Videocam, contentDescription = "Pick story video", modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Video")
                     }
@@ -2594,7 +2596,7 @@ private fun StoryViewerDialog(
                     UserAvatar(
                         displayName = story.authorName,
                         avatarUrl = story.authorAvatarUrl,
-                        size = 40.dp
+                        size = TjPremiumTokens.AvatarMd
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
@@ -2701,7 +2703,7 @@ private fun StoryViewerDialog(
                 if (story.caption.isNotBlank()) {
                     Surface(
                         color = Color.Black.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd)
                     ) {
                         Text(
                             text = story.caption,
@@ -2717,7 +2719,7 @@ private fun StoryViewerDialog(
                         imageVector = Icons.Filled.Visibility,
                         contentDescription = "Viewers",
                         tint = EmeraldNeon,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(

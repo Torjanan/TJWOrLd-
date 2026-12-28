@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -328,7 +330,7 @@ fun ExploreUniverseScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 10.dp),
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     border = BorderStroke(
                         width = 1.2.dp,
                         brush = Brush.linearGradient(
@@ -405,7 +407,7 @@ fun ExploreUniverseScreen(
                                         imageVector = Icons.Filled.Explore,
                                         contentDescription = null,
                                         tint = SkyCyan,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
@@ -426,7 +428,7 @@ fun ExploreUniverseScreen(
                                 Icon(
                                         imageVector = Icons.Filled.Bolt,
                                         contentDescription = "Toggle 2D Eco mode",
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                 Text(
                                         text = if (isLiteMode) "Eco 2D" else "3D ON",
@@ -440,7 +442,7 @@ fun ExploreUniverseScreen(
                         Surface(
                             color = Color.Black.copy(alpha = 0.52f),
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
@@ -479,7 +481,7 @@ fun ExploreUniverseScreen(
                                             imageVector = Icons.Filled.AutoAwesome,
                                             contentDescription = "Launch AI",
                                             tint = YellowHeartGold,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
@@ -508,7 +510,7 @@ fun ExploreUniverseScreen(
                 )
                 Surface(
                     onClick = onOpenAi,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
                     border = BorderStroke(
                         1.1.dp,
@@ -526,7 +528,7 @@ fun ExploreUniverseScreen(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(RoundedCornerShape(13.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                 .background(Brush.linearGradient(listOf(RoyalPurple, VioletNeon))),
                             contentAlignment = Alignment.Center
                         ) {
@@ -559,7 +561,7 @@ fun ExploreUniverseScreen(
                         items(onlineFriends, key = { "live_${it.userId}" }) { friend ->
                             Surface(
                                 onClick = { onOpenProfile(friend.userId) },
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                 color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, EmeraldNeon.copy(alpha = 0.55f)),
                                 modifier = Modifier.width(210.dp)
@@ -572,7 +574,7 @@ fun ExploreUniverseScreen(
                                         displayName = friend.displayName,
                                         avatarUrl = friend.avatarUrl,
                                         avatarBase64 = friend.avatarBase64,
-                                        size = 42.dp,
+                                        size = TjPremiumTokens.AvatarMd,
                                         isOnline = true
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -600,7 +602,7 @@ fun ExploreUniverseScreen(
                                             imageVector = Icons.Filled.Call,
                                             contentDescription = "Voice call ${friend.displayName}",
                                             tint = EmeraldBright,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                     }
                                     IconButton(
@@ -613,7 +615,7 @@ fun ExploreUniverseScreen(
                                             imageVector = Icons.Filled.Videocam,
                                             contentDescription = "Video call ${friend.displayName}",
                                             tint = SkyCyan,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                     }
                                 }
@@ -677,7 +679,7 @@ fun ExploreUniverseScreen(
                         items(discoverPeople, key = { it.userId }) { profile ->
                             Surface(
                                 onClick = { onOpenProfile(profile.userId) },
-                                shape = RoundedCornerShape(22.dp),
+                                shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                                 color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     0.9.dp,
@@ -701,7 +703,7 @@ fun ExploreUniverseScreen(
                                         displayName = profile.displayName,
                                         avatarUrl = profile.avatarUrl,
                                         avatarBase64 = profile.avatarBase64,
-                                        size = 54.dp,
+                                        size = TjPremiumTokens.AvatarLg,
                                         isOnline = profile.isReallyOnline()
                                     )
                                     Spacer(modifier = Modifier.height(8.dp))
@@ -744,7 +746,7 @@ fun ExploreUniverseScreen(
                         communityGroups.forEach { group ->
                             Surface(
                                 onClick = { onOpenConversation(group) },
-                                shape = RoundedCornerShape(20.dp),
+                                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                 color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(
                                     0.9.dp,
@@ -805,7 +807,7 @@ fun ExploreUniverseScreen(
                             items(trendingReels, key = { it.id }) { reel ->
                                 Surface(
                                     onClick = { onOpenReel(reel.id) },
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.45f)),
                                     modifier = Modifier
@@ -828,7 +830,7 @@ fun ExploreUniverseScreen(
                                             tint = YellowHeartGold,
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
-                                                .size(24.dp)
+                                                .size(TjPremiumTokens.IconLg)
                                         )
                                         Column(modifier = Modifier.align(Alignment.BottomStart)) {
                                             Text(
@@ -859,7 +861,7 @@ fun ExploreUniverseScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp)
                                 .clickable { onOpenPost(post.id) },
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
                             border = BorderStroke(
                                 0.9.dp,
@@ -876,7 +878,7 @@ fun ExploreUniverseScreen(
                                 UserAvatar(
                                     displayName = post.authorName,
                                     avatarUrl = post.authorAvatarUrl,
-                                    size = 40.dp
+                                    size = TjPremiumTokens.AvatarMd
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -991,7 +993,7 @@ private fun UniversePortalCard(
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     Surface(
         onClick = portal.onClick,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 0.95.dp,
@@ -1014,7 +1016,7 @@ private fun UniversePortalCard(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .background(Brush.linearGradient(portal.colors)),
                 contentAlignment = Alignment.Center
             ) {
@@ -1022,7 +1024,7 @@ private fun UniversePortalCard(
                     imageVector = portal.icon,
                     contentDescription = portal.title,
                     tint = Color.White,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(TjPremiumTokens.IconMd)
                 )
             }
             Spacer(modifier = Modifier.width(10.dp))

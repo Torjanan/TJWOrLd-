@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -180,7 +182,7 @@ internal fun AiLiveWorkspace(
             Surface(
                 color = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 4.dp)
@@ -199,7 +201,7 @@ internal fun AiLiveWorkspace(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(
                 containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
             ),
@@ -378,7 +380,7 @@ internal fun AiLiveWorkspace(
                                     imageVector = Icons.Filled.RecordVoiceOver,
                                     contentDescription = null,
                                     tint = if (isChosen) Color.White else SkyCyan,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(5.dp))
                                 Text(
@@ -421,7 +423,7 @@ internal fun AiLiveWorkspace(
                         imageVector = if (liveActive || liveConnecting) Icons.Filled.CallEnd else Icons.Filled.Mic,
                         contentDescription = null,
                         tint = LocalContentColor.current,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -447,7 +449,7 @@ internal fun AiLiveWorkspace(
             if (transcripts.isEmpty() && liveState !is LiveAiUiState.Active) {
                 item {
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         color = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
                         modifier = Modifier.fillMaxWidth()
@@ -516,7 +518,7 @@ private fun LiveTranscriptBubble(
         horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start
     ) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
             color = when {
                 fromUser -> RoyalPurple.copy(alpha = if (isLiveDraft) 0.72f else 0.92f)
                 isDark -> UniverseGlassDark

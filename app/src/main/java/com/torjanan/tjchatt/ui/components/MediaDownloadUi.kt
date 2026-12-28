@@ -290,7 +290,7 @@ fun TjDownloadPill(
             imageVector = Icons.Filled.Download,
             contentDescription = label,
             tint = RoseDeep,
-            modifier = Modifier.size(17.dp)
+            modifier = Modifier.size(TjPremiumTokens.IconSm)
         )
         Spacer(modifier = Modifier.width(5.dp))
         Text(

@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -629,7 +631,7 @@ fun ReelsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             color = Color.White.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
                         ) {
                             Text(
                                 text = "${currentPage + 1} / ${reels.size}",
@@ -650,7 +652,7 @@ fun ReelsScreen(
                         Surface(
                             onClick = { zoomToFill = !zoomToFill },
                             color = Color.Black.copy(alpha = 0.62f),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             modifier = Modifier.testTag("reels_fit_toggle_button")
                         ) {
                             Row(
@@ -661,7 +663,7 @@ fun ReelsScreen(
                                     imageVector = Icons.Filled.AspectRatio,
                                     contentDescription = if (zoomToFill) "Fit video to screen" else "Fill video screen",
                                     tint = if (zoomToFill) YellowHeartGold else EmeraldNeon,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(
@@ -679,13 +681,13 @@ fun ReelsScreen(
                             onResetReelUploadState()
                             showUploadDialog = true
                         },
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                         contentPadding = PaddingValues(0.dp),
                         modifier = Modifier.testTag("reels_create_button")
                     ) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(22.dp))
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                                 .background(Brush.horizontalGradient(listOf(RoyalPurple, CosmicPink)))
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -693,7 +695,7 @@ fun ReelsScreen(
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Create", fontWeight = FontWeight.SemiBold)
@@ -979,7 +981,7 @@ private fun ReelPagerPage(
         if (hasError) {
             Surface(
                 color = Color.Black.copy(alpha = 0.72f),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(24.dp)
@@ -1005,7 +1007,7 @@ private fun ReelPagerPage(
                         onClick = onRetryPlayback,
                         modifier = Modifier.testTag("reel_retry_button_${reel.id}")
                     ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Retry")
                     }
@@ -1081,7 +1083,7 @@ private fun ReelPagerPage(
                         displayName = resolvedName,
                         avatarUrl = resolvedAvatarUrl,
                         avatarBase64 = resolvedAvatarBase64,
-                        size = 46.dp,
+                        size = TjPremiumTokens.AvatarMd,
                         isOnline = isOnline
                     )
                 }
@@ -1151,7 +1153,7 @@ private fun ReelPagerPage(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = "More Reel options",
                         tint = LocalContentColor.current,
-                        modifier = Modifier.size(26.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconLg)
                     )
                 }
                 DropdownMenu(
@@ -1273,7 +1275,7 @@ private fun ReelPagerPage(
                     imageVector = Icons.Filled.MusicNote,
                     contentDescription = "Reel music disc",
                     tint = Color.White,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                 )
             }
         }
@@ -1322,7 +1324,7 @@ private fun ReelPagerPage(
                         imageVector = Icons.Filled.Verified,
                         contentDescription = "Verified creator",
                         tint = YellowHeartGold,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1352,7 +1354,7 @@ private fun ReelPagerPage(
             // Music badge pill
             Surface(
                 color = Color.Black.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 modifier = Modifier.testTag("reel_music_badge_${reel.id}")
             ) {
                 Row(
@@ -1363,7 +1365,7 @@ private fun ReelPagerPage(
                         imageVector = Icons.Filled.MusicNote,
                         contentDescription = null,
                         tint = EmeraldNeon,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
@@ -1485,7 +1487,7 @@ private fun ReelsEmptyOrErrorState(
                     onClick = onAction,
                     modifier = Modifier.testTag("empty_create_reel_button")
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(actionLabel)
                 }
@@ -1608,12 +1610,12 @@ private fun ReelCommentsBottomSheet(
                                             UserAvatar(
                                                 displayName = cmt.authorName,
                                                 avatarUrl = "",
-                                                size = 34.dp
+                                                size = TjPremiumTokens.AvatarSm
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Surface(
-                                            shape = RoundedCornerShape(14.dp),
+                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                             color = MaterialTheme.colorScheme.surfaceVariant,
                                             modifier = Modifier.weight(1f)
                                         ) {
@@ -1653,7 +1655,7 @@ private fun ReelCommentsBottomSheet(
                                                     imageVector = Icons.Filled.Delete,
                                                     contentDescription = "Delete comment",
                                                     tint = CallDeclineRed,
-                                                    modifier = Modifier.size(18.dp)
+                                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
                                                 )
                                             }
                                         }
@@ -1677,7 +1679,7 @@ private fun ReelCommentsBottomSheet(
                     onValueChange = { if (it.length <= 500) commentText = it },
                     placeholder = { Text("Add a comment...") },
                     singleLine = true,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("reel_comment_input")
@@ -1748,7 +1750,7 @@ private fun ShareReelDialog(
                         .fillMaxWidth()
                         .testTag("share_reel_external_button")
                 ) {
-                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("Share Outside TJ CHATT")
                 }
@@ -1772,7 +1774,7 @@ private fun ShareReelDialog(
                                 if (conv.groupChat) "Group Chat" else "Direct Chat"
                             }
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1787,7 +1789,7 @@ private fun ShareReelDialog(
                                         imageVector = Icons.Filled.Group,
                                         contentDescription = null,
                                         tint = EmeraldPrimary,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconMd)
                                     )
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Text(
@@ -1801,7 +1803,7 @@ private fun ShareReelDialog(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
                                         contentDescription = "Send Reel",
                                         tint = EmeraldPrimary,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                 }
                             }
@@ -1901,7 +1903,7 @@ private fun UploadReelDialog(
                 .widthIn(max = 560.dp)
                 .imePadding()
                 .padding(16.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
         ) {
@@ -1932,7 +1934,7 @@ private fun UploadReelDialog(
 
                 // Video Preview Card (also opens video/* picker from Gallery & File Manager)
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1959,7 +1961,7 @@ private fun UploadReelDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(170.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             )
                         } else {
                             Icon(
@@ -1970,7 +1972,7 @@ private fun UploadReelDialog(
                             )
                         }
                         if (isInspecting) {
-                            CircularProgressIndicator(color = EmeraldPrimary, modifier = Modifier.size(22.dp))
+                            CircularProgressIndicator(color = EmeraldPrimary, modifier = Modifier.size(TjPremiumTokens.IconMd))
                             Text("Inspecting selected video...", style = MaterialTheme.typography.bodySmall)
                         } else if (inspectedMetadata != null) {
                             val meta = inspectedMetadata
@@ -1996,7 +1998,7 @@ private fun UploadReelDialog(
                         .fillMaxWidth()
                         .testTag("reel_pick_video_button")
                 ) {
-                    Icon(Icons.Filled.VideoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.VideoLibrary, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(if (selectedVideoUri == null) "Select Video (Gallery / Files)" else "Change Selected Video")
                 }
@@ -2015,7 +2017,7 @@ private fun UploadReelDialog(
                             .weight(1f)
                             .testTag("reel_pick_cover_button")
                     ) {
-                        Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (customThumbUri != null) "Change Cover Photo" else "Optional Custom Cover Photo")
                     }
@@ -2083,7 +2085,7 @@ private fun UploadReelDialog(
                 inspectError?.let { err ->
                     Surface(
                         color = CallDeclineRed.copy(alpha = 0.12f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(

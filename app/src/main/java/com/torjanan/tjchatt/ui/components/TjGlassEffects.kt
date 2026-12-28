@@ -177,7 +177,7 @@ fun rememberShimmerBrush(): Brush {
 fun ShimmerBox(
     brush: Brush,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp)
+    shape: Shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
 ) {
     Box(
         modifier = modifier
@@ -205,7 +205,7 @@ fun ShimmerFeedSkeletonList(
         repeat(itemCount) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                 colors = CardDefaults.cardColors(containerColor = tjGlassContainerColor(isDark)),
                 border = tjGlassBorder(isDark)
             ) {
@@ -223,7 +223,7 @@ fun ShimmerFeedSkeletonList(
                     Spacer(modifier = Modifier.height(6.dp))
                     ShimmerBox(brush, Modifier.fillMaxWidth(0.68f).height(12.dp))
                     Spacer(modifier = Modifier.height(14.dp))
-                    ShimmerBox(brush, Modifier.fillMaxWidth().height(168.dp), RoundedCornerShape(16.dp))
+                    ShimmerBox(brush, Modifier.fillMaxWidth().height(168.dp), RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     Spacer(modifier = Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ShimmerBox(brush, Modifier.width(74.dp).height(30.dp), RoundedCornerShape(50))
@@ -258,7 +258,7 @@ fun ShimmerCompactList(
         items(itemCount) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 colors = CardDefaults.cardColors(containerColor = tjGlassContainerColor(isDark)),
                 border = tjGlassBorder(isDark, accentColor = accentColor)
             ) {

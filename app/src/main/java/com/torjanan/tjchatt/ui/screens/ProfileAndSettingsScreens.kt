@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -314,7 +316,7 @@ fun ProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(12.dp),
-                        shape = RoundedCornerShape(28.dp),
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                         border = BorderStroke(
                             0.95.dp,
                             Brush.verticalGradient(
@@ -373,7 +375,7 @@ fun ProfileScreen(
                                         displayName = displayName,
                                         avatarUrl = profile?.avatarUrl.orEmpty(),
                                         avatarBase64 = profile?.avatarBase64.orEmpty(),
-                                        size = 86.dp,
+                                        size = TjPremiumTokens.AvatarXl,
                                         isOnline = true,
                                         showVerifiedBadge = profile?.verifiedBadge == true,
                                         ringColors = if (activeLiveStream != null) {
@@ -394,7 +396,7 @@ fun ProfileScreen(
                                         imageVector = Icons.Filled.CheckCircle,
                                         contentDescription = "Active member",
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                 }
                                 Text(
@@ -447,7 +449,7 @@ fun ProfileScreen(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                            Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(5.dp))
                                             Text(
                                                 text = "LIVE now • Tap to Return",
@@ -471,7 +473,7 @@ fun ProfileScreen(
                                             .height(48.dp)
                                             .testTag("edit_profile_button")
                                     ) {
-                                        Icon(Icons.Filled.Edit, contentDescription = strings.editProfile, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Filled.Edit, contentDescription = strings.editProfile, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(strings.editProfile)
                                     }
@@ -484,7 +486,7 @@ fun ProfileScreen(
                                             .height(48.dp)
                                             .testTag("profile_go_live_button")
                                     ) {
-                                        Icon(Icons.Filled.Sensors, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Filled.Sensors, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(if (activeLiveStream != null) "LIVE" else strings.goLive, fontWeight = FontWeight.Bold)
                                     }
@@ -598,7 +600,7 @@ fun ProfileScreen(
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp, vertical = 6.dp)
                                         .height(210.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                         .clickable {
                                             val canDownloadPhoto =
                                                 post.authorId == currentUserId || post.allowShare
@@ -1053,7 +1055,7 @@ fun UserProfileScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(12.dp),
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     border = BorderStroke(
                         0.95.dp,
                         Brush.verticalGradient(
@@ -1115,7 +1117,7 @@ fun UserProfileScreen(
                                     displayName = profile.displayName,
                                     avatarUrl = profile.avatarUrl,
                                     avatarBase64 = profile.avatarBase64,
-                                    size = 86.dp,
+                                    size = TjPremiumTokens.AvatarXl,
                                     isOnline = profile.isReallyOnline(),
                                     showVerifiedBadge = profile.verifiedBadge,
                                     ringColors = if (activeLiveStream != null) {
@@ -1152,7 +1154,7 @@ fun UserProfileScreen(
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                        Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(5.dp))
                                         Text(
                                             text = "LIVE now • Tap to Watch",
@@ -1184,7 +1186,7 @@ fun UserProfileScreen(
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Message")
                                     }
@@ -1195,7 +1197,7 @@ fun UserProfileScreen(
                                         shape = RoundedCornerShape(50),
                                         modifier = Modifier.weight(1f)
                                     ) {
-                                        Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text("Call")
                                     }
@@ -1222,7 +1224,7 @@ fun UserProfileScreen(
                                                 shape = RoundedCornerShape(50),
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text("Friends (Remove)")
                                             }
@@ -1252,7 +1254,7 @@ fun UserProfileScreen(
                                                 shape = RoundedCornerShape(50),
                                                 modifier = Modifier.weight(1f)
                                             ) {
-                                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 Text("Add Friend")
                                             }
@@ -1262,7 +1264,7 @@ fun UserProfileScreen(
                                         onClick = { if (isBlocked) onToggleBlock() else showBlockConfirm = true },
                                         shape = RoundedCornerShape(50)
                                     ) {
-                                        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(if (isBlocked) "Unblock" else "Block")
                                     }
@@ -1476,7 +1478,7 @@ fun UserProfileScreen(
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                                     .height(210.dp)
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                     .clickable {
                                         val canDownloadPhoto = !isBlocked &&
                                             (post.authorId == currentUserId || post.allowShare)
@@ -1644,7 +1646,7 @@ private fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .clickable { onOpenReels() },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -1655,7 +1657,7 @@ private fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                     .background(Brush.linearGradient(listOf(RoyalPurple, CosmicPink))),
                 contentAlignment = Alignment.Center
             ) {
@@ -1727,7 +1729,7 @@ private fun LazyListScope.profileRepostItems(
                             Modifier
                         }
                     ),
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surface
@@ -1740,7 +1742,7 @@ private fun LazyListScope.profileRepostItems(
                     Box(
                         modifier = Modifier
                             .size(46.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             .background(Brush.linearGradient(listOf(RoyalPurple, CosmicPink))),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1783,7 +1785,7 @@ private fun ProfileStatColumn(
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         color = if (isDark) Color(0x90101730) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
         border = BorderStroke(
             0.85.dp,
@@ -1829,7 +1831,7 @@ private fun EditProfileDialog(
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(22.dp)) {
+        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
             Column(modifier = Modifier.padding(18.dp)) {
                 Text("Edit Profile", style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1996,7 +1998,7 @@ fun SettingsScreen(
             item {
                 val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                 Card(
-                    shape = RoundedCornerShape(26.dp),
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     border = BorderStroke(
                         0.9.dp,
                         Brush.verticalGradient(
@@ -2432,7 +2434,7 @@ private fun SettingsActionRow(
         Box(
             modifier = Modifier
                 .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
             contentAlignment = Alignment.Center
         ) {
@@ -2440,7 +2442,7 @@ private fun SettingsActionRow(
                 icon,
                 contentDescription = title,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(TjPremiumTokens.IconMd)
             )
         }
         Spacer(modifier = Modifier.width(14.dp))
@@ -2478,7 +2480,7 @@ private fun SettingsToggleRow(
         Box(
             modifier = Modifier
                 .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
             contentAlignment = Alignment.Center
         ) {
@@ -2486,7 +2488,7 @@ private fun SettingsToggleRow(
                 icon,
                 contentDescription = title,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(TjPremiumTokens.IconMd)
             )
         }
         Spacer(modifier = Modifier.width(14.dp))
