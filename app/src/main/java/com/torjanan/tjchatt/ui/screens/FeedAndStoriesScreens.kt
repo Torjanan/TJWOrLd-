@@ -46,7 +46,6 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
@@ -176,7 +175,6 @@ import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.EmeraldTeal
-import com.torjanan.tjchatt.ui.theme.FriendsIndigo
 import com.torjanan.tjchatt.ui.theme.GoldenAmber
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveRose
@@ -190,7 +188,6 @@ import com.torjanan.tjchatt.ui.theme.SunsetOrange
 import com.torjanan.tjchatt.ui.theme.SunsetOrangeOnLight
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
-import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.isDark
 import kotlinx.coroutines.delay
@@ -451,28 +448,29 @@ fun HomeFeedScreen(
                     OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                     Surface(
-                        onClick = onOpenAi,
+                        onClick = onOpenFriends,
                         shape = RoundedCornerShape(50),
                         color = RoseDeep.copy(alpha = 0.92f),
                         border = BorderStroke(1.dp, RoseSoft.copy(alpha = 0.75f)),
-                        modifier = Modifier.testTag("home_ai_button")
+                        modifier = Modifier.testTag("home_friends_button")
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = strings.tabAi,
+                                imageVector = Icons.Filled.Group,
+                                contentDescription = strings.headerFriends,
                                 tint = RoseSoft,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                             Text(
-                                text = "AI",
+                                text = strings.headerFriends,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = Color.White,
+                                maxLines = 1
                             )
                         }
                     }
@@ -659,7 +657,7 @@ fun HomeFeedScreen(
                         }
                     }
 
-                    // Quick Universe Hub Strip (Go LIVE, Explore, TJ AI, Friends, Calls, Profile)
+                    // Quick Universe Hub Strip (Go LIVE, Explore, TJ AI, Calls, Profile) — Friends header mein hai
                     item {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -758,34 +756,6 @@ fun HomeFeedScreen(
                             }
                             item {
                                 Surface(
-                                    onClick = onOpenFriends,
-                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                    color = FriendsIndigo.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, FriendsIndigo.copy(alpha = 0.35f)),
-                                    modifier = Modifier.testTag("home_quick_friends")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Group,
-                                            contentDescription = strings.tabFriends,
-                                            tint = FriendsIndigo,
-                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
-                                        )
-                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                        Text(
-                                            text = strings.tabFriends,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                Surface(
                                     onClick = onOpenCalls,
                                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                     color = AquaTeal.copy(alpha = 0.14f),
@@ -805,34 +775,6 @@ fun HomeFeedScreen(
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = strings.tabCalls,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                Surface(
-                                    onClick = onOpenAi,
-                                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                    color = RoyalPurple.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f)),
-                                    modifier = Modifier.testTag("home_quick_ai")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AutoAwesome,
-                                            contentDescription = strings.tabAi,
-                                            tint = VioletNeon,
-                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
-                                        )
-                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                        Text(
-                                            text = "AI Studio",
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
