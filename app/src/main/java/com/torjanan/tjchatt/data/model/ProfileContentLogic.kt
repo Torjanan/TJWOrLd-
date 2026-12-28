@@ -122,6 +122,40 @@ object ProfileContentLogic {
         )
     }
 
+    /** Profile stats row values from already-visible content only.
+     *  Counts are the loaded page (50+ shown by UI when more exist);
+     *  likes/shares sum the same visible lists, never private data. */
+    data class ProfileStats(
+        val posts: Int, val videos: Int, val reels: Int,
+        val totalLikes: Long, val totalShares: Long, val totalComments: Long
+    )
+
+    fun stats(posts: List<Post>, videos: List<VideoPost>, reels: List<ReelItem>): ProfileStats =
+        ProfileStats(
+            posts = posts.size, videos = videos.size, reels = reels.size,
+            totalLikes = posts.sumOf { it.likesCount.coerceAtLeast(0) } +
+                videos.sumOf { it.likesCount.coerceAtLeast(0) } +
+                reels.sumOf { it.likesCount.coerceAtLeast(0) },
+            totalShares = totalShares(posts, videos, reels),
+            totalComments = posts.sumOf { it.commentsCount.coerceAtLeast(0) } +
+                videos.sumOf { it.commentsCount.coerceAtLeast(0) } +
+                reels.sumOf { it.commentsCount.coerceAtLeast(0) }
+        )
+
+    /** Compact stat label: 999, 1.2K, 3.4M (never rounds 999950 to 1000K). */
+    fun formatCount(value: Long): String {
+        val v = value.coerceAtLeast(0)
+        fun one(n: Long, suffix: String): String {
+            val whole = n / 10; val tenth = n % 10
+            return if (tenth == 0L) "$whole$suffix" else "$whole.$tenth$suffix"
+        }
+        return when {
+            v < 1_000 -> "$v"
+            v < 999_950 -> one((v + 50) / 100, "K")
+            else -> one((v + 50_000) / 100_000, "M")
+        }
+    }
+
     /** Total shares across the author's content, for the tab header. */
     fun totalShares(
         posts: List<Post>,

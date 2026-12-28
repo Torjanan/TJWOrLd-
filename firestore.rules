@@ -870,9 +870,23 @@ service cloud.firestore {
              data.lastMessageText is string && data.lastMessageText.size() <= 500 &&
              data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128 &&
              (!('typingUids' in data) || isValidStringList(data.typingUids, 6)) &&
+             (!('pinnedMessageId' in data) ||
+              (data.pinnedMessageId is string && data.pinnedMessageId.size() <= 128)) &&
+             (!('pinnedBy' in data) ||
+              (data.pinnedBy is string && data.pinnedBy.size() <= 128)) &&
              (!('lastMessageAt' in data) || isValidTimestamp(data.lastMessageAt)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    // Chat reactions pill: uid -> one allowlisted emoji, participants
+    // only, at most one per participant (group cap 6).
+    function isValidChatReactions(data) {
+      return !('reactions' in data) ||
+             (data.reactions is map && data.reactions.size() <= 6 &&
+              data.reactions.keys().hasOnly(data.participantUids) &&
+              data.reactions.values().hasOnly(
+                ['🌸', '❤️', '😂', '😮', '😢', '👍', '🔥']));
     }
 
     function isValidMessage(data) {
@@ -892,6 +906,7 @@ service cloud.firestore {
               data.sharedContentType in ['', 'post', 'video', 'reel']) &&
              (!('sharedContentId' in data) ||
               (data.sharedContentId is string && data.sharedContentId.size() <= 128)) &&
+             isValidChatReactions(data) &&
              isValidTimestamp(data.createdAt);
     }
 
@@ -2287,7 +2302,9 @@ service cloud.firestore {
                              incoming().participantUids[0] == request.auth.uid &&
                              conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid))) &&
                        request.auth.uid in incoming().participantUids &&
-                       incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'typingUids', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+                       incoming().get('pinnedMessageId', '') == '' &&
+                       incoming().get('pinnedBy', '') == '' &&
                        // S4: creator cannot pull in someone who blocked the
                        // creator, nor someone the creator blocked (index
                        // limits in conversationCreateBlockOk).
@@ -2320,7 +2337,12 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().groupChat == existing().groupChat &&
                        isValidConversation(incoming()) && (
-                         (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'typingUids', 'updatedAt']) &&
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
+                          // This branch may only CLEAR a pin (deleted
+                          // message cleanup); setting one is below.
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['pinnedMessageId', 'pinnedBy']) ||
+                           (incoming().get('pinnedMessageId', '') == '' &&
+                            incoming().get('pinnedBy', '') == '')) &&
                           // Changing lastMessage* requires naming yourself
                           // as sender with lastMessageAt == request.time;
                           // typing-only updates leave lastMessage* alone.
@@ -2334,6 +2356,16 @@ service cloud.firestore {
                            (incoming().typingUids.removeAll([request.auth.uid]) ==
                               existing().get('typingUids', []).removeAll([request.auth.uid]) &&
                             incoming().typingUids.size() <= existing().get('typingUids', []).size() + 1))) ||
+                         // Pin/unpin: participant only, id must name a
+                         // real message of THIS conversation (text is
+                         // never copied, so it cannot be forged).
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
+                          incoming().updatedAt == request.time &&
+                          ((incoming().get('pinnedMessageId', '') == '' &&
+                            incoming().get('pinnedBy', '') == '') ||
+                           (incoming().pinnedBy == request.auth.uid &&
+                            exists(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().pinnedMessageId)) &&
+                            get(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().pinnedMessageId)).data.participantUids == existing().participantUids))) ||
                          (existing().groupChat == true &&
                           request.auth.uid in incoming().participantUids &&
                           incoming().participantUids.size() <= 6 &&
@@ -2382,7 +2414,8 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                          request.auth.uid in incoming().participantUids &&
                          incoming().keys().hasAll(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'participantUids', 'createdAt']) &&
-                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioUrl', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'sharedContentType', 'sharedContentId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioUrl', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'sharedContentType', 'sharedContentId', 'reactions', 'createdAt']) &&
+                         incoming().get('reactions', {}).size() == 0 &&
                          sharedContentForwardOk(incoming()) &&
                          rateMarkerAfterOk('message', messageId) &&
                          noNewBase64(incoming(), 'photoBase64') &&
@@ -2409,8 +2442,14 @@ service cloud.firestore {
                         : true)));
 
         allow update: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
-                         request.auth.uid in existing().participantUids &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['seenBy']) &&
+                         request.auth.uid in existing().participantUids && (
+                         // Reactions pill: only your own uid key may
+                         // change, value allowlisted (isValidMessage).
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) &&
+                          isValidMessage(incoming()) &&
+                          incoming().reactions.diff(existing().get('reactions', {}))
+                            .affectedKeys().hasOnly([request.auth.uid])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['seenBy']) &&
                          isValidStringList(incoming().seenBy, 50) &&
                          // Only your own uid may be added: every old entry
                          // stays, the list grows by exactly one (you, not
@@ -2420,7 +2459,7 @@ service cloud.firestore {
                          ((request.auth.uid in existing().get('seenBy', []) &&
                            incoming().seenBy.size() == existing().get('seenBy', []).size()) ||
                           (!(request.auth.uid in existing().get('seenBy', [])) &&
-                           incoming().seenBy.size() == existing().get('seenBy', []).size() + 1));
+                           incoming().seenBy.size() == existing().get('seenBy', []).size() + 1)));
 
         allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && existing().senderId == request.auth.uid;
       }

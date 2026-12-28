@@ -2179,6 +2179,12 @@ private fun AuthenticatedTjShell(
                                 onDeleteMessage = { msgId ->
                                     mainViewModel.deleteMessage(convId, msgId)
                                 },
+                                onPinMessage = { msgId ->
+                                    mainViewModel.setPinnedMessage(convId, msgId)
+                                },
+                                onReactMessage = { msgId, reaction ->
+                                    mainViewModel.toggleMessageReaction(convId, msgId, reaction)
+                                },
                                 onMarkMessagesSeen = { msgs ->
                                     mainViewModel.markConversationMessagesSeen(convId, msgs)
                                 },

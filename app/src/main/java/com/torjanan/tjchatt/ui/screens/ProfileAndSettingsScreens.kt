@@ -431,11 +431,24 @@ fun ProfileScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    ProfileStatColumn(label = strings.tabFriends, value = "$friendsCount", modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = "Posts", value = if (myPosts.size >= 50 && profileHasMore) "${myPosts.size}+" else "${myPosts.size}", modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = strings.tabFriends, value = ProfileContentLogic.formatCount(friendsCount.toLong()), modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = strings.posts, value = if (myPosts.size >= 50 && profileHasMore) "${myPosts.size}+" else "${myPosts.size}", modifier = Modifier.weight(1f))
                                     ProfileStatColumn(label = strings.openReels, value = if (myReels.size >= 50 && profileHasMore) "${myReels.size}+" else "${myReels.size}", modifier = Modifier.weight(1f))
                                     ProfileStatColumn(label = strings.tabVideos, value = if (myVideos.size >= 50 && profileHasMore) "${myVideos.size}+" else "${myVideos.size}", modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = "Stories", value = "$storiesCount", modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = strings.stories, value = "$storiesCount", modifier = Modifier.weight(1f))
+                                }
+                                // Engagement stats from visible content only.
+                                val ownStats = remember(tabPosts, tabVideos, tabReels) {
+                                    ProfileContentLogic.stats(tabPosts, tabVideos, tabReels)
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().testTag("profile_engagement_stats"),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    ProfileStatColumn(label = strings.totalLikes, value = ProfileContentLogic.formatCount(ownStats.totalLikes), modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = strings.totalShares, value = ProfileContentLogic.formatCount(ownStats.totalShares), modifier = Modifier.weight(1f))
+                                    ProfileStatColumn(label = "Comments", value = ProfileContentLogic.formatCount(ownStats.totalComments), modifier = Modifier.weight(1f))
                                 }
                                 if (activeLiveStream != null) {
                                     Spacer(modifier = Modifier.height(10.dp))
@@ -919,6 +932,7 @@ fun UserProfileScreen(
     knownAuthorName: String = "",
     knownAuthorHandle: String = ""
 ) {
+    val strings = LocalAppStrings.current
     if (isBlocked) {
         Column(modifier = Modifier.fillMaxSize()) {
             EmeraldHeaderBar(
@@ -1170,10 +1184,22 @@ fun UserProfileScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                ProfileStatColumn(label = "Friends", value = "${profile.friendsCount}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = "Posts", value = if (tabPosts.size >= 50 && profileHasMore) "${tabPosts.size}+" else "${tabPosts.size}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = "Videos", value = if (tabVideos.size >= 50 && profileHasMore) "${tabVideos.size}+" else "${tabVideos.size}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = "Reels", value = if (tabReels.size >= 50 && profileHasMore) "${tabReels.size}+" else "${tabReels.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = strings.tabFriends, value = ProfileContentLogic.formatCount(profile.friendsCount), modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = strings.posts, value = if (tabPosts.size >= 50 && profileHasMore) "${tabPosts.size}+" else "${tabPosts.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = strings.tabVideos, value = if (tabVideos.size >= 50 && profileHasMore) "${tabVideos.size}+" else "${tabVideos.size}", modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = strings.openReels, value = if (tabReels.size >= 50 && profileHasMore) "${tabReels.size}+" else "${tabReels.size}", modifier = Modifier.weight(1f))
+                            }
+                            val userStats = remember(tabPosts, tabVideos, tabReels) {
+                                ProfileContentLogic.stats(tabPosts, tabVideos, tabReels)
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().testTag("user_profile_engagement_stats"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                ProfileStatColumn(label = strings.totalLikes, value = ProfileContentLogic.formatCount(userStats.totalLikes), modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = strings.totalShares, value = ProfileContentLogic.formatCount(userStats.totalShares), modifier = Modifier.weight(1f))
+                                ProfileStatColumn(label = "Comments", value = ProfileContentLogic.formatCount(userStats.totalComments), modifier = Modifier.weight(1f))
                             }
                             Spacer(modifier = Modifier.height(16.dp))
                             if (targetUserId != currentUserId) {
@@ -1959,6 +1985,7 @@ fun SettingsScreen(
     var showBlockedDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showPolicyDialog by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
     var appCheckDiag by remember { mutableStateOf<com.torjanan.tjchatt.core.AppCheckDiagnostic?>(null) }
@@ -2094,7 +2121,7 @@ fun SettingsScreen(
                         HorizontalDivider()
                         SettingsActionRow(
                             icon = Icons.Filled.Language,
-                            title = "Language",
+                            title = strings.language,
                             subtitle = localPrefs.language,
                             onClick = { showLanguageDialog = true }
                         )
@@ -2137,6 +2164,13 @@ fun SettingsScreen(
                             }
                         )
                         }
+                        HorizontalDivider()
+                        SettingsActionRow(
+                            icon = Icons.Filled.Lock,
+                            title = strings.privacyPolicy,
+                            subtitle = strings.termsOfUse,
+                            onClick = { showPolicyDialog = true }
+                        )
                         HorizontalDivider()
                         SettingsActionRow(
                             icon = Icons.AutoMirrored.Filled.HelpOutline,
@@ -2198,7 +2232,7 @@ fun SettingsScreen(
         val languages = listOf("English", "Urdu", "Pashto", "Arabic", "Spanish")
         AlertDialog(
             onDismissRequest = { showLanguageDialog = false },
-            title = { Text("Select Language") },
+            title = { Text(strings.selectLanguage) },
             text = {
                 Column {
                     languages.forEach { lang ->
@@ -2286,6 +2320,48 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showPrivacyDialog = false }) { Text("OK") }
+            }
+        )
+    }
+
+    if (showPolicyDialog) {
+        AlertDialog(
+            onDismissRequest = { showPolicyDialog = false },
+            title = { Text(strings.privacyPolicy) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "TJ CHATT tumhara data sirf app chalane ke liye istemal karta hai: " +
+                            "Google sign-in, profile, posts, chat, calls, LIVE aur notifications. " +
+                            "Private/friends content sirf unhi logon ko dikhta hai jin ko tum ijazat do. " +
+                            "Don't-share lock wali cheez doosre download/share nahi kar sakte. " +
+                            "TJ AI ko bheja gaya text/image jawab banane ke liye AI service ko jata hai; " +
+                            "password, CNIC ya bank detail TJ AI ko mat bhejo. " +
+                            "Coins/gifts sirf app ke andar score hain, cash ka koi promise nahi.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(strings.termsOfUse, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Doosron ko tang karna, fake account, spam, ghalat/abusive content aur " +
+                            "kisi ki private cheez baghair ijazat share karna mana hai. " +
+                            "Aisa content report/block/delete ho sakta hai. " +
+                            "Apna account aur phone apni zimmedari hai; password kisi ko mat do.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "Sawal ya masla ho to app ke andar Feedback se bhejo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showPolicyDialog = false }) {
+                    Text(strings.close)
+                }
             }
         )
     }

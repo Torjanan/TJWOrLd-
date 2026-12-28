@@ -516,6 +516,44 @@ test("Conversations & Messages: participant isolation and membership checks", as
       text: "Edited",
     })
   );
+
+  // Pinned message: participant pins a real message of this chat;
+  // fake id, outsider pin and forged pinnedBy all fail. Unpin works.
+  await assertSucceeds(
+    aliceDb.collection("conversations").doc(DM).update({
+      pinnedMessageId: "msg_1", pinnedBy: ALICE_UID, updatedAt: serverTs(),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("conversations").doc(DM).update({
+      pinnedMessageId: "msg_fake", pinnedBy: ALICE_UID, updatedAt: serverTs(),
+    })
+  );
+  await assertFails(
+    bobDb.collection("conversations").doc(DM).update({
+      pinnedMessageId: "msg_1", pinnedBy: ALICE_UID, updatedAt: serverTs(),
+    })
+  );
+  await assertFails(
+    charlieDb.collection("conversations").doc(DM).update({
+      pinnedMessageId: "", pinnedBy: "", updatedAt: serverTs(),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("conversations").doc(DM).update({
+      pinnedMessageId: "", pinnedBy: "", updatedAt: serverTs(),
+    })
+  );
+
+  // Reactions pill: own allowlisted emoji only; changing another
+  // participant's key, arbitrary text and outsider reactions fail.
+  const msg1 = (db) => db.collection("conversations").doc(DM).collection("messages").doc("msg_1");
+  await assertSucceeds(msg1(aliceDb).update({ reactions: { [ALICE_UID]: "🌸" } }));
+  await assertSucceeds(msg1(bobDb).update({ reactions: { [ALICE_UID]: "🌸", [BOB_UID]: "👍" } }));
+  await assertFails(msg1(aliceDb).update({ reactions: { [ALICE_UID]: "🌸", [BOB_UID]: "🔥" } }));
+  await assertFails(msg1(aliceDb).update({ reactions: { [ALICE_UID]: "spam text", [BOB_UID]: "👍" } }));
+  await assertFails(msg1(charlieDb).update({ reactions: { [ALICE_UID]: "🌸", [BOB_UID]: "👍", [CHARLIE_UID]: "🔥" } }));
+  await assertSucceeds(msg1(aliceDb).update({ reactions: { [BOB_UID]: "👍" } }));
 });
 
 test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and terminal state locking", async () => {

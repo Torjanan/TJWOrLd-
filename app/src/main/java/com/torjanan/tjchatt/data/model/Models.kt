@@ -318,6 +318,10 @@ data class Conversation(
     val lastMessageText: String = "",
     val lastMessageSenderId: String = "",
     val typingUids: List<String> = emptyList(),
+    // Pinned chat message: only the id is stored (never a text copy,
+    // so rules can verify the real message and deletion clears it).
+    val pinnedMessageId: String = "",
+    val pinnedBy: String = "",
     @ServerTimestamp val lastMessageAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -346,6 +350,9 @@ data class ChatMessage(
     // rules re-check that content's allowShare + visibility on create.
     val sharedContentType: String = "",
     val sharedContentId: String = "",
+    // Chat reactions pill: uid -> one allowed emoji. Rules allow a
+    // participant to change only their own key (see ChatReactionLogic).
+    val reactions: Map<String, String> = emptyMap(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @get:com.google.firebase.firestore.Exclude val hasPendingWrites: Boolean = false
 ) {
@@ -733,4 +740,31 @@ object MediaUrls {
     /** Returns the trimmed URL when valid, else null. */
     fun validHttpsUrlOrNull(value: String?): String? =
         value?.trim()?.takeIf { isValidHttpsUrl(it) }
+}
+
+/** Pure chat-reaction rules shared by UI, repository and unit tests.
+ *  The same allowlist is enforced in firestore.rules, so a modified
+ *  client cannot store arbitrary text as a "reaction". */
+object ChatReactionLogic {
+    val ALLOWED: List<String> = listOf("🌸", "❤️", "😂", "😮", "😢", "👍", "🔥")
+
+    fun isAllowed(reaction: String?): Boolean = reaction in ALLOWED
+
+    /** Tap same emoji removes it; another emoji replaces only own entry. */
+    fun toggled(
+        reactions: Map<String, String>,
+        uid: String,
+        reaction: String
+    ): Map<String, String> {
+        if (uid.isBlank() || !isAllowed(reaction)) return reactions
+        return if (reactions[uid] == reaction) reactions - uid
+        else reactions + (uid to reaction)
+    }
+
+    /** Pill summary: emoji -> count, most-used first, allowlist only. */
+    fun summary(reactions: Map<String, String>): List<Pair<String, Int>> =
+        reactions.values.filter { isAllowed(it) }
+            .groupingBy { it }.eachCount().entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { ALLOWED.indexOf(it.key) })
+            .map { it.key to it.value }
 }

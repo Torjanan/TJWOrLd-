@@ -66,6 +66,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -132,6 +133,7 @@ import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.AppNotification
 import com.torjanan.tjchatt.data.model.ChatMessage
+import com.torjanan.tjchatt.data.model.ChatReactionLogic
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.SharedContentPreview
@@ -1040,6 +1042,8 @@ fun ChatDetailScreen(
     pendingVoiceDurations: List<Long> = emptyList(),
     onTypingChanged: (Boolean) -> Unit,
     onDeleteMessage: (String) -> Unit,
+    onPinMessage: (String) -> Unit = {},
+    onReactMessage: (String, String) -> Unit = { _, _ -> },
     onMarkMessagesSeen: (List<ChatMessage>) -> Unit,
     onAddGroupMembers: (Conversation, List<String>) -> Unit,
     onAuthorClick: (String) -> Unit,
@@ -1454,6 +1458,72 @@ fun ChatDetailScreen(
                         )
                     )
             )
+        }
+
+        // Pinned message banner (one per chat, WhatsApp/Telegram pattern,
+        // TJ creamy-rose style). Text comes from the loaded real message;
+        // if it is older than the loaded page, tap loads older messages.
+        val pinnedId = conversation?.pinnedMessageId.orEmpty()
+        if (pinnedId.isNotBlank()) {
+            val pinnedMsg = messages.firstOrNull { it.id == pinnedId }
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth().testTag("pinned_message_banner")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clickable {
+                            val idx = messages.indexOfFirst { it.id == pinnedId }
+                            if (idx >= 0) {
+                                scope.launch { listState.animateScrollToItem(idx + 1) }
+                            } else {
+                                onLoadMoreMessages()
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.PushPin,
+                        contentDescription = strings.pinnedMessage,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(TjPremiumTokens.IconSm)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = strings.pinnedMessage,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = pinnedMsg?.let {
+                                it.text.ifBlank {
+                                    when (it.messageType) {
+                                        "voice_note" -> "🎤 Voice message"
+                                        "image" -> "📷 Photo"
+                                        else -> "Attachment"
+                                    }
+                                }
+                            } ?: "Purana message — tap karke load karo",
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = { onPinMessage("") },
+                        modifier = Modifier.size(TjPremiumTokens.IconLg).testTag("unpin_message_button")
+                    ) {
+                        Icon(
+                            Icons.Filled.Close,
+                            contentDescription = strings.unpinMessage,
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
+                        )
+                    }
+                }
+            }
         }
 
         Box(
@@ -2077,6 +2147,52 @@ fun ChatDetailScreen(
             title = { Text("Message Options") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    // Reactions pill picker: tap same emoji again to remove.
+                    Row(
+                        modifier = Modifier.fillMaxWidth().testTag("chat_reaction_picker"),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        ChatReactionLogic.ALLOWED.forEach { emoji ->
+                            val mine = msg.reactions[currentUserId] == emoji
+                            Surface(
+                                shape = CircleShape,
+                                color = if (mine) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clickable {
+                                        onReactMessage(msg.id, emoji)
+                                        actionTargetMessage = null
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(emoji, style = MaterialTheme.typography.titleMedium)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
+                            .clickable {
+                                onPinMessage(
+                                    if (conversation?.pinnedMessageId == msg.id) "" else msg.id
+                                )
+                                actionTargetMessage = null
+                            }
+                            .padding(vertical = 10.dp, horizontal = 8.dp)
+                            .testTag("pin_message_option"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.PushPin, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            if (conversation?.pinnedMessageId == msg.id) strings.unpinMessage else strings.pinMessage,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2088,7 +2204,7 @@ fun ChatDetailScreen(
                             .padding(vertical = 10.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = null, tint = ElectricBlue)
+                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "Reply", tint = ElectricBlue)
                         Spacer(modifier = Modifier.width(12.dp))
                         Text("Reply", style = MaterialTheme.typography.titleSmall)
                     }
@@ -2158,7 +2274,7 @@ fun ChatDetailScreen(
                                 .padding(vertical = 10.dp, horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy text", tint = MaterialTheme.colorScheme.onSurface)
                             Spacer(modifier = Modifier.width(12.dp))
                             Text("Copy Text", style = MaterialTheme.typography.titleSmall)
                         }
@@ -2175,7 +2291,7 @@ fun ChatDetailScreen(
                                 .padding(vertical = 10.dp, horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Filled.Delete, contentDescription = null, tint = CallDeclineRed)
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete message", tint = CallDeclineRed)
                             Spacer(modifier = Modifier.width(12.dp))
                             Text("Delete for Everyone", style = MaterialTheme.typography.titleSmall, color = CallDeclineRed)
                         }
@@ -2817,6 +2933,31 @@ private fun ChatMessageBubble(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+    // Reactions pill under the bubble (Telegram pattern, TJ style).
+    val reactionSummary = ChatReactionLogic.summary(message.reactions)
+    if (reactionSummary.isNotEmpty()) {
+        Spacer(modifier = Modifier.height(2.dp))
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+            modifier = Modifier.testTag("chat_reactions_pill")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                reactionSummary.forEach { (emoji, count) ->
+                    Text(
+                        text = if (count > 1) "$emoji $count" else emoji,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (message.reactions[currentUserId] == emoji) FontWeight.Bold else FontWeight.Normal
+                    )
                 }
             }
         }

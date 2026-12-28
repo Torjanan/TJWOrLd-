@@ -46,7 +46,20 @@ data class AppStrings(
     val tabLive: String = "LIVE",
     val goLive: String = "Go LIVE",
     val liveNow: String = "LIVE",
-    val watchLive: String = "Watch LIVE"
+    val watchLive: String = "Watch LIVE",
+    val pinnedMessage: String = "Pinned message",
+    val pinMessage: String = "Pin message",
+    val unpinMessage: String = "Unpin message",
+    val react: String = "React",
+    val privacyPolicy: String = "Privacy Policy",
+    val termsOfUse: String = "Terms of Use",
+    val language: String = "Language",
+    val selectLanguage: String = "Select Language",
+    val posts: String = "Posts",
+    val stories: String = "Stories",
+    val totalLikes: String = "Likes",
+    val totalShares: String = "Shares",
+    val close: String = "Close"
 )
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -90,7 +103,20 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         tabLive = "لائیو",
         goLive = "لائیو جائیں",
         liveNow = "لائیو",
-        watchLive = "لائیو دیکھیں"
+        watchLive = "لائیو دیکھیں",
+        pinnedMessage = "پن کیا گیا پیغام",
+        pinMessage = "پیغام پن کریں",
+        unpinMessage = "پن ہٹائیں",
+        react = "ردعمل",
+        privacyPolicy = "رازداری پالیسی",
+        termsOfUse = "استعمال کی شرائط",
+        language = "زبان",
+        selectLanguage = "زبان منتخب کریں",
+        posts = "پوسٹس",
+        stories = "اسٹوریز",
+        totalLikes = "پسند",
+        totalShares = "شیئرز",
+        close = "بند کریں"
     )
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -132,7 +158,20 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         tabLive = "ژوندی",
         goLive = "ژوندی خپراوی",
         liveNow = "ژوندی",
-        watchLive = "ژوندی وګورئ"
+        watchLive = "ژوندی وګورئ",
+        pinnedMessage = "پن شوی پیغام",
+        pinMessage = "پیغام پن کړئ",
+        unpinMessage = "پن لرې کړئ",
+        react = "غبرګون",
+        privacyPolicy = "د محرمیت تګلاره",
+        termsOfUse = "د کارولو شرایط",
+        language = "ژبه",
+        selectLanguage = "ژبه وټاکئ",
+        posts = "پوسټونه",
+        stories = "کیسې",
+        totalLikes = "خوښونه",
+        totalShares = "شریکول",
+        close = "بندول"
     )
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -174,7 +213,20 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         tabLive = "مباشر",
         goLive = "بث مباشر",
         liveNow = "مباشر",
-        watchLive = "شاهد البث"
+        watchLive = "شاهد البث",
+        pinnedMessage = "رسالة مثبّتة",
+        pinMessage = "تثبيت الرسالة",
+        unpinMessage = "إلغاء التثبيت",
+        react = "تفاعل",
+        privacyPolicy = "سياسة الخصوصية",
+        termsOfUse = "شروط الاستخدام",
+        language = "اللغة",
+        selectLanguage = "اختر اللغة",
+        posts = "المنشورات",
+        stories = "القصص",
+        totalLikes = "الإعجابات",
+        totalShares = "المشاركات",
+        close = "إغلاق"
     )
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -216,7 +268,20 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         tabLive = "EN VIVO",
         goLive = "Transmitir",
         liveNow = "EN VIVO",
-        watchLive = "Ver en vivo"
+        watchLive = "Ver en vivo",
+        pinnedMessage = "Mensaje fijado",
+        pinMessage = "Fijar mensaje",
+        unpinMessage = "Desfijar mensaje",
+        react = "Reaccionar",
+        privacyPolicy = "Política de privacidad",
+        termsOfUse = "Términos de uso",
+        language = "Idioma",
+        selectLanguage = "Seleccionar idioma",
+        posts = "Publicaciones",
+        stories = "Historias",
+        totalLikes = "Me gusta",
+        totalShares = "Compartidos",
+        close = "Cerrar"
     )
     else -> AppStrings()
 }

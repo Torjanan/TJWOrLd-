@@ -12,6 +12,7 @@ import com.torjanan.tjchatt.data.model.CallFreshness
 import com.torjanan.tjchatt.data.model.CallSession
 import com.torjanan.tjchatt.data.model.MediaUrls
 import com.torjanan.tjchatt.data.model.ChatMessage
+import com.torjanan.tjchatt.data.model.ChatReactionLogic
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.IceCandidateDoc
 import com.google.firebase.Firebase
@@ -767,18 +768,22 @@ class ChatAndCallRepository(
             // latest message, preview becomes "Message deleted".
             val msgAt = msgSnap.getTimestamp("createdAt")
             val lastAt = convSnap.getTimestamp("lastMessageAt")
+            val convUpdates = mutableMapOf<String, Any>()
             if (convSnap.exists() && msgAt != null && lastAt != null &&
                 msgAt >= lastAt && convSnap.getString("lastMessageSenderId") == uid
             ) {
-                batch.update(
-                    convRef,
-                    mapOf(
-                        "lastMessageText" to "Message deleted",
-                        "lastMessageSenderId" to uid,
-                        "lastMessageAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
+                convUpdates["lastMessageText"] = "Message deleted"
+                convUpdates["lastMessageSenderId"] = uid
+                convUpdates["lastMessageAt"] = FieldValue.serverTimestamp()
+            }
+            // A deleted message must not stay pinned for everyone.
+            if (convSnap.exists() && convSnap.getString("pinnedMessageId") == messageId) {
+                convUpdates["pinnedMessageId"] = ""
+                convUpdates["pinnedBy"] = ""
+            }
+            if (convUpdates.isNotEmpty()) {
+                convUpdates["updatedAt"] = FieldValue.serverTimestamp()
+                batch.update(convRef, convUpdates)
             }
             batch.commit().await()
             // Own Cloudinary media: raw link must die with the message.
@@ -809,6 +814,60 @@ class ChatAndCallRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    /** Pin (messageId) or unpin ("") one message for the whole chat.
+     *  Only the id is stored; rules verify it is a real message of
+     *  this conversation, so pinned text can never be forged. */
+    suspend fun setPinnedMessage(conversationId: String, messageId: String): Result<Unit> {
+        val path = "conversations/$conversationId"
+        return try {
+            val uid = requireUserId()
+            db.collection("conversations").document(conversationId).update(
+                mapOf(
+                    "pinnedMessageId" to messageId,
+                    "pinnedBy" to if (messageId.isBlank()) "" else uid,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    /** Toggle own chat reaction in a transaction so two participants
+     *  reacting at once cannot overwrite each other's entry. */
+    suspend fun toggleMessageReaction(
+        conversationId: String,
+        messageId: String,
+        reaction: String
+    ): Result<Unit> {
+        if (!ChatReactionLogic.isAllowed(reaction)) {
+            return Result.failure(IllegalArgumentException("Reaction not allowed"))
+        }
+        val path = "conversations/$conversationId/messages/$messageId"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("conversations").document(conversationId)
+                .collection("messages").document(messageId)
+            db.runTransaction { tx ->
+                val snap = tx.get(ref)
+                @Suppress("UNCHECKED_CAST")
+                val current = (snap.get("reactions") as? Map<String, String>).orEmpty()
+                tx.update(ref, "reactions", ChatReactionLogic.toggled(current, uid, reaction))
+                null
+            }.await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

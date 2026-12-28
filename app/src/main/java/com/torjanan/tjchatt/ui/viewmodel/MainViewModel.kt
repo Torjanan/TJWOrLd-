@@ -2147,6 +2147,22 @@ class MainViewModel(
         }
     }
 
+    fun setPinnedMessage(conversationId: String, messageId: String) {
+        if (conversationId.isBlank()) return
+        viewModelScope.launch {
+            chatAndCallRepository.setPinnedMessage(conversationId, messageId)
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not pin message." }
+        }
+    }
+
+    fun toggleMessageReaction(conversationId: String, messageId: String, reaction: String) {
+        if (conversationId.isBlank() || messageId.isBlank()) return
+        viewModelScope.launch {
+            chatAndCallRepository.toggleMessageReaction(conversationId, messageId, reaction)
+                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not react." }
+        }
+    }
+
     fun markConversationMessagesSeen(conversationId: String, messages: List<ChatMessage>) {
         if (conversationId.isBlank() || messages.isEmpty()) return
         viewModelScope.launch {
