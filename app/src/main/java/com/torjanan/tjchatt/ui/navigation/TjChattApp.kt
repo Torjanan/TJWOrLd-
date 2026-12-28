@@ -1694,7 +1694,10 @@ private fun AuthenticatedTjShell(
                                 loadMoreConversationsFailed = conversationsLoadMoreError,
                                 onRetryLoadMoreConversations = {
                                     mainViewModel.retryLoadMoreConversations()
-                                }
+                                },
+                                acceptedFriendIds = acceptedFriendIds,
+                                onVoiceCall = { friend -> mainViewModel.startCall(friend, "voice") },
+                                onVideoCall = { friend -> mainViewModel.startCall(friend, "video") }
                             )
                         }
 
@@ -1731,7 +1734,10 @@ private fun AuthenticatedTjShell(
                                 loadMoreConversationsFailed = conversationsLoadMoreError,
                                 onRetryLoadMoreConversations = {
                                     mainViewModel.retryLoadMoreConversations()
-                                }
+                                },
+                                acceptedFriendIds = acceptedFriendIds,
+                                onVoiceCall = { friend -> mainViewModel.startCall(friend, "voice") },
+                                onVideoCall = { friend -> mainViewModel.startCall(friend, "video") }
                             )
                         }
 

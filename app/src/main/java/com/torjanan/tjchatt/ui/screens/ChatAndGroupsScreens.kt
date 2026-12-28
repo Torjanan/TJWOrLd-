@@ -211,7 +211,10 @@ fun InboxScreen(
     onLoadMoreConversations: () -> Unit = {},
     isLoadingMoreConversations: Boolean = false,
     loadMoreConversationsFailed: Boolean = false,
-    onRetryLoadMoreConversations: () -> Unit = {}
+    onRetryLoadMoreConversations: () -> Unit = {},
+    acceptedFriendIds: Set<String> = emptySet(),
+    onVoiceCall: (PublicProfile) -> Unit = {},
+    onVideoCall: (PublicProfile) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
@@ -233,12 +236,7 @@ fun InboxScreen(
             .groupingBy { it.targetId }
             .eachCount()
     }
-    val activityTabLabel = if (unreadNotifCount > 0) {
-        "${strings.headerNotifications} ($unreadNotifCount)"
-    } else {
-        strings.headerNotifications
-    }
-    val activeSection = if (selectedTab == 2) TjUniverseSection.NOTIFICATIONS else TjUniverseSection.CHATS
+    val activeSection = if (selectedTab == 2) TjUniverseSection.CALLS else TjUniverseSection.CHATS
     val activeAccent = if (selectedTab == 2) SunsetOrange else ElectricBlue
     val conversationsListState = rememberLazyListState()
     // Older chats page in near the end of the inbox list. Not while
@@ -258,24 +256,11 @@ fun InboxScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             EmeraldHeaderBar(
                 title = strings.tabInbox,
-                subtitle = if (selectedTab == 2) "Likes, comments, requests & calls" else "Chats & Groups",
+                subtitle = if (selectedTab == 2) "Voice & video calls" else "Chats & Groups",
                 showLogo = true,
                 section = activeSection,
                 actions = {
-                    if (selectedTab == 2 && notificationsList.any { !it.read }) {
-                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { onMarkAllNotificationsRead(notificationsList) }) {
-                            Icon(
-                                imageVector = Icons.Filled.DoneAll,
-                                contentDescription = "Mark all as read",
-                                tint = CoralWarm,
-                                modifier = Modifier.size(TjPremiumTokens.IconSm)
-                            )
-                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text(strings.markAllRead, color = LocalContentColor.current)
-                        }
-                    } else {
-                        OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
-                    }
+                    OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
                     TjGlassIconButton(onClick = onOpenSearch) {
                         Icon(
                             imageVector = Icons.Filled.Search,
@@ -303,11 +288,11 @@ fun InboxScreen(
                     .align(Alignment.CenterHorizontally)
             ) {
                 TjSegmentedTabs(
-                    tabs = listOf(strings.allChats, strings.groups, activityTabLabel),
+                    tabs = listOf(strings.allChats, strings.groups, strings.tabCalls),
                     selectedIndex = selectedTab,
                     onSelectTab = { selectedTab = it },
                     activeColor = activeAccent,
-                    testTags = listOf("inbox_tab_messages", "inbox_tab_groups", "inbox_tab_activity")
+                    testTags = listOf("inbox_tab_messages", "inbox_tab_groups", "inbox_tab_calls")
                 )
 
                 if (selectedTab != 2) {
@@ -356,145 +341,19 @@ fun InboxScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     if (selectedTab == 2) {
-                        when (notificationsState) {
-                            is UiState.Loading -> {
-                                TjPremiumSkeletonRows(rows = 6)
-                            }
-                            is UiState.Error -> {
-                                EmptyStateCard(
-                                    icon = Icons.Filled.NotificationsNone,
-                                    title = "Could not load notifications",
-                                    description = notificationsState.message
-                                )
-                            }
-                            is UiState.Success -> {
-                                if (notificationsList.isEmpty()) {
-                                    EmptyStateCard(
-                                        icon = Icons.Filled.NotificationsNone,
-                                        title = "All caught up!",
-                                        description = "Friend requests, likes, comments, messages, and calls appear here."
-                                    )
-                                } else {
-                                    LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentPadding = PaddingValues(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                                    ) {
-                                        itemsIndexed(
-                                            notificationsList,
-                                            key = { _, notif -> "${notif.id.ifBlank { "notif" }}" }
-                                        ) { _, notif ->
-                                            val (icon, tint) = when (notif.type) {
-                                                "friend_request" -> Icons.Filled.PersonAdd to SunsetOrange
-                                                "friend_accepted" -> Icons.Filled.CheckCircle to EmeraldPrimary
-                                                "like", "video_like", "reel_like" -> Icons.Filled.Favorite to YellowHeartGold
-                                                "comment", "video_comment", "reel_comment" -> Icons.Filled.ChatBubble to ElectricBlue
-                                                "call" -> Icons.Filled.Call to AquaTeal
-                                                else -> Icons.Filled.Forum to CoralWarm
-                                            }
-                                            val isDark = MaterialTheme.colorScheme.background.red < 0.2f
-                                            Card(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable { onNotificationClick(notif) },
-                                                shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-                                                border = BorderStroke(
-                                                    0.9.dp,
-                                                    if (notif.read) {
-                                                        if (isDark) SpecularWhiteLow else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                                    } else {
-                                                        SunsetOrange.copy(alpha = 0.50f)
-                                                    }
-                                                ),
-                                                colors = CardDefaults.cardColors(
-                                                    containerColor = if (notif.read) {
-                                                        if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
-                                                    } else {
-                                                        SunsetOrange.copy(alpha = 0.14f)
-                                                    }
-                                                )
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    val senderProfile = profileById[notif.senderId]
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(46.dp)
-                                                            .clip(CircleShape)
-                                                            .background(tint.copy(alpha = 0.16f))
-                                                            .clickable(enabled = notif.senderId.isNotBlank()) {
-                                                                onAuthorClick(notif.senderId)
-                                                            }
-                                                            .testTag("inbox_notification_sender_avatar"),
-                                                        contentAlignment = Alignment.Center
-                                                    ) {
-                                                        if (senderProfile != null) {
-                                                            UserAvatar(
-                                                                displayName = senderProfile.displayName
-                                                                    .ifBlank { notif.senderName },
-                                                                avatarUrl = senderProfile.avatarUrl,
-                                                                avatarBase64 = senderProfile.avatarBase64,
-                                                                size = TjPremiumTokens.AvatarMd
-                                                            )
-                                                        } else {
-                                                            Icon(
-                                                                imageVector = icon,
-                                                                contentDescription = notif.title,
-                                                                tint = tint,
-                                                                modifier = Modifier.size(TjPremiumTokens.IconMd)
-                                                            )
-                                                        }
-                                                    }
-                                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        if (notif.senderName.isNotBlank() &&
-                                                            notif.senderId.isNotBlank()
-                                                        ) {
-                                                            Text(
-                                                                text = notif.senderName,
-                                                                style = MaterialTheme.typography.labelMedium,
-                                                                fontWeight = FontWeight.Bold,
-                                                                color = tint,
-                                                                modifier = Modifier
-                                                                    .clickable {
-                                                                        onAuthorClick(notif.senderId)
-                                                                    }
-                                                                    .testTag("inbox_notification_sender_name")
-                                                            )
-                                                        }
-                                                        Text(
-                                                            text = notif.title,
-                                                            style = MaterialTheme.typography.titleSmall,
-                                                            fontWeight = if (!notif.read) FontWeight.Bold else FontWeight.SemiBold
-                                                        )
-                                                        Text(
-                                                            notif.body,
-                                                            style = MaterialTheme.typography.bodyMedium,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                        Text(
-                                                            formatRelativeTime(notif.createdAt),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                    if (!notif.read) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(10.dp)
-                                                                .clip(CircleShape)
-                                                                .background(SunsetOrange)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        // Calls tab (Notifications home feed par hai, yahan nahi)
+                        CallsHubScreen(
+                            currentUserId = currentUserId,
+                            isOffline = isOffline,
+                            profiles = profiles,
+                            acceptedFriendIds = acceptedFriendIds,
+                            notificationsState = notificationsState,
+                            onBack = {},
+                            onVoiceCall = onVoiceCall,
+                            onVideoCall = onVideoCall,
+                            onAuthorClick = onAuthorClick,
+                            showHeader = false
+                        )
                     } else {
                     when (conversationsState) {
                         is UiState.Loading -> {
@@ -540,71 +399,6 @@ fun InboxScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
-                                if (selectedTab == 0 && unreadNotifCount > 0 && chatFilterQuery.isBlank()) {
-                                    val latestNotif = notificationsList.firstOrNull { !it.read }
-                                    item(key = "inbox_activity_banner") {
-                                        Card(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { selectedTab = 2 }
-                                                .testTag("inbox_activity_banner"),
-                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                            border = BorderStroke(1.dp, SunsetOrange.copy(alpha = 0.42f)),
-                                            colors = CardDefaults.cardColors(
-                                                containerColor = SunsetOrange.copy(alpha = 0.12f)
-                                            )
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(46.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Brush.linearGradient(listOf(SunsetOrange, CoralWarm))),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Filled.Notifications,
-                                                        contentDescription = strings.headerNotifications,
-                                                        tint = Color.White
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Text(
-                                                        text = "${strings.headerNotifications} • $unreadNotifCount new",
-                                                        style = MaterialTheme.typography.titleSmall,
-                                                        fontWeight = FontWeight.Bold
-                                                    )
-                                                    if (latestNotif != null) {
-                                                        Text(
-                                                            text = "${latestNotif.title}: ${latestNotif.body}",
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                                Surface(
-                                                    color = SunsetOrange,
-                                                    shape = RoundedCornerShape(50)
-                                                ) {
-                                                    Text(
-                                                        text = "$unreadNotifCount",
-                                                        color = Color.White,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
                                 if (selectedTab == 0 && !hasSavedThread) {
                                     item(key = "saved_messages_shortcut") {
                                         Card(

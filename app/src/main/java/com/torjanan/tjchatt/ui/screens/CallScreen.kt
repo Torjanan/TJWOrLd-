@@ -1093,7 +1093,8 @@ fun CallsHubScreen(
     onBack: () -> Unit,
     onVoiceCall: (PublicProfile) -> Unit,
     onVideoCall: (PublicProfile) -> Unit,
-    onAuthorClick: (String) -> Unit
+    onAuthorClick: (String) -> Unit,
+    showHeader: Boolean = true
 ) {
     val strings = LocalAppStrings.current
     val otherUsers = remember(profiles, currentUserId, acceptedFriendIds) {
@@ -1112,7 +1113,7 @@ fun CallsHubScreen(
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        EmeraldHeaderBar(
+        if (showHeader) EmeraldHeaderBar(
             title = strings.tabCalls,
             subtitle = "HD WebRTC Voice, Video & Screen Share",
             showBack = true,
