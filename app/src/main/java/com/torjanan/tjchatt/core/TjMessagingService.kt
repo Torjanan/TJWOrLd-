@@ -63,12 +63,13 @@ class TjMessagingService : FirebaseMessagingService() {
 
         // Respect the in-app notifications toggle even if a push was
         // already in flight when it was switched off.
-        val notificationsEnabled = runBlocking(Dispatchers.IO) {
-            withTimeoutOrNull(1500L) {
-                PreferencesManager(applicationContext)
-                    .isNotificationsEnabledNow(signedInUid)
-            }
-        } ?: true
+        val prefsManager = PreferencesManager(applicationContext)
+        val notificationsEnabled = prefsManager.notificationsEnabledMirror(signedInUid)
+            ?: runBlocking(Dispatchers.IO) {
+                withTimeoutOrNull(1500L) {
+                    prefsManager.isNotificationsEnabledNow(signedInUid)
+                }
+            } ?: true
         if (!notificationsEnabled) return
 
         val type = data["type"].orEmpty().trim().lowercase().ifBlank { "message" }

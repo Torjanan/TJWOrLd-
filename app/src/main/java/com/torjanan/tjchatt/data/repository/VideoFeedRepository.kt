@@ -660,7 +660,7 @@ class VideoFeedRepository(
                     likeRef,
                     mapOf(
                         "videoId" to itemId,
-                        "reaction" to target!!.key,
+                        "reaction" to (target ?: HeartReaction.RED).key,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -668,7 +668,7 @@ class VideoFeedRepository(
                 ReactionPlanner.Action.SWITCH -> batch.update(
                     likeRef,
                     mapOf(
-                        "reaction" to target!!.key,
+                        "reaction" to (target ?: HeartReaction.RED).key,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -693,7 +693,7 @@ class VideoFeedRepository(
                     senderName = actorName,
                     type = "video_like",
                     title = "Video Liked",
-                    body = "$actorName reacted ${target!!.flowerEmoji} to your video",
+                    body = "$actorName reacted ${(target ?: HeartReaction.RED).flowerEmoji} to your video",
                     targetId = itemId,
                     eventId = itemId
                 )

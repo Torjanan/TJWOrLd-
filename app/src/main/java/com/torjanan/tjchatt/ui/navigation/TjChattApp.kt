@@ -514,7 +514,7 @@ private fun AuthenticatedTjShell(
         mutableStateOf(TjNotificationHelper.canPostNotifications(appContext))
     }
 
-    // Real foreground/background presence: ON_START/ON_STOP plus a 60s
+    // Real foreground/background presence: ON_START/ON_STOP plus a 120s
     // heartbeat while foreground, so a killed app stops showing online
     // (isReallyOnline freshness window) instead of staying online forever.
     var isForeground by remember { mutableStateOf(true) }
@@ -548,7 +548,7 @@ private fun AuthenticatedTjShell(
     LaunchedEffect(currentUserId, isForeground) {
         if (currentUserId.isBlank() || !isForeground) return@LaunchedEffect
         while (true) {
-            delay(60_000L)
+            delay(120_000L)
             mainViewModel.setOnlineStatus(true)
         }
     }
@@ -921,7 +921,7 @@ private fun AuthenticatedTjShell(
                 val ringing = currentActiveCall
                 val callAlreadyVisible = ringing != null &&
                     (link.callId.isBlank() || ringing.id == link.callId)
-                if (callAlreadyVisible && link.action == "accept" && ringing!!.status == "ringing") {
+                if (callAlreadyVisible && link.action == "accept" && ringing?.status == "ringing") {
                     mainViewModel.updateCallStatus(ringing, "accepted")
                 } else if (link.action == "accept" && !callAlreadyVisible) {
                     // Cold start: listener has not emitted yet. Keep the

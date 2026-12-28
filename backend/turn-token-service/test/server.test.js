@@ -3086,7 +3086,7 @@ test("Audit: JSON body cap is enforced while streaming, without Content-Length",
 test("Audit: x-forwarded-for rotation does not evade the per-IP limit", async () => {
   const handler = createWorkerHandler({ verifyToken: async () => ({ uid: "u1" }) });
   let lastStatus = 0;
-  for (let i = 0; i < 61; i++) {
+  for (let i = 0; i < 181; i++) {
     const res = await handler(
       new Request("https://worker.example/turn-credentials", {
         headers: { "x-forwarded-for": `203.0.113.${i}` },
@@ -3094,7 +3094,7 @@ test("Audit: x-forwarded-for rotation does not evade the per-IP limit", async ()
       {}
     );
     lastStatus = res.status;
-    if (i < 60) assert.notEqual(res.status, 429);
+    if (i < 180) assert.notEqual(res.status, 429);
   }
   // No cf-connecting-ip: one shared bucket, spoofed xff changes nothing.
   assert.equal(lastStatus, 429);
@@ -4955,4 +4955,50 @@ test("Gemini claim caps doc/live per user; AI failure releases quota", async () 
   assert.equal((await chat()).status, 502);
   // Second try reaches upstream again (502), not daily-limit 429.
   assert.equal((await chat()).status, 502);
+});
+
+test("Paisay routes fail closed when service account configured but durable store unavailable; env cannot raise caps; 503 generic", async () => {
+  let upstreamCalls = 0;
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "quota-user", emailVerified: true, signInProvider: "google.com" }),
+    fetchFn: async () => {
+      upstreamCalls += 1;
+      return new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+  const make = (env) =>
+    handler(
+      new Request("https://worker.example/ai/chat", {
+        method: "POST",
+        headers: { Authorization: "Bearer test-token", "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+      }),
+      env
+    );
+  // Secret configured but invalid: durable counter unreachable, so the
+  // money route must refuse (503) instead of memory-only caps, and the
+  // upstream AI must never be called.
+  const closed = await make({
+    XKIRO_API_KEY: "sk-test",
+    FIREBASE_SERVICE_ACCOUNT_JSON: "not-json",
+  });
+  assert.equal(closed.status, 503);
+  assert.equal((await closed.json()).code, "QUOTA_STORE_UNAVAILABLE");
+  assert.equal(upstreamCalls, 0);
+  // Generic 503: no secret names in the response.
+  const unconfigured = await make({});
+  assert.equal(unconfigured.status, 503);
+  const unconfiguredBody = JSON.stringify(await unconfigured.json());
+  assert.equal(unconfiguredBody.includes("XKIRO_API_KEY"), false);
+  // Env ceiling hard: raising the per-user AI cap via env does nothing;
+  // the code default (20 units) still stops the 21st short request.
+  const raised = { XKIRO_API_KEY: "sk-test", AI_DAILY_LIMIT_PER_USER: "9999", AI_DAILY_LIMIT_GLOBAL: "999999" };
+  // Hard ceiling: remainingToday counts down from the code default
+  // (20 units), not from env's 9999.
+  const first = await make(raised);
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).remainingToday, 19);
 });

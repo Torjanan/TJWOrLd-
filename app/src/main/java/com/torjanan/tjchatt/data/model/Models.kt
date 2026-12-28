@@ -74,8 +74,10 @@ object ReactionPlanner {
         )
         else -> {
             val deltas = mutableMapOf<HeartReaction, Long>()
-            if ((reactionCounts[current!!.key] ?: 0L) > 0L) deltas[current] = -1L
-            deltas[target!!] = 1L
+            if (current != null && (reactionCounts[current.key] ?: 0L) > 0L) {
+                deltas[current] = -1L
+            }
+            if (target != null) deltas[target] = 1L
             Plan(Action.SWITCH, 0L, deltas)
         }
     }
@@ -179,13 +181,14 @@ data class PublicProfile(
 ) {
     /**
      * True only while the app is really foreground: onlineStatus is
-     * refreshed by a 60s heartbeat (updatedAt), so a killed/crashed app
-     * stops looking online within ~2.5 minutes instead of forever.
+     * refreshed by a 120s heartbeat (updatedAt), so a killed/crashed app
+     * stops looking online within ~4.5 minutes instead of forever. The
+     * window must stay >2x the heartbeat or online users flicker offline.
      */
     fun isReallyOnline(nowMs: Long = System.currentTimeMillis()): Boolean {
         if (onlineStatus != "online") return false
         val seenMs = updatedAt?.toDate()?.time ?: return false
-        return nowMs - seenMs in -120_000L..150_000L
+        return nowMs - seenMs in -120_000L..270_000L
     }
 }
 

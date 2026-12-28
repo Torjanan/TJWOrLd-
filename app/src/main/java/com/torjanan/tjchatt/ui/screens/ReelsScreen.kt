@@ -1973,9 +1973,9 @@ private fun UploadReelDialog(
                             CircularProgressIndicator(color = EmeraldPrimary, modifier = Modifier.size(22.dp))
                             Text("Inspecting selected video...", style = MaterialTheme.typography.bodySmall)
                         } else if (inspectedMetadata != null) {
-                            val meta = inspectedMetadata!!
+                            val meta = inspectedMetadata
                             Text(
-                                text = "${meta.displayName} • ${VideoUtils.formatVideoDuration(meta.durationMs)} • ${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)}",
+                                text = "${meta?.displayName.orEmpty()} • ${VideoUtils.formatVideoDuration(meta?.durationMs ?: 0L)} • ${VideoUtils.formatFileSizeMb(meta?.fileSizeBytes ?: 0L)}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = EmeraldPrimary
                             )

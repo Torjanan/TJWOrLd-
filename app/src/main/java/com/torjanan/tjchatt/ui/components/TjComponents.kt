@@ -1088,36 +1088,19 @@ fun EmptyStateCard(
             0.9.dp,
             Brush.verticalGradient(listOf(SpecularWhiteHigh, accentColor.copy(alpha = 0.35f), SpecularWhiteLow))
         ),
-        shape = RoundedCornerShape(26.dp)
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(28.dp),
+                .padding(TjPremiumTokens.SpaceXl),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.22f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = accentColor,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
-            }
+            TjPremiumIconHalo(
+                icon = icon,
+                contentDescription = title,
+                accentColor = accentColor
+            )
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = title,
@@ -1638,7 +1621,7 @@ fun FullScreenPhotoDialog(
                                 // so run the same fresh lock re-check first.
                                 scope.launch {
                                     if (tjDownloadSourceRecheckAllows(
-                                            sourceCollection, sourceId, sourceOwnerId
+                                            context, sourceCollection, sourceId, sourceOwnerId
                                         )
                                     ) {
                                         MediaDownloadHelper.downloadBitmapInBackground(
@@ -1941,10 +1924,7 @@ fun PaginationFooter(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            androidx.compose.material3.CircularProgressIndicator(
-                color = RosePrimary,
-                modifier = Modifier.size(22.dp)
-            )
+            TjPremiumLoadingDots()
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = "Loading more...",

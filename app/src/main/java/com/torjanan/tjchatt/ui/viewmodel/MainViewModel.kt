@@ -821,7 +821,7 @@ class MainViewModel(
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { convId ->
-                messagesPager.resetForKey(convId!!)
+                messagesPager.resetForKey(convId.orEmpty())
                 chatAndCallRepository.observeMessages(currentUserId, convId).paged(messagesPager)
             }
         )
@@ -833,7 +833,7 @@ class MainViewModel(
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { postId ->
-                commentsPager.resetForKey(postId!!)
+                commentsPager.resetForKey(postId.orEmpty())
                 socialRepository.observeComments(currentUserId, postId).paged(commentsPager)
             }
         )
@@ -869,7 +869,7 @@ class MainViewModel(
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { videoId ->
-                videoCommentsPager.resetForKey(videoId!!)
+                videoCommentsPager.resetForKey(videoId.orEmpty())
                 videoFeedRepository.observeVideoComments(currentUserId, videoId).paged(videoCommentsPager)
             }
         )
@@ -1012,7 +1012,7 @@ class MainViewModel(
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { reelId ->
-                reelCommentsPager.resetForKey(reelId!!)
+                reelCommentsPager.resetForKey(reelId.orEmpty())
                 reelsRepository.observeReelComments(currentUserId, reelId).paged(reelCommentsPager)
             }
         )

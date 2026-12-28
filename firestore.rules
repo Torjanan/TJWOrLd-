@@ -642,7 +642,10 @@ service cloud.firestore {
     // modified client cannot reset, delete, or forge the counter.
     function rateLimitFor(bucket) {
       return bucket == 'content' ? 30 :
-             bucket == 'comment' ? 120 : 600;
+             bucket == 'comment' ? 120 :
+             bucket == 'call' ? 60 :
+             bucket == 'friend' ? 60 :
+             bucket == 'guest' ? 30 : 600;
     }
 
     function rateMarkerAfterOk(bucket, docId) {
@@ -1512,7 +1515,13 @@ service cloud.firestore {
                        incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$') &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['handle']);
 
-      allow delete: if isSignedIn() && existing().uid == request.auth.uid;
+      // Delete lock: a handle still shown on the owner's profile cannot
+      // be released standalone (someone else could claim it and pose as
+      // the owner). Rename (profile points at the new handle after the
+      // batch) and account deletion (profile gone after the batch) pass.
+      allow delete: if isSignedIn() && existing().uid == request.auth.uid &&
+                       (!existsAfter(/databases/$(database)/documents/public_profiles/$(request.auth.uid)) ||
+                        getAfter(/databases/$(database)/documents/public_profiles/$(request.auth.uid)).data.get('handleLower', '') != handleLower);
     }
 
     match /public_profiles/{userId} {
@@ -1615,11 +1624,11 @@ service cloud.firestore {
     // decreases in-window, never deletable.
     match /users/{userId}/rate_limits/{bucket} {
       allow get: if isSignedIn() && request.auth.uid == userId &&
-                    bucket in ['content', 'comment', 'message'];
+                    bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest'];
       allow list: if false;
 
       allow create: if isSignedIn() && request.auth.uid == userId &&
-                       bucket in ['content', 'comment', 'message'] &&
+                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest'] &&
                        incoming().userId == request.auth.uid &&
                        incoming().count == 1 &&
                        incoming().lastId is string &&
@@ -1631,12 +1640,13 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']);
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
-                       bucket in ['content', 'comment', 'message'] &&
+                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest'] &&
                        incoming().userId == existing().userId &&
                        incoming().lastId is string &&
                        incoming().lastId.size() >= 1 &&
                        incoming().lastId.size() <= 128 &&
-                       incoming().lastId != existing().lastId &&
+                       (incoming().lastId != existing().lastId ||
+                        bucket in ['guest', 'friend']) &&
                        incoming().updatedAt == request.time &&
                        incoming().keys().hasAll(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
@@ -2214,6 +2224,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['participantUids', 'requesterId', 'requesterName', 'requesterHandle', 'recipientId', 'recipientName', 'recipientHandle', 'status', 'createdAt', 'updatedAt']) &&
                        ownIdentityMatches(incoming().requesterName, incoming().requesterHandle, '') &&
                        profileIdentityMatches(incoming().recipientId, incoming().recipientName, incoming().recipientHandle, '') &&
+                       rateMarkerAfterOk('friend', friendshipId) &&
                        isValidFriendship(incoming());
 
       allow update: if isSignedIn() && isValidId(friendshipId) &&
@@ -2262,6 +2273,18 @@ service cloud.firestore {
                        // creator, nor someone the creator blocked (index
                        // limits in conversationCreateBlockOk).
                        conversationCreateContactOk(incoming().participantUids) &&
+                       // DM private lock reads the PROFILE too: the
+                       // account-mirror check above misses a private
+                       // user whose mirror is stale/missing (legacy).
+                       // Group create keeps the mirror-only path (six
+                       // profile reads would break the service-call cap).
+                       (incoming().groupChat == true ||
+                        incoming().participantUids.size() != 2
+                         ? true
+                         : privateContactOk(
+                             incoming().participantUids[0] == request.auth.uid
+                               ? incoming().participantUids[1]
+                               : incoming().participantUids[0])) &&
                        // lastMessage* can only ever name the writer, at
                        // write time (no forged sender / backdated bump).
                        incoming().lastMessageSenderId == request.auth.uid &&
@@ -2295,6 +2318,11 @@ service cloud.firestore {
                          (existing().groupChat == true &&
                           request.auth.uid in incoming().participantUids &&
                           incoming().participantUids.size() <= 6 &&
+                          // At most 4 added at once: block/private
+                          // checks below only cover the last 4 slots,
+                          // a 5th new member would escape both.
+                          incoming().participantUids.size() <=
+                            existing().participantUids.size() + 4 &&
                           noDuplicateUids(incoming().participantUids) &&
                           incoming().participantUids.hasAll(existing().participantUids) &&
                           // Append-only: existing members keep their slots
@@ -2400,6 +2428,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['callerId', 'callerName', 'calleeId', 'calleeName', 'participantUids', 'callType', 'status', 'offerSdp', 'answerSdp', 'createdAt', 'updatedAt']) &&
                        ownIdentityMatches(incoming().callerName, '', '') &&
                        profileIdentityMatches(incoming().calleeId, incoming().calleeName, '', '') &&
+                       rateMarkerAfterOk('call', callId) &&
                        isValidCall(incoming());
 
       allow update: if isSignedIn() && isValidId(callId) &&
@@ -2470,7 +2499,7 @@ service cloud.firestore {
     match /active_live/{hostUid} {
       allow get: if isSignedIn() && request.auth.uid == hostUid;
       allow list: if false;
-      allow create, update: if isSignedIn() && request.auth.uid == hostUid &&
+      allow create: if isSignedIn() && request.auth.uid == hostUid &&
                        incoming().hostId == request.auth.uid &&
                        incoming().streamId is string &&
                        incoming().streamId.size() >= 1 &&
@@ -2482,6 +2511,25 @@ service cloud.firestore {
                        existsAfter(/databases/$(database)/documents/live_streams/$(incoming().streamId)) &&
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().streamId)).data.hostId == request.auth.uid &&
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().streamId)).data.status == 'live';
+      // Update lock: the claim may only move to a new stream when the
+      // old stream is ended/gone after this write (or it is the same
+      // stream). Without this a host could keep stream A live, move
+      // the claim to B, and run two LIVEs at once.
+      allow update: if isSignedIn() && request.auth.uid == hostUid &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().streamId is string &&
+                       incoming().streamId.size() >= 1 &&
+                       incoming().streamId.size() <= 128 &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       incoming().keys().hasAll(['streamId', 'hostId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['streamId', 'hostId', 'createdAt', 'updatedAt']) &&
+                       existsAfter(/databases/$(database)/documents/live_streams/$(incoming().streamId)) &&
+                       getAfter(/databases/$(database)/documents/live_streams/$(incoming().streamId)).data.hostId == request.auth.uid &&
+                       getAfter(/databases/$(database)/documents/live_streams/$(incoming().streamId)).data.status == 'live' &&
+                       (incoming().streamId == existing().streamId ||
+                        !existsAfter(/databases/$(database)/documents/live_streams/$(existing().streamId)) ||
+                        getAfter(/databases/$(database)/documents/live_streams/$(existing().streamId)).data.status != 'live');
       allow delete: if isSignedIn() && request.auth.uid == hostUid;
     }
 
@@ -2582,6 +2630,7 @@ service cloud.firestore {
                          incoming().keys().hasAll(['streamId', 'streamVisibility', 'hostId', 'requesterId', 'requesterName', 'requesterHandle', 'status', 'micMuted', 'createdAt', 'updatedAt']) &&
                          incoming().keys().hasOnly(['streamId', 'streamVisibility', 'hostId', 'requesterId', 'requesterName', 'requesterHandle', 'requesterAvatarUrl', 'status', 'micMuted', 'offerSdp', 'answerSdp', 'createdAt', 'updatedAt']) &&
                          ownIdentityMatches(incoming().requesterName, incoming().requesterHandle, incoming().get('requesterAvatarUrl', '')) &&
+                         rateMarkerAfterOk('guest', streamId + '_' + request.auth.uid) &&
                          isValidLiveGuestRequest(incoming()) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
                          liveGuestParentOk(streamId) &&

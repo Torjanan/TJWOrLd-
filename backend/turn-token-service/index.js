@@ -179,7 +179,7 @@ const UPSTREAM_FETCH_TIMEOUT_MS = 5000;
 // daily caps below are the durable ones).
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_PER_UID_PER_MINUTE = 30;
-const RATE_LIMIT_PER_IP_PER_MINUTE = 60;
+const RATE_LIMIT_PER_IP_PER_MINUTE = 180; // shared mobile CGNAT: many real users, one IP
 
 // Cloudinary sign daily caps (durable Firestore counters; env-overridable).
 // One account must not be able to fill Abdul's free Cloudinary storage /
@@ -408,6 +408,16 @@ function checkRateLimit(store, key, limit, nowMs) {
   }
   entry.count += 1;
   return 0;
+}
+
+// Paisay/quota route ka durable counter na mile to 503 generic:
+// memory-only cap isolate badalte hi reset ho jata hai, is liye
+// kharcha wala route band karna hi safe hai (fail-closed).
+function quotaStoreUnavailableResponse() {
+  return jsonResponse(
+    { error: "Service is busy right now. Please try again later.", code: "QUOTA_STORE_UNAVAILABLE" },
+    503
+  );
 }
 
 function rateLimitedResponse(retryAfterSeconds) {
@@ -1289,8 +1299,19 @@ async function enforceDailyCaps({
   memoryStore,
   memoryGrants,
   onDurableClaim = null,
+  requireDurable = false,
 }) {
+  // Fail-closed sirf tab jab service-account secret configured hai lekin
+  // durable store jawab nahi de raha (outage/misconfig). Secret bilkul
+  // absent ho to purana memory-cap rasta rehta hai (dev/test), warna ek
+  // config ghalti saari quota features ek saath band kar degi.
+  const secretConfigured =
+    String(env?.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim().length > 0;
+  const failClosed = requireDurable && secretConfigured;
   const ctx = await getFirestoreCtxOrNull(env, fetchFn, googleOAuthCache, nowSeconds);
+  if (!ctx && failClosed) {
+    return { allowed: false, remaining: 0, alreadyCounted: false, durable: false, storeUnavailable: true };
+  }
   if (ctx) {
     try {
       const result = await claimDailyCapsDurable(ctx, { caps, dayKey, nowSeconds, grantKey });
@@ -1304,7 +1325,10 @@ async function enforceDailyCaps({
       }
       return { ...result, durable: true };
     } catch (err) {
-      console.warn(`Durable daily-cap store unavailable, using memory caps: ${err.message}`);
+      console.warn(`Durable daily-cap store unavailable: ${err.message}`);
+      if (failClosed) {
+        return { allowed: false, remaining: 0, alreadyCounted: false, durable: false, storeUnavailable: true };
+      }
     }
   }
   if (grantKey && memoryGrants.has(`${dayKey}:${grantKey}`)) {
@@ -1875,7 +1899,7 @@ function parseServiceAccount(env = {}) {
     parsed = JSON.parse(raw);
   } catch {
     throw new PushConfigError(
-      "FIREBASE_SERVICE_ACCOUNT_JSON secret is not valid JSON. Paste the full service-account key file contents as the secret value."
+      "Service account configuration is invalid."
     );
   }
   const clientEmail = String(parsed?.client_email || "").trim();
@@ -1883,7 +1907,7 @@ function parseServiceAccount(env = {}) {
   const projectId = String(parsed?.project_id || "").trim();
   if (!clientEmail || !privateKey.includes("PRIVATE KEY")) {
     throw new PushConfigError(
-      "FIREBASE_SERVICE_ACCOUNT_JSON secret is missing client_email/private_key. Paste the full service-account key file contents as the secret value."
+      "Service account configuration is incomplete."
     );
   }
   const expectedProjectId = String(env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID).trim();
@@ -3154,7 +3178,7 @@ export function createWorkerHandler({
           return jsonResponse(
             {
               error:
-                "TURN Worker secrets are not configured. Set CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN in Cloudflare Worker Secrets.",
+                "Call relay service is not configured right now. Please try again later.",
             },
             503
           );
@@ -3174,7 +3198,7 @@ export function createWorkerHandler({
               limit: parsePositiveIntEnv(
                 env.TURN_DAILY_LIMIT_PER_USER,
                 TURN_DAILY_LIMIT_PER_USER,
-                10000
+                TURN_DAILY_LIMIT_PER_USER
               ),
             },
             {
@@ -3182,13 +3206,15 @@ export function createWorkerHandler({
               limit: parsePositiveIntEnv(
                 env.TURN_DAILY_LIMIT_GLOBAL,
                 TURN_DAILY_LIMIT_GLOBAL,
-                1000000
+                TURN_DAILY_LIMIT_GLOBAL
               ),
             },
           ],
           memoryStore: turnDailyLimits,
           memoryGrants: signGrantsMemory,
+          requireDurable: true,
         });
+        if (capResult.storeUnavailable) return quotaStoreUnavailableResponse();
         if (!capResult.allowed) {
           return jsonResponse(
             {
@@ -3211,7 +3237,7 @@ export function createWorkerHandler({
           return jsonResponse(
             {
               error:
-                "TURN Worker secrets are not configured. Set CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN in Cloudflare Worker Secrets.",
+                "Call relay service is not configured right now. Please try again later.",
             },
             503
           );
@@ -3254,7 +3280,7 @@ export function createWorkerHandler({
           return jsonResponse(
             {
               error:
-                "Cloudinary Worker secrets are not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in Cloudflare Worker Secrets.",
+                "Upload service is not configured right now. Please try again later.",
             },
             503
           );
@@ -3363,8 +3389,10 @@ export function createWorkerHandler({
             grantKey: `voice-sign:${decoded.uid}:${voiceId}`,
             memoryStore: voiceSignDailyLimits,
             memoryGrants: signGrantsMemory,
+          requireDurable: true,
           });
-          if (!capResult.allowed) {
+          if (capResult.storeUnavailable) return quotaStoreUnavailableResponse();
+        if (!capResult.allowed) {
             return jsonResponse(
               {
                 error: "Daily voice note limit reached. Please try again tomorrow.",
@@ -3473,12 +3501,12 @@ export function createWorkerHandler({
           const perUserLimit = parsePositiveIntEnv(
             env.IMAGE_SIGN_DAILY_LIMIT_PER_USER,
             IMAGE_SIGN_DAILY_LIMIT_PER_USER,
-            10000
+            IMAGE_SIGN_DAILY_LIMIT_PER_USER
           );
           const globalLimit = parsePositiveIntEnv(
             env.IMAGE_SIGN_DAILY_LIMIT_GLOBAL,
             IMAGE_SIGN_DAILY_LIMIT_GLOBAL,
-            1000000
+            IMAGE_SIGN_DAILY_LIMIT_GLOBAL
           );
           const capResult = await enforceCaps({
             env,
@@ -3495,8 +3523,10 @@ export function createWorkerHandler({
             grantKey: `image-sign:${decoded.uid}:${imageId}`,
             memoryStore: imageSignDailyLimits,
             memoryGrants: signGrantsMemory,
+          requireDurable: true,
           });
-          if (!capResult.allowed) {
+          if (capResult.storeUnavailable) return quotaStoreUnavailableResponse();
+        if (!capResult.allowed) {
             return jsonResponse(
               {
                 error: "Daily image upload limit reached. Please try again tomorrow.",
@@ -3621,7 +3651,9 @@ export function createWorkerHandler({
           isThumbnail
             ? THUMBNAIL_SIGN_DAILY_LIMIT_PER_USER
             : VIDEO_SIGN_DAILY_LIMIT_PER_USER,
-          10000
+          isThumbnail
+            ? THUMBNAIL_SIGN_DAILY_LIMIT_PER_USER
+            : VIDEO_SIGN_DAILY_LIMIT_PER_USER
         );
         const globalLimit = parsePositiveIntEnv(
           isThumbnail
@@ -3630,7 +3662,9 @@ export function createWorkerHandler({
           isThumbnail
             ? THUMBNAIL_SIGN_DAILY_LIMIT_GLOBAL
             : VIDEO_SIGN_DAILY_LIMIT_GLOBAL,
-          1000000
+          isThumbnail
+            ? THUMBNAIL_SIGN_DAILY_LIMIT_GLOBAL
+            : VIDEO_SIGN_DAILY_LIMIT_GLOBAL
         );
         const leaf = isThumbnail ? "thumbnail" : "video";
         const capResult = await enforceCaps({
@@ -3648,7 +3682,9 @@ export function createWorkerHandler({
           grantKey: `${leaf}-sign:${decoded.uid}:${videoId}`,
           memoryStore: videoSignDailyLimits,
           memoryGrants: signGrantsMemory,
+          requireDurable: true,
         });
+        if (capResult.storeUnavailable) return quotaStoreUnavailableResponse();
         if (!capResult.allowed) {
           return jsonResponse(
             {
@@ -3743,7 +3779,7 @@ export function createWorkerHandler({
           return jsonResponse(
             {
               error:
-                "Cloudinary Worker secrets are not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in Cloudflare Worker Secrets.",
+                "Upload service is not configured right now. Please try again later.",
             },
             503
           );
@@ -3889,7 +3925,7 @@ export function createWorkerHandler({
           return jsonResponse(
             {
               error:
-                "AI Worker secret is not configured. Set XKIRO_API_KEY in Cloudflare Worker Secrets.",
+                "TJ AI service is not configured right now. Please try again later.",
               code: "AI_NOT_CONFIGURED",
             },
             503
@@ -3910,12 +3946,12 @@ export function createWorkerHandler({
         const perUserLimit = parsePositiveIntEnv(
           env.AI_DAILY_LIMIT_PER_USER,
           AI_DAILY_LIMIT_PER_USER_UNITS,
-          100
+          AI_DAILY_LIMIT_PER_USER_UNITS
         );
         const globalLimit = parsePositiveIntEnv(
           env.AI_DAILY_LIMIT_GLOBAL,
           AI_DAILY_LIMIT_GLOBAL_UNITS,
-          400
+          AI_DAILY_LIMIT_GLOBAL_UNITS
         );
         const weight = aiChatWeightUnits(messages);
         // Atomic durable caps: both counters move together or neither does,
@@ -3932,7 +3968,9 @@ export function createWorkerHandler({
           ],
           memoryStore: aiDailyLimits,
           memoryGrants: signGrantsMemory,
+          requireDurable: true,
         });
+        if (userCheck.storeUnavailable) return quotaStoreUnavailableResponse();
         if (!userCheck.allowed) {
           return jsonResponse(
             { error: "Daily AI limit reached. Please try again tomorrow.", code: "AI_DAILY_LIMIT" },
@@ -4020,7 +4058,7 @@ export function createWorkerHandler({
           return jsonResponse(
             {
               error:
-                "AI Worker secret is not configured. Set XKIRO_API_KEY in Cloudflare Worker Secrets.",
+                "TJ AI service is not configured right now. Please try again later.",
               code: "AI_NOT_CONFIGURED",
             },
             503
@@ -4052,7 +4090,9 @@ export function createWorkerHandler({
           ],
           memoryStore: aiImageDailyLimits,
           memoryGrants: signGrantsMemory,
+          requireDurable: true,
         });
+        if (userCheck.storeUnavailable) return quotaStoreUnavailableResponse();
         if (!userCheck.allowed) {
           return jsonResponse(
             {
@@ -4155,7 +4195,9 @@ export function createWorkerHandler({
         const check = await enforceCaps({
           env, fetchFn, googleOAuthCache, nowSeconds, dayKey, caps,
           memoryStore: geminiDailyLimits, memoryGrants: signGrantsMemory,
+          requireDurable: true,
         });
+        if (check.storeUnavailable) return quotaStoreUnavailableResponse();
         if (!check.allowed) {
           return jsonResponse(
             { error: "Aaj ki TJ AI limit poori ho gayi hai. Kal dobara try karo.", code: "AI_GEMINI_DAILY_LIMIT" },
@@ -4387,7 +4429,7 @@ export function createWorkerHandler({
           return jsonResponse(
             {
               error:
-                "Push is not configured. Set FIREBASE_SERVICE_ACCOUNT_JSON in Cloudflare Worker Secrets.",
+                "Push service is not configured right now.",
               code: "PUSH_NOT_CONFIGURED",
             },
             501
@@ -4406,7 +4448,7 @@ export function createWorkerHandler({
             limit: parsePositiveIntEnv(
               env.PUSH_DAILY_LIMIT_PER_SENDER,
               PUSH_DAILY_LIMIT_PER_SENDER,
-              100000
+              PUSH_DAILY_LIMIT_PER_SENDER
             ),
           },
           {
@@ -4414,7 +4456,7 @@ export function createWorkerHandler({
             limit: parsePositiveIntEnv(
               env.PUSH_DAILY_LIMIT_PER_RECIPIENT,
               PUSH_DAILY_LIMIT_PER_RECIPIENT,
-              100000
+              PUSH_DAILY_LIMIT_PER_RECIPIENT
             ),
           },
           {
@@ -5156,6 +5198,7 @@ export function createWorkerHandler({
             caps,
             memoryStore: liveDailyLimits,
             memoryGrants: signGrantsMemory,
+          requireDurable: true,
           });
           if (result.allowed) {
             claimedCaps.push({ caps, dayKey: capDayKey, durable: result.durable });
@@ -5313,6 +5356,9 @@ export function createWorkerHandler({
             ],
             dayKey
           );
+          if (userCap.storeUnavailable) {
+            return liveError(503, "LIVE_NOT_CONFIGURED", "Live streaming service error. Please try again.");
+          }
           if (!userCap.allowed) {
             return liveError(
               429,
@@ -5383,6 +5429,7 @@ export function createWorkerHandler({
           // (429 before any SFU spend when exhausted), release on every
           // failure path below.
           const budgetCap = await claimLiveBudget(ownership.doc);
+          if (budgetCap.storeUnavailable) return liveError(503, "LIVE_NOT_CONFIGURED", "Live streaming service error. Please try again.");
           if (!budgetCap.allowed) return liveBudgetExhausted();
 
           const published = await sfuCall(
@@ -5504,6 +5551,7 @@ export function createWorkerHandler({
           // (429 before any SFU spend when exhausted), release on every
           // failure path below, including tracks-gone LIVE_NOT_PUBLISHING.
           const budgetCap = await claimLiveBudget(ownership.doc);
+          if (budgetCap.storeUnavailable) return liveError(503, "LIVE_NOT_CONFIGURED", "Live streaming service error. Please try again.");
           if (!budgetCap.allowed) return liveBudgetExhausted();
 
           // Worker-side viewer slot (actual subscribed sessions, not the

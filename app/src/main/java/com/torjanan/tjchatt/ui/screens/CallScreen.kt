@@ -555,7 +555,7 @@ fun ActiveCallScreen(
                 val badgeText = when {
                     relayOnlyMode -> "TURN Relay-Only Mode"
                     mediaStatus.hasTurnServer -> "STUN + Authenticated TURN"
-                    iceResolution != null -> iceResolution!!.statusNote
+                    iceResolution != null -> iceResolution?.statusNote ?: "Resolving network..."
                     else -> "Resolving network..."
                 }
                 Spacer(modifier = Modifier.height(8.dp))
@@ -846,7 +846,7 @@ fun ActiveCallScreen(
                             audioState.availableRoutes.forEach { route ->
                                 val selected = route == audioState.activeRoute
                                 val chipLabel = if (route == CallAudioRoute.BLUETOOTH && !audioState.bluetoothDeviceName.isNullOrBlank()) {
-                                    audioState.bluetoothDeviceName!!
+                                    audioState.bluetoothDeviceName.orEmpty()
                                 } else {
                                     route.label
                                 }

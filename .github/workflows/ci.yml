@@ -4,9 +4,16 @@ on: [push, pull_request]
 # code, so the token must not be able to push or change anything.
 permissions:
   contents: read
+# Queue saaf: naya push purani chalti CI ko cancel kar deta hai, taake
+# purane commit ki APK kabhi latest samajh kar na uthayi jaye aur runner
+# minutes zaya na hon. PR aur push alag group mein rehte hain.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     env:
       # Public Worker base URL only (no secret). Without this the APK would
       # have no TURN/AI/upload/feedback/LIVE backend configured.
@@ -83,9 +90,10 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           compression-level: 0
-          retention-days: 90
+          retention-days: 30
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

@@ -57,6 +57,7 @@ import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.AppNotification
 import com.torjanan.tjchatt.data.model.PublicProfile
+import com.torjanan.tjchatt.ui.components.TjPremiumSkeletonRows
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
@@ -174,9 +175,9 @@ fun NotificationsScreen(
             ) {
                 when (notificationsState) {
                     is UiState.Loading -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = SunsetOrange)
-                        }
+                        // Skeleton rows shaped like real notifications:
+                        // no layout jump when the list lands.
+                        TjPremiumSkeletonRows(rows = 6)
                     }
                     is UiState.Error -> {
                         EmptyStateCard(

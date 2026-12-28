@@ -135,6 +135,7 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.SharedContentPreview
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
+import com.torjanan.tjchatt.ui.components.TjPremiumSkeletonRows
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
 import com.torjanan.tjchatt.ui.components.TjDownloadPill
@@ -353,9 +354,7 @@ fun InboxScreen(
                     if (selectedTab == 2) {
                         when (notificationsState) {
                             is UiState.Loading -> {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(color = EmeraldPrimary)
-                                }
+                                TjPremiumSkeletonRows(rows = 6)
                             }
                             is UiState.Error -> {
                                 EmptyStateCard(
@@ -2594,7 +2593,7 @@ private fun ChatMessageBubble(
                                 )
                                 if (!preview?.subtitle.isNullOrBlank()) {
                                     Text(
-                                        text = preview!!.subtitle,
+                                        text = preview?.subtitle.orEmpty(),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (isMine) Color.White.copy(alpha = 0.85f)
                                             else MaterialTheme.colorScheme.onSurfaceVariant,

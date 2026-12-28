@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.MediaDownloadHelper
 import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
@@ -68,6 +69,7 @@ data class TjDownloadRequest(
  * collection or any read failure fails closed. Owner always passes.
  */
 suspend fun tjDownloadSourceRecheckAllows(
+    context: android.content.Context,
     sourceCollection: String?,
     sourceId: String?,
     sourceOwnerId: String?
@@ -83,8 +85,12 @@ suspend fun tjDownloadSourceRecheckAllows(
         if (isOwner) {
             true
         } else {
+            // Named database, same as every other Firestore call: the
+            // no-arg getInstance() opens the (empty) default database,
+            // so the re-check always missed and blocked legit downloads.
+            val dbId = context.getString(R.string.firestore_database_id)
             val doc = com.google.firebase.firestore.FirebaseFirestore
-                .getInstance().collection(collection)
+                .getInstance(dbId).collection(collection)
                 .document(sourceDocId).get()
                 .let { task ->
                     kotlinx.coroutines.suspendCancellableCoroutine { cont ->
@@ -132,6 +138,7 @@ fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
                 // media while the permission dialog was on screen.
                 scope.launch {
                     if (tjDownloadSourceRecheckAllows(
+                            context,
                             request.sourceCollection,
                             request.sourceId,
                             request.sourceOwnerId
@@ -182,6 +189,7 @@ fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
             }
             scope.launch {
                 if (tjDownloadSourceRecheckAllows(
+                        context,
                         request.sourceCollection,
                         request.sourceId,
                         request.sourceOwnerId

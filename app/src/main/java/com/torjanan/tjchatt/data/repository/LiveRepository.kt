@@ -996,7 +996,12 @@ class LiveRepository(
                 if (serverRequester.avatarUrl.isNotBlank()) {
                     payload["requesterAvatarUrl"] = serverRequester.avatarUrl.take(1000)
                 }
-                docRef.set(payload).await()
+                val batch = db.batch()
+                batch.set(docRef, payload)
+                RateLimitMarker.addToBatch(
+                    db, batch, uid, RateLimitMarker.BUCKET_GUEST, "${stream.id}_$uid"
+                )
+                batch.commit().await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {

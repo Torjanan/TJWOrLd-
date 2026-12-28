@@ -66,10 +66,35 @@ class PreferencesManager(private val context: Context) {
         )
     }
 
-    suspend fun isNotificationsEnabledNow(uid: String): Boolean = try {
-        context.tjDataStore.data.first()[notificationsKey(uid)] ?: true
+    suspend fun isNotificationsEnabledNow(uid: String): Boolean {
+        // Fast synchronous mirror first: the FCM service must not block
+        // on DataStore (runBlocking there risks ANR / dropped pushes).
+        notificationsEnabledMirror(uid)?.let { return it }
+        return try {
+            val enabled = context.tjDataStore.data.first()[notificationsKey(uid)] ?: true
+            mirrorNotificationsEnabled(uid, enabled)
+            enabled
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    /** Mirrored toggle for synchronous readers (FCM service), or null
+     *  when never mirrored yet (caller falls back to DataStore once). */
+    fun notificationsEnabledMirror(uid: String): Boolean? = try {
+        val prefs = context.getSharedPreferences("tj_notif_privacy", Context.MODE_PRIVATE)
+        val key = "notifications_enabled_$uid"
+        if (prefs.contains(key)) prefs.getBoolean(key, true) else null
     } catch (_: Throwable) {
-        true
+        null
+    }
+
+    private fun mirrorNotificationsEnabled(uid: String, enabled: Boolean) {
+        try {
+            context.getSharedPreferences("tj_notif_privacy", Context.MODE_PRIVATE)
+                .edit().putBoolean("notifications_enabled_$uid", enabled).apply()
+        } catch (_: Throwable) {
+        }
     }
 
     suspend fun setDarkMode(uid: String, enabled: Boolean) {
@@ -80,6 +105,7 @@ class PreferencesManager(private val context: Context) {
     }
 
     suspend fun setNotificationsEnabled(uid: String, enabled: Boolean) {
+        mirrorNotificationsEnabled(uid, enabled)
         context.tjDataStore.edit { it[notificationsKey(uid)] = enabled }
     }
 

@@ -669,7 +669,7 @@ class ReelsRepository(
                     likeRef,
                     mapOf(
                         "reelId" to itemId,
-                        "reaction" to target!!.key,
+                        "reaction" to (target ?: HeartReaction.RED).key,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -677,7 +677,7 @@ class ReelsRepository(
                 ReactionPlanner.Action.SWITCH -> batch.update(
                     likeRef,
                     mapOf(
-                        "reaction" to target!!.key,
+                        "reaction" to (target ?: HeartReaction.RED).key,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -702,7 +702,7 @@ class ReelsRepository(
                     senderName = actorName,
                     type = "reel_like",
                     title = "Reel Liked",
-                    body = "$actorName reacted ${target!!.flowerEmoji} to your Reel",
+                    body = "$actorName reacted ${(target ?: HeartReaction.RED).flowerEmoji} to your Reel",
                     targetId = itemId,
                     eventId = itemId
                 )

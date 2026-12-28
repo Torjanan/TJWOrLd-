@@ -524,8 +524,10 @@ test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and termin
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
 
-  await assertSucceeds(
-    aliceDb.collection("calls").doc("call_1").set({
+  await assertSucceeds(ratedSet(
+    aliceDb, ALICE_UID, "call", "call_1",
+    aliceDb.collection("calls").doc("call_1"),
+    {
       callerId: ALICE_UID,
       callerName: "Alice Khan",
       calleeId: BOB_UID,
@@ -535,8 +537,8 @@ test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and termin
       status: "ringing",
       createdAt: serverTs(),
       updatedAt: serverTs(),
-    })
-  );
+    }
+  ));
 
   // Alice sets WebRTC offerSdp; Bob cannot overwrite offerSdp
   await assertSucceeds(
@@ -698,8 +700,10 @@ test("Friendships & Notifications: cross-user safety and constraints", async () 
   // Sorted-pair friendship id, exactly as the app writes it.
   const FID = `${ALICE_UID}_${BOB_UID}`;
 
-  await assertSucceeds(
-    aliceDb.collection("friendships").doc(FID).set({
+  await assertSucceeds(ratedSet(
+    aliceDb, ALICE_UID, "friend", FID,
+    aliceDb.collection("friendships").doc(FID),
+    {
       participantUids: [ALICE_UID, BOB_UID],
       requesterId: ALICE_UID,
       requesterName: "Alice Khan",
@@ -710,8 +714,8 @@ test("Friendships & Notifications: cross-user safety and constraints", async () 
       status: "pending",
       createdAt: serverTs(),
       updatedAt: serverTs(),
-    })
-  );
+    }
+  ));
 
   // Alice notifies Bob while the request is pending: deterministic id
   // n_<type>_<eventId>, fixed title/body template, real event doc.
@@ -1793,8 +1797,10 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
 
   // Co-host request flow: Bob requests -> Alice accepts -> Alice adds Bob
   // to activeGuestIds & sends live_cohost notification (fixed template)
-  await assertSucceeds(
-    bobDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID).set({
+  await assertSucceeds(ratedSet(
+    bobDb, BOB_UID, "guest", "live_1_" + BOB_UID,
+    bobDb.collection("live_streams").doc("live_1").collection("guest_requests").doc(BOB_UID),
+    {
       streamId: "live_1",
       streamVisibility: "public",
       hostId: ALICE_UID,
@@ -1805,8 +1811,8 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
       micMuted: false,
       createdAt: serverTs(),
       updatedAt: serverTs(),
-    })
-  );
+    }
+  ));
   // S1: guest requests carry WebRTC SDP — a third signed-in user must not
   // read them even though the stream is public; host/requester still can.
   await assertFails(
@@ -3628,8 +3634,10 @@ test("Privacy story and LIVE: friends-only viewers/comments/guests and live_star
   await assertSucceeds(liveViewer(bobDb, BOB_UID, "Bob", "@bob"));
 
   const guest = (db, uid, name, handle) =>
-    db.collection("live_streams").doc("stream_friends")
-      .collection("guest_requests").doc(uid).set({
+    ratedSet(db, uid, "guest", "stream_friends_" + uid,
+      db.collection("live_streams").doc("stream_friends")
+        .collection("guest_requests").doc(uid),
+      {
         streamId: "stream_friends",
         streamVisibility: "friends",
         hostId: ALICE_UID,
@@ -3721,8 +3729,9 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
   await assertSucceeds(bobDb.collection("conversations")
     .doc(`dm_${ALICE_UID}_${BOB_UID}`)
     .set(conv(BOB_UID, [ALICE_UID, BOB_UID], false)));
-  await assertSucceeds(bobDb.collection("calls").doc("call_priv_ok")
-    .set(call(BOB_UID, "Bob", ALICE_UID, "Alice Khan")));
+  await assertSucceeds(ratedSet(bobDb, BOB_UID, "call", "call_priv_ok",
+    bobDb.collection("calls").doc("call_priv_ok"),
+    call(BOB_UID, "Bob", ALICE_UID, "Alice Khan")));
   await assertSucceeds(charlieDb.collection("conversations")
     .doc(`dm_${BOB_UID}_${CHARLIE_UID}`)
     .set(conv(CHARLIE_UID, [BOB_UID, CHARLIE_UID], false)));
@@ -3963,4 +3972,70 @@ test("Feedback admin: cursor page query + delete admin-only", async () => {
   await assertFails(bobDb.collection("feedback").doc("fb_seed_1").delete());
   await assertFails(unverifiedAdminDb.collection("feedback").doc("fb_seed_1").delete());
   await assertSucceeds(adminDb.collection("feedback").doc("fb_seed_1").delete());
+});
+
+test("Scan locks: handle delete, one-host-one-LIVE claim move, group add max 4, call rate marker", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID, DAVE_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  // Handle still on the profile cannot be released standalone.
+  await seedDoc("handles", "@alice", {
+    uid: ALICE_UID, handle: "@alice", createdAt: new Date(),
+  });
+  await assertFails(aliceDb.collection("handles").doc("@alice").delete());
+
+  // Claim cannot move off a still-live stream; after ending it can.
+  const stream = (status) => ({
+    hostId: ALICE_UID, hostName: "Alice Khan", hostHandle: "@alice",
+    title: "Live", category: "chat", filterPreset: "natural",
+    cameraEnabled: true, micEnabled: true, visibility: "public",
+    status, viewerCount: 0, peakViewerCount: 0, likesCount: 0,
+    giftsCount: 0, giftsCoins: 0, slowModeSeconds: 0,
+    bannedWordsEnabled: false, bannedWords: [], pinnedCommentId: "",
+    pinnedCommentText: "", pinnedCommentAuthor: "", mutedUserIds: [],
+    kickedUserIds: [], activeGuestIds: [],
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  await seedDoc("live_streams", "live_a", stream("live"));
+  await seedDoc("live_streams", "live_b", stream("live"));
+  await seedDoc("active_live", ALICE_UID, {
+    streamId: "live_a", hostId: ALICE_UID,
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  const claim = (streamId) => aliceDb.collection("active_live").doc(ALICE_UID)
+    .set({ streamId, hostId: ALICE_UID, createdAt: serverTs(), updatedAt: serverTs() });
+  await assertFails(claim("live_b"));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("live_streams").doc("live_a")
+      .update({ status: "ended", updatedAt: new Date() });
+  });
+  await assertSucceeds(claim("live_b"));
+
+  // Group add: 5 at once fails (checks cover last 4), 4 succeeds.
+  await seedDoc("conversations", "grp_scan", {
+    title: "Group", groupChat: true, participantUids: [ALICE_UID],
+    createdBy: ALICE_UID, lastMessageText: "", lastMessageSenderId: ALICE_UID,
+    typingUids: [], createdAt: new Date(), updatedAt: new Date(),
+  });
+  const grp = aliceDb.collection("conversations").doc("grp_scan");
+  await assertFails(grp.update({
+    participantUids: [ALICE_UID, BOB_UID, CHARLIE_UID, DAVE_UID, "eve_1", "eve_2"],
+    updatedAt: serverTs(),
+  }));
+  await assertSucceeds(grp.update({
+    participantUids: [ALICE_UID, BOB_UID, CHARLIE_UID, DAVE_UID, "eve_1"],
+    updatedAt: serverTs(),
+  }));
+
+  // Call create without the rate marker fails; with it succeeds.
+  const callPayload = {
+    callerId: BOB_UID, callerName: "Bob", calleeId: ALICE_UID,
+    calleeName: "Alice Khan", participantUids: [BOB_UID, ALICE_UID],
+    callType: "voice", status: "ringing",
+    createdAt: serverTs(), updatedAt: serverTs(),
+  };
+  await assertFails(bobDb.collection("calls").doc("call_nomarker").set(callPayload));
+  await assertSucceeds(ratedSet(bobDb, BOB_UID, "call", "call_marker",
+    bobDb.collection("calls").doc("call_marker"), callPayload));
 });

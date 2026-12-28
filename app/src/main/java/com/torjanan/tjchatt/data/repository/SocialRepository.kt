@@ -751,9 +751,10 @@ class SocialRepository(
                     }
                 }
             }
-            if (found.isEmpty() && firstHardFailure != null) {
-                handleFirestoreError(firstHardFailure!!, OperationType.GET, "posts")
-                Result.failure(firstHardFailure!!)
+            val hardFailure = firstHardFailure
+            if (found.isEmpty() && hardFailure != null) {
+                handleFirestoreError(hardFailure, OperationType.GET, "posts")
+                Result.failure(hardFailure)
             } else {
                 Result.success(
                     found.distinctBy { it.id }
@@ -1514,7 +1515,7 @@ class SocialRepository(
                     likeRef,
                     mapOf(
                         "postId" to itemId,
-                        "reaction" to target!!.key,
+                        "reaction" to (target ?: HeartReaction.RED).key,
                         "createdAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
@@ -1522,7 +1523,7 @@ class SocialRepository(
                 ReactionPlanner.Action.SWITCH -> batch.update(
                     likeRef,
                     mapOf(
-                        "reaction" to target!!.key,
+                        "reaction" to (target ?: HeartReaction.RED).key,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
@@ -1547,7 +1548,7 @@ class SocialRepository(
                     senderName = actorName,
                     type = "like",
                     title = "New Like",
-                    body = "$actorName reacted ${target!!.flowerEmoji} to your post",
+                    body = "$actorName reacted ${(target ?: HeartReaction.RED).flowerEmoji} to your post",
                     targetId = itemId,
                     eventId = itemId
                 )
@@ -2373,7 +2374,9 @@ class SocialRepository(
         return try {
             val uid = requireUserId()
             require(uid == me.userId && target.userId != uid) { "Invalid friend target." }
-            db.collection("friendships").document(friendshipId).set(
+            val batch = db.batch()
+            batch.set(
+                db.collection("friendships").document(friendshipId),
                 mapOf(
                     "participantUids" to pair,
                     "requesterId" to uid,
@@ -2386,7 +2389,9 @@ class SocialRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_FRIEND, friendshipId)
+            batch.commit().await()
 
             sendNotification(
                 recipientId = target.userId,
@@ -2540,7 +2545,8 @@ class SocialRepository(
                     lastFailure = e
                 }
             }
-            if (lastFailure != null && unreadIds.size == 1) Result.failure(lastFailure!!)
+            val failure = lastFailure
+            if (failure != null && unreadIds.size == 1) Result.failure(failure)
             else Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

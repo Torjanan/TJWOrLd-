@@ -303,12 +303,20 @@ class ChatAndCallRepository(
             require(updated.size <= 6) {
                 "Group full hai: zyada se zyada 6 log ho sakte hain."
             }
-            db.collection("conversations").document(conversation.id).update(
-                mapOf(
-                    "participantUids" to updated,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            // Rules block/private-check only the last 4 added slots, so
+            // add in chunks of 4: every new member gets checked, and a
+            // 5-person add still works as two writes.
+            val toAdd = updated.filter { it !in conversation.participantUids }
+            var current = conversation.participantUids
+            for (chunk in toAdd.chunked(4)) {
+                current = current + chunk
+                db.collection("conversations").document(conversation.id).update(
+                    mapOf(
+                        "participantUids" to current,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -879,7 +887,9 @@ class ChatAndCallRepository(
             // No stale-call pre-query on the dial path (it added up to
             // seconds before ringing): observeActiveCalls is newest-first
             // and ghost cleanup closes stale ringing docs in background.
-            db.collection("calls").document(callId).set(
+            val batch = db.batch()
+            batch.set(
+                db.collection("calls").document(callId),
                 mapOf(
                     "callerId" to uid,
                     "callerName" to callerName.ifBlank { "TJ User" }.take(60),
@@ -891,7 +901,9 @@ class ChatAndCallRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CALL, callId)
+            batch.commit().await()
 
             backgroundScope.launch {
               socialRepository.sendNotification(

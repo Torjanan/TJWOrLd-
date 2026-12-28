@@ -35,8 +35,10 @@ object PageSizes {
     const val NOTIFICATIONS_OLDER = 50
     const val MESSAGES_FIRST = 80
     const val MESSAGES_OLDER = 100
-    const val COMMENTS_FIRST = 200
-    const val COMMENTS_OLDER = 100
+    // Comments page kept small: a 200-doc realtime listener per open
+    // comment sheet burned reads/memory; older pages load on scroll.
+    const val COMMENTS_FIRST = 60
+    const val COMMENTS_OLDER = 60
     const val PROFILES_FIRST = 100
     const val PROFILES_OLDER = 100
     const val CONVERSATIONS_FIRST = 100

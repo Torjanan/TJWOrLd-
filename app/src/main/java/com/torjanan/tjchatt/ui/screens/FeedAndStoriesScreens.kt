@@ -2098,8 +2098,7 @@ private fun CreateStoryDialog(
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Text("Inspecting video...", style = MaterialTheme.typography.bodySmall)
-                                } else if (inspectedVideoMeta != null) {
-                                    val meta = inspectedVideoMeta!!
+                                } else inspectedVideoMeta?.let { meta ->
                                     Text(
                                         text = "${meta.displayName} • ${VideoUtils.formatVideoDuration(meta.durationMs)} • ${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)}",
                                         style = MaterialTheme.typography.labelMedium,
