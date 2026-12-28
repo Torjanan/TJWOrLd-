@@ -127,6 +127,33 @@ class XkiroAiClient(
             }
         }
 
+    /** Server cap claim before direct Gemini use (doc/live/chat fallback). */
+    suspend fun claimGemini(firebaseIdToken: String, kind: String, sizeKb: Long = 0) =
+        withContext(Dispatchers.IO) {
+            val base = CloudinaryUploadClient.deriveWorkerBaseUrl(endpointProvider())
+            if (base.isEmpty()) {
+                throw XkiroAiException(0, "AI_NOT_CONFIGURED", "AI Worker endpoint is not configured.")
+            }
+            val payload = JSONObject().put("kind", kind).put("sizeKb", sizeKb).toString()
+            val request = Request.Builder()
+                .url("$base/ai/gemini-claim")
+                .post(payload.toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .header("Authorization", "Bearer $firebaseIdToken")
+                .header("Accept", "application/json")
+                .build()
+            httpClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    val json = runCatching { JSONObject(response.body?.string().orEmpty()) }.getOrNull()
+                    throw XkiroAiException(
+                        statusCode = response.code,
+                        code = json?.optString("code").orEmpty(),
+                        message = json?.optString("error")?.takeIf { it.isNotBlank() }
+                            ?: "Aaj ki TJ AI limit poori ho gayi hai. Kal dobara try karo."
+                    )
+                }
+            }
+        }
+
     private val imageHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)

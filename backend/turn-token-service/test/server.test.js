@@ -4585,3 +4585,50 @@ test("POST /feedback daily ping cap stops a sender flood of distinct docs", asyn
   assert.equal(captured.fcm.length, 5);
 });
 
+
+test("Gemini claim caps doc/live per user; AI failure releases quota", async () => {
+  const handler = createWorkerHandler({
+    verifyToken: async (token) => ({
+      uid: token === "other" ? "uid_other" : "uid_gemini",
+      emailVerified: true,
+      signInProvider: "google.com",
+    }),
+    nowSecondsFn: () => PUSH_NOW_SECONDS,
+    fetchFn: async () => new Response("down", { status: 502 }),
+  });
+  const claim = (kind, sizeKb, token = "t") =>
+    handler(
+      new Request("https://worker.example/ai/gemini-claim", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, sizeKb }),
+      }),
+      {}
+    );
+  // Live: 10/day per user, 11th 429, other user still passes.
+  for (let i = 0; i < 10; i++) assert.equal((await claim("live")).status, 200);
+  const over = await claim("live");
+  assert.equal(over.status, 429);
+  assert.equal((await over.json()).code, "AI_GEMINI_DAILY_LIMIT");
+  assert.equal((await claim("live", 0, "other")).status, 200);
+  // Doc weighted: 12000KB = 20 units, two claims = 40 cap, third 429.
+  assert.equal((await claim("doc", 12000)).status, 200);
+  assert.equal((await claim("doc", 12000)).status, 200);
+  assert.equal((await claim("doc", 100)).status, 429);
+  assert.equal((await claim("bad")).status, 400);
+
+  // AI chat upstream failure must not burn the daily unit.
+  const env = { XKIRO_API_KEY: "sk-test", AI_DAILY_LIMIT_PER_USER: "1" };
+  const chat = () =>
+    handler(
+      new Request("https://worker.example/ai/chat", {
+        method: "POST",
+        headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+      }),
+      env
+    );
+  assert.equal((await chat()).status, 502);
+  // Second try reaches upstream again (502), not daily-limit 429.
+  assert.equal((await chat()).status, 502);
+});

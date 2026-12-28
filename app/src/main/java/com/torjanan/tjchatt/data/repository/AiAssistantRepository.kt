@@ -185,6 +185,16 @@ class AiAssistantRepository {
         }
     }
 
+    /** Worker cap claim; throws with clear message when daily cap hit,
+     *  so Gemini is never called past the server limit. */
+    suspend fun claimGeminiOrThrow(kind: String, sizeKb: Long = 0) {
+        val idToken = Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
+        if (idToken.isNullOrBlank()) {
+            throw IllegalStateException("Please sign in with Google before using TJ AI.")
+        }
+        XkiroAiClient().claimGemini(idToken, kind, sizeKb)
+    }
+
     suspend fun streamReply(
         prompt: String,
         priorMessages: List<AiChatMessage> = emptyList(),
@@ -226,6 +236,7 @@ class AiAssistantRepository {
             onChunk("")
         }
 
+        claimGeminiOrThrow("chat")
         maybeRefreshAppCheck(forceRefreshAppCheck)
 
         val history = priorMessages
@@ -299,6 +310,7 @@ class AiAssistantRepository {
             throw IllegalStateException("Please sign in with Google before analyzing documents with TJ AI.")
         }
 
+        claimGeminiOrThrow("doc", doc.inlineBytes.size / 1024L)
         maybeRefreshAppCheck(forceRefreshAppCheck)
 
         val docContent = buildDocumentPromptContent(doc, questionPrompt, priorDocHistory)
@@ -337,6 +349,7 @@ class AiAssistantRepository {
         if (Firebase.auth.currentUser == null) {
             throw IllegalStateException("Please sign in with Google before extracting document data.")
         }
+        claimGeminiOrThrow("doc", doc.inlineBytes.size / 1024L)
         maybeRefreshAppCheck(forceRefreshAppCheck)
 
         val extractionContent = content(role = "user") {

@@ -469,6 +469,18 @@ class AiAssistantViewModel(
     fun retryLastFailed(context: Context) {
         val error = _uiState.value as? AiUiState.Error ?: return
         val failed = error.failedPrompt ?: return
+        if (error.failedKind == "doc" && _attachedDocument.value == null) {
+            _uiState.value = AiUiState.Error(
+                message = "File hat gayi hai. Dobara file lagao, phir sawal poochho."
+            )
+            return
+        }
+        // Remove the failed user bubble so retry does not duplicate it
+        // in the chat or in the history sent to the model.
+        _messages.update { list ->
+            val idx = list.indexOfLast { it.fromUser && it.text == failed }
+            if (idx < 0) list else list.filterIndexed { i, _ -> i != idx }
+        }
         _uiState.value = AiUiState.Idle
         sendPrompt(
             context = context,
@@ -527,6 +539,8 @@ class AiAssistantViewModel(
 
         liveSessionJob = viewModelScope.launch {
             try {
+                // Server cap (reinstall-proof); SharedPreferences is only a hint.
+                repository.claimGeminiOrThrow("live")
                 val model = repository.createLiveModel(
                     voiceName = voice,
                     forceRefreshAppCheck = shouldForceRefresh

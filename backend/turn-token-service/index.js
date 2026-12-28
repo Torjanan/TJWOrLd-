@@ -2740,6 +2740,7 @@ export function createWorkerHandler({
   // In-memory fallbacks for the durable Firestore counters/dedupe.
   const aiDailyLimits = new Map();
   const aiImageDailyLimits = new Map();
+  const geminiDailyLimits = new Map();
   const imageSignDailyLimits = new Map();
   const videoSignDailyLimits = new Map();
   const pushDailyLimits = new Map();
@@ -2811,6 +2812,7 @@ export function createWorkerHandler({
       path === "/cloudinary/delete" ||
       path === "/ai/chat" ||
       path === "/ai/image" ||
+      path === "/ai/gemini-claim" ||
       path === "/push/send" ||
       path === "/feedback" ||
       LIVE_PATHS.has(path);
@@ -2846,6 +2848,24 @@ export function createWorkerHandler({
         onDurableClaim: (ctx) =>
           maybeScheduleExpiredCleanup(ctx, args.nowSeconds, executionCtx, args.env),
       });
+
+    // Give back a caps claim when the guarded upstream call failed, so
+    // an outage does not burn the user's/global daily quota.
+    const releaseCaps = async ({ caps, dayKey, durable, memoryStore }) => {
+      try {
+        if (durable) {
+          const nowSeconds = nowSecondsFn();
+          const ctx = await getFirestoreCtxOrNull(env, fetchFn, googleOAuthCache, nowSeconds);
+          if (ctx) await releaseDailyCapsDurable(ctx, { caps, dayKey, nowSeconds });
+        } else {
+          for (const cap of caps) {
+            releaseDailyUse(memoryStore, cap.key, dayKey, cap.amount || 1);
+          }
+        }
+      } catch (err) {
+        console.warn(`Cap release unavailable: ${err.message}`);
+      }
+    };
 
     // S10: quota routes only. Returns a 403 response, or null when trusted.
     const requireTrustedAccount = async (decoded) => {
@@ -2926,6 +2946,13 @@ export function createWorkerHandler({
 
         const payload = await fetchCloudflareTurnIceServers(env, fetchFn);
         if (!payload) {
+          await releaseCaps({
+            caps: [
+              { key: `turn-user:${decoded.uid}` },
+              { key: "turn-global" },
+            ],
+            dayKey, durable: capResult.durable, memoryStore: turnDailyLimits,
+          });
           return jsonResponse(
             {
               error:
@@ -3650,7 +3677,16 @@ export function createWorkerHandler({
           } catch {
             result = null;
           }
-          if (!result) throw xkiroError || new Error("AI unavailable");
+          if (!result) {
+            await releaseCaps({
+              caps: [
+                { key: `ai-user:${decoded.uid}`, amount: weight },
+                { key: "ai-global", amount: weight },
+              ],
+              dayKey, durable: userCheck.durable, memoryStore: aiDailyLimits,
+            });
+            throw xkiroError || new Error("AI unavailable");
+          }
         }
         return jsonResponse(
           { reply: result.reply, model: result.model, remainingToday: userCheck.remaining },
@@ -3745,10 +3781,22 @@ export function createWorkerHandler({
           );
         }
 
-        const result = await callXkiroImage(env, fetchFn, prompt, {
-          pollIntervalMs: imagePollIntervalMs,
-          pollDeadlineMs: imagePollDeadlineMs,
-        });
+        let result;
+        try {
+          result = await callXkiroImage(env, fetchFn, prompt, {
+            pollIntervalMs: imagePollIntervalMs,
+            pollDeadlineMs: imagePollDeadlineMs,
+          });
+        } catch (err) {
+          await releaseCaps({
+            caps: [
+              { key: `ai-image-user:${decoded.uid}` },
+              { key: "ai-image-global" },
+            ],
+            dayKey, durable: userCheck.durable, memoryStore: aiImageDailyLimits,
+          });
+          throw err;
+        }
         return jsonResponse(
           { imageUrl: result.imageUrl, model: result.model, remainingToday: userCheck.remaining },
           200
@@ -3785,6 +3833,62 @@ export function createWorkerHandler({
           { error: "Image nahi ban saki. Dobara try karo.", code: "AI_IMAGE_UPSTREAM" },
           502
         );
+      }
+    }
+
+
+    if (path === "/ai/gemini-claim" && method === "POST") {
+      try {
+        const decoded = await authenticateRequest(request, env, {
+          verifyToken, getKeyForKid, nowSecondsFn,
+        });
+        const retryAfter = checkRateLimit(uidRateLimits, `ai-gemini:${decoded.uid}`, 30, Date.now());
+        if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+        const untrusted = await requireTrustedAccount(decoded);
+        if (untrusted) return untrusted;
+        const body = await readJsonBodySafe(request, MAX_AI_JSON_BODY_BYTES);
+        const kind = body?.kind;
+        if (kind !== "doc" && kind !== "live" && kind !== "chat") {
+          return jsonResponse({ error: "Invalid kind.", code: "AI_BAD_REQUEST" }, 400);
+        }
+        // Doc weight by size (units of ~100KB, min 1, max 20); live = 1 session.
+        const sizeKb = Math.max(0, Math.min(12288, Number(body?.sizeKb) || 0));
+        const amount = kind === "doc" ? Math.max(1, Math.min(20, Math.ceil(sizeKb / 100))) : 1;
+        const nowSeconds = nowSecondsFn();
+        const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
+        const caps = kind === "chat"
+          ? [
+              { key: `gemini-chat-user:${decoded.uid}`, limit: 20, amount: 1 },
+              { key: "gemini-chat-global", limit: 350, amount: 1 },
+            ]
+          : kind === "doc"
+          ? [
+              { key: `gemini-doc-user:${decoded.uid}`, limit: 40, amount },
+              { key: "gemini-doc-global", limit: 400, amount },
+            ]
+          : [
+              { key: `gemini-live-user:${decoded.uid}`, limit: 10, amount },
+              { key: "gemini-live-global", limit: 100, amount },
+            ];
+        const check = await enforceCaps({
+          env, fetchFn, googleOAuthCache, nowSeconds, dayKey, caps,
+          memoryStore: geminiDailyLimits, memoryGrants: signGrantsMemory,
+        });
+        if (!check.allowed) {
+          return jsonResponse(
+            { error: "Aaj ki TJ AI limit poori ho gayi hai. Kal dobara try karo.", code: "AI_GEMINI_DAILY_LIMIT" },
+            429
+          );
+        }
+        return jsonResponse({ ok: true, remainingToday: check.remaining }, 200);
+      } catch (err) {
+        if (err instanceof BodyTooLargeError || err?.statusCode === 413) {
+          return jsonResponse({ error: "Request body too large." }, 413);
+        }
+        if (err instanceof FirebaseAuthError || err?.statusCode === 401) {
+          return jsonResponse({ error: "Unauthorized: invalid or expired Firebase token" }, 401);
+        }
+        return jsonResponse({ error: "TJ AI claim failed.", code: "AI_UPSTREAM" }, 502);
       }
     }
 
@@ -3909,6 +4013,7 @@ export function createWorkerHandler({
             nowSeconds,
           });
           if (!result.allowed) {
+            await releaseClaim();
             return jsonResponse({ ok: true, notified: false }, 200);
           }
         } catch (err) {
@@ -3917,6 +4022,7 @@ export function createWorkerHandler({
           if (
             caps.some((c) => dailyLimitReached(pushDailyLimits, c.key, c.limit, dayKey, 1))
           ) {
+            await releaseClaim();
             return jsonResponse({ ok: true, notified: false }, 200);
           }
           for (const cap of caps) recordDailyUse(pushDailyLimits, cap.key, dayKey, 1);

@@ -170,8 +170,17 @@ class FeedbackRepository(
             db.collection("public_profiles").document(user.uid).get().await()
                 .getString("displayName").orEmpty()
         }.getOrDefault("")
-        val authorName = profileName.ifBlank { user.displayName.orEmpty() }
-            .take(FeedbackLogic.MAX_NAME_CHARS)
+        // Rules bind authorName to the real public_profiles displayName;
+        // a Google-name fallback would always be denied. Fail clearly.
+        if (profileName.isBlank()) {
+            throw IllegalStateException(
+                "Profile load nahi hua, feedback nahi gaya. App dobara khol kar try karo."
+            )
+        }
+        val authorName = profileName.take(FeedbackLogic.MAX_NAME_CHARS)
+        if (user.email.orEmpty().length > FeedbackLogic.MAX_EMAIL_CHARS) {
+            throw IllegalStateException("Email bohat lamba hai, feedback nahi gaya.")
+        }
 
         val feedbackId = db.runTransaction { tx ->
             val limitSnap = tx.get(limitRef)
@@ -198,8 +207,7 @@ class FeedbackRepository(
                 mapOf(
                     "authorId" to user.uid,
                     "authorName" to authorName,
-                    "authorEmail" to (user.email.orEmpty()
-                        .take(FeedbackLogic.MAX_EMAIL_CHARS)),
+                    "authorEmail" to user.email.orEmpty(),
                     "category" to cleanCategory,
                     "text" to text,
                     "status" to "new",
@@ -216,7 +224,7 @@ class FeedbackRepository(
     }
 
     /** Admin-only list, newest first. Rules deny this for everyone else. */
-    suspend fun loadAdminFeedback(limit: Long = 50): List<FeedbackItem> {
+    suspend fun loadAdminFeedback(limit: Long = 200): List<FeedbackItem> {
         val snap = db.collection("feedback")
             .orderBy("createdAt", Query.Direction.DESCENDING)
             .limit(limit)
