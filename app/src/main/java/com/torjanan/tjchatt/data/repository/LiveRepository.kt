@@ -43,6 +43,8 @@ import java.util.UUID
  * Manages TikTok-style LIVE broadcasts, real-time room comments, gifts,
  * co-host guest requests, moderation controls, follows, notifications, and safety reports.
  */
+enum class LiveJoinResult { JOINED, HOST, ENDED, KICKED, FULL }
+
 class LiveRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth,
@@ -321,7 +323,42 @@ class LiveRepository(
                 payload["coverUrl"] = coverUrl.trim()
             }
 
-            db.collection("live_streams").document(streamId).set(payload).await()
+            // One host, one LIVE: active_live/{uid} claim in the same
+            // transaction. A stale claim whose stream already ended (or
+            // vanished) may be replaced; a live one blocks a second
+            // stream + notification spam.
+            val streamRef = db.collection("live_streams").document(streamId)
+            val claimRef = db.collection("active_live").document(uid)
+            db.runTransaction { tx ->
+                val claim = tx.get(claimRef)
+                if (claim.exists()) {
+                    val existingId = claim.getString("streamId").orEmpty()
+                    if (existingId.isNotBlank() && existingId != streamId) {
+                        val existing = tx.get(
+                            db.collection("live_streams").document(existingId)
+                        )
+                        if (existing.exists() &&
+                            existing.getString("status") == "live" &&
+                            existing.getString("hostId") == uid
+                        ) {
+                            throw IllegalStateException(
+                                "Aap ki ek LIVE pehle se chal rahi hai. Pehle use khatam karo."
+                            )
+                        }
+                    }
+                }
+                tx.set(streamRef, payload)
+                tx.set(
+                    claimRef,
+                    mapOf(
+                        "streamId" to streamId,
+                        "hostId" to uid,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                null
+            }.await()
 
             // Welcome system message
             val sysId = "sys_${UUID.randomUUID().toString().replace("-", "").take(12)}"
@@ -434,16 +471,20 @@ class LiveRepository(
     suspend fun endLiveStream(streamId: String): Result<Unit> {
         val path = "live_streams/$streamId"
         return try {
-            requireUserId()
+            val uid = requireUserId()
             withContext(NonCancellable) {
-                db.collection("live_streams").document(streamId).update(
+                val batch = db.batch()
+                batch.update(
+                    db.collection("live_streams").document(streamId),
                     mapOf(
                         "status" to "ended",
                         "viewerCount" to 0L,
                         "endedAt" to FieldValue.serverTimestamp(),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
+                batch.delete(db.collection("active_live").document(uid))
+                batch.commit().await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -477,19 +518,24 @@ class LiveRepository(
         }
     }
 
-    suspend fun joinAsViewer(streamId: String, viewer: PublicProfile): Result<Unit> {
+    suspend fun joinAsViewer(
+        streamId: String,
+        viewer: PublicProfile
+    ): Result<LiveJoinResult> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "live_streams/$streamId/viewers/$uid"
         return try {
             val serverViewer = socialRepository.requireServerProfile().getOrThrow()
             val streamRef = db.collection("live_streams").document(streamId)
             val viewerRef = streamRef.collection("viewers").document(uid)
-            db.runTransaction { tx ->
+            val joinResult = db.runTransaction { tx ->
                 val streamSnap = tx.get(streamRef)
-                if (!streamSnap.exists() || streamSnap.getString("status") != "live") return@runTransaction null
+                if (!streamSnap.exists() || streamSnap.getString("status") != "live") {
+                    return@runTransaction LiveJoinResult.ENDED
+                }
                 val hostId = streamSnap.getString("hostId").orEmpty()
                 val kicked = (streamSnap.get("kickedUserIds") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
-                if (uid in kicked) return@runTransaction null
+                if (uid in kicked && uid != hostId) return@runTransaction LiveJoinResult.KICKED
 
                 val viewerSnap = tx.get(viewerRef)
                 // 100-viewer cap at join too: a new viewer beyond the cap
@@ -499,7 +545,7 @@ class LiveRepository(
                 // viewers and the host are unaffected.
                 val currentCount = streamSnap.getLong("viewerCount") ?: 0L
                 if (uid != hostId && !viewerSnap.exists() && currentCount >= MAX_LIVE_VIEWERS) {
-                    return@runTransaction null
+                    return@runTransaction LiveJoinResult.FULL
                 }
                 val viewerPayload = mutableMapOf<String, Any>(
                     "streamId" to streamId,
@@ -531,9 +577,9 @@ class LiveRepository(
                         )
                     )
                 }
-                null
+                if (uid == hostId) LiveJoinResult.HOST else LiveJoinResult.JOINED
             }.await()
-            Result.success(Unit)
+            Result.success(joinResult)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -618,9 +664,26 @@ class LiveRepository(
             if (serverAuthor.avatarUrl.isNotBlank()) {
                 payload["authorAvatarUrl"] = serverAuthor.avatarUrl.take(1000)
             }
-            db.collection("live_streams").document(streamId)
-                .collection("comments").document(commentId)
-                .set(payload).await()
+            val streamRef = db.collection("live_streams").document(streamId)
+            if (uid == stream.hostId) {
+                streamRef.collection("comments").document(commentId)
+                    .set(payload).await()
+            } else {
+                // Slow-mode / rate marker in the same batch: rules
+                // check the previous marker time against the stream's
+                // slowModeSeconds (min 2s), so a modified client
+                // cannot flood past host moderation.
+                val batch = db.batch()
+                batch.set(
+                    streamRef.collection("comment_marks").document(uid),
+                    mapOf(
+                        "userId" to uid,
+                        "lastCommentAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.set(streamRef.collection("comments").document(commentId), payload)
+                batch.commit().await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -677,9 +740,21 @@ class LiveRepository(
         val commentId = "lg_${UUID.randomUUID().toString().replace("-", "").take(16)}"
         val path = "live_streams/$streamId"
         return try {
+            // Server profile identity (like comments): a stale client
+            // profile after a name/handle change must not fail gifts.
+            val serverSender = socialRepository.requireServerProfile().getOrThrow()
             val streamRef = db.collection("live_streams").document(streamId)
             val commentRef = streamRef.collection("comments").document(commentId)
             val batch = db.batch()
+            if (uid != stream.hostId) {
+                batch.set(
+                    streamRef.collection("comment_marks").document(uid),
+                    mapOf(
+                        "userId" to uid,
+                        "lastCommentAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
             batch.update(
                 streamRef,
                 mapOf(
@@ -696,16 +771,16 @@ class LiveRepository(
                 "streamVisibility" to ContentVisibility.normalize(stream.visibility),
                 "streamHostId" to stream.hostId,
                 "authorId" to uid,
-                "authorName" to sender.displayName.ifBlank { "TJ Fan" }.take(60),
-                "authorHandle" to sender.handle.ifBlank { "@fan" }.take(32),
+                "authorName" to serverSender.displayName.ifBlank { "TJ Fan" }.take(60),
+                "authorHandle" to serverSender.handle.ifBlank { "@fan" }.take(32),
                 "text" to "Sent ${gift.emoji} ${gift.name} (${gift.coins} coins)",
                 "commentType" to "gift",
                 "giftName" to gift.name.take(40),
                 "giftCoins" to gift.coins,
                 "createdAt" to FieldValue.serverTimestamp()
             )
-            if (sender.avatarUrl.isNotBlank()) {
-                commentPayload["authorAvatarUrl"] = sender.avatarUrl.take(1000)
+            if (serverSender.avatarUrl.isNotBlank()) {
+                commentPayload["authorAvatarUrl"] = serverSender.avatarUrl.take(1000)
             }
             batch.set(commentRef, commentPayload)
             batch.commit().await()
@@ -793,21 +868,33 @@ class LiveRepository(
     suspend fun kickViewer(stream: LiveStream, targetUserId: String): Result<Unit> {
         val path = "live_streams/${stream.id}"
         return try {
-            requireUserId()
-            val nextKicked = (stream.kickedUserIds + targetUserId).distinct().take(200)
-            val nextGuests = stream.activeGuestIds.filterNot { it == targetUserId }
+            val hostUid = requireUserId()
             val streamRef = db.collection("live_streams").document(stream.id)
-            val batch = db.batch()
-            batch.update(
-                streamRef,
-                mapOf(
-                    "kickedUserIds" to nextKicked,
-                    "activeGuestIds" to nextGuests,
+            val viewerRef = streamRef.collection("viewers").document(targetUserId)
+            // Transaction on fresh stream state: kicked/guest lists and
+            // viewerCount move together. Count decrements only when a
+            // viewer doc actually existed (leave later cannot double
+            // decrement because the doc is gone).
+            db.runTransaction { tx ->
+                val snap = tx.get(streamRef)
+                val viewerSnap = tx.get(viewerRef)
+                val kicked = (snap.get("kickedUserIds") as? List<*>)
+                    ?.mapNotNull { it as? String }.orEmpty()
+                val guests = (snap.get("activeGuestIds") as? List<*>)
+                    ?.mapNotNull { it as? String }.orEmpty()
+                val count = snap.getLong("viewerCount") ?: 0L
+                val updates = mutableMapOf<String, Any>(
+                    "kickedUserIds" to (kicked + targetUserId).distinct().take(200),
+                    "activeGuestIds" to guests.filterNot { it == targetUserId },
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            )
-            batch.delete(streamRef.collection("viewers").document(targetUserId))
-            batch.commit().await()
+                if (viewerSnap.exists() && targetUserId != hostUid && count > 0L) {
+                    updates["viewerCount"] = (count - 1L).coerceAtLeast(0L)
+                }
+                tx.update(streamRef, updates)
+                tx.delete(viewerRef)
+                null
+            }.await()
             // Firestore kick stands first; now ask the Worker to close the
             // kicked viewer's SFU tracks so their video stops immediately
             // (best-effort: the Worker also rechecks kickedUserIds on the
@@ -875,47 +962,58 @@ class LiveRepository(
             val hostId = requireUserId()
             val streamRef = db.collection("live_streams").document(stream.id)
             val reqRef = streamRef.collection("guest_requests").document(request.requesterId)
-            val nextStatus = if (accept) "accepted" else "declined"
-            val nextGuests = if (accept) {
-                (stream.activeGuestIds + request.requesterId).distinct().take(6)
-            } else {
-                stream.activeGuestIds.filterNot { it == request.requesterId }
-            }
-            val batch = db.batch()
-            batch.update(
-                reqRef,
-                mapOf(
-                    "status" to nextStatus,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            batch.update(
-                streamRef,
-                mapOf(
-                    "activeGuestIds" to nextGuests,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            if (accept) {
-                val notifId = "n_live_cohost_${stream.id}"
-                batch.set(
-                    db.collection("users").document(request.requesterId)
-                        .collection("notifications").document(notifId),
+            // Transaction on fresh guest list: concurrent accepts
+            // cannot overwrite each other, and a 7th guest is refused
+            // plainly instead of silently dropped with a success note.
+            db.runTransaction { tx ->
+                val snap = tx.get(streamRef)
+                val guests = (snap.get("activeGuestIds") as? List<*>)
+                    ?.mapNotNull { it as? String }.orEmpty()
+                if (accept && request.requesterId !in guests && guests.size >= 6) {
+                    throw IllegalStateException(
+                        "Co-host full hain (6). Pehle kisi guest ko hatao."
+                    )
+                }
+                val nextGuests = if (accept) {
+                    (guests + request.requesterId).distinct().take(6)
+                } else {
+                    guests.filterNot { it == request.requesterId }
+                }
+                tx.update(
+                    reqRef,
                     mapOf(
-                        "recipientId" to request.requesterId,
-                        "senderId" to hostId,
-                        "senderName" to stream.hostName.take(60),
-                        "type" to "live_cohost",
-                        "title" to "You're co-hosting LIVE!".take(100),
-                        "body" to "${stream.hostName} accepted your guest request".take(240),
-                        "targetId" to stream.id,
-                        "eventId" to stream.id,
-                        "read" to false,
-                        "createdAt" to FieldValue.serverTimestamp()
+                        "status" to if (accept) "accepted" else "declined",
+                        "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-            }
-            batch.commit().await()
+                tx.update(
+                    streamRef,
+                    mapOf(
+                        "activeGuestIds" to nextGuests,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                if (accept) {
+                    val notifId = "n_live_cohost_${stream.id}"
+                    tx.set(
+                        db.collection("users").document(request.requesterId)
+                            .collection("notifications").document(notifId),
+                        mapOf(
+                            "recipientId" to request.requesterId,
+                            "senderId" to hostId,
+                            "senderName" to stream.hostName.take(60),
+                            "type" to "live_cohost",
+                            "title" to "You're co-hosting LIVE!".take(100),
+                            "body" to "${stream.hostName} accepted your guest request".take(240),
+                            "targetId" to stream.id,
+                            "eventId" to stream.id,
+                            "read" to false,
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

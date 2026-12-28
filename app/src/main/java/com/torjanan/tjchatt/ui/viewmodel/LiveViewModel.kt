@@ -166,7 +166,25 @@ class LiveViewModel(
         _activeStreamId.value = streamId
         if (currentUser != null) {
             viewModelScope.launch {
-                liveRepository.joinAsViewer(streamId, currentUser)
+                val result = liveRepository.joinAsViewer(streamId, currentUser)
+                result.fold(
+                    onSuccess = { join ->
+                        _statusMessage.value = when (join) {
+                            com.torjanan.tjchatt.data.repository.LiveJoinResult.JOINED,
+                            com.torjanan.tjchatt.data.repository.LiveJoinResult.HOST -> null
+                            com.torjanan.tjchatt.data.repository.LiveJoinResult.ENDED ->
+                                "Yeh LIVE khatam ho chuka hai."
+                            com.torjanan.tjchatt.data.repository.LiveJoinResult.KICKED ->
+                                "Host ne aap ko is LIVE se nikaal diya hai."
+                            com.torjanan.tjchatt.data.repository.LiveJoinResult.FULL ->
+                                "LIVE room full hai (100 viewers). Thori dair baad try karo."
+                        }
+                    },
+                    onFailure = { err ->
+                        _statusMessage.value = err.localizedMessage
+                            ?: "LIVE join nahi ho saka."
+                    }
+                )
             }
         }
     }
@@ -301,7 +319,8 @@ class LiveViewModel(
         pendingLikeBatchCount = (pendingLikeBatchCount + 1).coerceAtMost(25)
         if (likeFlushJob?.isActive == true) return
         likeFlushJob = viewModelScope.launch {
-            delay(450L)
+            // Rules rate-cap like writes to 1/second per user.
+            delay(1100L)
             flushPendingLikes(streamId)
         }
     }

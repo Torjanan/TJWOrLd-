@@ -1093,8 +1093,14 @@ service cloud.firestore {
              // so a host viewer-join falls through to the counter branch
              // without paying for isValidLiveStream.
              after.peakViewerCount == before.peakViewerCount &&
+             after.updatedAt == request.time &&
+             (!keys.hasAny(['endedAt']) || after.endedAt == request.time) &&
              (after.viewerCount == before.viewerCount ||
-              (after.status == 'ended' && after.viewerCount == 0)) &&
+              (after.status == 'ended' && after.viewerCount == 0) ||
+              // Kick: count drops by exactly one with the kicked list.
+              (after.viewerCount == before.viewerCount - 1 &&
+               after.viewerCount >= 0 &&
+               keys.hasAny(['kickedUserIds']))) &&
              (!keys.hasAny(['coverBase64']) || after.get('coverBase64', '') == '') &&
              isValidLiveStream(after) &&
              // S6: changing the pin must bind it to a real comment
@@ -1124,7 +1130,7 @@ service cloud.firestore {
              (!keys.hasAny(['lastGiftCommentId']) ||
               (after.get('lastGiftCommentId', '') is string &&
                after.get('lastGiftCommentId', '').size() <= 128)) &&
-             isValidTimestamp(after.updatedAt) &&
+             after.updatedAt == request.time &&
              (!keys.hasAny(['viewerCount', 'peakViewerCount']) ||
               liveViewerDeltaOk(before, after,
                 /databases/$(database)/documents/live_streams/$(streamId)/viewers/$(request.auth.uid))) &&
@@ -1290,7 +1296,23 @@ service cloud.firestore {
               (after.giftsCount == stream.giftsCount + 1 &&
                after.giftsCoins == stream.giftsCoins + incoming().giftCoins &&
                after.get('lastGiftCommentId', '') == commentId)) &&
-             notBlockedBy(stream.hostId, request.auth.uid);
+             notBlockedBy(stream.hostId, request.auth.uid) &&
+             // Banned words (host moderation), server-side: whole-word
+             // token match on lowercased text. Host exempt.
+             (stream.hostId == request.auth.uid ||
+              !stream.bannedWordsEnabled ||
+              !incoming().text.lower().split(' ').hasAny(stream.bannedWords)) &&
+             // Slow mode + rate limit, server-side: non-host chat/gift
+             // must bump comment_marks/{uid} in the same batch, and the
+             // previous mark must be older than max(slowMode, 2s).
+             (stream.hostId == request.auth.uid ||
+              incoming().commentType == 'system' ||
+              (existsAfter(/databases/$(database)/documents/live_streams/$(streamId)/comment_marks/$(request.auth.uid)) &&
+               getAfter(/databases/$(database)/documents/live_streams/$(streamId)/comment_marks/$(request.auth.uid)).data.lastCommentAt == request.time &&
+               (!exists(/databases/$(database)/documents/live_streams/$(streamId)/comment_marks/$(request.auth.uid)) ||
+                get(/databases/$(database)/documents/live_streams/$(streamId)/comment_marks/$(request.auth.uid)).data.lastCommentAt <=
+                  request.time - duration.value(
+                    stream.slowModeSeconds > 2 ? stream.slowModeSeconds : 2, 's'))));
     }
 
     function storyViewerParentOk(storyId) {
@@ -2180,6 +2202,21 @@ service cloud.firestore {
 
       allow delete: if isSignedIn() && isValidId(callId) && existing().callerId == request.auth.uid;
 
+      // Slow-mode/rate marker: only own, server time, no delete
+      // (deleting would reset the slow-mode clock).
+      match /comment_marks/{markUid} {
+        allow get: if isSignedIn() && request.auth.uid == markUid;
+        allow list: if false;
+        allow create, update: if isSignedIn() && request.auth.uid == markUid &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().lastCommentAt == request.time &&
+                         incoming().keys().hasAll(['userId', 'lastCommentAt']) &&
+                         incoming().keys().hasOnly(['userId', 'lastCommentAt']) &&
+                         exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+                         liveLikeParentOk(streamId);
+        allow delete: if false;
+      }
+
       match /candidates/{candidateId} {
         allow get: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
         allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
@@ -2220,6 +2257,25 @@ service cloud.firestore {
                        isValidFollow(incoming());
 
       allow delete: if isSignedIn() && isValidId(followId) && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid);
+    }
+
+    // One-host-one-LIVE claim: active_live/{uid} -> streamId.
+    match /active_live/{hostUid} {
+      allow get: if isSignedIn() && request.auth.uid == hostUid;
+      allow list: if false;
+      allow create, update: if isSignedIn() && request.auth.uid == hostUid &&
+                       incoming().hostId == request.auth.uid &&
+                       incoming().streamId is string &&
+                       incoming().streamId.size() >= 1 &&
+                       incoming().streamId.size() <= 128 &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       incoming().keys().hasAll(['streamId', 'hostId', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['streamId', 'hostId', 'createdAt', 'updatedAt']) &&
+                       existsAfter(/databases/$(database)/documents/live_streams/$(incoming().streamId)) &&
+                       getAfter(/databases/$(database)/documents/live_streams/$(incoming().streamId)).data.hostId == request.auth.uid &&
+                       getAfter(/databases/$(database)/documents/live_streams/$(incoming().streamId)).data.status == 'live';
+      allow delete: if isSignedIn() && request.auth.uid == hostUid;
     }
 
     match /live_streams/{streamId} {
@@ -2266,6 +2322,10 @@ service cloud.firestore {
                        incoming().kickedUserIds.size() == 0 &&
                        noNewBase64(incoming(), 'coverBase64') &&
                        ownIdentityMatches(incoming().hostName, incoming().hostHandle, incoming().get('hostAvatarUrl', '')) &&
+                       // One host one LIVE: claim doc must point at
+                       // this stream after the write.
+                       existsAfter(/databases/$(database)/documents/active_live/$(request.auth.uid)) &&
+                       getAfter(/databases/$(database)/documents/active_live/$(request.auth.uid)).data.streamId == streamId &&
                        isValidLiveStream(incoming());
 
       allow update: if isSignedIn() && isValidId(streamId) &&
@@ -2287,6 +2347,7 @@ service cloud.firestore {
                          incoming().keys().hasAll(['streamId', 'streamVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'commentType', 'createdAt']) &&
                          incoming().keys().hasOnly(['streamId', 'streamVisibility', 'streamHostId', 'authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'text', 'commentType', 'giftName', 'giftCoins', 'createdAt']) &&
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
+                         incoming().createdAt == request.time &&
                          isValidLiveComment(incoming()) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
                          liveCommentParentOk(streamId, commentId);
@@ -2321,6 +2382,7 @@ service cloud.firestore {
                          incoming().updatedAt == request.time;
 
         allow update: if isSignedIn() && isValidId(streamId) && isValidId(guestId) &&
+                         incoming().updatedAt == request.time &&
                          isValidLiveGuestRequest(incoming()) &&
                          incoming().streamId == existing().streamId &&
                          incoming().hostId == existing().hostId &&
@@ -2368,6 +2430,8 @@ service cloud.firestore {
                                  incoming().keys().hasAll(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'joinedAt', 'lastActiveAt']) &&
                                  incoming().keys().hasOnly(['streamId', 'streamVisibility', 'streamHostId', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
                                  ownIdentityMatches(incoming().displayName, incoming().handle, incoming().get('avatarUrl', '')) &&
+                                 incoming().joinedAt == request.time &&
+                                 incoming().lastActiveAt == request.time &&
                                  isValidLiveViewer(incoming()) &&
                                  exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
                                  liveViewerParentOk(streamId);
@@ -2377,6 +2441,7 @@ service cloud.firestore {
                                  incoming().userId == existing().userId &&
                                  incoming().streamId == existing().streamId &&
                                  incoming().joinedAt == existing().joinedAt &&
+                                 incoming().lastActiveAt == request.time &&
                                  incoming().keys().hasAll(['streamId', 'streamVisibility', 'userId', 'displayName', 'handle', 'joinedAt', 'lastActiveAt']) &&
                                  incoming().keys().hasOnly(['streamId', 'streamVisibility', 'streamHostId', 'userId', 'displayName', 'handle', 'avatarUrl', 'joinedAt', 'lastActiveAt']) &&
                                  ownIdentityMatches(incoming().displayName, incoming().handle, incoming().get('avatarUrl', '')) &&
@@ -2400,6 +2465,7 @@ service cloud.firestore {
                          incoming().userId == request.auth.uid &&
                          incoming().count is int &&
                          incoming().count >= 1 && incoming().count <= 25 &&
+                         incoming().count <= 1000 &&
                          incoming().updatedAt == request.time &&
                          incoming().keys().hasAll(['userId', 'count', 'updatedAt']) &&
                          incoming().keys().hasOnly(['userId', 'count', 'updatedAt']) &&
@@ -2410,6 +2476,8 @@ service cloud.firestore {
                          incoming().count is int &&
                          incoming().count > existing().count &&
                          incoming().count <= existing().count + 25 &&
+                         incoming().count <= 1000 &&
+                         existing().updatedAt <= request.time - duration.value(1, 's') &&
                          incoming().updatedAt == request.time &&
                          incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&

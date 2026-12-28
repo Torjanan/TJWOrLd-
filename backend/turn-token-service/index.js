@@ -4829,7 +4829,12 @@ export function createWorkerHandler({
             return { sfuClosed: false, sfuStatus: closed.status || 0, deleted: false };
           }
           const deleted = await deleteLiveSessionDoc(targetSessionId);
-          if (typeof ownershipDoc?.subscribedMids === "string" && ownershipDoc.subscribedMids) {
+          // Release the slot only once the ownership doc is actually
+          // gone: if the delete failed, a repeat/concurrent close
+          // would release again and let the room past 100. A kept
+          // slot stays claimed (conservative) until kick/close retry
+          // deletes the doc.
+          if (deleted && typeof ownershipDoc?.subscribedMids === "string" && ownershipDoc.subscribedMids) {
             await releaseViewerSlots(1);
           }
           return { sfuClosed: true, sfuStatus: 0, deleted };
@@ -4926,6 +4931,12 @@ export function createWorkerHandler({
                   LIVE_MONTHLY_VIEWER_JOIN_CAP_DEFAULT,
                   LIVE_MONTHLY_VIEWER_JOIN_CAP_HARD_MAX
                 ),
+              },
+              // Per-user monthly sub-cap: one account cannot burn the
+              // whole 800/month budget alone.
+              {
+                key: `live-viewer-joins-user:${decoded.uid}`,
+                limit: 100,
               },
             ],
             monthKey

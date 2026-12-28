@@ -1573,13 +1573,18 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
 
   // LIVE cover: only our Cloudinary image shape is accepted as coverUrl;
   // arbitrary hosts / wrong folders fail (no tracking-pixel covers).
-  await assertSucceeds(
-    aliceDb.collection("live_streams").doc("live_cover").set({
-      ...validStream,
-      coverUrl:
-        "https://res.cloudinary.com/demo/image/upload/v1/tj_chatt/images/alice_123/cover1.jpg",
-    })
-  );
+  const coverBatch = aliceDb.batch();
+  coverBatch.set(aliceDb.collection("live_streams").doc("live_cover"), {
+    ...validStream,
+    coverUrl:
+      "https://res.cloudinary.com/demo/image/upload/v1/tj_chatt/images/alice_123/cover1.jpg",
+  });
+  coverBatch.set(aliceDb.collection("active_live").doc(ALICE_UID), {
+    streamId: "live_cover", hostId: ALICE_UID,
+    createdAt: serverTs(), updatedAt: serverTs(),
+  });
+  await assertSucceeds(coverBatch.commit());
+  await assertSucceeds(aliceDb.collection("active_live").doc(ALICE_UID).delete());
   await assertFails(
     aliceDb.collection("live_streams").doc("live_cover_evil").set({
       ...validStream,
@@ -1596,7 +1601,15 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
 
   // Alice starts LIVE stream and sends live_started notification to Bob
   // (deterministic id, body bound to the real stream title)
-  await assertSucceeds(aliceDb.collection("live_streams").doc("live_1").set(validStream));
+  const live1Batch = aliceDb.batch();
+  live1Batch.set(aliceDb.collection("live_streams").doc("live_1"), validStream);
+  live1Batch.set(aliceDb.collection("active_live").doc(ALICE_UID), {
+    streamId: "live_1", hostId: ALICE_UID,
+    createdAt: serverTs(), updatedAt: serverTs(),
+  });
+  await assertSucceeds(live1Batch.commit());
+  // Second LIVE without moving the claim fails (one host one LIVE).
+  await assertFails(aliceDb.collection("live_streams").doc("live_2").set(validStream));
   await assertSucceeds(
     aliceDb.collection("users").doc(BOB_UID).collection("notifications")
       .doc("n_live_started_live_1").set({
@@ -1667,8 +1680,7 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
 
   // Bob chat-comments; gift comment moves gift counters atomically,
   // tied by lastGiftCommentId with matching coins.
-  await assertSucceeds(
-    bobDb.collection("live_streams").doc("live_1").collection("comments").doc("c_1").set({
+  await assertSucceeds(liveCommentBatch(bobDb, "live_1", BOB_UID, "c_1", {
       streamId: "live_1",
       streamVisibility: "public",
       authorId: BOB_UID,
@@ -1677,17 +1689,26 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
       text: "Great stream!",
       commentType: "chat",
       createdAt: serverTs(),
-    })
-  );
-  const giftBatch = bobDb.batch();
+    }));
+  // Immediate second comment inside slow window fails.
+  await assertFails(liveCommentBatch(bobDb, "live_1", BOB_UID, "c_fast", {
+    streamId: "live_1", streamVisibility: "public", authorId: BOB_UID,
+    authorName: "Bob", authorHandle: "@bob", text: "too fast",
+    commentType: "chat", createdAt: serverTs(),
+  }));
+  const giftBatch = charlieDb.batch();
   giftBatch.set(
-    bobDb.collection("live_streams").doc("live_1").collection("comments").doc("c_gift"),
+    charlieDb.collection("live_streams").doc("live_1").collection("comment_marks").doc(CHARLIE_UID),
+    { userId: CHARLIE_UID, lastCommentAt: serverTs() }
+  );
+  giftBatch.set(
+    charlieDb.collection("live_streams").doc("live_1").collection("comments").doc("c_gift"),
     {
       streamId: "live_1",
       streamVisibility: "public",
-      authorId: BOB_UID,
-      authorName: "Bob",
-      authorHandle: "@bob",
+      authorId: CHARLIE_UID,
+      authorName: "Charlie",
+      authorHandle: "@charlie",
       text: "Sent Crown",
       commentType: "gift",
       giftName: "Crown",
@@ -1695,7 +1716,7 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
       createdAt: serverTs(),
     }
   );
-  giftBatch.update(bobDb.collection("live_streams").doc("live_1"), {
+  giftBatch.update(charlieDb.collection("live_streams").doc("live_1"), {
     giftsCount: 1,
     giftsCoins: 50,
     lastGiftCommentId: "c_gift",
@@ -2179,6 +2200,9 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
   await assertSucceeds(likeBatch.commit());
   // Gift: comment + counters tied by lastGiftCommentId, coins must match.
   const giftBatch = bobDb.batch();
+  giftBatch.set(streamRef.collection("comment_marks").doc(BOB_UID), {
+    userId: BOB_UID, lastCommentAt: serverTs(),
+  });
   giftBatch.set(streamRef.collection("comments").doc("lg_1"), {
     streamId: "stream_1", streamVisibility: "public", authorId: BOB_UID,
     authorName: "Bob", authorHandle: "@bob", text: "Sent Rose (1 coins)",
@@ -2561,8 +2585,8 @@ test("S6 LIVE lock: system comment host-only, pin bound to real comment", async 
     .set(liveComment(CHARLIE_UID, "Charlie", "@charlie", "system", "You won a prize")));
   await assertSucceeds(comments(aliceDb).doc("lc_sys_host")
     .set(liveComment(ALICE_UID, "Alice Khan", "@alice", "system", "Welcome!")));
-  await assertSucceeds(comments(charlieDb).doc("lc_chat")
-    .set(liveComment(CHARLIE_UID, "Charlie", "@charlie", "chat", "nice stream")));
+  await assertSucceeds(liveCommentBatch(charlieDb, "stream_s6", CHARLIE_UID, "lc_chat",
+    liveComment(CHARLIE_UID, "Charlie", "@charlie", "chat", "nice stream")));
 
   const streamRef = aliceDb.collection("live_streams").doc("stream_s6");
   // Pinning invented text / wrong text / wrong author fails.
@@ -3452,15 +3476,14 @@ test("Privacy story and LIVE: friends-only viewers/comments/guests and live_star
   await assertSucceeds(storyView(bobDb, BOB_UID));
 
   const liveComment = (db, uid, name, handle, id) =>
-    db.collection("live_streams").doc("stream_friends")
-      .collection("comments").doc(id).set({
+    liveCommentBatch(db, "stream_friends", uid, id, {
         streamId: "stream_friends",
         streamVisibility: "friends",
         streamHostId: ALICE_UID,
         authorId: uid,
         authorName: name,
         authorHandle: handle,
-        text: "salam live",
+        text: "friends only",
         commentType: "chat",
         createdAt: serverTs(),
       });

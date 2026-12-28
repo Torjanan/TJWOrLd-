@@ -544,7 +544,18 @@ class LiveRtcManager(
                 if (disposed) return
                 when {
                     e.isNotPublishing -> {
+                        val attemptMids =
+                            peerConnection?.transceivers?.mapNotNull { it.mid }.orEmpty()
                         teardownAttemptPeerConnection()
+                        // Close the attempt session too: each retry mints
+                        // a new SFU session against the daily cap, and
+                        // an unclosed one leaks its viewer slot.
+                        if (!attemptSessionId.isNullOrBlank()) {
+                            val sid = attemptSessionId
+                            CoroutineScope(Dispatchers.IO).launch {
+                                client.closeQuietly(streamId, sid, attemptMids)
+                            }
+                        }
                         val retryDelay = viewerRetryDelayMs(notPublishingAttempt)
                         notPublishingAttempt++
                         if (retryDelay == null) {
