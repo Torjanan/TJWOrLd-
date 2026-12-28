@@ -808,6 +808,7 @@ internal fun AiErrorBanner(
     onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     Surface(
         color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.28f)),
