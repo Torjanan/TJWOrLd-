@@ -1,0 +1,59 @@
+name: Release APK (manual)
+# Keystore rotation tayyari: ye workflow sirf haath se (workflow_dispatch)
+# chalega, push par kabhi nahi. Nayi release chabi GitHub secret mein
+# hogi, repo/chat mein kabhi nahi:
+#   RELEASE_KEYSTORE_B64, STORE_PASSWORD, KEY_PASSWORD,
+#   GOOGLE_SERVICES_JSON_B64 (pehle se hai)
+# Secret na hon to job pehle step par fail ho jayega — adhoora ya
+# debug-signed "release" APK kabhi nahi banega.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      TURN_CREDENTIALS_ENDPOINT: https://tj-chatt-turn-service.vikitj4.workers.dev/turn-credentials
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Secrets lazmi hain (warna ruk jao)
+        env:
+          RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
+        run: |
+          missing=0
+          for name in RELEASE_KEYSTORE_B64 STORE_PASSWORD KEY_PASSWORD GOOGLE_SERVICES_JSON_B64; do
+            if [ -z "${!name}" ]; then echo "::error::$name secret set nahi hai"; missing=1; fi
+          done
+          if [ "$missing" = "1" ]; then
+            echo "Keystore rotation ke secret pehle set karo, phir ye workflow chalao."
+            exit 1
+          fi
+          printf '%s' "$RELEASE_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf '%s' "$GOOGLE_SERVICES_JSON_B64" | base64 -d > app/google-services.json
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - name: Build release APK (nayi chabi se signed)
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Signer fingerprint verify (public pehchan, secret nahi)
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "APK: $APK"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" \
+            verify --print-certs "$APK" | grep -i "SHA-256 digest" || true
+          cp "$APK" TJ-CHATT-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TJ-CHATT-RELEASE-APK
+          path: TJ-CHATT-release.apk
+          retention-days: 14

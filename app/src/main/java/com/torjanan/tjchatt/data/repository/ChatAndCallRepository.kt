@@ -219,7 +219,11 @@ class ChatAndCallRepository(
             if (snapshot == null || !snapshot.exists()) {
                 val isSelf = partnerUid == uid
                 try {
-                    docRef.set(
+                    // Conversation spam lock: create + rate marker in
+                    // one batch (rules: 30 conversation creates/hour).
+                    val batch = db.batch()
+                    batch.set(
+                        docRef,
                         mapOf(
                             "title" to if (isSelf) "Saved Messages" else "",
                             "groupChat" to false,
@@ -232,7 +236,12 @@ class ChatAndCallRepository(
                             "createdAt" to FieldValue.serverTimestamp(),
                             "updatedAt" to FieldValue.serverTimestamp()
                         )
-                    ).await()
+                    )
+                    RateLimitMarker.addToBatch(
+                        db, batch, uid,
+                        RateLimitMarker.BUCKET_CONVERSATION, conversationId
+                    )
+                    batch.commit().await()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (setError: Exception) {
@@ -269,7 +278,12 @@ class ChatAndCallRepository(
             require(allMembers.size <= 6) {
                 "Group mein zyada se zyada 6 log ho sakte hain (aap samait)."
             }
-            db.collection("conversations").document(convId).set(
+            // Conversation spam lock: group create + rate marker in
+            // one batch (rules: 30 conversation creates/hour), so a
+            // victim's chat list cannot be flooded with new groups.
+            val batch = db.batch()
+            batch.set(
+                db.collection("conversations").document(convId),
                 mapOf(
                     "title" to trimmedTitle,
                     "groupChat" to true,
@@ -282,7 +296,11 @@ class ChatAndCallRepository(
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-            ).await()
+            )
+            RateLimitMarker.addToBatch(
+                db, batch, uid, RateLimitMarker.BUCKET_CONVERSATION, convId
+            )
+            batch.commit().await()
             Result.success(convId)
         } catch (e: CancellationException) {
             throw e
@@ -513,6 +531,10 @@ class ChatAndCallRepository(
                             "read" to false,
                             "createdAt" to FieldValue.serverTimestamp()
                         )
+                    )
+                    // Resurrection lock: sender marker in same batch.
+                    NotificationMark.addToBatch(
+                        db, batch, uid, recipient, notifId, "message", msgId
                     )
                 }
             }

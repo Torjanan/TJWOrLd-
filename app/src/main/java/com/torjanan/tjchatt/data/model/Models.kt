@@ -724,6 +724,18 @@ object StoryExpiry {
 
     fun isExpired(story: Story, nowMs: Long): Boolean =
         isExpired(story.createdAt?.toDate()?.time, nowMs)
+
+    /**
+     * Query cutoff for non-own story lists: rules only let a
+     * non-author read stories inside the 24h window, and a list
+     * query must prove that with createdAt > cutoff. The 5-minute
+     * margin keeps the client cutoff ahead of the server's even
+     * with small phone clock skew (a story in its last 5 minutes
+     * may drop off lists slightly early; direct get still works
+     * until the full 24h).
+     */
+    fun queryCutoff(nowMs: Long): Timestamp =
+        Timestamp(java.util.Date(nowMs - STORY_TTL_MS + 5L * 60L * 1000L))
 }
 
 /** CDN media URLs stored in photoUrl/avatarUrl must be https and capped. */

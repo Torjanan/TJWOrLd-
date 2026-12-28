@@ -348,6 +348,12 @@ class LiveRepository(
                         }
                     }
                 }
+                // LIVE spam lock: stream create + rate marker in the
+                // same transaction (rules: 5 LIVE starts/hour), so
+                // start/end loops cannot spam live_started notices.
+                RateLimitMarker.addToTransaction(
+                    db, tx, uid, RateLimitMarker.BUCKET_LIVE, streamId
+                )
                 tx.set(streamRef, payload)
                 tx.set(
                     claimRef,
@@ -460,6 +466,11 @@ class LiveRepository(
                         "read" to false,
                         "createdAt" to FieldValue.serverTimestamp()
                     )
+                )
+                // Resurrection lock: sender marker in same batch.
+                NotificationMark.addToBatch(
+                    db, batch, hostId, recipientId, notifId,
+                    "live_started", streamId
                 )
             }
             batch.commit().await()
@@ -1034,6 +1045,18 @@ class LiveRepository(
                         "Co-host full hain (6). Pehle kisi guest ko hatao."
                     )
                 }
+                // Resurrection lock read (transactions: reads first):
+                // notify only the first co-host accept.
+                val cohostNotifId = "n_live_cohost_${stream.id}"
+                val cohostMarkExists = accept && tx.get(
+                    db.collection("users").document(hostId)
+                        .collection("notif_marks")
+                        .document(
+                            NotificationMark.markId(
+                                request.requesterId, cohostNotifId
+                            )
+                        )
+                ).exists()
                 val nextGuests = if (accept) {
                     (guests + request.requesterId).distinct().take(6)
                 } else {
@@ -1053,11 +1076,17 @@ class LiveRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                if (accept) {
-                    val notifId = "n_live_cohost_${stream.id}"
+                if (accept && !cohostMarkExists) {
+                    // A re-accept after remove still works: an existing
+                    // marker skips the notification instead of failing
+                    // the whole accept transaction.
+                    NotificationMark.addToTransaction(
+                        db, tx, hostId, request.requesterId, cohostNotifId,
+                        "live_cohost", stream.id
+                    )
                     tx.set(
                         db.collection("users").document(request.requesterId)
-                            .collection("notifications").document(notifId),
+                            .collection("notifications").document(cohostNotifId),
                         mapOf(
                             "recipientId" to request.requesterId,
                             "senderId" to hostId,

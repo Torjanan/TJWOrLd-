@@ -423,6 +423,61 @@ service cloud.firestore {
          exists(viewerPath) && !existsAfter(viewerPath));
     }
 
+    // Viewer doc create/delete must move viewerCount in the SAME
+    // batch: join = count+1 (peak exact, cap 100), leave/kick =
+    // count-1. Without this a viewer could delete only their doc
+    // and rejoin in a loop, inflating viewerCount/peak forever and
+    // floating a fake stream to the top of the viewerCount sort.
+    // Host's own viewer doc never counts; ended/gone stream and
+    // count==0 cleanup deletes stay allowed so leave/kick/cleanup
+    // can never wedge.
+    function liveViewerCreateCountOk(streamId) {
+      let streamPath = /databases/$(database)/documents/live_streams/$(streamId);
+      let before = get(streamPath).data;
+      let after = getAfter(streamPath).data;
+      return request.auth.uid == before.hostId
+        ? (after.viewerCount == before.viewerCount &&
+           after.peakViewerCount == before.peakViewerCount)
+        : (after.viewerCount == before.viewerCount + 1 &&
+           after.viewerCount <= 100 &&
+           after.peakViewerCount ==
+             (before.peakViewerCount > after.viewerCount
+               ? before.peakViewerCount : after.viewerCount));
+    }
+
+    function liveViewerDeleteOk(streamId) {
+      let streamPath = /databases/$(database)/documents/live_streams/$(streamId);
+      return (existing().userId == request.auth.uid ||
+              (exists(streamPath) &&
+               get(streamPath).data.hostId == request.auth.uid)) &&
+             (!exists(streamPath) ||
+              !existsAfter(streamPath) ||
+              get(streamPath).data.status != 'live' ||
+              existing().userId == get(streamPath).data.hostId ||
+              (get(streamPath).data.viewerCount == 0 &&
+               getAfter(streamPath).data.viewerCount == 0) ||
+              (getAfter(streamPath).data.viewerCount ==
+                 get(streamPath).data.viewerCount - 1 &&
+               getAfter(streamPath).data.peakViewerCount ==
+                 get(streamPath).data.peakViewerCount));
+    }
+
+    // Notification resurrection lock: every notification create must
+    // also create users/{sender}/notif_marks/{recipientId}_{notifId}
+    // in the same batch. The marker can never be deleted or updated,
+    // so after the recipient deletes/clears the notification the
+    // sender cannot recreate the same one and revive the badge.
+    function notifMarkAfterOk(notificationId) {
+      let markPath = /databases/$(database)/documents/users/$(request.auth.uid)/notif_marks/$(incoming().recipientId + '_' + notificationId);
+      return existsAfter(markPath) &&
+             getAfter(markPath).data.senderId == request.auth.uid &&
+             getAfter(markPath).data.recipientId == incoming().recipientId &&
+             getAfter(markPath).data.notificationId == notificationId &&
+             getAfter(markPath).data.type == incoming().type &&
+             getAfter(markPath).data.eventId == incoming().eventId &&
+             getAfter(markPath).data.createdAt == request.time;
+    }
+
     // A ringing call is only live for 90s (caller ring timeout is ~45s).
     // Without this, a caller who dies or uses a modified client leaves a
     // "ringing" doc forever: it re-alerts the callee on every app open
@@ -664,7 +719,9 @@ service cloud.firestore {
              bucket == 'comment' ? 120 :
              bucket == 'call' ? 60 :
              bucket == 'friend' ? 60 :
-             bucket == 'guest' ? 30 : 600;
+             bucket == 'guest' ? 30 :
+             bucket == 'conversation' ? 30 :
+             bucket == 'live' ? 5 : 600;
     }
 
     function rateMarkerAfterOk(bucket, docId) {
@@ -1636,7 +1693,8 @@ service cloud.firestore {
                        incoming().userId == request.auth.uid &&
                        incoming().createdAt == request.time &&
                        (!('email' in incoming()) ||
-                        ('email' in request.auth.token && incoming().email == request.auth.token.email)) &&
+                        ('email' in request.auth.token && incoming().email == request.auth.token.email &&
+                         request.auth.token.get('email_verified', false) == true)) &&
                        incoming().keys().hasAll(['userId', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'visibility', 'createdAt', 'updatedAt']) &&
                        isValidPrivateAccount(incoming());
@@ -1647,7 +1705,8 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        isValidPrivateAccount(incoming()) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['email']) ||
-                        ('email' in request.auth.token && incoming().email == request.auth.token.email)) &&
+                        ('email' in request.auth.token && incoming().email == request.auth.token.email &&
+                         request.auth.token.get('email_verified', false) == true)) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'visibility', 'updatedAt']);
 
       allow delete: if isSignedIn() && docId == 'account' && request.auth.uid == userId;
@@ -1658,11 +1717,11 @@ service cloud.firestore {
     // decreases in-window, never deletable.
     match /users/{userId}/rate_limits/{bucket} {
       allow get: if isSignedIn() && request.auth.uid == userId &&
-                    bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest'];
+                    bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest', 'conversation', 'live'];
       allow list: if false;
 
       allow create: if isSignedIn() && request.auth.uid == userId &&
-                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest'] &&
+                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest', 'conversation', 'live'] &&
                        incoming().userId == request.auth.uid &&
                        incoming().count == 1 &&
                        incoming().lastId is string &&
@@ -1674,13 +1733,13 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']);
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
-                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest'] &&
+                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest', 'conversation', 'live'] &&
                        incoming().userId == existing().userId &&
                        incoming().lastId is string &&
                        incoming().lastId.size() >= 1 &&
                        incoming().lastId.size() <= 128 &&
                        (incoming().lastId != existing().lastId ||
-                        bucket in ['guest', 'friend']) &&
+                        bucket in ['guest', 'friend', 'conversation']) &&
                        incoming().updatedAt == request.time &&
                        incoming().keys().hasAll(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
@@ -1851,6 +1910,36 @@ service cloud.firestore {
                          getAfter(/databases/$(database)/documents/reels/$(reelId)).data.likesCount == 0));
     }
 
+    // Sender-side notification markers (see notifMarkAfterOk).
+    // Create-only, tied to the real notification doc created in the
+    // same batch; never update/delete, so it cannot be reset.
+    match /users/{userId}/notif_marks/{markId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn() && request.auth.uid == userId &&
+                       incoming().senderId == request.auth.uid &&
+                       markId == incoming().recipientId + '_' + incoming().notificationId &&
+                       incoming().recipientId is string &&
+                       incoming().recipientId.size() >= 1 &&
+                       incoming().recipientId.size() <= 128 &&
+                       incoming().notificationId is string &&
+                       incoming().notificationId.size() >= 1 &&
+                       incoming().notificationId.size() <= 128 &&
+                       incoming().type is string && incoming().type.size() <= 32 &&
+                       incoming().eventId is string &&
+                       incoming().eventId.size() >= 1 &&
+                       incoming().eventId.size() <= 128 &&
+                       incoming().createdAt == request.time &&
+                       incoming().keys().hasAll(['senderId', 'recipientId', 'notificationId', 'type', 'eventId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['senderId', 'recipientId', 'notificationId', 'type', 'eventId', 'createdAt']) &&
+                       existsAfter(/databases/$(database)/documents/users/$(incoming().recipientId)/notifications/$(incoming().notificationId)) &&
+                       getAfter(/databases/$(database)/documents/users/$(incoming().recipientId)/notifications/$(incoming().notificationId)).data.senderId == request.auth.uid &&
+                       getAfter(/databases/$(database)/documents/users/$(incoming().recipientId)/notifications/$(incoming().notificationId)).data.recipientId == incoming().recipientId &&
+                       getAfter(/databases/$(database)/documents/users/$(incoming().recipientId)/notifications/$(incoming().notificationId)).data.type == incoming().type &&
+                       getAfter(/databases/$(database)/documents/users/$(incoming().recipientId)/notifications/$(incoming().notificationId)).data.eventId == incoming().eventId;
+      allow update, delete: if false;
+    }
+
     match /users/{userId}/notifications/{notificationId} {
       allow get: if isSignedIn() && isValidId(notificationId) && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
@@ -1934,6 +2023,7 @@ service cloud.firestore {
                           get(/databases/$(database)/documents/live_streams/$(incoming().targetId)).data.hostId == incoming().senderId &&
                           existsAfter(/databases/$(database)/documents/live_streams/$(incoming().targetId)/guest_requests/$(incoming().recipientId)) &&
                           getAfter(/databases/$(database)/documents/live_streams/$(incoming().targetId)/guest_requests/$(incoming().recipientId)).data.status == 'accepted'))) &&
+                       notifMarkAfterOk(notificationId) &&
                        isValidNotificationBody(incoming()) &&
                        incoming().keys().hasAll(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'read', 'createdAt']) &&
                        incoming().keys().hasOnly(['recipientId', 'senderId', 'senderName', 'type', 'title', 'body', 'targetId', 'eventId', 'read', 'createdAt']) &&
@@ -2179,8 +2269,17 @@ service cloud.firestore {
     }
 
     match /stories/{storyId} {
-      allow get: if isSignedIn() && isValidId(storyId) && (resource == null || canViewDoc(existing(), existing().authorId));
-      allow list: if isSignedIn() && canViewDoc(existing(), existing().authorId);
+      // Expired-story lock: non-author may only read a story inside
+      // its 24h window (author keeps read for cleanup). List queries
+      // must carry createdAt > cutoff (or authorId == uid) so this
+      // is provable; the app adds the cutoff on every non-own query.
+      allow get: if isSignedIn() && isValidId(storyId) && (resource == null ||
+        (canViewDoc(existing(), existing().authorId) &&
+         (existing().authorId == request.auth.uid ||
+          existing().createdAt > request.time - duration.value(24, 'h'))));
+      allow list: if isSignedIn() && canViewDoc(existing(), existing().authorId) &&
+        (existing().authorId == request.auth.uid ||
+         existing().createdAt > request.time - duration.value(24, 'h'));
 
       allow create: if isSignedIn() && isValidId(storyId) &&
                        incoming().authorId == request.auth.uid &&
@@ -2302,6 +2401,10 @@ service cloud.firestore {
                              incoming().participantUids[0] == request.auth.uid &&
                              conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid))) &&
                        request.auth.uid in incoming().participantUids &&
+                       isValidConversation(incoming()) &&
+                       noDuplicateUids(incoming().participantUids) &&
+                       (!('typingUids' in incoming()) || incoming().typingUids.size() == 0) &&
+                       rateMarkerAfterOk('conversation', conversationId) &&
                        incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
                        incoming().get('pinnedMessageId', '') == '' &&
                        incoming().get('pinnedBy', '') == '' &&
@@ -2636,6 +2739,7 @@ service cloud.firestore {
                        // this stream after the write.
                        existsAfter(/databases/$(database)/documents/active_live/$(request.auth.uid)) &&
                        getAfter(/databases/$(database)/documents/active_live/$(request.auth.uid)).data.streamId == streamId &&
+                       rateMarkerAfterOk('live', streamId) &&
                        isValidLiveStream(incoming());
 
       allow update: if isSignedIn() && isValidId(streamId) &&
@@ -2745,7 +2849,8 @@ service cloud.firestore {
                                  incoming().lastActiveAt == request.time &&
                                  isValidLiveViewer(incoming()) &&
                                  exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
-                                 liveViewerParentOk(streamId);
+                                 liveViewerParentOk(streamId) &&
+                                 liveViewerCreateCountOk(streamId);
 
         allow update: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
                                  viewerId == request.auth.uid &&
@@ -2760,10 +2865,8 @@ service cloud.firestore {
                                  exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
                                  liveViewerParentOk(streamId);
 
-        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) && (
-          existing().userId == request.auth.uid ||
-          get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid
-        );
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
+          liveViewerDeleteOk(streamId);
       }
 
       // Per-user LIVE like marker: count only grows, by at most 25 per
@@ -2883,6 +2986,8 @@ service cloud.firestore {
                        incoming().authorName is string && incoming().authorName.size() <= 80 &&
                        incoming().authorEmail is string && incoming().authorEmail.size() <= 160 &&
                        incoming().authorEmail == request.auth.token.get('email', '') &&
+                       (incoming().authorEmail == '' ||
+                        request.auth.token.get('email_verified', false) == true) &&
                        incoming().category in ['bug', 'idea', 'ai', 'general'] &&
                        incoming().text is string &&
                        incoming().text.size() >= 3 && incoming().text.size() <= 2000 &&

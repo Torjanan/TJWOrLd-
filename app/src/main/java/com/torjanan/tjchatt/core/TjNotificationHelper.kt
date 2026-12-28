@@ -394,10 +394,16 @@ object TjNotificationHelper {
             ?: extras["recipientId"]
             ?: ""
         val trusted = context != null && hasValidIntentToken(context, extras)
-        // Sensitive routes (call accept, feedback inbox) only from our
-        // own stamped PendingIntent; forged extras from other apps get
-        // a harmless navigation instead.
-        if ((type == "feedback") && !trusted) return null
+        // Forged-intent lock: MainActivity is exported, so any other
+        // app could send nakli notif extras (message/call/live) and
+        // force navigation, mark-read, or DM creation. Every real
+        // notification PendingIntent we build stamps the per-install
+        // token (message/social/call/feedback alike; FCM pushes are
+        // data-only and re-shown by us with the token), so a deep
+        // link without a valid token is ignored entirely: the app
+        // just opens, no route/mark-read/create happens. Context is
+        // always passed by MainActivity; null is unit tests only.
+        if (context != null && !trusted) return null
         val action = if (trusted) {
             extras["call_action"] ?: extras["action"] ?: ""
         } else {
@@ -1134,7 +1140,7 @@ object TjNotificationHelper {
             .setContentTitle(label)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .lockscreenPrivacy(context, CHANNEL_DOWNLOADS)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -1167,7 +1173,7 @@ object TjNotificationHelper {
             .setContentText(displayName)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .lockscreenPrivacy(context, CHANNEL_DOWNLOADS)
             .setAutoCancel(true)
             .setShowWhen(true)
         if (uri != null) {
@@ -1198,7 +1204,7 @@ object TjNotificationHelper {
             .setContentText(message.ifBlank { "Try again." })
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .lockscreenPrivacy(context, CHANNEL_DOWNLOADS)
             .setAutoCancel(true)
         try {
             NotificationManagerCompat.from(context)
@@ -1258,6 +1264,9 @@ object TjNotificationHelper {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra("notif_type", "call")
             putExtra("call_id", callId)
+            // Stamp the token here too: body/full-screen tap is a real
+            // notification route and must pass the forged-intent lock.
+            putExtra(EXTRA_INTENT_TOKEN, intentToken(context))
             if (callerId.isNotBlank()) putExtra("notif_target", callerId)
             if (recipientId.isNotBlank()) putExtra("recipient_id", recipientId)
         }

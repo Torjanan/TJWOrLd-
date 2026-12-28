@@ -81,7 +81,10 @@ internal fun <T> FirebaseFirestore.observeFriendsAndOwnContent(
     clazz: Class<T>,
     idOf: (T) -> String,
     createdAtOf: (T) -> Timestamp?,
-    statusEquals: String? = null
+    statusEquals: String? = null,
+    // Non-own cutoff (stories: 24h expiry lock in rules). Applied to
+    // friend chunks only; the own query proves via authorId == uid.
+    createdAfter: Timestamp? = null
 ): Flow<List<T>> {
     val queries = mutableListOf<Flow<List<T>>>()
     val chunks = ContentVisibility.friendIdChunks(friendIds)
@@ -96,6 +99,9 @@ internal fun <T> FirebaseFirestore.observeFriendsAndOwnContent(
             .whereEqualTo("visibility", ContentVisibility.FRIENDS)
         if (statusEquals != null) {
             query = query.whereEqualTo("status", statusEquals)
+        }
+        if (createdAfter != null) {
+            query = query.whereGreaterThan("createdAt", createdAfter)
         }
         queries += query
             .orderBy("createdAt", Query.Direction.DESCENDING)
@@ -135,12 +141,17 @@ internal fun <T> FirebaseFirestore.observeAuthorContent(
     limit: Long,
     clazz: Class<T>,
     idOf: (T) -> String,
-    createdAtOf: (T) -> Timestamp?
+    createdAtOf: (T) -> Timestamp?,
+    // Non-own cutoff (stories: 24h expiry lock in rules).
+    createdAfter: Timestamp? = null
 ): Flow<List<T>> {
     fun authorQuery(visibility: String?): Flow<List<T>> {
         var query = collection(collection).whereEqualTo(authorField, authorId)
         if (visibility != null) {
             query = query.whereEqualTo("visibility", visibility)
+        }
+        if (createdAfter != null && authorId != uid) {
+            query = query.whereGreaterThan("createdAt", createdAfter)
         }
         return query
             .orderBy("createdAt", Query.Direction.DESCENDING)

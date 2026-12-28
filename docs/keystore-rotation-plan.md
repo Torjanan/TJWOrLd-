@@ -1,8 +1,12 @@
 # Keystore rotation plan (tayyar hai — rotation Abdul ke phone-test ke BAAD)
 
-> Halat: PLAN TAYYAR, ROTATION ABHI NAHI.
-> Pehle Abdul maujooda APK ka phone-test mukammal kare (login + main
-> features). Test pass hue baghair ye plan shuru nahi hoga.
+> Halat: PLAN + RELEASE CI TAYYAR, ROTATION ABHI NAHI.
+> 2026-12-29 Abdul ne kaha: purani app delete karke nayi install hogi,
+> keystore rotation aur rules deploy tayyar karo. Release APK ka manual
+> workflow `.github/workflows/release.yml` tayyar hai (sirf haath se
+> chalega, secret na hon to pehle step par fail). Asal rotation tab
+> shuru hogi jab nayi chabi secret store mein set ho aur Firebase mein
+> nayi SHA add ho jaye — us se pehle purani app delete NAHI karni.
 > Is file mein koi secret nahi hai aur kabhi nahi hoga: na password,
 > na keystore file, na private key. Sirf steps hain.
 
@@ -76,3 +80,18 @@ hota hai aur asaan nahi.
 - Abdul ke phone-test se pehle rotation bilkul nahi.
 - Fingerprint (SHA-1/SHA-256) public pehchan hai, woh share ho sakti
   hai; chabi aur password kabhi nahi.
+
+
+## Rules deploy order (queue locks batch ke saath)
+
+Naye rules purani app ke create (message/post/notification/LIVE/group)
+ko rok denge, is liye order ye hai, ulta nahi:
+
+1. Naya APK (CI green wala) Abdul install kare — purani app delete
+   karke fresh install, dobara login.
+2. Install ke FORAN baad rules+indexes deploy:
+   `firebase deploy --only firestore:rules,firestore:indexes --project gen-lang-client-0220970957`
+   (plain `firebase deploy` kabhi nahi — Blaze/card trap).
+3. Beech ke gap mein post/comment/message/gift test nahi karna;
+   login aur feed parhna dono taraf chalega.
+4. Deploy ke baad Studio sync verify, phir phone-test list.

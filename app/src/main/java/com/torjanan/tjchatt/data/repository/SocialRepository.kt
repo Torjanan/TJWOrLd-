@@ -1348,7 +1348,8 @@ class SocialRepository(
                 limit = PageSizes.STORIES_FIRST.toLong(),
                 clazz = Story::class.java,
                 idOf = { it.id },
-                createdAtOf = { it.createdAt }
+                createdAtOf = { it.createdAt },
+                createdAfter = StoryExpiry.queryCutoff(System.currentTimeMillis())
             ).map { stories ->
                 val nowMs = System.currentTimeMillis()
                 stories.filter { !StoryExpiry.isExpired(it, nowMs) }
@@ -1368,7 +1369,8 @@ class SocialRepository(
         limit = PageSizes.STORIES_FIRST.toLong(),
         clazz = Story::class.java,
         idOf = { it.id },
-        createdAtOf = { it.createdAt }
+        createdAtOf = { it.createdAt },
+        createdAfter = StoryExpiry.queryCutoff(System.currentTimeMillis())
     ).map { stories ->
         val nowMs = System.currentTimeMillis()
         stories.filter { !StoryExpiry.isExpired(it, nowMs) }
@@ -1857,6 +1859,12 @@ class SocialRepository(
         emitAll(
             db.collection("stories")
                 .whereEqualTo("visibility", "public")
+                // Expired-story lock: non-author list must prove the
+                // 24h window in the query (rules are not filters).
+                .whereGreaterThan(
+                    "createdAt",
+                    StoryExpiry.queryCutoff(System.currentTimeMillis())
+                )
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(PageSizes.STORIES_FIRST.toLong())
                 .snapshots()
@@ -1888,6 +1896,10 @@ class SocialRepository(
         return try {
             val snapshot = db.collection("stories")
                 .whereEqualTo("visibility", "public")
+                .whereGreaterThan(
+                    "createdAt",
+                    StoryExpiry.queryCutoff(System.currentTimeMillis())
+                )
                 .orderBy("createdAt", Query.Direction.DESCENDING)
                 .startAfter(after)
                 .limit(PageSizes.STORIES_OLDER.toLong())
@@ -2589,9 +2601,20 @@ class SocialRepository(
             if (eventId.isNotBlank()) {
                 payload["eventId"] = eventId.take(128)
             }
-            db.collection("users").document(recipientId)
-                .collection("notifications").document(notifId)
-                .set(payload).await()
+            // Resurrection lock: notification + sender marker in one
+            // batch. A repeat of the same event (re-like, re-request)
+            // fails on the existing marker and no badge revives; the
+            // Result failure is ignored by callers by design.
+            val batch = db.batch()
+            batch.set(
+                db.collection("users").document(recipientId)
+                    .collection("notifications").document(notifId),
+                payload
+            )
+            NotificationMark.addToBatch(
+                db, batch, uid, recipientId, notifId, type, eventId
+            )
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

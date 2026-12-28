@@ -4,6 +4,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.Transaction
 import com.google.firebase.firestore.WriteBatch
 import kotlinx.coroutines.tasks.await
 
@@ -23,6 +24,8 @@ object RateLimitMarker {
     const val BUCKET_CALL = "call"
     const val BUCKET_FRIEND = "friend"
     const val BUCKET_GUEST = "guest"
+    const val BUCKET_CONVERSATION = "conversation"
+    const val BUCKET_LIVE = "live"
     private const val WINDOW_MS = 60L * 60L * 1000L
 
     suspend fun addToBatch(
@@ -70,6 +73,58 @@ object RateLimitMarker {
             )
         } else {
             batch.set(
+                ref,
+                mapOf(
+                    "userId" to uid,
+                    "count" to 1L,
+                    "lastId" to lastId,
+                    "windowStart" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+    }
+
+    /**
+     * Same marker transition inside a transaction (LIVE create).
+     * The marker doc is read inside the transaction so a concurrent
+     * create conflicts and retries instead of both writing count+1
+     * off the same stale read.
+     */
+    fun addToTransaction(
+        db: FirebaseFirestore,
+        tx: Transaction,
+        uid: String,
+        bucket: String,
+        lastId: String
+    ) {
+        val ref = db.collection("users").document(uid)
+            .collection("rate_limits").document(bucket)
+        val snap = tx.get(ref)
+        val windowStartMs = (snap.getTimestamp("windowStart") as? Timestamp)
+            ?.toDate()?.time
+        val nowMs = System.currentTimeMillis()
+        val inWindow = snap.exists() &&
+            windowStartMs != null && windowStartMs > nowMs - WINDOW_MS
+        when {
+            inWindow -> tx.update(
+                ref,
+                mapOf(
+                    "count" to FieldValue.increment(1L),
+                    "lastId" to lastId,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            snap.exists() -> tx.update(
+                ref,
+                mapOf(
+                    "count" to 1L,
+                    "lastId" to lastId,
+                    "windowStart" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            else -> tx.set(
                 ref,
                 mapOf(
                     "userId" to uid,
