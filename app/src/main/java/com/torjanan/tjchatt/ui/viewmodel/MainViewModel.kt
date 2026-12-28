@@ -821,8 +821,9 @@ class MainViewModel(
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { convId ->
-                messagesPager.resetForKey(convId.orEmpty())
-                chatAndCallRepository.observeMessages(currentUserId, convId).paged(messagesPager)
+                val streamKey = convId.orEmpty()
+                messagesPager.resetForKey(streamKey)
+                chatAndCallRepository.observeMessages(currentUserId, streamKey).paged(messagesPager)
             }
         )
 
@@ -833,8 +834,9 @@ class MainViewModel(
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { postId ->
-                commentsPager.resetForKey(postId.orEmpty())
-                socialRepository.observeComments(currentUserId, postId).paged(commentsPager)
+                val streamKey = postId.orEmpty()
+                commentsPager.resetForKey(streamKey)
+                socialRepository.observeComments(currentUserId, streamKey).paged(commentsPager)
             }
         )
 
@@ -869,8 +871,9 @@ class MainViewModel(
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { videoId ->
-                videoCommentsPager.resetForKey(videoId.orEmpty())
-                videoFeedRepository.observeVideoComments(currentUserId, videoId).paged(videoCommentsPager)
+                val streamKey = videoId.orEmpty()
+                videoCommentsPager.resetForKey(streamKey)
+                videoFeedRepository.observeVideoComments(currentUserId, streamKey).paged(videoCommentsPager)
             }
         )
 
@@ -1012,8 +1015,9 @@ class MainViewModel(
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { reelId ->
-                reelCommentsPager.resetForKey(reelId.orEmpty())
-                reelsRepository.observeReelComments(currentUserId, reelId).paged(reelCommentsPager)
+                val streamKey = reelId.orEmpty()
+                reelCommentsPager.resetForKey(streamKey)
+                reelsRepository.observeReelComments(currentUserId, streamKey).paged(reelCommentsPager)
             }
         )
 

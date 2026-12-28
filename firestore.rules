@@ -635,6 +635,25 @@ service cloud.firestore {
              addedMemberPrivateOkAt(uids, existingUids, 3);
     }
 
+    // Group-add combined check (block + private mirror in ONE account
+    // read per new member, same as group create): separate block and
+    // profile reads pushed a 4-member add past Firestore's
+    // 1000-expression limit, which would have broken legit adds.
+    function addedMemberContactOkAt(uids, existingUids, fromEnd) {
+      return uids.size() <= fromEnd ||
+             uids[uids.size() - 1 - fromEnd] in existingUids ||
+             contactOkAt(uids, uids.size() - 1 - fromEnd);
+    }
+
+    function addedMembersContactOk(uids, existingUids) {
+      return !blockedUserIdsOf(request.auth.uid).hasAny(
+               uids.removeAll(existingUids).removeAll([request.auth.uid])) &&
+             addedMemberContactOkAt(uids, existingUids, 0) &&
+             addedMemberContactOkAt(uids, existingUids, 1) &&
+             addedMemberContactOkAt(uids, existingUids, 2) &&
+             addedMemberContactOkAt(uids, existingUids, 3);
+    }
+
     // Spam rate limit: every content/comment/message create must bump
     // users/{uid}/rate_limits/{bucket} in the same batch, tied by
     // lastId to the exact new doc. The marker itself only moves
@@ -2333,13 +2352,10 @@ service cloud.firestore {
                           (existing().participantUids.size() < 4 || incoming().participantUids[3] == existing().participantUids[3]) &&
                           (existing().participantUids.size() < 5 || incoming().participantUids[4] == existing().participantUids[4]) &&
                           (existing().participantUids.size() < 6 || incoming().participantUids[5] == existing().participantUids[5]) &&
-                          (existing().participantUids.size() < 7 || incoming().participantUids[6] == existing().participantUids[6]) &&
-                          (existing().participantUids.size() < 8 || incoming().participantUids[7] == existing().participantUids[7]) &&
                           // S4: a newly added member must not have blocked
                           // the adder, nor be blocked by the adder (index
                           // limits in addedMembersBlockOk).
-                          addedMembersBlockOk(incoming().participantUids, existing().participantUids) &&
-                          addedMembersPrivateOk(incoming().participantUids, existing().participantUids) &&
+                          addedMembersContactOk(incoming().participantUids, existing().participantUids) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'participantUids', 'updatedAt'])) ||
                          // Leave group: a member may remove ONLY
                          // themselves (exact list minus own uid);
