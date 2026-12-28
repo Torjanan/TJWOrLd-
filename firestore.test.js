@@ -571,6 +571,71 @@ test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and termin
   );
 });
 
+test("Calls: stale ghost ringing cannot be accepted/offered/ICE-filled, cleanup still works", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const callDoc = (status, ageMs) => ({
+    callerId: ALICE_UID,
+    callerName: "Alice Khan",
+    calleeId: BOB_UID,
+    calleeName: "Bob",
+    participantUids: [ALICE_UID, BOB_UID],
+    callType: "voice",
+    status,
+    createdAt: pastDate(ageMs),
+    updatedAt: pastDate(ageMs),
+  });
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    // Ghost: ringing for 10 minutes (caller never ended it).
+    await db.collection("calls").doc("call_ghost").set(callDoc("ringing", 10 * 60 * 1000));
+    // Long accepted call (2 hours): ICE restarts must keep working.
+    await db.collection("calls").doc("call_long").set(callDoc("accepted", 2 * 60 * 60 * 1000));
+    await db.collection("calls").doc("call_done").set(callDoc("ended", 10 * 60 * 1000));
+  });
+  const ice = (uid) => ({
+    senderId: uid,
+    participantUids: [ALICE_UID, BOB_UID],
+    sdpMid: "0",
+    sdpMLineIndex: 0,
+    candidate: "candidate:1 1 UDP 2122252543 192.0.2.1 54400 typ host",
+    createdAt: serverTs(),
+  });
+
+  // Ghost ringing: no accept, no offer, no answer, no ICE.
+  await assertFails(
+    bobDb.collection("calls").doc("call_ghost").update({ status: "accepted", updatedAt: serverTs() })
+  );
+  await assertFails(
+    aliceDb.collection("calls").doc("call_ghost").update({
+      offerSdp: "v=0\r\no=- 123 2 IN IP4 127.0.0.1\r\n",
+      updatedAt: serverTs(),
+    })
+  );
+  await assertFails(
+    bobDb.collection("calls").doc("call_ghost").update({
+      answerSdp: "v=0\r\no=- 456 2 IN IP4 127.0.0.1\r\n",
+      updatedAt: serverTs(),
+    })
+  );
+  await assertFails(
+    aliceDb.collection("calls").doc("call_ghost").collection("candidates").doc("ice_ghost").set(ice(ALICE_UID))
+  );
+  // Ended call: no new ICE junk.
+  await assertFails(
+    aliceDb.collection("calls").doc("call_done").collection("candidates").doc("ice_done").set(ice(ALICE_UID))
+  );
+  // Long accepted call: late ICE still allowed.
+  await assertSucceeds(
+    bobDb.collection("calls").doc("call_long").collection("candidates").doc("ice_long").set(ice(BOB_UID))
+  );
+  // Ghost cleanup: callee can always decline a stale ringing call.
+  await assertSucceeds(
+    bobDb.collection("calls").doc("call_ghost").update({ status: "declined", updatedAt: serverTs() })
+  );
+});
+
 test("Friendships & Notifications: cross-user safety and constraints", async () => {
   await seedProfiles([ALICE_UID, BOB_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();

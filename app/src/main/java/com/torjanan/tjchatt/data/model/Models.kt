@@ -346,6 +346,30 @@ data class CallSession(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+/**
+ * A ringing call is only real for a short window. The caller side times
+ * out at ~45s, but if the caller app dies (or a modified client never
+ * ends it) the doc stays "ringing" forever: without an age check it
+ * resurfaces as a full-screen incoming call on every app open, and a
+ * flood of such ghost docs can fill the newest-calls window so a real
+ * new call never shows. 90s gives slow networks room while killing
+ * ghosts. Rules enforce the same window server-side for accept/ICE.
+ * Null createdAt (pending server timestamp estimate) counts as fresh.
+ */
+object CallFreshness {
+    const val RINGING_TTL_MS: Long = 90_000L
+
+    fun isFreshRinging(call: CallSession, nowMs: Long): Boolean {
+        if (call.status != "ringing") return false
+        val createdMs = call.createdAt?.toDate()?.time ?: return true
+        // Small future skew (device clock behind server) is still fresh.
+        return createdMs >= nowMs - RINGING_TTL_MS
+    }
+
+    fun isStaleRinging(call: CallSession, nowMs: Long): Boolean =
+        call.status == "ringing" && !isFreshRinging(call, nowMs)
+}
+
 @Keep
 @IgnoreExtraProperties
 data class IceCandidateDoc(

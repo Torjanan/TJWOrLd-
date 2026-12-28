@@ -4,6 +4,10 @@ import com.torjanan.tjchatt.call.CallAudioRoute
 import com.torjanan.tjchatt.call.CallAudioRoutingLogic
 import com.torjanan.tjchatt.call.WebRtcCallManager
 import org.junit.Assert.assertEquals
+import com.google.firebase.Timestamp
+import com.torjanan.tjchatt.data.model.CallFreshness
+import com.torjanan.tjchatt.data.model.CallSession
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -111,6 +115,29 @@ class CallRoutingAndScreenShareTest {
         assertEquals(CallAudioRoute.SPEAKER, CallAudioRoutingLogic.nextRoute(CallAudioRoute.BLUETOOTH, ordered))
         assertEquals(CallAudioRoute.EARPIECE, CallAudioRoutingLogic.nextRoute(CallAudioRoute.SPEAKER, ordered))
         assertEquals(CallAudioRoute.BLUETOOTH, CallAudioRoutingLogic.nextRoute(CallAudioRoute.EARPIECE, ordered))
+    }
+
+    @Test
+    fun callFreshness_freshRingingShows_staleGhostHidden() {
+        val nowMs = 1_800_000_000_000L
+        fun call(status: String, ageMs: Long?) = CallSession(
+            id = "call_x",
+            callerId = "alice",
+            calleeId = "bob",
+            status = status,
+            createdAt = ageMs?.let { Timestamp((nowMs - it) / 1000, 0) }
+        )
+        // Fresh ringing (inside the 90s window) is a real incoming call.
+        assertTrue(CallFreshness.isFreshRinging(call("ringing", 5_000), nowMs))
+        assertTrue(CallFreshness.isFreshRinging(call("ringing", 89_000), nowMs))
+        // Ghost ringing (caller never ended it) must not resurface.
+        assertFalse(CallFreshness.isFreshRinging(call("ringing", 91_000), nowMs))
+        assertTrue(CallFreshness.isStaleRinging(call("ringing", 3_600_000), nowMs))
+        // Pending server timestamp estimate counts as fresh, not ghost.
+        assertTrue(CallFreshness.isFreshRinging(call("ringing", null), nowMs))
+        // Non-ringing states are never "fresh ringing" / stale-ringing.
+        assertFalse(CallFreshness.isFreshRinging(call("accepted", 5_000), nowMs))
+        assertFalse(CallFreshness.isStaleRinging(call("accepted", 3_600_000), nowMs))
     }
 
     @Test

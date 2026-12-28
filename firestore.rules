@@ -400,6 +400,29 @@ service cloud.firestore {
          exists(viewerPath) && !existsAfter(viewerPath));
     }
 
+    // A ringing call is only live for 90s (caller ring timeout is ~45s).
+    // Without this, a caller who dies or uses a modified client leaves a
+    // "ringing" doc forever: it re-alerts the callee on every app open
+    // (ghost call), a flood of them hides real calls, and the stale doc
+    // can still be accepted / filled with ICE candidates hours later.
+    // Accept/offer/ICE therefore require fresh ringing; decline/missed/
+    // ended stay allowed at any age so ghosts can always be cleaned up.
+    // Accepted calls are exempt from the age check (long calls keep
+    // working, including late ICE restarts).
+    function callRingingFresh(call) {
+      return call.status == 'ringing' &&
+        call.createdAt > request.time - duration.value(90, 's');
+    }
+
+    // ICE candidates may only join a live call: fresh ringing or accepted.
+    // Ended/declined/missed/stale-ringing calls accept no new candidate
+    // docs, so nobody can junk-fill a dead call's candidate list.
+    function iceCandidateParentOk(callId, participantUids) {
+      let parent = get(/databases/$(database)/documents/calls/$(callId)).data;
+      return participantUids == parent.participantUids &&
+        (parent.status == 'accepted' || callRingingFresh(parent));
+    }
+
     // Call status transitions are role-bound: only the callee can accept or
     // decline a ringing call, only the caller can mark it missed (ring
     // timeout) or cancel it (ended while ringing), and either party can end
@@ -408,7 +431,7 @@ service cloud.firestore {
     function callStatusTransitionOk(before, after) {
       return
         (before.status == 'ringing' && after.status == 'accepted' &&
-         request.auth.uid == before.calleeId) ||
+         request.auth.uid == before.calleeId && callRingingFresh(before)) ||
         (before.status == 'ringing' && after.status == 'declined' &&
          request.auth.uid == before.calleeId) ||
         (before.status == 'ringing' && after.status == 'missed' &&
@@ -2125,9 +2148,11 @@ service cloud.firestore {
                          (incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
                           callStatusTransitionOk(existing(), incoming())) ||
                          (request.auth.uid == existing().callerId &&
+                          callRingingFresh(existing()) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['offerSdp', 'updatedAt'])) ||
                          (request.auth.uid == existing().calleeId &&
-                          (incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'updatedAt']) ||
+                          ((existing().status == 'accepted' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'updatedAt']) ||
                            (incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'status', 'updatedAt']) &&
                             callStatusTransitionOk(existing(), incoming()))))
                        );
@@ -2145,7 +2170,7 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                          incoming().keys().hasOnly(['senderId', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
                          isValidIceCandidate(incoming()) &&
-                         incoming().participantUids == get(/databases/$(database)/documents/calls/$(callId)).data.participantUids;
+                         iceCandidateParentOk(callId, incoming().participantUids);
 
         allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && existing().senderId == request.auth.uid;
       }

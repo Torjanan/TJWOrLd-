@@ -8,6 +8,7 @@ import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.core.handleFirestoreError
+import com.torjanan.tjchatt.data.model.CallFreshness
 import com.torjanan.tjchatt.data.model.CallSession
 import com.torjanan.tjchatt.data.model.MediaUrls
 import com.torjanan.tjchatt.data.model.ChatMessage
@@ -725,17 +726,57 @@ class ChatAndCallRepository(
         }
     }
 
+    // Stale ringing docs this process already tried to clean up, so the
+    // snapshot listener does not re-write them on every emission.
+    private val staleCallCleanupAttempted =
+        java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     fun observeActiveCalls(uid: String): Flow<List<CallSession>> = flow {
         val path = "calls"
         emitAll(
             db.collection("calls")
                 .whereArrayContains("participantUids", uid)
+                // Newest first (participantUids+createdAt index exists):
+                // a flood of old ghost ringing docs can never push a
+                // real new call out of the limit-20 window.
+                .orderBy("createdAt", Query.Direction.DESCENDING)
                 .limit(20)
                 .snapshots()
                 .map { snapshot ->
-                    snapshot.toObjectsSafe(CallSession::class.java)
-                        .filter { it.status == "ringing" || it.status == "accepted" }
-                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                    val nowMs = System.currentTimeMillis()
+                    val calls = snapshot.toObjectsSafe(CallSession::class.java)
+                    // Ghost cleanup: a ringing call older than the TTL
+                    // whose caller never ended it is closed by whichever
+                    // side sees it (callee -> declined, caller -> missed,
+                    // matching the rules transitions). Best-effort only;
+                    // the freshness filter below hides it either way.
+                    calls.filter { CallFreshness.isStaleRinging(it, nowMs) }
+                        .take(20)
+                        .forEach { stale ->
+                            if (stale.id.isNotBlank() &&
+                                staleCallCleanupAttempted.add(stale.id)
+                            ) {
+                                val terminal = when (uid) {
+                                    stale.calleeId -> "declined"
+                                    stale.callerId -> "missed"
+                                    else -> null
+                                }
+                                if (terminal != null) {
+                                    db.collection("calls").document(stale.id)
+                                        .update(
+                                            mapOf(
+                                                "status" to terminal,
+                                                "updatedAt" to FieldValue.serverTimestamp()
+                                            )
+                                        )
+                                        .addOnFailureListener { }
+                                }
+                            }
+                        }
+                    calls.filter {
+                        it.status == "accepted" ||
+                            CallFreshness.isFreshRinging(it, nowMs)
+                    }.sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .logAndRethrow(uid, path)
         )
@@ -758,6 +799,7 @@ class ChatAndCallRepository(
                 val existingSnap = kotlinx.coroutines.withTimeoutOrNull(2000L) {
                     db.collection("calls")
                         .whereArrayContains("participantUids", uid)
+                        .orderBy("createdAt", Query.Direction.DESCENDING)
                         .limit(20)
                         .get().await()
                 }

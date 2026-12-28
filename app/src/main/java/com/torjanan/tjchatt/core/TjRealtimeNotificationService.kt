@@ -10,6 +10,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.model.AppNotification
+import com.torjanan.tjchatt.data.model.CallFreshness
 import com.torjanan.tjchatt.data.model.CallSession
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
@@ -174,7 +175,12 @@ class TjRealtimeNotificationService : Service() {
                         null
                     }
                 }
-                    .filter { it.calleeId == uid && it.status == "ringing" }
+                    // Fresh ringing only: an old ghost ringing doc (caller
+                    // app died / modified client) must not re-alert forever.
+                    .filter {
+                        it.calleeId == uid &&
+                            CallFreshness.isFreshRinging(it, System.currentTimeMillis())
+                    }
                     .maxByOrNull { it.createdAt ?: Timestamp(0, 0) }
 
                 if (incomingCall != null) {
