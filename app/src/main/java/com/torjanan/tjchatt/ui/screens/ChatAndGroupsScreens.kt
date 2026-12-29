@@ -777,7 +777,8 @@ fun ChatDetailScreen(
     onRetryLoadMoreMessages: () -> Unit = {},
     onRetryMessages: () -> Unit = {},
     sharedPreviews: Map<String, SharedContentPreview> = emptyMap(),
-    onLoadSharedPreview: (String, String) -> Unit = { _, _ -> }
+    onLoadSharedPreview: (String, String) -> Unit = { _, _ -> },
+    onOpenSharedContent: (String, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
@@ -1345,7 +1346,8 @@ fun ChatDetailScreen(
                                     onDownloadClick = { request -> downloadMedia(request) },
                                     onAuthorClick = onAuthorClick,
                                     sharedPreview = sharedPreviews["${msg.sharedContentType}:${msg.sharedContentId}"],
-                                    onLoadSharedPreview = onLoadSharedPreview
+                                    onLoadSharedPreview = onLoadSharedPreview,
+                                    onOpenSharedContent = onOpenSharedContent
                                 )
                             }
                             itemsIndexed(pendingVoiceDurations, key = { i, d -> "pending_voice_${i}_$d" }) { _, duration ->

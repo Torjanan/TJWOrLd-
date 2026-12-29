@@ -199,7 +199,8 @@ internal fun ChatMessageBubble(
     onDownloadClick: (TjDownloadRequest) -> Unit = {},
     onAuthorClick: (String) -> Unit = {},
     sharedPreview: SharedContentPreview? = null,
-    onLoadSharedPreview: (String, String) -> Unit = { _, _ -> }
+    onLoadSharedPreview: (String, String) -> Unit = { _, _ -> },
+    onOpenSharedContent: (String, String) -> Unit = { _, _ -> }
 ) {
     LaunchedEffect(message.sharedContentType, message.sharedContentId) {
         if (message.sharedContentType.isNotBlank() && message.sharedContentId.isNotBlank()) {
@@ -310,6 +311,19 @@ internal fun ChatMessageBubble(
                         color = if (isMine) Color.White.copy(alpha = 0.18f)
                             else MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier.fillMaxWidth().testTag("shared_content_card")
+                            .combinedClickable(
+                                // Locked/loading card is not a button:
+                                // only an unlocked preview opens, and the
+                                // open path re-checks privacy fresh.
+                                enabled = preview != null && !preview.locked,
+                                onClick = {
+                                    onOpenSharedContent(
+                                        message.sharedContentType,
+                                        message.sharedContentId
+                                    )
+                                },
+                                onLongClick = onLongClick
+                            )
                     ) {
                         Column {
                             if (preview != null && !preview.locked && preview.imageUrl.isNotBlank()) {
@@ -334,6 +348,15 @@ internal fun ChatMessageBubble(
                                         color = if (isMine) Color.White.copy(alpha = 0.85f)
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 3
+                                    )
+                                }
+                                if (preview != null && !preview.locked) {
+                                    Text(
+                                        text = "Tap to open ›",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isMine) Color.White
+                                            else EmeraldPrimary
                                     )
                                 }
                             }

@@ -216,6 +216,14 @@ const MAX_VOICE_BYTES = 524_288; // 512 KB declared-size cap (app note ~75 KB)
 // generous headroom and still stops credential farming/sharing at scale.
 const TURN_DAILY_LIMIT_PER_USER = 60;
 const TURN_DAILY_LIMIT_GLOBAL = 2000;
+// Cloudinary delete daily caps. One delete request fans out to up to 8
+// upstream destroy calls (base id + attempt variants, video+thumbnail),
+// so the per-minute limit alone let any signed-in account burn
+// Cloudinary API quota all day with fake ids. 120/day per user is far
+// above real cleanup (uploads themselves are capped near that), and the
+// global cap bounds fresh-account farming. Env can only lower these.
+const CLOUDINARY_DELETE_DAILY_LIMIT_PER_USER = 120;
+const CLOUDINARY_DELETE_DAILY_LIMIT_GLOBAL = 2000;
 // S10 account-trust gate: unverified accounts younger than this (by public
 // profile createdAt) cannot use quota routes. Env ACCOUNT_MIN_AGE_HOURS.
 const ACCOUNT_MIN_AGE_HOURS_DEFAULT = 24;
@@ -3030,6 +3038,7 @@ export function createWorkerHandler({
   const signGrantsMemory = new Map(); // grantKey -> attempts today
   const pushEventIds = new Set(); // dedupe keys claimed in this isolate
   const turnDailyLimits = new Map();
+  const cloudinaryDeleteDailyLimits = new Map();
   const voiceSignDailyLimits = new Map();
   const liveDailyLimits = new Map(); // LIVE session/budget cap fallback
   const accountTrustCache = new Map(); // uid -> trusted-until epoch seconds
@@ -3813,76 +3822,133 @@ export function createWorkerHandler({
             400
           );
         }
+        // Validate first and build the delete plan, so an invalid
+        // request never burns the daily cap below. Every path is
+        // derived from the verified uid + a validated id, never from a
+        // client-supplied publicId.
+        const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
+        const deleteTargets = [];
         if (purpose === "voice") {
           const voiceId = String(body.voiceId || "").trim();
           if (!SAFE_DELETE_ID_PATTERN.test(voiceId)) {
             return jsonResponse({ error: "Invalid or missing voiceId." }, 400);
           }
-          const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
           // Base id + per-attempt variants: the uploaded note lives at
           // voiceId__a<attempt>, and the app may send either form.
-          const result = await destroyCloudinaryAssetVariants({
-            ...creds,
+          deleteTargets.push({
+            key: "voice",
             basePublicId: `tj_chatt/voice/${safeUid}/${voiceId}`,
             resourceType: "video",
-            timestamp: nowSecondsFn(),
-            fetchFn,
           });
-          return jsonResponse({ ok: true, results: { voice: result } }, 200);
-        }
-        if (purpose === "image") {
+        } else if (purpose === "image") {
           const imageId = String(body.imageId || "").trim();
           if (!SAFE_DELETE_ID_PATTERN.test(imageId)) {
             return jsonResponse({ error: "Invalid or missing imageId." }, 400);
           }
-          const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
-          const result = await destroyCloudinaryAssetVariants({
-            ...creds,
+          deleteTargets.push({
+            key: "image",
             basePublicId: `tj_chatt/images/${safeUid}/${imageId}`,
             resourceType: "image",
-            timestamp: nowSecondsFn(),
-            fetchFn,
           });
-          return jsonResponse({ ok: true, results: { image: result } }, 200);
+        } else {
+          const videoId = String(body.videoId || "").trim();
+          const resourceType = String(body.resourceType || "both").trim().toLowerCase();
+          if (!SAFE_DELETE_ID_PATTERN.test(videoId)) {
+            return jsonResponse({ error: "Invalid or missing videoId." }, 400);
+          }
+          if (
+            resourceType !== "video" &&
+            resourceType !== "image" &&
+            resourceType !== "both"
+          ) {
+            return jsonResponse(
+              { error: "resourceType must be 'video', 'image', or 'both'." },
+              400
+            );
+          }
+          if (resourceType === "video" || resourceType === "both") {
+            deleteTargets.push({
+              key: "video",
+              basePublicId: `tj_chatt/videos/${safeUid}/${videoId}/video`,
+              resourceType: "video",
+            });
+          }
+          if (resourceType === "image" || resourceType === "both") {
+            deleteTargets.push({
+              key: "thumbnail",
+              basePublicId: `tj_chatt/videos/${safeUid}/${videoId}/thumbnail`,
+              resourceType: "image",
+            });
+          }
         }
 
-        const videoId = String(body.videoId || "").trim();
-        const resourceType = String(body.resourceType || "both").trim().toLowerCase();
-        if (!SAFE_DELETE_ID_PATTERN.test(videoId)) {
-          return jsonResponse({ error: "Invalid or missing videoId." }, 400);
-        }
-        if (
-          resourceType !== "video" &&
-          resourceType !== "image" &&
-          resourceType !== "both"
-        ) {
+        // Daily cap (durable): one request is up to 8 upstream destroy
+        // calls, so fake-id loops must stop at 429 instead of burning
+        // Cloudinary quota all day. Real cleanup stays far below this.
+        const nowSeconds = nowSecondsFn();
+        const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
+        const deleteCaps = [
+          {
+            key: `cloudinary-delete-user:${decoded.uid}`,
+            limit: parsePositiveIntEnv(
+              env.CLOUDINARY_DELETE_DAILY_LIMIT_PER_USER,
+              CLOUDINARY_DELETE_DAILY_LIMIT_PER_USER,
+              CLOUDINARY_DELETE_DAILY_LIMIT_PER_USER
+            ),
+          },
+          {
+            key: "cloudinary-delete-global",
+            limit: parsePositiveIntEnv(
+              env.CLOUDINARY_DELETE_DAILY_LIMIT_GLOBAL,
+              CLOUDINARY_DELETE_DAILY_LIMIT_GLOBAL,
+              CLOUDINARY_DELETE_DAILY_LIMIT_GLOBAL
+            ),
+          },
+        ];
+        const capResult = await enforceCaps({
+          env,
+          fetchFn,
+          googleOAuthCache,
+          nowSeconds,
+          dayKey,
+          caps: deleteCaps,
+          memoryStore: cloudinaryDeleteDailyLimits,
+          memoryGrants: signGrantsMemory,
+          requireDurable: true,
+        });
+        if (capResult.storeUnavailable) return quotaStoreUnavailableResponse();
+        if (!capResult.allowed) {
           return jsonResponse(
-            { error: "resourceType must be 'video', 'image', or 'both'." },
-            400
+            {
+              error: "Daily delete limit reached. Please try again tomorrow.",
+              code: "CLOUDINARY_DELETE_DAILY_LIMIT",
+            },
+            429
           );
         }
 
-        const safeUid = String(decoded.uid).replace(/[^a-zA-Z0-9_-]/g, "_");
-        const timestamp = nowSecondsFn();
+        const timestamp = nowSeconds;
         const results = {};
-
-        if (resourceType === "video" || resourceType === "both") {
-          results.video = await destroyCloudinaryAssetVariants({
-            ...creds,
-            basePublicId: `tj_chatt/videos/${safeUid}/${videoId}/video`,
-            resourceType: "video",
-            timestamp,
-            fetchFn,
+        try {
+          for (const target of deleteTargets) {
+            results[target.key] = await destroyCloudinaryAssetVariants({
+              ...creds,
+              basePublicId: target.basePublicId,
+              resourceType: target.resourceType,
+              timestamp,
+              fetchFn,
+            });
+          }
+        } catch (err) {
+          // Upstream failed: give the cap claim back so an outage does
+          // not burn the user's daily delete quota.
+          await releaseCaps({
+            caps: deleteCaps.map((cap) => ({ key: cap.key })),
+            dayKey,
+            durable: capResult.durable,
+            memoryStore: cloudinaryDeleteDailyLimits,
           });
-        }
-        if (resourceType === "image" || resourceType === "both") {
-          results.thumbnail = await destroyCloudinaryAssetVariants({
-            ...creds,
-            basePublicId: `tj_chatt/videos/${safeUid}/${videoId}/thumbnail`,
-            resourceType: "image",
-            timestamp,
-            fetchFn,
-          });
+          throw err;
         }
 
         return jsonResponse({ ok: true, results }, 200);

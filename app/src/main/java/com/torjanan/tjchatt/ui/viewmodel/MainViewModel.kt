@@ -166,6 +166,70 @@ class MainViewModel(
         }
     }
 
+    /**
+     * Chat shared-card tap: re-fetch the content fresh (never trust the
+     * cached preview) and open it only if it is still shareable and its
+     * author is not blocked. Security/privacy lock: private/friends-only
+     * content fails in Firestore rules on get, don't-share and blocked
+     * authors are checked here, and any failure marks the card locked
+     * instead of opening anything (fail-closed).
+     */
+    fun openSharedContent(
+        type: String,
+        id: String,
+        blockedUserIds: Set<String>,
+        onOpen: (String, String) -> Unit
+    ) {
+        val cleanId = id.trim()
+        if (cleanId.isBlank()) return
+        viewModelScope.launch {
+            val locked = SharedContentPreview(
+                title = "🔒 Content unavailable",
+                subtitle = "Private, deleted, or sharing turned off",
+                locked = true
+            )
+            val opened = try {
+                when (type) {
+                    "post" -> socialRepository.getPostById(cleanId).getOrNull()?.let { post ->
+                        if (post.authorId in blockedUserIds ||
+                            (!post.allowShare && post.authorId != currentUserId)
+                        ) false else {
+                            _focusedPost.value = post
+                            true
+                        }
+                    } ?: false
+                    "video" -> videoFeedRepository.getVideoById(cleanId).getOrNull()?.let { v ->
+                        if (v.authorId in blockedUserIds ||
+                            (!v.allowShare && v.authorId != currentUserId)
+                        ) false else {
+                            _focusedVideo.value = v
+                            true
+                        }
+                    } ?: false
+                    "reel" -> reelsRepository.getReelById(cleanId).getOrNull()?.let { r ->
+                        if (r.authorId in blockedUserIds ||
+                            (!r.allowShare && r.authorId != currentUserId)
+                        ) false else {
+                            _focusedReel.value = r
+                            true
+                        }
+                    } ?: false
+                    else -> false
+                }
+            } catch (_: Exception) {
+                false
+            }
+            if (opened) {
+                onOpen(type, cleanId)
+            } else {
+                val key = "$type:$cleanId"
+                _sharedPreviews.value = _sharedPreviews.value + (key to locked)
+                _statusMessage.value =
+                    "Ye content ab available nahi hai (private, delete ya sharing band ho sakti hai)."
+            }
+        }
+    }
+
     // Voice notes uploading right now (conversationId -> durations), so
     // chat shows a "sending" bubble immediately instead of nothing
     // until the upload + Firestore write finish.

@@ -2102,6 +2102,35 @@ private fun AuthenticatedTjShell(
                                 onRetryMessages = { mainViewModel.retryStreams() },
                                 sharedPreviews = sharedPreviews,
                                 onLoadSharedPreview = { type, id -> mainViewModel.loadSharedPreview(type, id) },
+                                onOpenSharedContent = { type, id ->
+                                    // Fresh privacy re-check in the ViewModel;
+                                    // navigation happens only if it passes.
+                                    mainViewModel.openSharedContent(type, id, blockedSet) { openType, openId ->
+                                        when (openType) {
+                                            "post" -> {
+                                                requestedPostId = openId
+                                                navController.navigate(TjRoutes.FEED) {
+                                                    popUpTo(TjRoutes.FEED) { inclusive = false }
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                            "video" -> {
+                                                requestedVideoId = openId
+                                                requestedFeedTab = 2
+                                                navController.navigate(TjRoutes.FEED) {
+                                                    popUpTo(TjRoutes.FEED) { inclusive = false }
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                            "reel" -> {
+                                                requestedReelId = openId
+                                                navController.navigate(TjRoutes.REELS) {
+                                                    launchSingleTop = true
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
                                 onLoadMoreMessages = { mainViewModel.loadMoreMessages() },
                                 currentUserId = currentUserId,
                                 conversation = conversation,

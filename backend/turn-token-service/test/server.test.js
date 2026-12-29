@@ -1021,6 +1021,40 @@ test("POST /cloudinary/delete purpose=image deletes only caller's own image", as
   assert.equal(longRes.status, 200);
 });
 
+test("POST /cloudinary/delete daily cap: 429 after limit, invalid request does not burn cap", async () => {
+  const destroyCalls = [];
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "uid_del_cap", emailVerified: true, signInProvider: "google.com" }),
+    fetchFn: async (url, opts) => {
+      destroyCalls.push({ url, body: String(opts?.body || "") });
+      return new Response(JSON.stringify({ result: "ok" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+  const env = { ...CLOUD_ENV, CLOUDINARY_DELETE_DAILY_LIMIT_PER_USER: "2" };
+  const del = (body) =>
+    handler(
+      new Request("https://worker.example/cloudinary/delete", {
+        method: "POST",
+        headers: { Authorization: "Bearer test", "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      env
+    );
+
+  // Invalid id is rejected before the cap, so it must not count.
+  assert.equal((await del({ purpose: "image", imageId: "../bad" })).status, 400);
+  assert.equal((await del({ purpose: "image", imageId: "img_one1" })).status, 200);
+  assert.equal((await del({ purpose: "image", imageId: "img_two2" })).status, 200);
+  const capped = await del({ purpose: "image", imageId: "img_three3" });
+  assert.equal(capped.status, 429);
+  assert.equal((await capped.json()).code, "CLOUDINARY_DELETE_DAILY_LIMIT");
+  // Only the two allowed deletes reached Cloudinary (base + 3 variants each).
+  assert.equal(destroyCalls.length, 8);
+});
+
 // --- Push test fixtures -----------------------------------------------------
 
 async function makeServiceAccountEnv() {
