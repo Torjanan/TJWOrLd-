@@ -103,8 +103,8 @@ fun TjGlassButton(
     val haptic = LocalHapticFeedback.current
     val colors = tone.gradient()
     val padding = contentPadding
-        ?: if (compact) PaddingValues(horizontal = 10.dp, vertical = TjPremiumTokens.SpaceSm) // kam padding: chip label ek line mein rahe, toote nahi
-        else PaddingValues(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceMd)
+        ?: if (compact) PaddingValues(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp) // kam padding: chip label ek line mein rahe, toote nahi
+        else PaddingValues(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -253,7 +253,7 @@ fun TjGlassIconButton(
     ) {
         Icon(
             icon, contentDescription = contentDescription,
-            modifier = Modifier.size(if (size > 48.dp) 24.dp else 21.dp),
+            modifier = Modifier.size(if (size > 48.dp) 22.dp else 19.dp),
             tint = colors.last().copy(alpha = if (enabled) 1f else 0.4f)
         )
     }

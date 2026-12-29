@@ -1319,7 +1319,7 @@ private fun AuthenticatedTjShell(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(68.dp)
+                                        .height(62.dp)
                                         .padding(horizontal = TjPremiumTokens.SpaceSm),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -1358,7 +1358,7 @@ private fun AuthenticatedTjShell(
                                         Box(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .size(48.dp)
+                                                .size(44.dp)
                                                 .shadow(14.dp, CircleShape)
                                                 .clip(CircleShape)
                                                 .background(
@@ -2734,7 +2734,7 @@ private fun CreateHubActionTile(
         onClick = onClick,
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         colors = CardDefaults.cardColors(
-            containerColor = accentColor.copy(alpha = 0.16f)
+            containerColor = accentColor.copy(alpha = 0.22f)
         ),
         border = BorderStroke(1.4.dp, accentColor.copy(alpha = 0.55f)),
         modifier = Modifier
@@ -2750,7 +2750,7 @@ private fun CreateHubActionTile(
             Surface(
                 color = accentColor,
                 shape = CircleShape,
-                modifier = Modifier.size(42.dp)
+                modifier = Modifier.size(38.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -2801,7 +2801,7 @@ private fun FloatingDockNavItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(58.dp)
+            .height(52.dp)
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
             .then(
                 if (selected) {
@@ -2816,7 +2816,7 @@ private fun FloatingDockNavItem(
                         )
                         .border(1.2.dp, tab.activeColor.copy(alpha = 0.75f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
                 } else {
-                    Modifier.background(tab.activeColor.copy(alpha = 0.08f))
+                    Modifier.background(tab.activeColor.copy(alpha = 0.12f))
                 }
             )
             .clickable(onClick = onClick)
@@ -2826,9 +2826,9 @@ private fun FloatingDockNavItem(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(if (selected) 34.dp else 30.dp)
+                .size(if (selected) 30.dp else 27.dp)
                 .clip(CircleShape)
-                .background(tab.activeColor.copy(alpha = if (selected) 0.30f else 0.16f))
+                .background(Brush.linearGradient(listOf(tab.activeColor.copy(alpha = if (selected) 0.45f else 0.26f), tab.activeColor.copy(alpha = if (selected) 0.25f else 0.14f))))
                 .border(
                     1.dp,
                     tab.activeColor.copy(alpha = if (selected) 0.85f else 0.45f),

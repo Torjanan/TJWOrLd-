@@ -714,9 +714,9 @@ private fun SettingsActionRow(
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(34.dp)
                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                .background(TjOptionColors.forTitle(title).copy(alpha = 0.20f))
+                .background(TjOptionColors.forTitle(title).copy(alpha = 0.28f))
                 .border(1.2.dp, TjOptionColors.forTitle(title).copy(alpha = 0.65f), RoundedCornerShape(TjPremiumTokens.RadiusSm)),
             contentAlignment = Alignment.Center
         ) {
@@ -761,9 +761,9 @@ private fun SettingsToggleRow(
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(34.dp)
                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                .background(TjOptionColors.forTitle(title).copy(alpha = 0.20f))
+                .background(TjOptionColors.forTitle(title).copy(alpha = 0.28f))
                 .border(1.2.dp, TjOptionColors.forTitle(title).copy(alpha = 0.65f), RoundedCornerShape(TjPremiumTokens.RadiusSm)),
             contentAlignment = Alignment.Center
         ) {

@@ -1073,7 +1073,7 @@ private fun ReelPagerPage(
                 .statusBarsPadding()
                 // Bottom 76dp: TJ AI floating pill (44dp + margin) rail ke
                 // aakhri button ko na dhake.
-                .width(64.dp)
+                .width(58.dp)
                 .padding(top = 74.dp, end = 8.dp, bottom = 24.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1183,7 +1183,7 @@ private fun ReelPagerPage(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = "More Reel options",
                             tint = Color(0xFFA78BFA),
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(30.dp)
                         )
                     }
                     Text(
@@ -1468,7 +1468,7 @@ private fun ReelRailActionButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
-                modifier = iconModifier.size(if (bareIcon) 36.dp else TjPremiumTokens.IconMd)
+                modifier = iconModifier.size(if (bareIcon) 32.dp else TjPremiumTokens.IconMd)
             )
         }
         Text(

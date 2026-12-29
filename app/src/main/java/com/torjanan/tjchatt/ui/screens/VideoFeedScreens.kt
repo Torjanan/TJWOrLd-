@@ -518,12 +518,12 @@ fun VideoFeedCard(
                 Surface(
                     onClick = onCommentClick,
                     shape = RoundedCornerShape(50),
-                    color = TjOptionColors.Comment.copy(alpha = 0.16f),
+                    color = TjOptionColors.Comment.copy(alpha = 0.22f),
                     border = BorderStroke(1.3.dp, TjOptionColors.Comment.copy(alpha = 0.75f)),
                     modifier = Modifier.testTag("comment_video_${video.id}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -545,7 +545,7 @@ fun VideoFeedCard(
                     Surface(
                         onClick = onFavouriteClick,
                         shape = RoundedCornerShape(50),
-                        color = TjOptionColors.Favourite.copy(alpha = 0.16f),
+                        color = TjOptionColors.Favourite.copy(alpha = 0.22f),
                         border = BorderStroke(1.3.dp, TjOptionColors.Favourite.copy(alpha = 0.75f)),
                         modifier = Modifier.testTag("favourite_video_${video.id}")
                     ) {
@@ -571,12 +571,12 @@ fun VideoFeedCard(
                 Surface(
                     onClick = onShareClick,
                     shape = RoundedCornerShape(50),
-                    color = TjOptionColors.Share.copy(alpha = 0.16f),
+                    color = TjOptionColors.Share.copy(alpha = 0.22f),
                     border = BorderStroke(1.3.dp, TjOptionColors.Share.copy(alpha = 0.75f)),
                     modifier = Modifier.testTag("share_video_${video.id}")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(

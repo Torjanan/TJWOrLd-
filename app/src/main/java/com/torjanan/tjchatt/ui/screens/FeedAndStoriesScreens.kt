@@ -990,19 +990,19 @@ private fun HomeMenuRow(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-        color = tint.copy(alpha = 0.10f),
+        color = tint.copy(alpha = 0.16f),
         border = BorderStroke(1.dp, tint.copy(alpha = 0.40f)),
         modifier = Modifier.fillMaxWidth().testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
-                    .background(tint.copy(alpha = 0.28f)),
+                    .background(tint.copy(alpha = 0.36f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconMd))

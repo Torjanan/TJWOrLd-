@@ -679,7 +679,7 @@ fun HeartReactionButton(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
                     modifier = Modifier
-                        .size(52.dp)
+                        .size(48.dp)
                         .tjPressDepth(pressSource)
                         .combinedClickable(
                             interactionSource = pressSource,
@@ -693,7 +693,7 @@ fun HeartReactionButton(
                     FlowerReactionIcon(
                         reaction = current ?: HeartReaction.RED,
                         muted = current == null,
-                        modifier = Modifier.size(42.dp).scale(scale)
+                        modifier = Modifier.size(38.dp).scale(scale)
                     )
                 }
                 Text(
@@ -1410,11 +1410,11 @@ fun PostCard(
                 Surface(
                     onClick = onCommentClick,
                     shape = RoundedCornerShape(50),
-                    color = TjOptionColors.Comment.copy(alpha = 0.16f),
+                    color = TjOptionColors.Comment.copy(alpha = 0.22f),
                     border = BorderStroke(1.3.dp, TjOptionColors.Comment.copy(alpha = 0.75f))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -1438,11 +1438,11 @@ fun PostCard(
                 Surface(
                     onClick = onShareClick,
                     shape = RoundedCornerShape(50),
-                    color = TjOptionColors.Share.copy(alpha = 0.16f),
+                    color = TjOptionColors.Share.copy(alpha = 0.22f),
                     border = BorderStroke(1.3.dp, TjOptionColors.Share.copy(alpha = 0.75f))
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
