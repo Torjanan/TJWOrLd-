@@ -107,7 +107,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -199,7 +198,6 @@ import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.isDark
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
@@ -303,7 +301,6 @@ fun HomeFeedScreen(
     onRetryLoadMoreVideos: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
-    val scope = rememberCoroutineScope()
     // Ek hi merged home feed: doston ke posts, sab ke posts aur videos
     // ek saath, waqt ke hisaab se. Alag tabs nahi hain.
     val feedListState = rememberLazyListState()
@@ -512,15 +509,29 @@ UiState.Success(fresh)
                 }
             )
 
+            // Refresh indicator asal load se bandha hai: jab tak
+            // posts/videos Loading hain ghumta rahe (zyada se zyada
+            // 15 second), jhooti 600ms wali bandish nahi.
+            LaunchedEffect(isRefreshing) {
+                if (isRefreshing) {
+                    delay(15_000L)
+                    isRefreshing = false
+                }
+            }
+            LaunchedEffect(isRefreshing, postsState, videosState) {
+                if (isRefreshing &&
+                    postsState !is UiState.Loading &&
+                    videosState !is UiState.Loading
+                ) {
+                    delay(400L)
+                    isRefreshing = false
+                }
+            }
             PullToRefreshBox(
                 isRefreshing = isRefreshing,
                 onRefresh = {
-                    scope.launch {
-                        isRefreshing = true
-                        onRefreshFeed()
-                        delay(600L)
-                        isRefreshing = false
-                    }
+                    isRefreshing = true
+                    onRefreshFeed()
                 },
                 modifier = Modifier
                     .fillMaxSize()

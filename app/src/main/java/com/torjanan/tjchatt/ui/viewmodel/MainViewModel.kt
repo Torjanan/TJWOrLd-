@@ -39,6 +39,7 @@ import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.data.repository.ChatAndCallRepository
 import com.torjanan.tjchatt.data.repository.LiveRepository
+import com.torjanan.tjchatt.data.repository.mergePrivacyLists
 import com.torjanan.tjchatt.data.repository.CursorPager
 import com.torjanan.tjchatt.data.repository.PageSizes
 import com.torjanan.tjchatt.data.repository.PagedPage
@@ -68,12 +69,16 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One profile's own content from authorId/hostId server queries
@@ -543,17 +548,59 @@ class MainViewModel(
 
     private fun <T> Flow<T>.toUiStateFlow(
         tag: String,
-        fallbackError: String
+        fallbackError: String,
+        // Feed streams: agar pehli dafa itni der mein kuch na aye
+        // (listener latka hua, net band, quota) to hamesha Loading
+        // ghumane ke bajaye Retry wala error dikhao. Listener chalta
+        // rehta hai — data baad mein aye to khud screen par aa jayega.
+        firstLoadTimeoutMs: Long = 0L
     ): StateFlow<UiState<T>> {
         val upstream = this
+        // Aakhri kamyab data: refresh/retry par screen khaali karke
+        // dobara Loading nahi dikhana — purana data dikhta rahe,
+        // naya listener usi par update kar dega. Listener error par
+        // bhi purana data hi behtar hai khaali screen se.
+        val lastSuccess = AtomicReference<T?>(null)
         return _streamRetryNonce.flatMapLatest { nonce ->
-            upstream
-                .map<T, UiState<T>> { UiState.Success(it) }
-                // Only show Loading on an explicit Retry, not on first subscribe/resume.
-                .onStart { if (nonce > 0) emit(UiState.Loading) }
-                .catch { error ->
-                    emit(UiState.Error(friendlyStreamError(tag, error, fallbackError)))
+            val mapped = upstream
+                .map<T, UiState<T>> {
+                    lastSuccess.set(it)
+                    UiState.Success(it)
                 }
+                .onStart {
+                    val previous = lastSuccess.get()
+                    if (previous != null) {
+                        emit(UiState.Success(previous))
+                    } else if (nonce > 0) {
+                        emit(UiState.Loading)
+                    }
+                }
+                .catch { error ->
+                    val previous = lastSuccess.get()
+                    if (previous != null) {
+                        emit(UiState.Success(previous))
+                    } else {
+                        emit(UiState.Error(friendlyStreamError(tag, error, fallbackError)))
+                    }
+                }
+            if (firstLoadTimeoutMs > 0L && lastSuccess.get() == null) {
+                merge(
+                    mapped,
+                    flow<UiState<T>> {
+                        delay(firstLoadTimeoutMs)
+                        if (lastSuccess.get() == null) {
+                            emit(
+                                UiState.Error(
+                                    "Loading is taking too long. " +
+                                        "Check your internet, then tap Retry."
+                                )
+                            )
+                        }
+                    }
+                )
+            } else {
+                mapped
+            }
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
@@ -753,14 +800,25 @@ class MainViewModel(
         olderFriendsFlow: Flow<List<T>> = flowOf(emptyList())
     ): Flow<List<T>> = combine(
         this,
-        acceptedFriendIdsFlow.flatMapLatest { friendIds -> friendsFlow(friendIds) },
+        // Friends/own query public feed ko kabhi na roke: combine
+        // har flow ki pehli value ka intizar karta hai, is liye
+        // friends side pehle khaali emit karti hai aur error par
+        // bhi khaali ho jati hai. Public posts/reels foran dikhenge,
+        // friends wala hissa jab aye ga merge ho jayega.
+        acceptedFriendIdsFlow
+            .flatMapLatest { friendIds -> friendsFlow(friendIds) }
+            .onStart { emit(emptyList()) }
+            .catch { error ->
+                if (error is CancellationException) throw error
+                emit(emptyList())
+            },
         olderFriendsFlow
     ) { publicItems, friendsItems, olderFriends ->
-        (publicItems + friendsItems + olderFriends)
-            .distinctBy { idOf(it) }
-            .sortedByDescending {
-                createdAtOf(it) ?: com.google.firebase.Timestamp(0, 0)
-            }
+        mergePrivacyLists(
+            listOf(publicItems, friendsItems, olderFriends),
+            idOf,
+            createdAtOf
+        )
     }
 
     val postsState: StateFlow<UiState<List<Post>>> =
@@ -773,7 +831,7 @@ class MainViewModel(
                 createdAtOf = { it.createdAt },
                 olderFriendsFlow = _olderFriendsPosts
             )
-            .toUiStateFlow(TAG, "Failed to load newsfeed")
+            .toUiStateFlow(TAG, "Failed to load newsfeed", firstLoadTimeoutMs = 20_000L)
 
     val likedPostIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
         socialRepository.observeLikedPosts(currentUserId)
@@ -802,7 +860,7 @@ class MainViewModel(
                 val nowMs = System.currentTimeMillis()
                 stories.filter { !StoryExpiry.isExpired(it, nowMs) }
             }
-            .toUiStateFlow(TAG, "Failed to load stories")
+            .toUiStateFlow(TAG, "Failed to load stories", firstLoadTimeoutMs = 20_000L)
 
     val conversationsState: StateFlow<UiState<List<Conversation>>> =
         chatAndCallRepository.observeConversations(currentUserId).paged(conversationsPager)
@@ -883,7 +941,7 @@ class MainViewModel(
                 createdAtOf = { it.createdAt },
                 olderFriendsFlow = _olderFriendsVideos
             )
-            .toUiStateFlow(TAG, "Failed to load video feed")
+            .toUiStateFlow(TAG, "Failed to load video feed", firstLoadTimeoutMs = 20_000L)
 
     val likedVideoIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
         videoFeedRepository.observeLikedVideos(currentUserId)
@@ -920,7 +978,7 @@ class MainViewModel(
                 createdAtOf = { it.createdAt },
                 olderFriendsFlow = _olderFriendsReels
             )
-            .toUiStateFlow(TAG, "Failed to load Reels")
+            .toUiStateFlow(TAG, "Failed to load Reels", firstLoadTimeoutMs = 20_000L)
 
     // Profile author content: set by loadProfileContent() when a profile
     // screen opens, cleared on dispose so the five author listeners do
