@@ -1962,6 +1962,33 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
     })
   );
 
+  // Safety report framing lock: reportedUserId must be the stream's
+  // actual host (Alice), not an innocent third user (Charlie).
+  await assertFails(
+    bobDb.collection("live_reports").doc(`rep_live_1_${BOB_UID}`).set({
+      reporterId: BOB_UID,
+      streamId: "live_1",
+      reportedUserId: CHARLIE_UID,
+      reason: "Harassment",
+      details: "Framing attempt",
+      createdAt: serverTs(),
+    })
+  );
+  // A private stream a stranger cannot view cannot be reported either,
+  // even naming its real host.
+  await seedDoc("live_streams", "live_priv", {
+    hostId: ALICE_UID, visibility: "private", status: "live",
+  });
+  await assertFails(
+    bobDb.collection("live_reports").doc(`rep_live_priv_${BOB_UID}`).set({
+      reporterId: BOB_UID,
+      streamId: "live_priv",
+      reportedUserId: ALICE_UID,
+      reason: "Harassment",
+      details: "Private stream, stranger reporter",
+      createdAt: serverTs(),
+    })
+  );
   // Safety report: deterministic dedup id rep_<streamId>_<reporterUid>;
   // Bob cannot read Charlie's report
   await assertSucceeds(
@@ -2000,6 +2027,17 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
     aliceDb.collection("live_streams").doc("live_1").update({
       replayPostId: "post_replay_1",
       updatedAt: serverTs(),
+    })
+  );
+  // Ended stream stays reportable by a viewer naming the real host.
+  await assertSucceeds(
+    bobDb.collection("live_reports").doc(`rep_live_1_${BOB_UID}`).set({
+      reporterId: BOB_UID,
+      streamId: "live_1",
+      reportedUserId: ALICE_UID,
+      reason: "Harassment",
+      details: "Report after stream ended",
+      createdAt: serverTs(),
     })
   );
 });

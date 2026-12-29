@@ -645,9 +645,8 @@ fun SettingsScreen(
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
                                 try {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                    cm?.setPrimaryClip(
-                                        android.content.ClipData.newPlainText("TJ CHATT Crash Log", lastCrashReport)
+                                    com.torjanan.tjchatt.core.copySensitiveText(
+                                        context, "TJ CHATT Crash Log", lastCrashReport
                                     )
                                     android.widget.Toast.makeText(context, strings.copied, android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (_: Throwable) {
@@ -664,9 +663,8 @@ fun SettingsScreen(
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
                                 try {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                    cm?.setPrimaryClip(
-                                        android.content.ClipData.newPlainText("App Check Debug Token", diag?.debugTokenUuid)
+                                    com.torjanan.tjchatt.core.copySensitiveText(
+                                        context, "App Check Debug Token", diag?.debugTokenUuid
                                     )
                                     android.widget.Toast.makeText(context, strings.copied, android.widget.Toast.LENGTH_SHORT).show()
                                 } catch (_: Throwable) {

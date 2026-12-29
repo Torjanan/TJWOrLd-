@@ -884,9 +884,8 @@ internal fun AiErrorBanner(
                     if (!debugTokenUuid.isNullOrBlank()) {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL,
                             onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(
-                                    ClipData.newPlainText("App Check Debug Token", debugTokenUuid)
+                                com.torjanan.tjchatt.core.copySensitiveText(
+                                    context, "App Check Debug Token", debugTokenUuid
                                 )
                                 Toast.makeText(context, strings.copied, Toast.LENGTH_SHORT).show()
                             }

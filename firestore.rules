@@ -118,6 +118,18 @@ service cloud.firestore {
       return canViewDoc(parent, parent.get('authorId', parent.get('hostId', '')));
     }
 
+    // LIVE report framing lock: the reported user must be the stream's
+    // actual host and the reporter must be able to view that stream.
+    // Without this a modified client could file reports naming an
+    // innocent user on any stream (even a private one it cannot see),
+    // burying real reports. Ended streams stay reportable: status is
+    // deliberately not checked here. Caller checks exists() first.
+    function liveReportTargetOk() {
+      let stream = get(/databases/$(database)/documents/live_streams/$(incoming().streamId)).data;
+      return incoming().reportedUserId == stream.hostId &&
+             canViewDoc(stream, stream.hostId);
+    }
+
     function parentNotBlocked(path) {
       let parent = get(path).data;
       return notBlockedBy(parent.get('authorId', parent.get('hostId', '')), request.auth.uid);
@@ -3020,6 +3032,7 @@ service cloud.firestore {
                        reportId == 'rep_' + incoming().streamId + '_' + request.auth.uid &&
                        incoming().reportedUserId != request.auth.uid &&
                        exists(/databases/$(database)/documents/live_streams/$(incoming().streamId)) &&
+                       liveReportTargetOk() &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['reporterId', 'streamId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
                        incoming().keys().hasOnly(['reporterId', 'streamId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
