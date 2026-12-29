@@ -361,6 +361,7 @@ fun CitizensScreen(
     }
 }
 
+@Composable
 private fun DigitalUniverseSceneCanvas(
     orbitPhase: Float,
     tiltX: Float,
