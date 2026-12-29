@@ -2658,7 +2658,15 @@ class MainViewModel(
                 },
                 photoUrl = forwardedPhotoUrl,
                 audioUrl = forwardedAudioUrl,
-                durationSec = message.durationSec.takeIf { isVoice }
+                durationSec = message.durationSec.takeIf { isVoice },
+                // A shared post/video/reel card must forward as a card,
+                // not plain caption text: passing the shared ids lets
+                // rules re-check visibility + don't-share on create, so
+                // content the owner later made private (or don't-share)
+                // fails closed instead of leaking its caption/description
+                // into a new chat, and the tappable card survives.
+                sharedContentType = message.sharedContentType.takeIf { it.isNotBlank() },
+                sharedContentId = message.sharedContentId.takeIf { it.isNotBlank() }
             )
             _statusMessage.value = result.fold(
                 onSuccess = { "Message forwarded!" },
