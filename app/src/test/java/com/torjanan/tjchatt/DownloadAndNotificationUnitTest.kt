@@ -274,4 +274,12 @@ class DownloadAndNotificationUnitTest {
         assertFalse(MediaDownloadHelper.isRecheckableCollection(null))
         assertFalse(MediaDownloadHelper.isRecheckableCollection(""))
     }
+
+    @Test
+    fun avatarSampleSize_bariTasveerChhotiDecode() {
+        // 16000x16000 wali chhoti PNG poori decode nahi hogi.
+        assertTrue(TjNotificationHelper.avatarSampleSize(16000, 16000) >= 16)
+        assertEquals(1, TjNotificationHelper.avatarSampleSize(512, 512))
+        assertTrue(TjNotificationHelper.avatarSampleSize(1280, 1280) >= 2)
+    }
 }

@@ -314,9 +314,18 @@ object DocumentParserHelper {
         // Zip-bomb lock: entries ki tadaad aur kul khula size dono cap,
         // warna 50 slides x 6MB memory phula kar crash kar sakta tha.
         var totalUnzipped = 0L
+        var totalEntries = 0
         ZipInputStream(ByteArrayInputStream(rawBytes)).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
+                // Nakli document lock: ghair-matching entries bhi gino,
+                // warna lakhon chhoti entries CPU/battery kha jati theen.
+                totalEntries++
+                if (totalEntries > 2000) {
+                    throw IllegalArgumentException(
+                        "Ye file asal document nahi lagti (bohat zyada hisse hain)."
+                    )
+                }
                 if (result.size >= 100 || totalUnzipped > 30L * 1024L * 1024L) break
                 if (!entry.isDirectory && predicate(entry.name)) {
                     val out = ByteArrayOutputStream()

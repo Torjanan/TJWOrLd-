@@ -339,6 +339,7 @@ fun SettingsScreen(
                             subtitle = "${privateAccount?.blockedUserIds?.size ?: 0} blocked",
                             onClick = { showBlockedDialog = true }
                         )
+                        if (com.torjanan.tjchatt.BuildConfig.DEBUG) {
                         HorizontalDivider()
                         SettingsToggleRow(
                             icon = Icons.Filled.WifiTethering,
@@ -352,6 +353,7 @@ fun SettingsScreen(
                             onCheckedChange = onToggleTurnRelayOnly,
                             testTag = "turn_relay_only_switch"
                         )
+                        }
                         if (com.torjanan.tjchatt.BuildConfig.DEBUG) {
                         HorizontalDivider()
                         SettingsActionRow(

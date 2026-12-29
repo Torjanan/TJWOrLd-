@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -156,5 +157,20 @@ class DocumentParserUnitTest {
             }
         }
         return baos.toByteArray()
+    }
+
+    @Test
+    fun nakliDocx_hazaronEntries_foranError() {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            repeat(2100) { i ->
+                zip.putNextEntry(ZipEntry("junk/$i.txt"))
+                zip.write("x".toByteArray(StandardCharsets.UTF_8))
+                zip.closeEntry()
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentParserHelper.parseDocxBytes(out.toByteArray())
+        }
     }
 }

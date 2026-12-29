@@ -1485,7 +1485,17 @@ object TjNotificationHelper {
                         }
                         if (total > MAX_AVATAR_BYTES) null else buffer.copyOf(total)
                     } ?: return@use null
-                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    // Bitmap-bomb lock: chhoti file mein bari tasveer
+                    // (16000x16000) poori decode karne se OOM crash hota
+                    // tha. Pehle size parho, phir sampled chhota decode.
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@use null
+                    val decodeOpts = BitmapFactory.Options().apply {
+                        inSampleSize = avatarSampleSize(bounds.outWidth, bounds.outHeight)
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
                         ?: return@use null
                     circleCrop(decoded)
                 }
@@ -1500,6 +1510,18 @@ object TjNotificationHelper {
             }
             onDone(bitmap)
         }
+    }
+
+    /** 512px se bari tasveer kitni chhoti decode ho (power of two). */
+    internal fun avatarSampleSize(width: Int, height: Int, maxDim: Int = 512): Int {
+        var sample = 1
+        while (width / (sample * 2) >= maxDim && height / (sample * 2) >= maxDim ||
+            maxOf(width, height) / (sample * 2) >= maxDim * 2
+        ) {
+            sample *= 2
+            if (sample >= 64) break
+        }
+        return sample
     }
 
     private fun circleCrop(source: Bitmap): Bitmap {
