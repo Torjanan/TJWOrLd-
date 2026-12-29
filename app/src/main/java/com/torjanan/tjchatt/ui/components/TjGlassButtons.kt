@@ -52,7 +52,7 @@ import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.CoralWarm
 
 /** Colour meaning for the shared transparent-glass button family. */
-enum class TjGlassTone { PRIMARY, SUCCESS, DANGER, GOLD, NEUTRAL }
+enum class TjGlassTone { PRIMARY, SUCCESS, DANGER, GOLD, NEUTRAL, SKY, VIOLET, TEAL, ORANGE, PINK }
 
 internal fun TjGlassTone.gradient(): List<Color> = when (this) {
     // Creamy soft glass (rose/gold, Abdul's rose identity) instead of the old
@@ -61,15 +61,20 @@ internal fun TjGlassTone.gradient(): List<Color> = when (this) {
     TjGlassTone.PRIMARY -> listOf(RoseSoft, RosePrimary, GoldSoft)
     TjGlassTone.SUCCESS -> listOf(Color(0xFF7FCB9B), Color(0xFF2E9E6B))
     TjGlassTone.DANGER -> listOf(CoralWarm, LiveCrimson)
-    TjGlassTone.GOLD -> listOf(Color(0xFFFDE68A), YellowHeartGold)
+    TjGlassTone.GOLD -> listOf(Color(0xFFFDE68A), YellowHeartGold, Color(0xFFB45309))
     TjGlassTone.NEUTRAL -> listOf(GoldWarm, DustyRose)
+    TjGlassTone.SKY -> listOf(Color(0xFF7DD3FC), Color(0xFF0EA5E9), Color(0xFF0369A1))
+    TjGlassTone.VIOLET -> listOf(Color(0xFFC4B5FD), Color(0xFF8B5CF6), Color(0xFF6D28D9))
+    TjGlassTone.TEAL -> listOf(Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF0F766E))
+    TjGlassTone.ORANGE -> listOf(Color(0xFFFDBA74), Color(0xFFF97316), Color(0xFFC2410C))
+    TjGlassTone.PINK -> listOf(Color(0xFFF9A8D4), Color(0xFFEC4899), Color(0xFFBE185D))
 }
 
 /** Glass fill strength: backdrop stays visible, label stays readable. */
 internal fun tjGlassFillAlpha(enabled: Boolean, compact: Boolean): Float = when {
     !enabled -> 0.16f
-    compact -> 0.36f
-    else -> 0.44f
+    compact -> 0.42f
+    else -> 0.52f
 }
 
 /**
@@ -113,13 +118,13 @@ fun TjGlassButton(
             // over any backdrop while the colourised glass look remains.
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.68f))
             .background(
-                Brush.horizontalGradient(
-                    colors.map { it.copy(alpha = tjGlassFillAlpha(enabled, compact) + if (selected) 0.22f else 0f) }
+                Brush.linearGradient(
+                    colors.map { it.copy(alpha = tjGlassFillAlpha(enabled, compact) + if (selected) 0.26f else 0f) }
                 )
             )
             .border(
                 BorderStroke(
-                    1.2.dp,
+                    1.5.dp,
                     Brush.horizontalGradient(
                         colors.map { it.copy(alpha = if (enabled) 0.95f else 0.35f) }
                     )
@@ -249,7 +254,7 @@ fun TjGlassIconButton(
         Icon(
             icon, contentDescription = contentDescription,
             modifier = Modifier.size(if (size > 48.dp) 24.dp else 21.dp),
-            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.4f)
+            tint = colors.last().copy(alpha = if (enabled) 1f else 0.4f)
         )
     }
 }

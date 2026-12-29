@@ -103,6 +103,46 @@ object TjPremiumTokens {
         get() = Brush.horizontalGradient(listOf(LiveCrimson, RosePrimary))
 }
 
+/**
+ * Har option ka apna rang (Abdul, 2026-12-29: sirf share theek hua,
+ * baki sara app waisa hi). Pehle unselected option grey ho jata tha,
+ * is liye rang nazar hi nahi ata tha. Ab har option hamesha apne
+ * rang mein dikhega — Home pink, Chats teal, Reels violet, Citizens
+ * orange, comment sky, share pink, favourite gold, sound teal.
+ */
+object TjOptionColors {
+    val Home: Color = Color(0xFFEC4899)
+    val Chats: Color = Color(0xFF14B8A6)
+    val Reels: Color = Color(0xFF8B5CF6)
+    val Citizens: Color = Color(0xFFF97316)
+    val Comment: Color = Color(0xFF0EA5E9)
+    val Share: Color = Color(0xFFFF4D8D)
+    val Favourite: Color = Color(0xFFF59E0B)
+    val Sound: Color = Color(0xFF2DD4BF)
+    val More: Color = Color(0xFFA78BFA)
+    val Live: Color = Color(0xFFFF1744)
+    val Ai: Color = Color(0xFF7C3AED)
+    val Friends: Color = Color(0xFF6366F1)
+    val Search: Color = Color(0xFF38BDF8)
+    val Settings: Color = Color(0xFF64748B)
+    val Calls: Color = Color(0xFF22C55E)
+    val Notifications: Color = Color(0xFFF97316)
+
+    /** Tab/row cycle: har agli row ko agla rang, koi do sath wali ek jaisi nahi. */
+    val cycle: List<Color> = listOf(
+        Home, Chats, Reels, Citizens, Comment, Favourite, Ai, Calls
+    )
+
+    fun forIndex(index: Int): Color = cycle[((index % cycle.size) + cycle.size) % cycle.size]
+
+    /** Settings/menu row ka rang title se pakka (har dafa wahi rang). */
+    fun forTitle(title: String): Color =
+        forIndex(title.fold(0) { acc, ch -> acc + ch.code })
+
+    fun brush(color: Color): Brush =
+        Brush.linearGradient(listOf(color.copy(alpha = 0.85f), color, color.copy(alpha = 0.65f)))
+}
+
 /** Soft pulsing halo behind an empty-state / feature icon. */
 @Composable
 fun TjPremiumIconHalo(

@@ -1089,7 +1089,7 @@ private fun ReelPagerPage(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .border(2.dp, Color(0xFFFFD9C9), CircleShape)
+                        .border(2.5.dp, Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFEC4899), Color(0xFF8B5CF6))), CircleShape)
                         .padding(TjPremiumTokens.SpaceXs)
                 ) {
                     UserAvatar(
@@ -1129,6 +1129,7 @@ private fun ReelPagerPage(
                 countText = formatCompactCount(reel.commentsCount),
                 contentDescription = "Comments",
                 testTag = "reel_comment_button_${reel.id}",
+                bareIcon = true,
                 onClick = onCommentClick
             )
 
@@ -1148,10 +1149,11 @@ private fun ReelPagerPage(
             if (onFavouriteClick != null) {
                 ReelRailActionButton(
                     icon = if (isFavourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    iconTint = if (isFavourite) YellowHeartGold else Color.White,
+                    iconTint = YellowHeartGold,
                     countText = strings.savedPosts,
                     contentDescription = if (isFavourite) "Remove from Favourites" else "Add to Favourites",
                     testTag = "favourite_reel_${reel.id}",
+                    bareIcon = true,
                     onClick = onFavouriteClick
                 )
             }
@@ -1159,26 +1161,40 @@ private fun ReelPagerPage(
             // Mute / Unmute toggle
             ReelRailActionButton(
                 icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                iconTint = if (isMuted) Color.White.copy(alpha = 0.78f) else Color(0xFF2DD4BF),
+                iconTint = if (isMuted) Color(0xFF2DD4BF).copy(alpha = 0.55f) else Color(0xFF2DD4BF),
                 countText = if (isMuted) "Muted" else "Sound",
                 contentDescription = if (isMuted) "Unmute Reel" else "Mute Reel",
                 testTag = "reel_mute_button_${reel.id}",
+                bareIcon = true,
                 onClick = onToggleMute
             )
 
             // More options menu (Aspect Fit/Fill, Delete if owner, Block creator)
             Box {
-                TjGlassIconButton(
-                    onClick = { menuExpanded = true },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("reel_more_button_${reel.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.MoreVert,
-                        contentDescription = "More Reel options",
-                        tint = LocalContentColor.current,
-                        modifier = Modifier.size(TjPremiumTokens.IconLg)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clickable { menuExpanded = true }
+                            .testTag("reel_more_button_${reel.id}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = "More Reel options",
+                            tint = Color(0xFFA78BFA),
+                            modifier = Modifier.size(34.dp)
+                        )
+                    }
+                    Text(
+                        text = "More",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color(0xFFA78BFA).copy(alpha = 0.45f))
+                            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
                     )
                 }
                 DropdownMenu(
@@ -1452,7 +1468,7 @@ private fun ReelRailActionButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
-                modifier = iconModifier.size(if (bareIcon) 34.dp else TjPremiumTokens.IconMd)
+                modifier = iconModifier.size(if (bareIcon) 36.dp else TjPremiumTokens.IconMd)
             )
         }
         Text(
@@ -1462,7 +1478,7 @@ private fun ReelRailActionButton(
             color = Color.White,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(Color.Black.copy(alpha = 0.38f))
+                .background(iconTint.copy(alpha = 0.45f))
                 .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
         )
     }

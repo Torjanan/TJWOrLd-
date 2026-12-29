@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjOptionColors
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.content.Intent
@@ -517,7 +518,8 @@ fun VideoFeedCard(
                 Surface(
                     onClick = onCommentClick,
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    color = TjOptionColors.Comment.copy(alpha = 0.16f),
+                    border = BorderStroke(1.3.dp, TjOptionColors.Comment.copy(alpha = 0.75f)),
                     modifier = Modifier.testTag("comment_video_${video.id}")
                 ) {
                     Row(
@@ -527,7 +529,7 @@ fun VideoFeedCard(
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = "Comment on video",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = TjOptionColors.Comment,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -543,7 +545,8 @@ fun VideoFeedCard(
                     Surface(
                         onClick = onFavouriteClick,
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        color = TjOptionColors.Favourite.copy(alpha = 0.16f),
+                        border = BorderStroke(1.3.dp, TjOptionColors.Favourite.copy(alpha = 0.75f)),
                         modifier = Modifier.testTag("favourite_video_${video.id}")
                     ) {
                         Row(
@@ -553,7 +556,7 @@ fun VideoFeedCard(
                             Icon(
                                 imageVector = if (isFavourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                                 contentDescription = if (isFavourite) "Remove from Favourites" else "Add to Favourites",
-                                tint = if (isFavourite) YellowHeartGold else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = YellowHeartGold,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -568,7 +571,8 @@ fun VideoFeedCard(
                 Surface(
                     onClick = onShareClick,
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    color = TjOptionColors.Share.copy(alpha = 0.16f),
+                    border = BorderStroke(1.3.dp, TjOptionColors.Share.copy(alpha = 0.75f)),
                     modifier = Modifier.testTag("share_video_${video.id}")
                 ) {
                     Row(
@@ -578,7 +582,7 @@ fun VideoFeedCard(
                         Icon(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = "Share video",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = TjOptionColors.Share,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -922,7 +926,7 @@ fun FullScreenVideoPlayerDialog(
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = "Comments",
-                            tint = Color.White,
+                            tint = TjOptionColors.Comment,
                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -939,7 +943,7 @@ fun FullScreenVideoPlayerDialog(
                         Icon(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = "Share",
-                            tint = Color.White,
+                            tint = TjOptionColors.Share,
                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))

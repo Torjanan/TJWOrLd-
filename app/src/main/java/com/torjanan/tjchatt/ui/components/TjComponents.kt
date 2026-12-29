@@ -438,10 +438,10 @@ fun UniverseGlassCard(
         shape = RoundedCornerShape(cornerRadius),
         color = containerColor,
         border = BorderStroke(
-            width = 0.9.dp,
-            brush = Brush.verticalGradient(borderColors)
+            width = 1.3.dp,
+            brush = Brush.linearGradient(listOf(RoseSoft.copy(alpha = 0.75f), GoldSoft.copy(alpha = 0.65f), RosePrimary.copy(alpha = 0.45f)))
         ),
-        shadowElevation = if (isDark) 0.dp else 2.dp
+        shadowElevation = if (isDark) 4.dp else 8.dp
     ) {
         Column(content = content)
     }
@@ -525,7 +525,7 @@ fun EmeraldHeaderBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(1.dp)
+                .height(2.5.dp)
                 .background(
                     Brush.horizontalGradient(
                         listOf(
@@ -578,12 +578,13 @@ fun TjSegmentedTabs(
         ) {
             tabs.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
+                val tabColor = TjOptionColors.forIndex(index)
                 val bgColor by animateColorAsState(
-                    targetValue = if (selected) activeColor else Color.Transparent,
+                    targetValue = if (selected) tabColor else tabColor.copy(alpha = 0.14f),
                     label = "tab_bg_$index"
                 )
                 val textColor by animateColorAsState(
-                    targetValue = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    targetValue = if (selected) Color.White else tabColor,
                     label = "tab_fg_$index"
                 )
                 val tag = testTags.getOrNull(index).orEmpty()
@@ -591,7 +592,7 @@ fun TjSegmentedTabs(
                     onClick = { onSelectTab(index) },
                     shape = RoundedCornerShape(50),
                     color = bgColor,
-                    border = if (selected) BorderStroke(0.8.dp, Color.White.copy(alpha = 0.35f)) else null,
+                    border = BorderStroke(1.dp, tabColor.copy(alpha = if (selected) 0.9f else 0.45f)),
                     shadowElevation = if (selected) 3.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
@@ -679,16 +680,6 @@ fun HeartReactionButton(
                 Box(
                     modifier = Modifier
                         .size(52.dp)
-                        .clip(CircleShape)
-                        .background(
-                            androidx.compose.ui.graphics.Brush.verticalGradient(
-                                listOf(
-                                    Color(0xFFFFF3E4).copy(alpha = 0.30f),
-                                    Color(0xFF2A1020).copy(alpha = 0.55f)
-                                )
-                            )
-                        )
-                        .border(1.dp, Color(0xFFFFD9C9).copy(alpha = 0.65f), CircleShape)
                         .tjPressDepth(pressSource)
                         .combinedClickable(
                             interactionSource = pressSource,
@@ -702,14 +693,18 @@ fun HeartReactionButton(
                     FlowerReactionIcon(
                         reaction = current ?: HeartReaction.RED,
                         muted = current == null,
-                        modifier = Modifier.size(34.dp).scale(scale)
+                        modifier = Modifier.size(42.dp).scale(scale)
                     )
                 }
                 Text(
                     text = "$count",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(RosePrimary.copy(alpha = 0.55f))
+                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
                 )
                 if (breakdown.isNotEmpty()) {
                     Row(
@@ -1275,7 +1270,7 @@ fun PostCard(
                         Icon(
                             imageVector = if (isSaved) Icons.Filled.Star else Icons.Outlined.StarBorder,
                             contentDescription = if (isSaved) "Remove from Favourites" else "Add to Favourites",
-                            tint = if (isSaved) YellowHeartGold else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = YellowHeartGold
                         )
                     }
                 }
@@ -1291,7 +1286,7 @@ fun PostCard(
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
                                 contentDescription = "Post options",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = TjOptionColors.More
                             )
                         }
                         DropdownMenu(
@@ -1415,8 +1410,8 @@ fun PostCard(
                 Surface(
                     onClick = onCommentClick,
                     shape = RoundedCornerShape(50),
-                    color = RosePrimary.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(RoseSoft.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
+                    color = TjOptionColors.Comment.copy(alpha = 0.16f),
+                    border = BorderStroke(1.3.dp, TjOptionColors.Comment.copy(alpha = 0.75f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
@@ -1425,7 +1420,7 @@ fun PostCard(
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = "Comment on post",
-                            tint = RoseSoft,
+                            tint = TjOptionColors.Comment,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -1443,8 +1438,8 @@ fun PostCard(
                 Surface(
                     onClick = onShareClick,
                     shape = RoundedCornerShape(50),
-                    color = RosePrimary.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, Brush.horizontalGradient(listOf(RoseSoft.copy(alpha = 0.8f), CosmicPink.copy(alpha = 0.6f))))
+                    color = TjOptionColors.Share.copy(alpha = 0.16f),
+                    border = BorderStroke(1.3.dp, TjOptionColors.Share.copy(alpha = 0.75f))
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
@@ -1453,7 +1448,7 @@ fun PostCard(
                         Icon(
                             imageVector = Icons.Outlined.Share,
                             contentDescription = "Share post",
-                            tint = CosmicPink,
+                            tint = TjOptionColors.Share,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))

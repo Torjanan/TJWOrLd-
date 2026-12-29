@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjOptionColors
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.graphics.BitmapFactory
@@ -485,14 +486,14 @@ UiState.Success(fresh)
                                 Icon(
                                     imageVector = Icons.Filled.Notifications,
                                     contentDescription = strings.headerNotifications,
-                                    tint = LocalContentColor.current
+                                    tint = TjOptionColors.Notifications
                                 )
                             }
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.Notifications,
                                 contentDescription = strings.headerNotifications,
-                                tint = LocalContentColor.current
+                                tint = TjOptionColors.Notifications
                             )
                         }
                     }
@@ -503,7 +504,7 @@ UiState.Success(fresh)
                         Icon(
                             imageVector = Icons.Filled.Menu,
                             contentDescription = "Menu",
-                            tint = LocalContentColor.current
+                            tint = TjOptionColors.Ai
                         )
                     }
                 }
@@ -989,7 +990,8 @@ private fun HomeMenuRow(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-        color = Color.Transparent,
+        color = tint.copy(alpha = 0.10f),
+        border = BorderStroke(1.dp, tint.copy(alpha = 0.40f)),
         modifier = Modifier.fillMaxWidth().testTag(testTag)
     ) {
         Row(
@@ -1000,14 +1002,14 @@ private fun HomeMenuRow(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(tint.copy(alpha = 0.14f)),
+                    .background(tint.copy(alpha = 0.28f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconMd))
             }
             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
             Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = tint)
         }
     }
 }

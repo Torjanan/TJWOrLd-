@@ -1184,7 +1184,7 @@ private fun AuthenticatedTjShell(
                             label = {
                                 Text(
                                     text = label,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -1319,7 +1319,7 @@ private fun AuthenticatedTjShell(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(64.dp)
+                                        .height(68.dp)
                                         .padding(horizontal = TjPremiumTokens.SpaceSm),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -1358,15 +1358,15 @@ private fun AuthenticatedTjShell(
                                         Box(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
-                                                .size(44.dp)
+                                                .size(48.dp)
                                                 .shadow(14.dp, CircleShape)
                                                 .clip(CircleShape)
                                                 .background(
                                                     Brush.linearGradient(
                                                         listOf(
+                                                            Color(0xFFF59E0B),
                                                             RosePrimary,
-                                                            RoseDeep,
-                                                            Color(0xFFA62B52)
+                                                            Color(0xFF8B5CF6)
                                                         )
                                                     )
                                                 )
@@ -2734,9 +2734,9 @@ private fun CreateHubActionTile(
         onClick = onClick,
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
         colors = CardDefaults.cardColors(
-            containerColor = accentColor.copy(alpha = 0.09f)
+            containerColor = accentColor.copy(alpha = 0.16f)
         ),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+        border = BorderStroke(1.4.dp, accentColor.copy(alpha = 0.55f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)
@@ -2750,7 +2750,7 @@ private fun CreateHubActionTile(
             Surface(
                 color = accentColor,
                 shape = CircleShape,
-                modifier = Modifier.size(36.dp)
+                modifier = Modifier.size(42.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -2791,39 +2791,61 @@ private fun FloatingDockNavItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // Har option hamesha apne rang mein (grey nahi): select ho to
+    // rang gehra + pill, na ho to bhi rang saaf nazar aye.
     val activeTint by animateColorAsState(
-        targetValue = if (selected) tab.activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = tab.activeColor,
         label = "dock_tint_${tab.route}"
     )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(48.dp)
+            .height(58.dp)
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
             .then(
                 if (selected) {
                     Modifier
-                        .background(tab.activeColor.copy(alpha = 0.16f))
-                        .border(0.8.dp, tab.activeColor.copy(alpha = 0.38f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    tab.activeColor.copy(alpha = 0.34f),
+                                    tab.activeColor.copy(alpha = 0.18f)
+                                )
+                            )
+                        )
+                        .border(1.2.dp, tab.activeColor.copy(alpha = 0.75f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
                 } else {
-                    Modifier
+                    Modifier.background(tab.activeColor.copy(alpha = 0.08f))
                 }
             )
             .clickable(onClick = onClick)
             .padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
             .testTag(tab.testTag)
     ) {
-        TabIconWithBadge(
-            tab = tab,
-            label = label,
-            selected = selected,
-            pendingRequestsCount = pendingRequestsCount,
-            unreadNotificationsCount = unreadNotificationsCount,
-            activeLiveCount = activeLiveCount,
-            tint = activeTint
-        )
-        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(if (selected) 34.dp else 30.dp)
+                .clip(CircleShape)
+                .background(tab.activeColor.copy(alpha = if (selected) 0.30f else 0.16f))
+                .border(
+                    1.dp,
+                    tab.activeColor.copy(alpha = if (selected) 0.85f else 0.45f),
+                    CircleShape
+                )
+        ) {
+            TabIconWithBadge(
+                tab = tab,
+                label = label,
+                selected = selected,
+                pendingRequestsCount = pendingRequestsCount,
+                unreadNotificationsCount = unreadNotificationsCount,
+                activeLiveCount = activeLiveCount,
+                tint = activeTint
+            )
+        }
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,

@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjOptionColors
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 import android.content.Context
 import android.content.Intent
@@ -715,13 +716,14 @@ private fun SettingsActionRow(
             modifier = Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                .background(TjOptionColors.forTitle(title).copy(alpha = 0.20f))
+                .border(1.2.dp, TjOptionColors.forTitle(title).copy(alpha = 0.65f), RoundedCornerShape(TjPremiumTokens.RadiusSm)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 icon,
                 contentDescription = title,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = TjOptionColors.forTitle(title),
                 modifier = Modifier.size(TjPremiumTokens.IconMd)
             )
         }
@@ -761,13 +763,14 @@ private fun SettingsToggleRow(
             modifier = Modifier
                 .size(38.dp)
                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                .background(TjOptionColors.forTitle(title).copy(alpha = 0.20f))
+                .border(1.2.dp, TjOptionColors.forTitle(title).copy(alpha = 0.65f), RoundedCornerShape(TjPremiumTokens.RadiusSm)),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 icon,
                 contentDescription = title,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = TjOptionColors.forTitle(title),
                 modifier = Modifier.size(TjPremiumTokens.IconMd)
             )
         }
