@@ -44,7 +44,7 @@ jobs:
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon --no-configuration-cache
       - name: Signer fingerprint verify (public pehchan, secret nahi)
         run: |
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
