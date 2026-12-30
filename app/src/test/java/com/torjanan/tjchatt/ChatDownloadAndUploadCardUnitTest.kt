@@ -18,8 +18,8 @@ class ChatDownloadAndUploadCardUnitTest {
     @Test
     fun `chat video message offers a video download`() {
         val text = VideoUtils.encodeChatVideoText(
-            videoUrl = "https://res.cloudinary.com/demo/video/upload/v1/a.mp4",
-            thumbnailUrl = "https://res.cloudinary.com/demo/video/upload/v1/a.jpg",
+            videoUrl = "https://res.cloudinary.com/demo/video/upload/v1/tj_chatt/videos/u1/x/video.mp4",
+            thumbnailUrl = "https://res.cloudinary.com/demo/video/upload/so_1,f_jpg/v1/tj_chatt/videos/u1/x/video.jpg",
             durationMs = 12_000L,
             caption = "hello"
         )
@@ -28,7 +28,7 @@ class ChatDownloadAndUploadCardUnitTest {
         )
         assertEquals(TjDownloadKind.VIDEO, request?.kind)
         assertEquals(
-            "https://res.cloudinary.com/demo/video/upload/v1/a.mp4",
+            "https://res.cloudinary.com/demo/video/upload/v1/tj_chatt/videos/u1/x/video.mp4",
             request?.url
         )
         assertEquals("TJCHATT_Abdul_video", request?.suggestedName)
