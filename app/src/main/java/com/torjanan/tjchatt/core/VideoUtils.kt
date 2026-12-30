@@ -66,6 +66,21 @@ object VideoUtils {
         return "$CHAT_VIDEO_PREFIX|$hdFlag|$safeDuration|$cleanThumb|$cleanUrl|$cleanCaption".take(2000)
     }
 
+    // Security: a chat video card auto-loads its thumbnail and plays its
+    // videoUrl, so both may only point at our own Cloudinary delivery
+    // shape (signed upload under tj_chatt/videos/<uid>/..., thumbnail
+    // derived as video/upload/so_1,f_jpg/... or an uploaded image thumb).
+    // A foreign-host payload is not a video card at all: parse returns
+    // null and the message renders as plain text, loading nothing.
+    private val CHAT_VIDEO_URL_REGEX = Regex(
+        "^https://res\\.cloudinary\\.com/[^/\\s|]+/video/upload/" +
+            "(v[0-9]+/)?tj_chatt/videos/[^\\s|]+$"
+    )
+    private val CHAT_VIDEO_THUMB_REGEX = Regex(
+        "^https://res\\.cloudinary\\.com/[^/\\s|]+/(image|video)/upload/" +
+            "(so_1,f_jpg/)?(v[0-9]+/)?tj_chatt/videos/[^\\s|]+$"
+    )
+
     fun parseChatVideoText(text: String?): ChatVideoPayload? {
         if (text.isNullOrBlank() || !text.startsWith("$CHAT_VIDEO_PREFIX|")) return null
         val parts = text.split('|', limit = 6)
@@ -74,7 +89,8 @@ object VideoUtils {
         val durationMs = parts[2].toLongOrNull()?.coerceAtLeast(0L) ?: 0L
         val thumbUrl = parts[3].trim()
         val videoUrl = parts[4].trim()
-        if (!videoUrl.startsWith("https://")) return null
+        if (!CHAT_VIDEO_URL_REGEX.matches(videoUrl)) return null
+        if (thumbUrl.isNotEmpty() && !CHAT_VIDEO_THUMB_REGEX.matches(thumbUrl)) return null
         val caption = parts.getOrNull(5)?.trim().orEmpty()
         return ChatVideoPayload(
             hd = hd,

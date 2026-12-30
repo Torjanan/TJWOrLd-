@@ -74,9 +74,15 @@ class MediaHdAndInboxUnitTest {
 
     @Test
     fun `chat video payload round-trips cleanly and sanitizes pipe delimiters`() {
+        // Real shape: signed upload under tj_chatt/videos/<uid>/..., with
+        // the derived so_1,f_jpg thumbnail frame.
+        val videoUrl =
+            "https://res.cloudinary.com/demo/video/upload/v123/tj_chatt/videos/u1/cmsg_1/video.mp4"
+        val thumbUrl =
+            "https://res.cloudinary.com/demo/video/upload/so_1,f_jpg/v123/tj_chatt/videos/u1/cmsg_1/video.jpg"
         val encoded = VideoUtils.encodeChatVideoText(
-            videoUrl = "https://res.cloudinary.com/demo/video/upload/sample.mp4",
-            thumbnailUrl = "https://res.cloudinary.com/demo/image/upload/thumb.jpg",
+            videoUrl = videoUrl,
+            thumbnailUrl = thumbUrl,
             durationMs = 45_000L,
             hd = true,
             caption = "Check | this\nHD clip"
@@ -87,8 +93,8 @@ class MediaHdAndInboxUnitTest {
         assertNotNull(parsed)
         assertTrue(parsed!!.hd)
         assertEquals(45_000L, parsed.durationMs)
-        assertEquals("https://res.cloudinary.com/demo/video/upload/sample.mp4", parsed.videoUrl)
-        assertEquals("https://res.cloudinary.com/demo/image/upload/thumb.jpg", parsed.thumbnailUrl)
+        assertEquals(videoUrl, parsed.videoUrl)
+        assertEquals(thumbUrl, parsed.thumbnailUrl)
         assertEquals("Check / this HD clip", parsed.caption)
     }
 
@@ -97,6 +103,40 @@ class MediaHdAndInboxUnitTest {
         assertNull(VideoUtils.parseChatVideoText("Hello there!"))
         assertNull(
             VideoUtils.parseChatVideoText("[TJ_VIDEO]|1|1000|https://img|http://insecure.mp4|test")
+        )
+    }
+
+    @Test
+    fun `chat video parser treats foreign host payload as plain text`() {
+        val realVideo =
+            "https://res.cloudinary.com/demo/video/upload/v123/tj_chatt/videos/u1/cmsg_1/video.mp4"
+        // Foreign video host: no card, no thumbnail load.
+        assertNull(
+            VideoUtils.parseChatVideoText(
+                "[TJ_VIDEO]|1|1000|https://evil.example/thumb.jpg|https://evil.example/video.mp4|hi"
+            )
+        )
+        // Foreign thumbnail host with a real video: still no card.
+        assertNull(
+            VideoUtils.parseChatVideoText(
+                "[TJ_VIDEO]|1|1000|https://evil.example/thumb.jpg|$realVideo|hi"
+            )
+        )
+        // Cloudinary host but outside tj_chatt/videos/: no card.
+        assertNull(
+            VideoUtils.parseChatVideoText(
+                "[TJ_VIDEO]|1|1000||https://res.cloudinary.com/demo/video/upload/v123/other/video.mp4|hi"
+            )
+        )
+        // Host-suffix trick: no card.
+        assertNull(
+            VideoUtils.parseChatVideoText(
+                "[TJ_VIDEO]|1|1000||https://res.cloudinary.com.evil.example/demo/video/upload/v123/tj_chatt/videos/u1/x/video.mp4|hi"
+            )
+        )
+        // Real payload with empty thumbnail still parses.
+        assertNotNull(
+            VideoUtils.parseChatVideoText("[TJ_VIDEO]|0|1000||$realVideo|hi")
         )
     }
 

@@ -500,6 +500,61 @@ test("Conversations & Messages: participant isolation and membership checks", as
     )
   );
 
+  // Chat video payloads ([TJ_VIDEO]|... in text): only the Cloudinary
+  // tj_chatt/videos shape may render as a card on other clients; a
+  // foreign host would log every viewer's IP via the thumbnail.
+  const chatVideoMsg = (id, text) =>
+    ratedSet(aliceDb, ALICE_UID, "message", id,
+      aliceDb.collection("conversations").doc(DM).collection("messages").doc(id), {
+      conversationId: DM,
+      senderId: ALICE_UID,
+      senderName: "Alice Khan",
+      text,
+      messageType: "text",
+      durationSec: 3,
+      participantUids: [ALICE_UID, BOB_UID],
+      seenBy: [ALICE_UID],
+      createdAt: serverTs(),
+    });
+  const realChatVideo =
+    "https://res.cloudinary.com/tj_cloud/video/upload/v123/tj_chatt/videos/" +
+    `${ALICE_UID}/cmsg_1/video.mp4`;
+  const realChatThumb =
+    "https://res.cloudinary.com/tj_cloud/video/upload/so_1,f_jpg/v123/" +
+    `tj_chatt/videos/${ALICE_UID}/cmsg_1/video.jpg`;
+  await assertSucceeds(
+    chatVideoMsg("msg_video_url", `[TJ_VIDEO]|1|3000|${realChatThumb}|${realChatVideo}|hi`)
+  );
+  await assertSucceeds(
+    chatVideoMsg("msg_video_no_thumb", `[TJ_VIDEO]|0|3000||${realChatVideo}|`)
+  );
+  await assertFails(
+    chatVideoMsg(
+      "msg_video_evil",
+      "[TJ_VIDEO]|1|3000|https://evil.example/thumb.jpg|https://evil.example/video.mp4|hi"
+    )
+  );
+  await assertFails(
+    chatVideoMsg(
+      "msg_video_evil_thumb",
+      `[TJ_VIDEO]|1|3000|https://evil.example/thumb.jpg|${realChatVideo}|hi`
+    )
+  );
+  await assertFails(
+    chatVideoMsg(
+      "msg_video_wrongpath",
+      "[TJ_VIDEO]|1|3000||https://res.cloudinary.com/tj_cloud/video/upload/v123/other/video.mp4|hi"
+    )
+  );
+  // Plain text mentioning the marker without the payload shape is fine,
+  // as is ordinary text with a link.
+  await assertSucceeds(
+    chatVideoMsg("msg_plain_marker", "[TJ_VIDEO] is just words here")
+  );
+  await assertSucceeds(
+    chatVideoMsg("msg_plain_link", "see https://evil.example/page for details")
+  );
+
   // Charlie cannot send a message or list messages in the DM
   await assertFails(
     charlieDb.collection("conversations").doc(DM).collection("messages").doc("msg_2").set({

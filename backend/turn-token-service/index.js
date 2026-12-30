@@ -82,13 +82,16 @@
  *   the Firestore rules would deny; a viewer who loses access mid-stream has
  *   their SFU tracks closed and ownership doc deleted. /live/kick lets the
  *   host close a kicked viewer's SFU session immediately. /live/close deletes
- *   the ownership doc, so a closed session cannot rejoin inside its 24h doc
- *   TTL without a fresh session (and a fresh budget count). The 100-viewer
+ *   the ownership doc, so a closed session cannot rejoin inside its doc
+ *   lease (capped at createdAt + 4h) without a fresh session (and a fresh
+ *   budget count). The 100-viewer
  *   cap is rechecked at subscribe and backed by a Worker-side subscribed-slot
  *   counter, because viewerCount alone is only incremented by honest clients.
  *   A subscribed viewer's seat is a lease: the ownership doc's expireAt is
- *   refreshed at subscribe/renegotiate, and when an abandoned session's lease
- *   expires the sweep deletes the doc AND returns its slot in one Firestore
+ *   refreshed at publish/subscribe/renegotiate but never past createdAt + 4h,
+ *   and when a session's lease expires the sweep first closes its SFU tracks
+ *   (keeping doc+slot if that fails), then deletes the doc AND returns its
+ *   slot in one Firestore
  *   transaction (same atomic end used by close/kick/access-loss), so a seat is
  *   released exactly once — never leaked, never double-released.
  *   Money lock: the SFU
@@ -338,8 +341,11 @@ const LIVE_MONTHLY_VIEWER_JOIN_CAP_DEFAULT = 800;
 const LIVE_MONTHLY_VIEWER_JOIN_CAP_HARD_MAX = 800;
 const LIVE_HOST_SESSION_DAILY_LIMIT = 10;
 const LIVE_VIEWER_SESSION_DAILY_LIMIT = 50;
-// Ownership docs (worker_live_sessions) outlive any real stream; expireAt
-// lets the Worker's own sweep delete them once stale.
+// Ownership docs (worker_live_sessions): expireAt is the session lease the
+// Worker's sweep ends (closing SFU tracks first). The lease may refresh
+// with activity but NEVER past createdAt + LIVE_SESSION_MAX_DURATION_SECONDS
+// (see liveSessionExpireAtSeconds), so one budget unit cannot stream past
+// 4 hours just by never renegotiating.
 const LIVE_SESSION_DOC_TTL_SECONDS = 24 * 60 * 60;
 // Ek join = ek budget unit, is liye ek session zyada se zyada 4 ghantay
 // chal sakta hai; us ke baad naya session = naya budget claim. Warna ek
@@ -1297,6 +1303,20 @@ async function getFirestoreCtxOrNull(env, fetchFn, cache, nowSeconds) {
   }
 }
 
+// Security: durable-cap failure must fail closed in production — a
+// per-isolate memory fallback would multiply the global cap by the number
+// of isolates/colos. Memory fallback is only for dev/test: an explicit
+// WORKER_ENV=development/test, or no service-account secret at all (and not
+// production). A configured secret with WORKER_ENV unset still fails
+// closed, so a deploy that loses its vars cannot reopen the caps.
+function dailyCapsFailClosed(env) {
+  const workerEnv = String(env?.WORKER_ENV || "").trim().toLowerCase();
+  if (workerEnv === "development" || workerEnv === "test") return false;
+  const secretConfigured =
+    String(env?.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim().length > 0;
+  return secretConfigured || workerEnv === "production";
+}
+
 // One entry point for every daily cap: durable Firestore counters when the
 // service account is usable, per-isolate memory otherwise (still capped,
 // just softer). memoryStore/memoryGrants are handler-scoped Maps/Sets.
@@ -1313,18 +1333,7 @@ async function enforceDailyCaps({
   onDurableClaim = null,
   requireDurable = false,
 }) {
-  // Fail-closed sirf tab jab service-account secret configured hai lekin
-  // durable store jawab nahi de raha (outage/misconfig). Secret bilkul
-  // absent ho to purana memory-cap rasta rehta hai (dev/test), warna ek
-  // config ghalti saari quota features ek saath band kar degi.
-  const secretConfigured =
-    String(env?.FIREBASE_SERVICE_ACCOUNT_JSON || "").trim().length > 0;
-  // Production (wrangler WORKER_ENV=production) mein secret delete/empty
-  // ho jaye tab bhi fail-closed: warna per-isolate memory caps global
-  // cap ko multiply kar dete. Memory fallback sirf dev/test ke liye hai.
-  const failClosed =
-    requireDurable &&
-    (secretConfigured || String(env?.WORKER_ENV || "") === "production");
+  const failClosed = requireDurable && dailyCapsFailClosed(env);
   const ctx = await getFirestoreCtxOrNull(env, fetchFn, googleOAuthCache, nowSeconds);
   if (!ctx && failClosed) {
     return { allowed: false, remaining: 0, alreadyCounted: false, durable: false, storeUnavailable: true };
@@ -2285,11 +2294,71 @@ async function deleteLiveSessionAndReleaseViewerSlot(
   throw new Error("Firestore live-session end kept conflicting");
 }
 
+// Hard 4-hour lock: a session's expireAt lease is min(now + 24h lease,
+// createdAt + 4h). Legacy docs without createdAt get stamped with
+// createdAt=now at their next marking (liveSessionMarkFields), so they
+// gain at most one final 4-hour window instead of breaking mid-stream or
+// extending forever.
+function liveSessionExpireAtSeconds(doc, nowSeconds) {
+  const lease = nowSeconds + LIVE_SESSION_DOC_TTL_SECONDS;
+  const createdAtSeconds = firestoreTimestampSeconds(doc?.createdAt);
+  if (createdAtSeconds !== null) {
+    return Math.min(lease, createdAtSeconds + LIVE_SESSION_MAX_DURATION_SECONDS);
+  }
+  return Math.min(lease, nowSeconds + LIVE_SESSION_MAX_DURATION_SECONDS);
+}
+
+function liveSessionMarkFields(doc, fields, nowSeconds) {
+  return {
+    ...fields,
+    ...(firestoreTimestampSeconds(doc?.createdAt) === null
+      ? { createdAt: new Date(nowSeconds * 1000) }
+      : {}),
+    expireAt: new Date(liveSessionExpireAtSeconds(doc, nowSeconds) * 1000),
+  };
+}
+
+// Mids the Worker itself registered for a session (comma-joined on the
+// ownership doc at publish/subscribe success), so close/kick/sweep can
+// shut the SFU tracks down without trusting client-supplied mids.
+function liveSessionStoredTrackMids(doc) {
+  const raw = [doc?.subscribedMids, doc?.publishedMids]
+    .filter((value) => typeof value === "string" && value)
+    .join(",");
+  return [...new Set(raw.split(","))]
+    .filter((mid) => SAFE_MID_PATTERN.test(mid))
+    .slice(0, 8);
+}
+
+// One SFU tracks/close; 404 (session already gone) counts as closed.
+// Returns { ok, status } and never throws: callers keep the ownership
+// doc/slot claimed when ok is false so a later retry can finish the job.
+async function closeLiveSfuTracks(sfuConfig, fetchFn, targetSessionId, mids) {
+  if (!mids || mids.length === 0) return { ok: true, status: 0 };
+  if (!sfuConfig) return { ok: false, status: 0 };
+  try {
+    const result = await callSfuApi(
+      sfuConfig,
+      fetchFn,
+      "PUT",
+      `/sessions/${encodeURIComponent(targetSessionId)}/tracks/close`,
+      { tracks: mids.map((mid) => ({ mid })), force: true }
+    );
+    if (result.ok || result.status === 404) return { ok: true, status: 0 };
+    console.warn(`SFU upstream HTTP ${result.status} on live tracks/close`);
+    return { ok: false, status: result.status };
+  } catch (err) {
+    console.warn(`SFU upstream unreachable on live tracks/close: ${err.message}`);
+    return { ok: false, status: 0 };
+  }
+}
+
 async function cleanupExpiredWorkerDocs(
   ctx,
   nowSeconds,
   collectionId,
-  batchSize = EXPIRED_CLEANUP_BATCH_SIZE
+  batchSize = EXPIRED_CLEANUP_BATCH_SIZE,
+  { env = {}, fetchFn = null } = {}
 ) {
   if (!ctx || !EXPIRED_WORKER_DOC_COLLECTIONS.includes(collectionId)) return 0;
   const limit = Math.max(
@@ -2320,16 +2389,50 @@ async function cleanupExpiredWorkerDocs(
     });
   if (names.length === 0) return 0;
   if (collectionId === WORKER_LIVE_SESSIONS_COLLECTION) {
-    // Abandoned LIVE sessions: deleting the doc alone would leak a
-    // subscribed viewer's slot in the per-stream counter (the room would
-    // stay "full" long after the viewer vanished). End each session
-    // through the atomic delete+release, rechecking the lease expiry on
-    // the transactional re-read. One session failing (infra/conflict
-    // exhausted) does not block the rest; it stays for the next sweep.
+    // Abandoned / 4-hour-expired LIVE sessions: FIRST close the SFU tracks
+    // (stored published/subscribed mids, host and viewer alike) so media
+    // actually stops, then end the session through the atomic
+    // delete+slot-release, rechecking lease expiry on the transactional
+    // re-read. Deleting the doc alone would leak a viewer's slot AND leave
+    // tracks flowing past the 4-hour lock. If the SFU close fails (or SFU
+    // is unconfigured while tracks exist) the doc and slot stay claimed so
+    // the next sweep retries; only a successful close (or nothing to
+    // close) lets the doc go. One session failing does not block the rest.
+    // Limitation: this sweep is probabilistic (~1 in 25 durable caps
+    // claims, throttled, rotating collections — no Cron Trigger), so an
+    // expired session's tracks close on the next sweep that reaches this
+    // collection, not at the exact 4-hour mark.
+    const sfuConfig = getSfuConfig(env);
     let deleted = 0;
     for (const name of names) {
       const sessionId = name.slice(name.indexOf(marker) + marker.length);
       try {
+        // Fresh read: close exactly the mids still registered, and only
+        // while the lease is still expired (an expired doc cannot be
+        // refreshed — publish/subscribe/renegotiate reject it — so this
+        // cannot race a legitimate renewal).
+        const doc = await firestoreGetDoc(
+          ctx,
+          `${WORKER_LIVE_SESSIONS_COLLECTION}/${sessionId}`
+        );
+        if (!doc) continue;
+        const expireAtSeconds = firestoreTimestampSeconds(doc.expireAt);
+        if (expireAtSeconds === null || expireAtSeconds >= nowSeconds) continue;
+        const mids = liveSessionStoredTrackMids(doc);
+        if (mids.length > 0) {
+          const closed = await closeLiveSfuTracks(
+            sfuConfig,
+            fetchFn || ctx.fetchFn,
+            sessionId,
+            mids
+          );
+          if (!closed.ok) {
+            console.warn(
+              "Expired LIVE session sweep: SFU track close failed, keeping doc for retry"
+            );
+            continue;
+          }
+        }
         const result = await deleteLiveSessionAndReleaseViewerSlot(
           ctx,
           sessionId,
@@ -3070,7 +3173,10 @@ export function createWorkerHandler({
     expiredCleanupCollectionIndex += 1;
     const sweep = (async () => {
       try {
-        await cleanupExpiredWorkerDocs(ctx, nowSeconds, collectionId);
+        await cleanupExpiredWorkerDocs(ctx, nowSeconds, collectionId, undefined, {
+          env,
+          fetchFn,
+        });
         await sweepOversizeVoiceAssets(env, fetchFn, nowSeconds).catch(() => 0);
       } catch (err) {
         console.warn(`Expired-doc cleanup (${collectionId}) skipped: ${err?.message || err}`);
@@ -4398,10 +4504,13 @@ export function createWorkerHandler({
           await releasePushEventClaim(ctx, claimPath);
         };
 
-        // Daily ping caps, claimed atomically (durable counters, memory
-        // fallback). Released when nothing was actually delivered so a
-        // tokenless admin does not burn the sender's quota; the dedupe
-        // claim is released too so a later retry can still ping once.
+        // Daily ping caps, claimed atomically (durable counters; memory
+        // fallback only in dev/test — in production a failed durable claim
+        // skips the ping instead of multiplying caps per isolate, see
+        // dailyCapsFailClosed). Released when nothing was actually
+        // delivered so a tokenless admin does not burn the sender's
+        // quota; the dedupe claim is released too so a later retry can
+        // still ping once.
         const dayKey = new Date(nowSeconds * 1000).toISOString().slice(0, 10);
         const caps = [
           {
@@ -4423,6 +4532,13 @@ export function createWorkerHandler({
           }
         } catch (err) {
           console.warn(`Durable feedback cap claim unavailable: ${err.message}`);
+          if (dailyCapsFailClosed(env)) {
+            // Feedback doc is already saved; only the ping is skipped.
+            // Release the dedupe claim so a retry after Firestore recovers
+            // can still ping once.
+            await releaseClaim();
+            return jsonResponse({ ok: true, notified: false }, 200);
+          }
           capsDurable = false;
           if (
             caps.some((c) => dailyLimitReached(pushDailyLimits, c.key, c.limit, dayKey, 1))
@@ -4573,8 +4689,12 @@ export function createWorkerHandler({
         // cannot all pass. A claim is released when nothing was actually
         // delivered (no tokens / every FCM send failed / delivery threw),
         // so an undeliverable recipient does not burn the sender's quota.
-        // Memory fallback (Firestore unreachable) checks + records with no
-        // await in between, which is atomic within this isolate.
+        // Security: in production a failed durable claim fails closed
+        // (unavailable -> generic 503, nothing sent, no cap consumed);
+        // the per-isolate memory fallback would multiply the global cap
+        // by isolate count, so it exists only for dev/test (see
+        // dailyCapsFailClosed), where it checks + records with no await
+        // in between, atomic within this isolate.
         const claimCaps = async (capList) => {
           try {
             const result = await claimDailyCapsDurable(ctx, {
@@ -4582,10 +4702,13 @@ export function createWorkerHandler({
               dayKey,
               nowSeconds: nowSecondsFn(),
             });
-            maybeScheduleExpiredCleanup(ctx, nowSecondsFn(), executionCtx);
+            maybeScheduleExpiredCleanup(ctx, nowSecondsFn(), executionCtx, env);
             return { allowed: result.allowed, durable: true };
           } catch (err) {
             console.warn(`Durable push-cap claim unavailable: ${err.message}`);
+            if (dailyCapsFailClosed(env)) {
+              return { allowed: false, durable: false, unavailable: true };
+            }
             if (
               capList.some((c) =>
                 dailyLimitReached(pushDailyLimits, c.key, c.limit, dayKey, c.amount || 1)
@@ -4718,6 +4841,7 @@ export function createWorkerHandler({
           let recipients = 0;
           let duplicates = 0;
           let capped = 0;
+          let capUnavailable = 0;
           for (const followerUid of followers) {
             // Sender + global caps claim once PER RECIPIENT (amount =
             // recipients in total), together with that follower's pair +
@@ -4742,7 +4866,8 @@ export function createWorkerHandler({
             }
             const capClaim = await claimCaps(followerCaps);
             if (!capClaim.allowed) {
-              capped += 1;
+              if (capClaim.unavailable) capUnavailable += 1;
+              else capped += 1;
               await releaseEvent(dedupeKey, claim.path);
               continue;
             }
@@ -4786,6 +4911,18 @@ export function createWorkerHandler({
               429
             );
           }
+          if (
+            recipients === 0 &&
+            capUnavailable > 0 &&
+            capped === 0 &&
+            duplicates === 0 &&
+            failed === 0
+          ) {
+            return jsonResponse(
+              { error: "Push could not be sent right now.", code: "PUSH_UPSTREAM" },
+              503
+            );
+          }
           return jsonResponse({ ok: true, sent, failed, recipients }, 200);
         }
 
@@ -4799,6 +4936,12 @@ export function createWorkerHandler({
         const capClaim = await claimCaps(activeCaps);
         if (!capClaim.allowed) {
           await releaseEvent(event.dedupeKey, claim.path);
+          if (capClaim.unavailable) {
+            return jsonResponse(
+              { error: "Push could not be sent right now.", code: "PUSH_UPSTREAM" },
+              503
+            );
+          }
           return jsonResponse(
             { error: "Daily push limit reached.", code: "PUSH_DAILY_LIMIT" },
             429
@@ -5149,36 +5292,12 @@ export function createWorkerHandler({
         // Mids the Worker itself registered for a session (comma-joined on
         // the ownership doc at publish/subscribe success), so close/kick can
         // shut the SFU tracks down without trusting client-supplied mids.
-        const storedTrackMids = (doc) => {
-          const raw = [doc?.subscribedMids, doc?.publishedMids]
-            .filter((value) => typeof value === "string" && value)
-            .join(",");
-          return [...new Set(raw.split(","))].filter((mid) =>
-            SAFE_MID_PATTERN.test(mid)
-          ).slice(0, 8);
-        };
-        // One SFU tracks/close; 404 (session already gone) counts as closed.
-        const closeSfuTracks = async (targetSessionId, mids) => {
-          if (mids.length === 0) return { ok: true };
-          try {
-            const result = await callSfuApi(
-              sfuConfig,
-              fetchFn,
-              "PUT",
-              `/sessions/${encodeURIComponent(targetSessionId)}/tracks/close`,
-              { tracks: mids.map((mid) => ({ mid })), force: true }
-            );
-            if (result.ok || result.status === 404) return { ok: true };
-            console.warn(`SFU upstream HTTP ${result.status} on live tracks/close`);
-            return { ok: false, status: result.status };
-          } catch (err) {
-            console.warn(`SFU upstream unreachable on live tracks/close: ${err.message}`);
-            return { ok: false, status: 0 };
-          }
-        };
+        const storedTrackMids = liveSessionStoredTrackMids;
+        const closeSfuTracks = (targetSessionId, mids) =>
+          closeLiveSfuTracks(sfuConfig, fetchFn, targetSessionId, mids);
         // Ends a session atomically (ownership-doc delete + viewer-slot
         // release in one transaction, one retry): after this the session
-        // id is dead at the Worker even though its 24h expireAt has not
+        // id is dead at the Worker even though its expireAt has not
         // passed, so it cannot subscribe/renegotiate/rejoin for free, and
         // its seat is returned exactly once even if close/kick/sweep race.
         // A failed end keeps doc + slot claimed (conservative) so a retry
@@ -5228,6 +5347,29 @@ export function createWorkerHandler({
           // so a concurrent close/sweep cannot release the seat twice.
           const ended = await endLiveSession(targetSessionId);
           return { sfuClosed: true, sfuStatus: 0, deleted: ended.ended };
+        };
+        // 4-hour hard lock on every media-starting step: a session at/past
+        // createdAt + 4h (e.g. a legacy doc whose expireAt was refreshed
+        // under the old 24h lease) cannot publish/subscribe/renegotiate
+        // again; its tracks are closed and the client must take a fresh
+        // session (fresh budget unit). Legacy docs without createdAt are
+        // stamped at first marking instead of being cut off here.
+        const sessionDurationLockError = async (ownershipDoc) => {
+          const createdAtSeconds = firestoreTimestampSeconds(
+            ownershipDoc?.createdAt
+          );
+          if (
+            createdAtSeconds === null ||
+            nowSeconds < createdAtSeconds + LIVE_SESSION_MAX_DURATION_SECONDS
+          ) {
+            return null;
+          }
+          await terminateViewerSession(sessionId, ownershipDoc).catch(() => {});
+          return liveError(
+            429,
+            "LIVE_SESSION_EXPIRED",
+            "Live session time khatam ho gaya hai. Dobara join karo."
+          );
         };
         // 100-viewer cap from the stream doc, rechecked at session AND
         // subscribe (sessions created while the room had space must not
@@ -5476,8 +5618,11 @@ export function createWorkerHandler({
                     streamId,
                     role,
                     createdAt: new Date(nowSeconds * 1000),
+                    // 4-hour hard lock from creation (see
+                    // liveSessionExpireAtSeconds): marking can refresh
+                    // the lease but never past this instant.
                     expireAt: new Date(
-                      (nowSeconds + LIVE_SESSION_DOC_TTL_SECONDS) * 1000
+                      (nowSeconds + LIVE_SESSION_MAX_DURATION_SECONDS) * 1000
                     ),
                   }),
                 },
@@ -5499,6 +5644,8 @@ export function createWorkerHandler({
         if (path === "/live/publish") {
           const ownership = await verifySessionOwnership(["host"]);
           if (ownership.response) return ownership.response;
+          const durationLock = await sessionDurationLockError(ownership.doc);
+          if (durationLock) return durationLock;
           const stream = await readStream();
           const gate = streamGateError(stream);
           if (gate) return gate;
@@ -5568,17 +5715,20 @@ export function createWorkerHandler({
 
           // Publish is live and registered: keep the budget count, and mark
           // the session so a repeat publish does not count again and close
-          // can shut the exact published tracks down. expireAt is the
-          // session lease, refreshed from this activity (not from session
-          // creation) so the abandoned-session sweep only ends sessions
-          // that have truly been idle past the lease.
-          await markLiveSession({
-            ...(budgetCap.alreadyCounted ? {} : { budgetMonth: monthKey }),
-            ...(accepted.length > 0
-              ? { publishedMids: accepted.map((track) => track.mid).join(",") }
-              : {}),
-            expireAt: new Date((nowSeconds + LIVE_SESSION_DOC_TTL_SECONDS) * 1000),
-          });
+          // can shut the exact published tracks down. expireAt refreshes
+          // with activity but is capped at createdAt + 4h (hard lock).
+          await markLiveSession(
+            liveSessionMarkFields(
+              ownership.doc,
+              {
+                ...(budgetCap.alreadyCounted ? {} : { budgetMonth: monthKey }),
+                ...(accepted.length > 0
+                  ? { publishedMids: accepted.map((track) => track.mid).join(",") }
+                  : {}),
+              },
+              nowSeconds
+            )
+          );
           return jsonResponse({
             sessionDescription: {
               type: data.sessionDescription.type,
@@ -5592,6 +5742,8 @@ export function createWorkerHandler({
         if (path === "/live/subscribe") {
           const ownership = await verifySessionOwnership(["viewer"]);
           if (ownership.response) return ownership.response;
+          const durationLock = await sessionDurationLockError(ownership.doc);
+          if (durationLock) return durationLock;
           const stream = await readStream();
           const gate = streamGateError(stream);
           if (gate) return gate;
@@ -5690,15 +5842,19 @@ export function createWorkerHandler({
           // subscribe counts/claims nothing again and close/kick can shut
           // these exact tracks down. subscribedMids is also the sweep's
           // proof this session holds a seat; expireAt refreshes the seat
-          // lease from subscribe time, so an abandoned viewer (app killed,
-          // never closes) returns the seat when the lease expires and the
-          // sweep ends the session — a watching viewer is never swept
-          // early, because there is no heartbeat to renew a shorter lease.
-          await markLiveSession({
-            ...(budgetCap.alreadyCounted ? {} : { budgetMonth: monthKey }),
-            subscribedMids: accepted.map((track) => track.mid).join(","),
-            expireAt: new Date((nowSeconds + LIVE_SESSION_DOC_TTL_SECONDS) * 1000),
-          });
+          // lease from subscribe time but never past createdAt + 4h, so an
+          // abandoned viewer (app killed, never closes) returns the seat
+          // and has their tracks closed when the lease expires.
+          await markLiveSession(
+            liveSessionMarkFields(
+              ownership.doc,
+              {
+                ...(budgetCap.alreadyCounted ? {} : { budgetMonth: monthKey }),
+                subscribedMids: accepted.map((track) => track.mid).join(","),
+              },
+              nowSeconds
+            )
+          );
           return jsonResponse({
             sessionDescription: {
               type: data.sessionDescription.type,
@@ -5739,21 +5895,8 @@ export function createWorkerHandler({
               return accessError;
             }
           }
-          // Duration lock: 4 ghantay se purana session aagay nahi barhta;
-          // client naya session bana kar naya budget unit claim karega.
-          const sessionCreatedMs = Date.parse(ownership.doc.createdAt || "");
-          if (
-            Number.isFinite(sessionCreatedMs) &&
-            nowSeconds - Math.floor(sessionCreatedMs / 1000) >
-              LIVE_SESSION_MAX_DURATION_SECONDS
-          ) {
-            await terminateViewerSession(sessionId, ownership.doc).catch(() => {});
-            return liveError(
-              429,
-              "LIVE_SESSION_EXPIRED",
-              "Live session time khatam ho gaya hai. Dobara join karo."
-            );
-          }
+          const durationLock = await sessionDurationLockError(ownership.doc);
+          if (durationLock) return durationLock;
           const renegotiated = await sfuCall(
             "PUT",
             `/sessions/${encodeURIComponent(sessionId)}/renegotiate`,
@@ -5761,12 +5904,11 @@ export function createWorkerHandler({
             { label: "live/renegotiate", sessionScoped: true }
           );
           if (renegotiated.response) return renegotiated.response;
-          // Activity renews the seat/session lease, so the abandoned-
-          // session sweep measures idleness from the last real media
-          // step, not from session creation.
-          await markLiveSession({
-            expireAt: new Date((nowSeconds + LIVE_SESSION_DOC_TTL_SECONDS) * 1000),
-          });
+          // Activity renews the seat/session lease, capped at
+          // createdAt + 4h so renegotiation cannot extend past the lock.
+          await markLiveSession(
+            liveSessionMarkFields(ownership.doc, {}, nowSeconds)
+          );
           return jsonResponse({ ok: true });
         }
 
@@ -5850,7 +5992,7 @@ export function createWorkerHandler({
         // Close ends the session for good: SFU tracks are closed (client
         // mids, or the Worker-stored mids when the client sends none) and
         // the ownership doc is deleted, so the same session id cannot
-        // subscribe again inside its 24h TTL without a fresh session and
+        // subscribe again inside its lease without a fresh session and
         // a fresh budget count. The ownership delete + slot release run
         // even when the SFU close fails — a dead-at-the-Worker session
         // cannot rejoin either way.
@@ -5950,6 +6092,8 @@ export {
   cloudinaryAttemptPublicId,
   cleanupExpiredWorkerDocs,
   deleteLiveSessionAndReleaseViewerSlot,
+  liveSessionExpireAtSeconds,
+  dailyCapsFailClosed,
   EXPIRED_WORKER_DOC_COLLECTIONS,
   EXPIRED_CLEANUP_BATCH_SIZE,
   EXPIRED_LIVE_SESSION_CLEANUP_BATCH_SIZE,

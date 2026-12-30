@@ -7,6 +7,7 @@ import worker, {
   validatePushRequest,
   buildPushTemplate,
   cleanupExpiredWorkerDocs,
+  liveSessionExpireAtSeconds,
   EXPIRED_CLEANUP_BATCH_SIZE,
 } from "../index.js";
 
@@ -1300,10 +1301,24 @@ function makePushHandler({
   queryDocs = {},
   sender = { uid: "sender1", name: "Token Name" },
   store = null,
+  // When true (or a function returning true), durable cap claims fail:
+  // beginTransaction is the first step of claimDailyCapsDurable and is
+  // not used by the reads/dedupe commits before it in push/feedback.
+  capClaimFails = false,
 } = {}) {
   const captured = { oauth: [], fcm: [], firestorePaths: [], deletes: [], commits: [] };
   const firestoreStore = store || makeFirestoreStore({ docs, queryDocs });
-  const firestoreFetch = mockFirestoreFetch(firestoreStore, captured, tokenDocs);
+  const baseFirestoreFetch = mockFirestoreFetch(firestoreStore, captured, tokenDocs);
+  const firestoreFetch = async (url, opts = {}) => {
+    const fails =
+      typeof capClaimFails === "function" ? capClaimFails() : capClaimFails;
+    if (fails && String(url).includes("documents:beginTransaction")) {
+      return new Response(JSON.stringify({ error: { status: "UNAVAILABLE" } }), {
+        status: 503,
+      });
+    }
+    return baseFirestoreFetch(url, opts);
+  };
   const handler = createWorkerHandler({
     verifyToken: async () => sender,
     nowSecondsFn: () => PUSH_NOW_SECONDS,
@@ -4520,13 +4535,43 @@ test("LIVE abandoned-session sweep returns viewer seats exactly once, fresh leas
     databaseId: "db",
   };
   const slotCount = () => decodeMockFields(store.docs.get(counterPath)).count;
+  // Sweep must close SFU tracks first (host + viewers with stored mids).
+  const sfuCloseCalls = [];
+  const sweepOptions = {
+    env: {
+      CLOUDFLARE_SFU_APP_ID: "sfu_app_123",
+      CLOUDFLARE_SFU_APP_SECRET: LIVE_SFU_SECRET,
+    },
+    fetchFn: async (url, opts = {}) => {
+      sfuCloseCalls.push({ url, body: opts.body ? JSON.parse(opts.body) : null });
+      return liveJson({});
+    },
+  };
 
   const deleted = await cleanupExpiredWorkerDocs(
     ctx,
     PUSH_NOW_SECONDS,
-    "worker_live_sessions"
+    "worker_live_sessions",
+    undefined,
+    sweepOptions
   );
   assert.equal(deleted, 5);
+  assert.deepEqual(
+    sfuCloseCalls.map((c) => c.url.split("/sessions/")[1]).sort(),
+    [
+      "expired_host/tracks/close",
+      "expired_stream2_viewer/tracks/close",
+      "expired_viewer1/tracks/close",
+      "expired_viewer2/tracks/close",
+    ]
+  );
+  assert.ok(
+    sfuCloseCalls.every(
+      (c) =>
+        c.body.force === true &&
+        c.body.tracks.map((t) => t.mid).join(",") === "0,1"
+    )
+  );
   assert.equal(store.docs.has("worker_live_sessions/fresh_viewer"), true);
   // 3 seats held -> 2 abandoned returned -> only the fresh viewer remains.
   assert.equal(slotCount(), 1);
@@ -4537,7 +4582,13 @@ test("LIVE abandoned-session sweep returns viewer seats exactly once, fresh leas
 
   // Second sweep: nothing expired left, seat is NOT released again.
   assert.equal(
-    await cleanupExpiredWorkerDocs(ctx, PUSH_NOW_SECONDS, "worker_live_sessions"),
+    await cleanupExpiredWorkerDocs(
+      ctx,
+      PUSH_NOW_SECONDS,
+      "worker_live_sessions",
+      undefined,
+      sweepOptions
+    ),
     0
   );
   assert.equal(slotCount(), 1);
@@ -4587,7 +4638,13 @@ test("LIVE abandoned-session sweep returns viewer seats exactly once, fresh leas
     },
   };
   assert.equal(
-    await cleanupExpiredWorkerDocs(raceCtx, PUSH_NOW_SECONDS, "worker_live_sessions"),
+    await cleanupExpiredWorkerDocs(
+      raceCtx,
+      PUSH_NOW_SECONDS,
+      "worker_live_sessions",
+      undefined,
+      sweepOptions
+    ),
     0
   );
   assert.equal(conflictInjected, true);
@@ -4626,13 +4683,18 @@ test("LIVE seat lease refreshes at subscribe; close releases the seat only once"
   );
   assert.equal(subscribe.status, 200);
   assert.equal(slotCount(), 1);
-  // Lease refreshed from subscribe time, not session creation.
+  // Legacy doc had no createdAt: marking stamps it and caps the lease at
+  // createdAt + 4h (the hard lock), not the old now + 24h refresh.
   const ownership = decodeMockFields(
     store.docs.get("worker_live_sessions/viewersession1")
   );
   assert.equal(
+    ownership.createdAt,
+    new Date(PUSH_NOW_SECONDS * 1000).toISOString()
+  );
+  assert.equal(
     ownership.expireAt,
-    new Date((PUSH_NOW_SECONDS + 24 * 60 * 60) * 1000).toISOString()
+    new Date((PUSH_NOW_SECONDS + 4 * 60 * 60) * 1000).toISOString()
   );
   assert.equal(typeof ownership.subscribedMids, "string");
 
@@ -5059,4 +5121,236 @@ test("Production env fail-closed hai secret ghayab ho tab bhi (memory cap multip
   );
   assert.equal(res.status, 503);
   assert.equal(upstreamCalls, 0);
+});
+
+// --- LIVE 4-hour lock + push/feedback caps fail-closed ----------------------
+
+test("LIVE expireAt never extends past createdAt + 4h", () => {
+  const now = PUSH_NOW_SECONDS;
+  const iso = (sec) => new Date(sec * 1000).toISOString();
+  // Fresh session: capped at creation + 4h, not now + 24h.
+  assert.equal(
+    liveSessionExpireAtSeconds({ createdAt: iso(now) }, now),
+    now + 4 * 60 * 60
+  );
+  // Activity at +3h59m still ends at createdAt + 4h.
+  assert.equal(
+    liveSessionExpireAtSeconds({ createdAt: iso(now - 3 * 3600 - 59 * 60) }, now),
+    now + 60
+  );
+  // Already past 4h: expireAt stays in the past, never extended.
+  assert.equal(
+    liveSessionExpireAtSeconds({ createdAt: iso(now - 5 * 3600) }, now),
+    now - 3600
+  );
+  // Legacy doc without createdAt: one final 4h window from marking.
+  assert.equal(liveSessionExpireAtSeconds({}, now), now + 4 * 60 * 60);
+  assert.equal(liveSessionExpireAtSeconds(null, now), now + 4 * 60 * 60);
+});
+
+test("LIVE sweep close failure keeps doc and viewer slot; retry closes then deletes", async () => {
+  const expiredAt = "2026-12-25T00:00:00.000Z";
+  const counterPath = `worker_daily_counters/live-stream-stream1__${await (async () => {
+    const buffer = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode("live-viewer-slot:stream1")
+    );
+    return [...new Uint8Array(buffer)]
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  })()}`;
+  const store = makeFirestoreStore({
+    docs: {
+      "worker_live_sessions/expired_viewer": {
+        uid: "viewer1", streamId: "stream1", role: "viewer",
+        subscribedMids: "0,1", expireAt: expiredAt,
+      },
+      "worker_live_sessions/expired_host": {
+        uid: "host1", streamId: "stream1", role: "host",
+        publishedMids: "0,1", expireAt: expiredAt,
+      },
+      [counterPath]: {
+        count: 1, dayKey: "live-stream-stream1", scope: "live-viewer-slot:stream1",
+      },
+    },
+  });
+  const captured = { firestorePaths: [], deletes: [], commits: [], queries: [] };
+  const ctx = {
+    fetchFn: mockFirestoreFetch(store, captured, null),
+    accessToken: "test-token",
+    projectId: "gen-lang-client-0220970957",
+    databaseId: "db",
+  };
+  const env = {
+    CLOUDFLARE_SFU_APP_ID: "sfu_app_123",
+    CLOUDFLARE_SFU_APP_SECRET: LIVE_SFU_SECRET,
+  };
+  let closeFails = true;
+  const closeCalls = [];
+  const fetchFn = async (url) => {
+    closeCalls.push(url);
+    return closeFails ? liveJson({ error: "sfu down" }, 500) : liveJson({});
+  };
+  const sweep = () =>
+    cleanupExpiredWorkerDocs(ctx, PUSH_NOW_SECONDS, "worker_live_sessions", undefined, {
+      env,
+      fetchFn,
+    });
+
+  // SFU close failing: nothing deleted, slot not released.
+  assert.equal(await sweep(), 0);
+  assert.equal(store.docs.has("worker_live_sessions/expired_viewer"), true);
+  assert.equal(store.docs.has("worker_live_sessions/expired_host"), true);
+  assert.equal(decodeMockFields(store.docs.get(counterPath)).count, 1);
+  assert.equal(closeCalls.length, 2);
+
+  // SFU unconfigured while tracks exist: also keeps the docs for retry.
+  assert.equal(
+    await cleanupExpiredWorkerDocs(
+      ctx,
+      PUSH_NOW_SECONDS,
+      "worker_live_sessions",
+      undefined,
+      { env: {}, fetchFn }
+    ),
+    0
+  );
+  assert.equal(store.docs.has("worker_live_sessions/expired_viewer"), true);
+  assert.equal(decodeMockFields(store.docs.get(counterPath)).count, 1);
+
+  // Close succeeds on retry: docs deleted, slot returned exactly once.
+  closeFails = false;
+  assert.equal(await sweep(), 2);
+  assert.equal(store.docs.has("worker_live_sessions/expired_viewer"), false);
+  assert.equal(store.docs.has("worker_live_sessions/expired_host"), false);
+  assert.equal(decodeMockFields(store.docs.get(counterPath)).count, 0);
+});
+
+test("LIVE session older than 4h cannot publish/subscribe again; tracks closed", async () => {
+  const oldCreatedAt = new Date((PUSH_NOW_SECONDS - 5 * 3600) * 1000).toISOString();
+  // Legacy lease still in the future (old 24h refresh): the 4h lock, not
+  // expireAt, must stop new media.
+  const legacyExpireAt = new Date((PUSH_NOW_SECONDS + 3600) * 1000).toISOString();
+  const { handler, captured, store } = makeLiveHandler({
+    docs: {
+      ...LIVE_STREAM_DOCS,
+      "live_streams/stream1": {
+        ...LIVE_STREAM_DOCS["live_streams/stream1"],
+        sfuSessionId: "hostsession1",
+      },
+      "worker_live_sessions/oldhost": {
+        uid: "host1", streamId: "stream1", role: "host",
+        createdAt: oldCreatedAt, expireAt: legacyExpireAt, publishedMids: "0,1",
+      },
+      "worker_live_sessions/oldviewer": {
+        uid: "viewer1", streamId: "stream1", role: "viewer",
+        createdAt: oldCreatedAt, expireAt: legacyExpireAt, subscribedMids: "0,1",
+      },
+    },
+  });
+  const env = await liveEnv();
+
+  const publish = await handler(
+    liveRequest("/live/publish", "host1", {
+      streamId: "stream1",
+      sessionId: "oldhost",
+      sdp: "v=0\r\nhost-offer",
+      tracks: [{ mid: "0", trackName: "video" }],
+    }),
+    env
+  );
+  assert.equal(publish.status, 429);
+  assert.equal((await publish.json()).code, "LIVE_SESSION_EXPIRED");
+
+  const subscribe = await handler(
+    liveRequest("/live/subscribe", "viewer1", {
+      streamId: "stream1",
+      sessionId: "oldviewer",
+    }),
+    env
+  );
+  assert.equal(subscribe.status, 429);
+  assert.equal((await subscribe.json()).code, "LIVE_SESSION_EXPIRED");
+
+  // No new media was started; stored tracks were closed and docs deleted.
+  assert.equal(
+    captured.sfu.some((c) => c.url.endsWith("/tracks/new")),
+    false
+  );
+  for (const sessionId of ["oldhost", "oldviewer"]) {
+    assert.equal(
+      captured.sfu.some(
+        (c) => c.url.includes(sessionId) && c.url.endsWith("/tracks/close")
+      ),
+      true,
+      sessionId
+    );
+    assert.equal(store.docs.has(`worker_live_sessions/${sessionId}`), false);
+  }
+});
+
+test("Push caps fail closed in production when durable claim fails; dev fallback still works", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const { handler, captured, store } = makePushHandler({
+    docs: PUSH_DOCS,
+    capClaimFails: true,
+  });
+  const request = () =>
+    pushRequest({
+      type: "message",
+      recipientUid: "recipient1",
+      conversationId: "dm_sender1_recipient1",
+      eventId: "msg_1",
+    });
+
+  const prod = await handler(request(), { ...env, WORKER_ENV: "production" });
+  assert.equal(prod.status, 503);
+  assert.deepEqual(await prod.json(), {
+    error: "Push could not be sent right now.",
+    code: "PUSH_UPSTREAM",
+  });
+  assert.equal(captured.fcm.length, 0);
+  // No cap consumed and the event claim was released for a later retry.
+  assert.equal(
+    [...store.docs.keys()].some((path) =>
+      path.startsWith("worker_daily_counters/")
+    ),
+    false
+  );
+  assert.equal(
+    [...store.docs.keys()].some((path) => path.startsWith("worker_push_dedupe/")),
+    false
+  );
+
+  // Same durable failure in an explicit dev env: memory fallback sends.
+  const dev = await handler(request(), { ...env, WORKER_ENV: "development" });
+  assert.equal(dev.status, 200);
+  assert.equal((await dev.json()).sent, 1);
+  assert.equal(captured.fcm.length, 1);
+});
+
+test("Feedback ping caps fail closed in production; ping skipped, retry can still ping", async () => {
+  const { env } = await makeServiceAccountEnv();
+  const { handler, captured } = makePushHandler({
+    docs: FEEDBACK_DOCS,
+    capClaimFails: true,
+  });
+  const adminEnv = { ...env, FEEDBACK_ADMIN_UID: "recipient1" };
+
+  // Production: feedback request still succeeds, ping silently skipped.
+  const prod = await handler(feedbackRequest("fb_1"), {
+    ...adminEnv,
+    WORKER_ENV: "production",
+  });
+  assert.equal(prod.status, 200);
+  assert.deepEqual(await prod.json(), { ok: true, notified: false });
+  assert.equal(captured.fcm.length, 0);
+
+  // Dedupe claim was released, so a dev-env retry (memory fallback) pings.
+  const dev = await handler(feedbackRequest("fb_1"), {
+    ...adminEnv,
+    WORKER_ENV: "development",
+  });
+  assert.deepEqual(await dev.json(), { ok: true, notified: true });
+  assert.equal(captured.fcm.length, 1);
 });

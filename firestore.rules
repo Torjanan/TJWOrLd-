@@ -1086,12 +1086,27 @@ service cloud.firestore {
                 ['🌸', '❤️', '😂', '😮', '😢', '👍', '🔥']));
     }
 
+    // Chat video payload lock: a text starting with [TJ_VIDEO]| renders
+    // as a video card on every client (thumbnail auto-loads, video plays
+    // on tap), so its thumbnail/video URLs may only be our Cloudinary
+    // delivery shape under tj_chatt/videos/ (signed upload; thumbnail is
+    // the derived video/upload/so_1,f_jpg/... frame or an uploaded image
+    // thumb). A foreign host would log every viewer's IP. No sender-uid
+    // lock: forwarding a chat video legitimately re-sends the original
+    // sender's URL. Normal text (no [TJ_VIDEO]| prefix) is unaffected.
+    function isValidChatVideoText(data) {
+      return !(data.text is string) ||
+             !data.text.matches('^\\[TJ_VIDEO\\]\\|.*') ||
+             data.text.matches('^\\[TJ_VIDEO\\]\\|[01]\\|[0-9]+\\|(https://res\\.cloudinary\\.com/[^/|]+/(image|video)/upload/(so_1,f_jpg/)?(v[0-9]+/)?tj_chatt/videos/[^|\\s]+)?\\|https://res\\.cloudinary\\.com/[^/|]+/video/upload/(v[0-9]+/)?tj_chatt/videos/[^|\\s]+(\\|.*)?$');
+    }
+
     function isValidMessage(data) {
       return data.conversationId is string && data.conversationId.size() >= 1 && data.conversationId.size() <= 128 &&
              data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
              data.text is string && data.text.size() <= 2000 &&
              data.messageType in ['text', 'image', 'voice_note', 'call_log'] &&
+             isValidChatVideoText(data) &&
              isValidPhotoUrl(data) &&
              isValidAudioUrl(data) &&
              (!('photoBase64' in data) || (data.photoBase64 is string && data.photoBase64.size() <= 160000)) &&
