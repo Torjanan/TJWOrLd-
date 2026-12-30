@@ -139,6 +139,12 @@ class SocialRepository(
             "Tumhara profile server par confirm nahi hua, is liye ye abhi " +
                 "publish nahi ho sakta. Internet check karke dobara try karo."
 
+        /** Shown when this uid has an account-delete tombstone. */
+        const val ACCOUNT_DELETE_PENDING_MESSAGE =
+            "Ye account delete ho raha hai ya delete adhoora reh gaya hai. " +
+                "Settings se Account delete dobara chalao, ya sign out karo. " +
+                "Isi login se naya profile nahi ban sakta."
+
         // Mirrors firestore.rules isValidAvatarSource: a profile avatar may
         // only be our Cloudinary tj_chatt/images delivery shape or a Google
         // account photo. Anything else (other hosts, over-long URLs) makes
@@ -293,6 +299,26 @@ class SocialRepository(
                 throw e
             } catch (e: Exception) {
                 throw IllegalStateException(PROFILE_NOT_READY_MESSAGE, e)
+            }
+
+            // Account-delete tombstone: this uid is being deleted (or
+            // a delete was interrupted). Never recreate/onboard a
+            // profile here — rules block it anyway; surface the clear
+            // resume-delete message instead of a stuck profile create.
+            val tombstoneExists = try {
+                withTimeoutOrNull(8000L) {
+                    db.collection("deleted_accounts").document(uid)
+                        .get(Source.SERVER).await().exists()
+                } ?: throw IllegalStateException(PROFILE_NOT_READY_MESSAGE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalStateException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalStateException(PROFILE_NOT_READY_MESSAGE, e)
+            }
+            if (tombstoneExists) {
+                throw IllegalStateException(ACCOUNT_DELETE_PENDING_MESSAGE)
             }
 
             val defaults = buildDefaultProfile(user)

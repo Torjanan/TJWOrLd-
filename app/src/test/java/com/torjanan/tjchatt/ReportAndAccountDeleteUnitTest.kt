@@ -75,6 +75,9 @@ class ReportAndAccountDeleteUnitTest {
         assertTrue(AccountDeleteLogic.STEPS.isNotEmpty())
         assertEquals("Login account", AccountDeleteLogic.STEPS.last())
         assertEquals("Profile aur handle", AccountDeleteLogic.STEPS.first())
+        // Tombstone collection name must match firestore.rules
+        // deleted_accounts match (purge gate + recreate lock).
+        assertEquals("deleted_accounts", AccountDeleteLogic.TOMBSTONE_COLLECTION)
     }
 
     @Test

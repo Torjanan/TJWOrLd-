@@ -18,12 +18,16 @@ import kotlinx.coroutines.tasks.await
  * every step is idempotent, so an interrupted delete can simply be
  * run again from Settings after signing back in:
  *
- * 1. public profile + handle claim + private account doc. Deleting
- *    the profile first is what unlocks the purge-only rules clauses
- *    (create-only markers can only be deleted once the profile is
- *    gone, so they can never be reset while the account is alive).
- *    If the user abandons here, signing in recreates a fresh profile
- *    and nothing else has been touched yet.
+ * 1. deleted_accounts/{uid} tombstone + public profile + handle
+ *    claim + private account doc, in one batch. The tombstone is
+ *    undeletable and permanently blocks profile recreation for this
+ *    uid; together with the profile being gone it is what unlocks
+ *    the purge-only rules clauses (create-only markers can only be
+ *    deleted then, so they can never be reset while the account is
+ *    alive — deleting the profile alone used to allow a
+ *    wipe-counters-and-recreate loop). If the user abandons here,
+ *    signing in shows resume-delete, never a fresh profile; a fresh
+ *    account only comes from a new Auth uid after step 7.
  * 2. Own content: posts/videos/reels/stories (+ comments/shares/
  *    viewers under them) and LIVE streams, media files first via the
  *    Worker Cloudinary delete route — if a media delete fails (for
@@ -60,6 +64,9 @@ object AccountDeleteLogic {
     )
 
     const val BATCH_LIMIT = 400
+
+    /** Firestore collection holding the undeletable delete tombstone. */
+    const val TOMBSTONE_COLLECTION = "deleted_accounts"
 
     /** Split doc refs into Firestore-safe batch chunks. */
     fun <T> chunks(items: List<T>, size: Int = BATCH_LIMIT): List<List<T>> =
@@ -185,7 +192,31 @@ class AccountDeleteRepository(
                 )
             }
         }
+        // Tombstone first, in the same batch as the profile delete:
+        // rules only unlock purge deletes when the tombstone exists
+        // AND the profile is gone, and the tombstone blocks profile
+        // recreation for this uid forever. On a resumed delete the
+        // tombstone already exists (it can never be updated/deleted),
+        // so only create it when missing.
+        val tombstoneRef = db.collection(AccountDeleteLogic.TOMBSTONE_COLLECTION)
+            .document(uid)
+        val tombstoneExists = try {
+            tombstoneRef.get().await().exists()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
         val batch = db.batch()
+        if (!tombstoneExists) {
+            batch.set(
+                tombstoneRef,
+                mapOf(
+                    "userId" to uid,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
         batch.delete(profileRef)
         if (handleLower.isNotBlank()) {
             batch.delete(db.collection("handles").document(handleLower))

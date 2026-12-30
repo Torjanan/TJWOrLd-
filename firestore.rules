@@ -130,15 +130,21 @@ service cloud.firestore {
              canViewDoc(stream, stream.hostId);
     }
 
-    // Account-delete purge gate: the owner's profile is gone after
-    // this write (deleted in the same batch or an earlier purge
+    // Account-delete purge gate: an undeletable deleted_accounts
+    // tombstone for this uid exists after this write AND the owner's
+    // profile is gone after this write (both may happen in the same
     // batch). Only then may create-only markers (rate limits, wallet,
-    // notification marks, daily caps) be deleted, so they can never
-    // be reset while the account is alive. Sacrificing the profile
-    // and handle to reset a counter costs the account itself, and
-    // the Auth delete at the end of the flow makes it final.
+    // notification marks, daily caps) be deleted. Profile deletion
+    // alone is NOT enough: a modified client could delete its profile,
+    // wipe every counter, then recreate the same profile/handle and
+    // repeat forever. The tombstone can never be deleted and blocks
+    // profile recreation for this uid, so resetting counters costs
+    // the account itself. After the Auth user is deleted, signing in
+    // again with the same Google account gets a NEW uid (no tombstone
+    // on it), so a genuinely fresh account still works.
     function accountPurging() {
-      return !existsAfter(/databases/$(database)/documents/public_profiles/$(request.auth.uid));
+      return existsAfter(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid)) &&
+             !existsAfter(/databases/$(database)/documents/public_profiles/$(request.auth.uid));
     }
 
     // Content/user report framing lock (same shape as the LIVE one):
@@ -1730,7 +1736,12 @@ service cloud.firestore {
                        // Handle must be claimed for this uid in the same
                        // transaction (handles/{handleLower}).
                        existsAfter(/databases/$(database)/documents/handles/$(incoming().handleLower)) &&
-                       getAfter(/databases/$(database)/documents/handles/$(incoming().handleLower)).data.uid == request.auth.uid;
+                       getAfter(/databases/$(database)/documents/handles/$(incoming().handleLower)).data.uid == request.auth.uid &&
+                       // Tombstone lock: once account delete has begun
+                       // for this uid, the profile can never come back
+                       // (counter-reset loop). A fresh Google sign-in
+                       // after Auth deletion has a new uid, unaffected.
+                       !existsAfter(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid));
 
       allow update: if isSignedIn() && isValidId(userId) &&
                        request.auth.uid == userId &&
@@ -1775,7 +1786,8 @@ service cloud.firestore {
                          request.auth.token.get('email_verified', false) == true)) &&
                        incoming().keys().hasAll(['userId', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'email', 'darkMode', 'notificationsEnabled', 'language', 'blockedUserIds', 'visibility', 'createdAt', 'updatedAt']) &&
-                       isValidPrivateAccount(incoming());
+                       isValidPrivateAccount(incoming()) &&
+                       !existsAfter(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid));
 
       allow update: if isSignedIn() && docId == 'account' &&
                        request.auth.uid == userId &&
@@ -3124,8 +3136,12 @@ service cloud.firestore {
                        incoming().status in ['new', 'read', 'done'] &&
                        incoming().updatedAt == request.time;
 
+      // Author delete only during account-delete purge (tombstone +
+      // profile gone), so feedback evidence/status cannot be churned
+      // by a modified client; admin delete stays as before.
       allow delete: if isSignedIn() && isValidId(feedbackId) &&
-                       (existing().authorId == request.auth.uid || isFeedbackAdmin());
+                       ((existing().authorId == request.auth.uid && accountPurging()) ||
+                        isFeedbackAdmin());
     }
 
     match /live_reports/{reportId} {
@@ -3148,8 +3164,10 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                        isValidLiveReport(incoming());
 
+      // Reporter delete only during account-delete purge; admin as before.
       allow delete: if isSignedIn() && isValidId(reportId) &&
-                       (existing().reporterId == request.auth.uid || isFeedbackAdmin());
+                       ((existing().reporterId == request.auth.uid && accountPurging()) ||
+                        isFeedbackAdmin());
     }
 
     // Daily report cap, feedback_limits shape plus lastReportId tied
@@ -3185,7 +3203,7 @@ service cloud.firestore {
     // (one report per reporter per target), framing lock in
     // contentReportTargetOk, daily cap via report_limits above.
     // Read: reporter or verified admin only. Admin triages status;
-    // reporter may delete own report (account delete / withdraw).
+    // reporter may delete own report only during account-delete purge.
     match /content_reports/{reportId} {
       allow get: if isSignedIn() && isValidId(reportId) &&
                     (existing().reporterId == request.auth.uid || isFeedbackAdmin());
@@ -3226,8 +3244,32 @@ service cloud.firestore {
                        incoming().status in ['new', 'read', 'done'] &&
                        incoming().updatedAt == request.time;
 
+      // Reporter delete only during account-delete purge; admin as before.
       allow delete: if isSignedIn() && isValidId(reportId) &&
-                       (existing().reporterId == request.auth.uid || isFeedbackAdmin());
+                       ((existing().reporterId == request.auth.uid && accountPurging()) ||
+                        isFeedbackAdmin());
+    }
+
+    // Account-delete tombstone: created by the owner as the FIRST
+    // step of account deletion, never updated, never deleted. It
+    // unlocks purge-only marker deletes (with profile gone) and
+    // permanently blocks profile recreation for this uid, closing
+    // the delete-profile/wipe-counters/recreate loop. Owner may read
+    // own tombstone so the app can show resume-delete instead of
+    // onboarding; nobody else can see it.
+    match /deleted_accounts/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) &&
+                    request.auth.uid == userId;
+      allow list: if false;
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       incoming().keys().hasAll(['userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'createdAt']);
+
+      allow update, delete: if false;
     }
   }
 }

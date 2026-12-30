@@ -4467,14 +4467,19 @@ test("Content reports: framing lock, dedup id, daily cap tie, admin inbox", asyn
   await assertFails(adminDb.collection("content_reports").doc(reportRef)
     .update({ details: "badal diya", updatedAt: serverTs() }));
 
-  // Reporter may withdraw own report; reported user may not delete it.
+  // Reporter may NOT delete own report in normal state (evidence /
+  // status churn lock); reported user may not either. Admin may.
+  // Reporter delete only unlocks during account-delete purge
+  // (covered in the purge test below).
   await assertFails(aliceDb.collection("content_reports")
     .doc(`rep_comment_cmt_rep_1_${BOB_UID}`).delete());
-  await assertSucceeds(bobDb.collection("content_reports")
+  await assertFails(bobDb.collection("content_reports")
+    .doc(`rep_comment_cmt_rep_1_${BOB_UID}`).delete());
+  await assertSucceeds(adminDb.collection("content_reports")
     .doc(`rep_comment_cmt_rep_1_${BOB_UID}`).delete());
 });
 
-test("Account delete purge: markers only after profile gone, others safe", async () => {
+test("Account delete purge: tombstone + profile gone only, no recreate, others safe", async () => {
   await seedProfiles([ALICE_UID, BOB_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
@@ -4520,6 +4525,31 @@ test("Account delete purge: markers only after profile gone, others safe", async
     });
     await db.collection("posts").doc("post_bob_1").collection("shares")
       .doc(ALICE_UID).set({ userId: ALICE_UID, createdAt: new Date() });
+    // Alice's own feedback + reports (reporter/author delete locks).
+    await db.collection("feedback").doc("fb_purge_1").set({
+      authorId: ALICE_UID, authorName: "Alice Khan",
+      authorEmail: "alice@example.com", category: "bug",
+      text: "purge feedback", status: "new", day: "2026-12-30",
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("content_reports").doc(`rep_post_post_bob_1_${ALICE_UID}`).set({
+      reporterId: ALICE_UID, targetType: "post", targetId: "post_bob_1",
+      parentType: "", parentId: "", reportedUserId: BOB_UID,
+      reason: "scam", details: "", status: "done", day: "2026-12-30",
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("live_reports").doc(`rep_live_purge_${ALICE_UID}`).set({
+      reporterId: ALICE_UID, streamId: "live_purge",
+      reportedUserId: BOB_UID, reason: "scam", details: "",
+      createdAt: new Date(),
+    });
+    await db.collection("feedback_limits").doc(ALICE_UID).set({
+      userId: ALICE_UID, day: "2026-12-30", count: 2, updatedAt: new Date(),
+    });
+    await db.collection("report_limits").doc(ALICE_UID).set({
+      userId: ALICE_UID, day: "2026-12-30", count: 3,
+      lastReportId: `rep_post_post_bob_1_${ALICE_UID}`, updatedAt: new Date(),
+    });
   });
 
   const rateRef = aliceDb.collection("users").doc(ALICE_UID)
@@ -4547,11 +4577,98 @@ test("Account delete purge: markers only after profile gone, others safe", async
   await assertFails(bobDb.collection("users").doc(ALICE_UID)
     .collection("rate_limits").get());
 
-  // Purge step 1: profile delete unlocks the purge clauses.
+  // Reporter/author delete of own feedback/reports is locked in
+  // normal state (churn lock), even for the owner.
+  await assertFails(aliceDb.collection("feedback").doc("fb_purge_1").delete());
+  await assertFails(aliceDb.collection("content_reports")
+    .doc(`rep_post_post_bob_1_${ALICE_UID}`).delete());
+  await assertFails(aliceDb.collection("live_reports")
+    .doc(`rep_live_purge_${ALICE_UID}`).delete());
+
+  // ATTACK: profile delete ALONE must not unlock purge clauses.
+  // (Old hole: delete profile -> wipe counters -> recreate profile
+  // with same handle -> repeat, spam caps reset forever.)
   await assertSucceeds(aliceDb.collection("public_profiles").doc(ALICE_UID).delete());
+  await assertFails(rateRef.delete());
+  await assertFails(walletRef.delete());
+  await assertFails(markRef.delete());
+  await assertFails(aliceDb.collection("feedback_limits").doc(ALICE_UID).delete());
+  await assertFails(aliceDb.collection("report_limits").doc(ALICE_UID).delete());
+  await assertFails(aliceDb.collection("feedback").doc("fb_purge_1").delete());
+  await assertFails(aliceDb.collection("content_reports")
+    .doc(`rep_post_post_bob_1_${ALICE_UID}`).delete());
+
+  // Tombstone: only the owner can create own, with exact shape;
+  // nobody can update or delete it, not even the owner.
+  await assertFails(bobDb.collection("deleted_accounts").doc(ALICE_UID).set({
+    userId: ALICE_UID, createdAt: serverTs(),
+  }));
+  await assertFails(aliceDb.collection("deleted_accounts").doc(ALICE_UID).set({
+    userId: ALICE_UID, createdAt: serverTs(), extra: true,
+  }));
+  await assertSucceeds(aliceDb.collection("deleted_accounts").doc(ALICE_UID).set({
+    userId: ALICE_UID, createdAt: serverTs(),
+  }));
+  await assertSucceeds(aliceDb.collection("deleted_accounts").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("deleted_accounts").doc(ALICE_UID).get());
+  await assertFails(aliceDb.collection("deleted_accounts").doc(ALICE_UID)
+    .update({ userId: ALICE_UID }));
+  await assertFails(aliceDb.collection("deleted_accounts").doc(ALICE_UID).delete());
+  await assertFails(bobDb.collection("deleted_accounts").doc(ALICE_UID).delete());
+
+  // Tombstone + profile gone: purge deletes unlock, including own
+  // feedback/reports and the daily-cap markers.
   await assertSucceeds(rateRef.delete());
   await assertSucceeds(walletRef.delete());
   await assertSucceeds(markRef.delete());
+  await assertSucceeds(aliceDb.collection("feedback_limits").doc(ALICE_UID).delete());
+  await assertSucceeds(aliceDb.collection("report_limits").doc(ALICE_UID).delete());
+  await assertSucceeds(aliceDb.collection("feedback").doc("fb_purge_1").delete());
+  await assertSucceeds(aliceDb.collection("content_reports")
+    .doc(`rep_post_post_bob_1_${ALICE_UID}`).delete());
+  await assertSucceeds(aliceDb.collection("live_reports")
+    .doc(`rep_live_purge_${ALICE_UID}`).delete());
+
+  // Same uid can NEVER recreate the profile after the tombstone,
+  // even with a fresh handle claim in the same batch.
+  const recreate = aliceDb.batch();
+  recreate.set(aliceDb.collection("handles").doc("@alice2"), {
+    uid: ALICE_UID, handle: "@alice2", createdAt: serverTs(),
+  });
+  recreate.set(aliceDb.collection("public_profiles").doc(ALICE_UID),
+    profilePayload(ALICE_UID, "Alice Khan", "@alice2"));
+  await assertFails(recreate.commit());
+
+  // A genuinely new uid (fresh Google sign-in after Auth delete)
+  // has no tombstone and can create a profile normally.
+  const newDb = testEnv.authenticatedContext("alice_new_uid").firestore();
+  const fresh = newDb.batch();
+  fresh.set(newDb.collection("handles").doc("@alicefresh"), {
+    uid: "alice_new_uid", handle: "@alicefresh", createdAt: serverTs(),
+  });
+  fresh.set(newDb.collection("public_profiles").doc("alice_new_uid"),
+    profilePayload("alice_new_uid", "Alice Khan", "@alicefresh"));
+  await assertSucceeds(fresh.commit());
+
+  // Client order in one batch (tombstone + profile delete + marker
+  // delete together) also passes, as AccountDeleteRepository does.
+  await seedProfiles([DAVE_UID]);
+  const daveDb = testEnv.authenticatedContext(DAVE_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(DAVE_UID)
+      .collection("rate_limits").doc("content").set({
+        userId: DAVE_UID, count: 3, lastId: "post_dave_1",
+        windowStart: new Date(), updatedAt: new Date(),
+      });
+  });
+  const purgeBatch = daveDb.batch();
+  purgeBatch.set(daveDb.collection("deleted_accounts").doc(DAVE_UID), {
+    userId: DAVE_UID, createdAt: serverTs(),
+  });
+  purgeBatch.delete(daveDb.collection("public_profiles").doc(DAVE_UID));
+  purgeBatch.delete(daveDb.collection("users").doc(DAVE_UID)
+    .collection("rate_limits").doc("content"));
+  await assertSucceeds(purgeBatch.commit());
 
   // Own content tree: comments/shares under own post, then the post.
   await assertSucceeds(aliceDb.collection("posts").doc("post_purge_1")
