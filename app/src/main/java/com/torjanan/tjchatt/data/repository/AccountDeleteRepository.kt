@@ -321,8 +321,17 @@ class AccountDeleteRepository(
     private suspend fun purgeOwnCommentsElsewhere(uid: String) {
         while (true) {
             val page = try {
+                // Composite COLLECTION_GROUP index
+                // (authorId + createdAt) in firestore.indexes.json
+                // serves this query. A single-field fieldOverride
+                // cannot be used: Firestore Enterprise edition does
+                // not support field index configuration (deploy
+                // EXIT:1), only composite indexes in the indexes
+                // array. orderBy matches the index exactly; every
+                // comment doc carries createdAt (rules require it).
                 db.collectionGroup("comments")
                     .whereEqualTo("authorId", uid)
+                    .orderBy("createdAt")
                     .limit(50)
                     .get().await()
             } catch (e: CancellationException) {
