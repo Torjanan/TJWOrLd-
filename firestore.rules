@@ -2831,13 +2831,21 @@ service cloud.firestore {
       match /ice_marks/{markUid} {
         allow get: if isSignedIn() && request.auth.uid == markUid;
         allow list: if false;
+        // Marker must ride with a real own candidate in the same
+        // atomic write; otherwise a signed-in attacker could create
+        // markers under fake call ids, delete them (parent missing)
+        // and loop create/delete to burn the shared write quota.
         allow create: if isSignedIn() && isValidId(callId) &&
-                         iceMarkWriteOk(markUid) && incoming().count == 1;
+                         iceMarkWriteOk(markUid) && incoming().count == 1 &&
+                         existsAfter(/databases/$(database)/documents/calls/$(callId)/candidates/$(incoming().lastCandidateId)) &&
+                         getAfter(/databases/$(database)/documents/calls/$(callId)/candidates/$(incoming().lastCandidateId)).data.senderId == request.auth.uid;
         allow update: if isSignedIn() && isValidId(callId) &&
                          iceMarkWriteOk(markUid) &&
                          incoming().count == existing().count + 1 &&
                          incoming().count <= 100 &&
-                         incoming().lastCandidateId != existing().lastCandidateId;
+                         incoming().lastCandidateId != existing().lastCandidateId &&
+                         existsAfter(/databases/$(database)/documents/calls/$(callId)/candidates/$(incoming().lastCandidateId)) &&
+                         getAfter(/databases/$(database)/documents/calls/$(callId)/candidates/$(incoming().lastCandidateId)).data.senderId == request.auth.uid;
         allow delete: if isSignedIn() && request.auth.uid == markUid &&
                          (accountPurging() ||
                           !exists(/databases/$(database)/documents/calls/$(callId)) ||
@@ -3158,13 +3166,19 @@ service cloud.firestore {
       match /ice_marks/{markUid} {
         allow get: if isSignedIn() && request.auth.uid == markUid;
         allow list: if false;
+        // Same lock as call ice_marks: marker only with a real own
+        // candidate in the same atomic write (no fake-stream loop).
         allow create: if isSignedIn() && isValidId(streamId) &&
-                         iceMarkWriteOk(markUid) && incoming().count == 1;
+                         iceMarkWriteOk(markUid) && incoming().count == 1 &&
+                         existsAfter(/databases/$(database)/documents/live_streams/$(streamId)/candidates/$(incoming().lastCandidateId)) &&
+                         getAfter(/databases/$(database)/documents/live_streams/$(streamId)/candidates/$(incoming().lastCandidateId)).data.senderId == request.auth.uid;
         allow update: if isSignedIn() && isValidId(streamId) &&
                          iceMarkWriteOk(markUid) &&
                          incoming().count == existing().count + 1 &&
                          incoming().count <= 100 &&
-                         incoming().lastCandidateId != existing().lastCandidateId;
+                         incoming().lastCandidateId != existing().lastCandidateId &&
+                         existsAfter(/databases/$(database)/documents/live_streams/$(streamId)/candidates/$(incoming().lastCandidateId)) &&
+                         getAfter(/databases/$(database)/documents/live_streams/$(streamId)/candidates/$(incoming().lastCandidateId)).data.senderId == request.auth.uid;
         allow delete: if isSignedIn() &&
                          (request.auth.uid == markUid ||
                           (accountPurging() &&

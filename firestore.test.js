@@ -4578,6 +4578,18 @@ test("Ghost LIVE heartbeat + ICE flood cap", async (t) => {
     userId: ALICE_UID, count: 1, lastCandidateId: "ice_ok1", updatedAt: serverTs(),
   });
   await assertSucceeds(okBatch.commit());
+  // Marker alone (no candidate in the write) fails, and a marker
+  // under a fake call/stream id fails too: no create/delete loop
+  // to burn the shared Firestore write quota.
+  await assertFails(markRef.update({
+    count: 2, lastCandidateId: "ice_fake", updatedAt: serverTs(),
+  }));
+  await assertFails(aliceDb.collection("calls").doc("call_fake_ice")
+    .collection("ice_marks").doc(ALICE_UID)
+    .set({ userId: ALICE_UID, count: 1, lastCandidateId: "ice_fake", updatedAt: serverTs() }));
+  await assertFails(aliceDb.collection("live_streams").doc("stream_fake_ice")
+    .collection("ice_marks").doc(ALICE_UID)
+    .set({ userId: ALICE_UID, count: 1, lastCandidateId: "ice_fake", updatedAt: serverTs() }));
   // Marker cannot jump (+5) or exceed the 100 cap.
   const jumpBatch = aliceDb.batch();
   jumpBatch.set(candRef("ice_jump"), cand("ice_jump"));
