@@ -68,6 +68,8 @@ class LiveViewModel(
     private val _lastCommentEpochMs = MutableStateFlow(0L)
     val lastCommentEpochMs: StateFlow<Long> = _lastCommentEpochMs.asStateFlow()
 
+    private var hostHeartbeatJob: Job? = null
+    private var hostHeartbeatStreamId: String? = null
     private var pendingLikeBatchCount = 0
     private var likeFlushJob: Job? = null
     private var giftBannerJob: Job? = null
@@ -177,6 +179,33 @@ class LiveViewModel(
             }
         }
         refreshGiftWalletBalance()
+        // Ghost LIVE lock: while I am the host of the active live
+        // room, beat every 60s. If the app dies the beat stops and
+        // viewers stop seeing/joining the dead room (240s window);
+        // re-entering the room restarts the beat and resumes it.
+        viewModelScope.launch {
+            activeStreamState.collect { state ->
+                val stream = (state as? UiState.Success)?.data
+                val hosting = stream != null &&
+                    stream.hostId == currentUserId &&
+                    stream.status == "live"
+                if (hosting && hostHeartbeatStreamId != stream.id) {
+                    hostHeartbeatJob?.cancel()
+                    hostHeartbeatStreamId = stream.id
+                    val streamId = stream.id
+                    hostHeartbeatJob = viewModelScope.launch {
+                        while (true) {
+                            liveRepository.hostHeartbeat(streamId)
+                            delay(LiveModerationUtils.HOST_HEARTBEAT_INTERVAL_MS)
+                        }
+                    }
+                } else if (!hosting && hostHeartbeatJob != null) {
+                    hostHeartbeatJob?.cancel()
+                    hostHeartbeatJob = null
+                    hostHeartbeatStreamId = null
+                }
+            }
+        }
     }
 
     fun refreshGiftWalletBalance() {

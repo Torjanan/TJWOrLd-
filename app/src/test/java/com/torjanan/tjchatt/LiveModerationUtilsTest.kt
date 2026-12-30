@@ -54,4 +54,21 @@ class LiveModerationUtilsTest {
         val oversized = (1..75).joinToString(",") { "word$it" }
         assertEquals(50, LiveModerationUtils.parseBannedWordsInput(oversized).size)
     }
+
+    @Test
+    fun `isGhostLive heartbeat window and legacy fallback`() {
+        val now = 10_000_000L
+        // Fresh heartbeat (60s cadence): alive.
+        assertFalse(LiveModerationUtils.isGhostLive(now - 60_000L, now, now, now))
+        // Exactly at the 240s window edge: still alive.
+        assertFalse(LiveModerationUtils.isGhostLive(now - 240_000L, now, now, now))
+        // Heartbeat stopped past 240s: ghost, even if viewers kept
+        // bumping updatedAt.
+        assertTrue(LiveModerationUtils.isGhostLive(now - 241_000L, now, now, now))
+        // Legacy stream without heartbeat: 30min updatedAt window.
+        assertFalse(LiveModerationUtils.isGhostLive(null, now - 29L * 60_000L, now, now))
+        assertTrue(LiveModerationUtils.isGhostLive(null, now - 31L * 60_000L, now, now))
+        // No timestamps at all: never hide on missing data.
+        assertFalse(LiveModerationUtils.isGhostLive(null, null, null, now))
+    }
 }

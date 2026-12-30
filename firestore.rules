@@ -585,6 +585,35 @@ service cloud.firestore {
         (parent.status == 'accepted' || callRingingFresh(parent));
     }
 
+    // ICE flood cap: every candidate create must bump the sender's
+    // ice_marks/{uid} counter in the SAME atomic write, tied by
+    // lastCandidateId. The marker itself only ever moves +1 and is
+    // capped at 100, so one participant can create at most 100
+    // candidate docs per call/stream (a real call uses ~10-20;
+    // observeIceCandidates already reads at most 100). Deleting a
+    // candidate mid-call is denied below, so delete+recreate cannot
+    // reset the cap either.
+    function iceMarkAfterOk(markerPath, candidateId) {
+      return existsAfter(markerPath) &&
+             getAfter(markerPath).data.userId == request.auth.uid &&
+             getAfter(markerPath).data.lastCandidateId == candidateId &&
+             getAfter(markerPath).data.count is int &&
+             getAfter(markerPath).data.count >= 1 &&
+             getAfter(markerPath).data.count <= 100 &&
+             getAfter(markerPath).data.updatedAt == request.time;
+    }
+
+    function iceMarkWriteOk(markUid) {
+      return request.auth.uid == markUid &&
+             incoming().userId == request.auth.uid &&
+             incoming().lastCandidateId is string &&
+             incoming().lastCandidateId.size() >= 1 &&
+             incoming().lastCandidateId.size() <= 128 &&
+             incoming().updatedAt == request.time &&
+             incoming().keys().hasAll(['userId', 'count', 'lastCandidateId', 'updatedAt']) &&
+             incoming().keys().hasOnly(['userId', 'count', 'lastCandidateId', 'updatedAt']);
+    }
+
     // Call status transitions are role-bound: only the callee can accept or
     // decline a ringing call, only the caller can mark it missed (ring
     // timeout) or cancel it (ended while ringing), and either party can end
@@ -1073,8 +1102,12 @@ service cloud.firestore {
              data.participantUids[0] is string && data.participantUids[1] is string &&
              data.senderId in data.participantUids &&
              data.sdpMid is string && data.sdpMid.size() <= 64 &&
+             // Real calls have a handful of m-lines (audio/video/
+             // data); a huge index is junk, never a real candidate.
              data.sdpMLineIndex is int && data.sdpMLineIndex >= 0 &&
+             data.sdpMLineIndex <= 16 &&
              data.candidate is string && data.candidate.size() >= 1 && data.candidate.size() <= 2048 &&
+             data.candidate.matches('^candidate:.*') &&
              isValidTimestamp(data.createdAt);
     }
 
@@ -1218,6 +1251,8 @@ service cloud.firestore {
              (!('lastGiftCommentId' in data) || (data.lastGiftCommentId is string && data.lastGiftCommentId.size() <= 128)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt) &&
+             (!('hostHeartbeatAt' in data) ||
+              isValidTimestamp(data.hostHeartbeatAt)) &&
              (!('endedAt' in data) || isValidTimestamp(data.endedAt));
     }
 
@@ -1387,8 +1422,13 @@ service cloud.firestore {
                'status', 'endedAt', 'viewerCount', 'peakViewerCount',
                'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
                'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
-               'mutedUserIds', 'kickedUserIds', 'activeGuestIds', 'replayPostId', 'updatedAt'
+               'mutedUserIds', 'kickedUserIds', 'activeGuestIds', 'replayPostId', 'updatedAt',
+               'hostHeartbeatAt'
              ]) &&
+             // Heartbeat may only move to server time (never forged
+             // fresh, never backdated); only the host reaches here.
+             (!keys.hasAny(['hostHeartbeatAt']) ||
+              after.hostHeartbeatAt == request.time) &&
              // Host cannot forge viewer/peak counts; ending the stream
              // may zero viewerCount. Checked before the full validator
              // so a host viewer-join falls through to the counter branch
@@ -1578,6 +1618,19 @@ service cloud.firestore {
              after.get('lastCommentId', '') == commentId;
     }
 
+    // Ghost LIVE lock: the host beats hostHeartbeatAt every 60s
+    // while in the room. Once the beat is older than 240s the host
+    // is gone (app killed/crashed without ending), so non-host
+    // joins/comments/guest requests/likes stop server-side even on a
+    // modified client. Legacy streams without the field (old APK
+    // host) stay joinable; the host is always exempt so re-entering
+    // resumes the same room.
+    function liveHostFreshOk(stream) {
+      return stream.hostId == request.auth.uid ||
+             !('hostHeartbeatAt' in stream) ||
+             stream.hostHeartbeatAt > request.time - duration.value(240, 's');
+    }
+
     function liveCommentParentOk(streamId, commentId) {
       let streamPath = /databases/$(database)/documents/live_streams/$(streamId);
       let stream = get(streamPath).data;
@@ -1587,6 +1640,7 @@ service cloud.firestore {
              (!('streamHostId' in incoming()) ||
               incoming().streamHostId == stream.hostId) &&
              stream.status == 'live' &&
+             liveHostFreshOk(stream) &&
              !(request.auth.uid in stream.kickedUserIds) &&
              !(request.auth.uid in stream.mutedUserIds) &&
              // S6: 'system' comments are host-only.
@@ -1631,6 +1685,7 @@ service cloud.firestore {
       return canViewDoc(stream, stream.hostId) &&
              incoming().streamVisibility == visibilityOf(stream) &&
              stream.status == 'live' &&
+             liveHostFreshOk(stream) &&
              stream.hostId == incoming().hostId &&
              notBlockedBy(stream.hostId, request.auth.uid) &&
              !(request.auth.uid in stream.kickedUserIds);
@@ -1643,6 +1698,7 @@ service cloud.firestore {
              (!('streamHostId' in incoming()) ||
               incoming().streamHostId == stream.hostId) &&
              stream.status == 'live' &&
+             liveHostFreshOk(stream) &&
              notBlockedBy(stream.hostId, request.auth.uid) &&
              (request.auth.uid == stream.hostId ||
               !(request.auth.uid in stream.kickedUserIds));
@@ -1652,6 +1708,7 @@ service cloud.firestore {
       let stream = get(/databases/$(database)/documents/live_streams/$(streamId)).data;
       return canViewDoc(stream, stream.hostId) &&
              stream.status == 'live' &&
+             liveHostFreshOk(stream) &&
              notBlockedBy(stream.hostId, request.auth.uid) &&
              !(request.auth.uid in stream.kickedUserIds);
     }
@@ -2754,9 +2811,37 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                          incoming().keys().hasOnly(['senderId', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
                          isValidIceCandidate(incoming()) &&
-                         iceCandidateParentOk(callId, incoming().participantUids);
+                         iceCandidateParentOk(callId, incoming().participantUids) &&
+                         iceMarkAfterOk(
+                           /databases/$(database)/documents/calls/$(callId)/ice_marks/$(request.auth.uid),
+                           candidateId);
 
-        allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && existing().senderId == request.auth.uid;
+        // No mid-call delete: deleting would let a flooder recycle
+        // slots. Cleanup only once the call is over/gone/stale, or
+        // during account purge.
+        allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) &&
+                         existing().senderId == request.auth.uid &&
+                         (accountPurging() ||
+                          !exists(/databases/$(database)/documents/calls/$(callId)) ||
+                          get(/databases/$(database)/documents/calls/$(callId)).data.status in ['declined', 'ended', 'missed'] ||
+                          (get(/databases/$(database)/documents/calls/$(callId)).data.status == 'ringing' &&
+                           !callRingingFresh(get(/databases/$(database)/documents/calls/$(callId)).data)));
+      }
+
+      match /ice_marks/{markUid} {
+        allow get: if isSignedIn() && request.auth.uid == markUid;
+        allow list: if false;
+        allow create: if isSignedIn() && isValidId(callId) &&
+                         iceMarkWriteOk(markUid) && incoming().count == 1;
+        allow update: if isSignedIn() && isValidId(callId) &&
+                         iceMarkWriteOk(markUid) &&
+                         incoming().count == existing().count + 1 &&
+                         incoming().count <= 100 &&
+                         incoming().lastCandidateId != existing().lastCandidateId;
+        allow delete: if isSignedIn() && request.auth.uid == markUid &&
+                         (accountPurging() ||
+                          !exists(/databases/$(database)/documents/calls/$(callId)) ||
+                          get(/databases/$(database)/documents/calls/$(callId)).data.status in ['declined', 'ended', 'missed']);
       }
     }
 
@@ -2845,10 +2930,13 @@ service cloud.firestore {
                          'slowModeSeconds', 'bannedWordsEnabled', 'bannedWords',
                          'pinnedCommentId', 'pinnedCommentText', 'pinnedCommentAuthor',
                          'mutedUserIds', 'kickedUserIds', 'activeGuestIds', 'replayPostId',
-                         'lastGiftCommentId', 'createdAt', 'updatedAt', 'endedAt'
+                         'lastGiftCommentId', 'createdAt', 'updatedAt', 'endedAt',
+                         'hostHeartbeatAt'
                        ]) &&
                        incoming().createdAt == request.time &&
                        incoming().updatedAt == request.time &&
+                       (!('hostHeartbeatAt' in incoming()) ||
+                        incoming().hostHeartbeatAt == request.time) &&
                        // S6: no comments exist yet, so nothing can be pinned.
                        incoming().pinnedCommentId == '' &&
                        incoming().pinnedCommentText == '' &&
@@ -3048,12 +3136,43 @@ service cloud.firestore {
                          incoming().keys().hasAll(['senderId', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
                          incoming().keys().hasOnly(['senderId', 'participantUids', 'sdpMid', 'sdpMLineIndex', 'candidate', 'createdAt']) &&
                          incoming().createdAt == request.time &&
-                         isValidIceCandidate(incoming()) && (
-                           request.auth.uid == get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId ||
-                           request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.activeGuestIds
-                         );
+                         isValidIceCandidate(incoming()) &&
+                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.status == 'live' &&
+                         liveHostFreshOk(get(/databases/$(database)/documents/live_streams/$(streamId)).data) &&
+                         (request.auth.uid == get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId ||
+                          request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.activeGuestIds) &&
+                         iceMarkAfterOk(
+                           /databases/$(database)/documents/live_streams/$(streamId)/ice_marks/$(request.auth.uid),
+                           candidateId);
 
-        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(candidateId) && existing().senderId == request.auth.uid;
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(candidateId) &&
+                         (existing().senderId == request.auth.uid ||
+                          (accountPurging() &&
+                           exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+                           get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid)) &&
+                         (accountPurging() ||
+                          !exists(/databases/$(database)/documents/live_streams/$(streamId)) ||
+                          get(/databases/$(database)/documents/live_streams/$(streamId)).data.status != 'live');
+      }
+
+      match /ice_marks/{markUid} {
+        allow get: if isSignedIn() && request.auth.uid == markUid;
+        allow list: if false;
+        allow create: if isSignedIn() && isValidId(streamId) &&
+                         iceMarkWriteOk(markUid) && incoming().count == 1;
+        allow update: if isSignedIn() && isValidId(streamId) &&
+                         iceMarkWriteOk(markUid) &&
+                         incoming().count == existing().count + 1 &&
+                         incoming().count <= 100 &&
+                         incoming().lastCandidateId != existing().lastCandidateId;
+        allow delete: if isSignedIn() &&
+                         (request.auth.uid == markUid ||
+                          (accountPurging() &&
+                           exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
+                           get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid)) &&
+                         (accountPurging() ||
+                          !exists(/databases/$(database)/documents/live_streams/$(streamId)) ||
+                          get(/databases/$(database)/documents/live_streams/$(streamId)).data.status != 'live');
       }
     }
 

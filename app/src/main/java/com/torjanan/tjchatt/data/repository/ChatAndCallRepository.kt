@@ -1081,12 +1081,28 @@ class ChatAndCallRepository(
             if (call.participantUids.size != 2 || uid !in call.participantUids) {
                 return Result.failure(IllegalArgumentException("Not a participant in this call."))
             }
-            if (candidate.isBlank() || candidate.length > 2048 || sdpMLineIndex < 0) {
+            if (candidate.isBlank() || candidate.length > 2048 ||
+                !candidate.startsWith("candidate:") ||
+                sdpMLineIndex < 0 || sdpMLineIndex > 16
+            ) {
                 return Result.failure(IllegalArgumentException("Invalid ICE candidate."))
             }
-            db.collection("calls").document(call.id)
-                .collection("candidates").document(candId)
-                .set(
+            // ICE flood cap: candidate + ice_marks counter in one
+            // transaction (rules cap the counter at 100 per sender
+            // per call). The transaction serializes the burst of
+            // candidates WebRTC fires at call start, so the count
+            // the rules check is always exact.
+            val callRef = db.collection("calls").document(call.id)
+            val candidateRef = callRef.collection("candidates").document(candId)
+            val markRef = callRef.collection("ice_marks").document(uid)
+            db.runTransaction { tx ->
+                val mark = tx.get(markRef)
+                val nextCount = (mark.getLong("count") ?: 0L) + 1L
+                if (nextCount > MAX_ICE_CANDIDATES_PER_SENDER) {
+                    throw IllegalStateException("ICE candidate limit reached for this call.")
+                }
+                tx.set(
+                    candidateRef,
                     mapOf(
                         "senderId" to uid,
                         "participantUids" to call.participantUids,
@@ -1095,7 +1111,18 @@ class ChatAndCallRepository(
                         "candidate" to candidate,
                         "createdAt" to FieldValue.serverTimestamp()
                     )
-                ).await()
+                )
+                tx.set(
+                    markRef,
+                    mapOf(
+                        "userId" to uid,
+                        "count" to nextCount,
+                        "lastCandidateId" to candId,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1146,6 +1173,9 @@ class ChatAndCallRepository(
     }
 
     internal companion object {
+        // Matches the firestore.rules ice_marks cap (100/sender/call).
+        const val MAX_ICE_CANDIDATES_PER_SENDER = 100L
+
         internal fun formatCallSummaryText(
             callType: String,
             status: String,

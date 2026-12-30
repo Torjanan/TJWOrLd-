@@ -54,7 +54,10 @@ data class LiveStream(
     val replayPostId: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
-    val endedAt: Timestamp? = null
+    val endedAt: Timestamp? = null,
+    // Host liveness beat (60s) while the host is in the room. Null on
+    // legacy streams started before heartbeats existed.
+    val hostHeartbeatAt: Timestamp? = null
 )
 
 @Keep

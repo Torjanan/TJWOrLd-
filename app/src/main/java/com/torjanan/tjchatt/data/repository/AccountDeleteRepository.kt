@@ -304,7 +304,7 @@ class AccountDeleteRepository(
             for (doc in page.documents) {
                 for (sub in listOf(
                     "comments", "guest_requests", "viewers",
-                    "like_marks", "comment_marks", "candidates"
+                    "like_marks", "comment_marks", "candidates", "ice_marks"
                 )) {
                     deleteCollectionPages(doc.reference.collection(sub))
                 }

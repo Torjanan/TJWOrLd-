@@ -4479,6 +4479,112 @@ test("Content reports: framing lock, dedup id, daily cap tie, admin inbox", asyn
     .doc(`rep_comment_cmt_rep_1_${BOB_UID}`).delete());
 });
 
+
+test("Ghost LIVE heartbeat + ICE flood cap", async (t) => {
+  if (!FieldValue) return t.skip("firebase compat FieldValue unavailable");
+  await seedAudit();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const streamDoc = (heartbeatMsAgo) => ({
+    hostId: ALICE_UID, hostName: "Alice Khan", hostHandle: "@alice",
+    title: "Live", category: "Chat", filterPreset: "natural",
+    cameraEnabled: true, micEnabled: true, visibility: "public",
+    status: "live", viewerCount: 0, peakViewerCount: 0,
+    likesCount: 0, giftsCount: 0, giftsCoins: 0,
+    slowModeSeconds: 0, bannedWordsEnabled: false, bannedWords: [],
+    pinnedCommentId: "", pinnedCommentText: "", pinnedCommentAuthor: "",
+    mutedUserIds: [], kickedUserIds: [], activeGuestIds: [],
+    createdAt: new Date(Date.now() - 600_000),
+    updatedAt: new Date(),
+    hostHeartbeatAt: new Date(Date.now() - heartbeatMsAgo),
+  });
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("live_streams").doc("stream_ghost_hb").set(streamDoc(600_000));
+    await db.collection("live_streams").doc("stream_fresh_hb").set(streamDoc(10_000));
+    await db.collection("calls").doc("call_ice").set({
+      callerId: ALICE_UID, callerName: "Alice Khan",
+      calleeId: BOB_UID, calleeName: "Bob",
+      participantUids: [ALICE_UID, BOB_UID], callType: "video",
+      status: "accepted", createdAt: new Date(), updatedAt: new Date(),
+    });
+  });
+  const viewer = (streamId) => ({
+    streamId, streamVisibility: "public", userId: BOB_UID,
+    displayName: "Bob", handle: "@bob",
+    joinedAt: serverTs(), lastActiveAt: serverTs(),
+  });
+  const join = (streamId) => {
+    const batch = bobDb.batch();
+    batch.set(bobDb.collection("live_streams").doc(streamId)
+      .collection("viewers").doc(BOB_UID), viewer(streamId));
+    batch.update(bobDb.collection("live_streams").doc(streamId), {
+      viewerCount: 1, peakViewerCount: 1, updatedAt: serverTs(),
+    });
+    return batch.commit();
+  };
+  // Ghost (heartbeat 10min old): viewer join fails server-side.
+  await assertFails(join("stream_ghost_hb"));
+  // Fresh heartbeat: join works exactly as before.
+  await assertSucceeds(join("stream_fresh_hb"));
+  // Only the host may beat, and only to server time.
+  await assertFails(bobDb.collection("live_streams").doc("stream_ghost_hb")
+    .update({ hostHeartbeatAt: serverTs(), updatedAt: serverTs() }));
+  await assertFails(aliceDb.collection("live_streams").doc("stream_ghost_hb")
+    .update({ hostHeartbeatAt: new Date(), updatedAt: serverTs() }));
+  // Host resume: fresh beat succeeds, then viewers can join again.
+  await assertSucceeds(aliceDb.collection("live_streams").doc("stream_ghost_hb")
+    .update({ hostHeartbeatAt: serverTs(), updatedAt: serverTs() }));
+  await assertSucceeds(join("stream_ghost_hb"));
+
+  // ICE flood cap: candidate without the ice_marks bump fails.
+  const cand = (id) => ({
+    senderId: ALICE_UID, participantUids: [ALICE_UID, BOB_UID],
+    sdpMid: "0", sdpMLineIndex: 0,
+    candidate: "candidate:1 1 udp 2122260223 192.168.1.2 54321 typ host",
+    createdAt: serverTs(),
+  });
+  const candRef = (id) => aliceDb.collection("calls").doc("call_ice")
+    .collection("candidates").doc(id);
+  const markRef = aliceDb.collection("calls").doc("call_ice")
+    .collection("ice_marks").doc(ALICE_UID);
+  await assertFails(candRef("ice_nomark").set(cand("ice_nomark")));
+  // Junk candidate shape fails even with a marker bump.
+  const junkBatch = aliceDb.batch();
+  junkBatch.set(candRef("ice_junk"), { ...cand("ice_junk"), candidate: "junk" });
+  junkBatch.set(markRef, {
+    userId: ALICE_UID, count: 1, lastCandidateId: "ice_junk", updatedAt: serverTs(),
+  });
+  await assertFails(junkBatch.commit());
+  // Real candidate + marker in one batch succeeds.
+  const okBatch = aliceDb.batch();
+  okBatch.set(candRef("ice_ok1"), cand("ice_ok1"));
+  okBatch.set(markRef, {
+    userId: ALICE_UID, count: 1, lastCandidateId: "ice_ok1", updatedAt: serverTs(),
+  });
+  await assertSucceeds(okBatch.commit());
+  // Marker cannot jump (+5) or exceed the 100 cap.
+  const jumpBatch = aliceDb.batch();
+  jumpBatch.set(candRef("ice_jump"), cand("ice_jump"));
+  jumpBatch.update(markRef, {
+    count: 6, lastCandidateId: "ice_jump", updatedAt: serverTs(),
+  });
+  await assertFails(jumpBatch.commit());
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("calls").doc("call_ice")
+      .collection("ice_marks").doc(ALICE_UID)
+      .update({ count: 100, lastCandidateId: "ice_ok1" });
+  });
+  const capBatch = aliceDb.batch();
+  capBatch.set(candRef("ice_over"), cand("ice_over"));
+  capBatch.update(markRef, {
+    count: 101, lastCandidateId: "ice_over", updatedAt: serverTs(),
+  });
+  await assertFails(capBatch.commit());
+  // Mid-call candidate delete is denied (no slot recycling).
+  await assertFails(candRef("ice_ok1").delete());
+});
+
 test("Account delete purge: tombstone + profile gone only, no recreate, others safe", async () => {
   await seedProfiles([ALICE_UID, BOB_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();

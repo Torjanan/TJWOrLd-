@@ -64,6 +64,20 @@ class LiveRepository(
         auth.currentUser?.uid
             ?: throw IllegalStateException("Please sign in with Google before using LIVE.")
 
+    /**
+     * Ghost LIVE: host app died without ending the stream, so the
+     * heartbeat stopped. Other people's ghosts are hidden from feeds
+     * and cannot be joined; the host's own ghost stays visible so the
+     * host can re-enter and resume the same room (heartbeat restarts).
+     */
+    private fun LiveStream.isGhostFor(viewerUid: String): Boolean =
+        hostId != viewerUid && LiveModerationUtils.isGhostLive(
+            hostHeartbeatMs = hostHeartbeatAt?.toDate()?.time,
+            updatedMs = updatedAt?.toDate()?.time,
+            createdMs = createdAt?.toDate()?.time,
+            nowMs = System.currentTimeMillis()
+        )
+
     private fun <T> Flow<T>.logAndRethrow(uid: String, path: String, op: OperationType = OperationType.LIST): Flow<T> =
         catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -102,6 +116,7 @@ class LiveRepository(
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjectsSafe(LiveStream::class.java)
+                        .filter { !it.isGhostFor(uid) }
                         .sortedWith(
                             compareByDescending<LiveStream> { it.viewerCount }
                                 .thenByDescending { it.createdAt ?: Timestamp(0, 0) }
@@ -174,7 +189,7 @@ class LiveRepository(
         idOf = { it.id },
         createdAtOf = { it.createdAt },
         statusEquals = "live"
-    )
+    ).map { streams -> streams.filter { !it.isGhostFor(uid) } }
 
     fun observeLiveStream(uid: String, streamId: String): Flow<LiveStream?> = flow {
         val path = "live_streams/$streamId"
@@ -312,7 +327,8 @@ class LiveRepository(
                 "kickedUserIds" to emptyList<String>(),
                 "activeGuestIds" to emptyList<String>(),
                 "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
+                "updatedAt" to FieldValue.serverTimestamp(),
+                "hostHeartbeatAt" to FieldValue.serverTimestamp()
             )
             if (serverHost.avatarUrl.isNotBlank()) {
                 payload["hostAvatarUrl"] = serverHost.avatarUrl.take(1000)
@@ -332,19 +348,41 @@ class LiveRepository(
             val claimRef = db.collection("active_live").document(uid)
             db.runTransaction { tx ->
                 val claim = tx.get(claimRef)
+                var ghostRef: com.google.firebase.firestore.DocumentReference? = null
                 if (claim.exists()) {
                     val existingId = claim.getString("streamId").orEmpty()
                     if (existingId.isNotBlank() && existingId != streamId) {
-                        val existing = tx.get(
+                        val existingRef =
                             db.collection("live_streams").document(existingId)
-                        )
+                        val existing = tx.get(existingRef)
                         if (existing.exists() &&
                             existing.getString("status") == "live" &&
                             existing.getString("hostId") == uid
                         ) {
-                            throw IllegalStateException(
-                                "Aap ki ek LIVE pehle se chal rahi hai. Pehle use khatam karo."
+                            // Ghost LIVE (host app died, heartbeat
+                            // stopped): end the stale room in this
+                            // same transaction so it never blocks a
+                            // fresh LIVE. A fresh heartbeat still
+                            // blocks a second LIVE (one host, one
+                            // LIVE + notification spam lock).
+                            val ghost = LiveModerationUtils.isGhostLive(
+                                hostHeartbeatMs = existing
+                                    .getTimestamp("hostHeartbeatAt")
+                                    ?.toDate()?.time,
+                                updatedMs = existing
+                                    .getTimestamp("updatedAt")
+                                    ?.toDate()?.time,
+                                createdMs = existing
+                                    .getTimestamp("createdAt")
+                                    ?.toDate()?.time,
+                                nowMs = System.currentTimeMillis()
                             )
+                            if (!ghost) {
+                                throw IllegalStateException(
+                                    "Aap ki ek LIVE pehle se chal rahi hai. Pehle use khatam karo."
+                                )
+                            }
+                            ghostRef = existingRef
                         }
                     }
                 }
@@ -354,6 +392,17 @@ class LiveRepository(
                 RateLimitMarker.addToTransaction(
                     db, tx, uid, RateLimitMarker.BUCKET_LIVE, streamId
                 )
+                ghostRef?.let { ref ->
+                    tx.update(
+                        ref,
+                        mapOf(
+                            "status" to "ended",
+                            "viewerCount" to 0L,
+                            "endedAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
                 tx.set(streamRef, payload)
                 tx.set(
                     claimRef,
@@ -480,6 +529,24 @@ class LiveRepository(
         }
     }
 
+    /**
+     * Host liveness beat. Called every
+     * [LiveModerationUtils.HOST_HEARTBEAT_INTERVAL_MS] while the host
+     * is in the room; rules only let the host move this timestamp and
+     * only to server time, so nobody can fake a live host.
+     */
+    suspend fun hostHeartbeat(streamId: String) {
+        runCatching {
+            requireUserId()
+            db.collection("live_streams").document(streamId).update(
+                mapOf(
+                    "hostHeartbeatAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+        }
+    }
+
     suspend fun endLiveStream(streamId: String): Result<Unit> {
         val path = "live_streams/$streamId"
         return try {
@@ -548,6 +615,21 @@ class LiveRepository(
                 val hostId = streamSnap.getString("hostId").orEmpty()
                 val kicked = (streamSnap.get("kickedUserIds") as? List<*>)?.mapNotNull { it as? String }.orEmpty()
                 if (uid in kicked && uid != hostId) return@runTransaction LiveJoinResult.KICKED
+                // Ghost LIVE: host is gone (heartbeat stopped), so a
+                // viewer must not join a dead room. The host rejoining
+                // resumes the same room and restarts the heartbeat.
+                if (uid != hostId && LiveModerationUtils.isGhostLive(
+                        hostHeartbeatMs = streamSnap
+                            .getTimestamp("hostHeartbeatAt")?.toDate()?.time,
+                        updatedMs = streamSnap
+                            .getTimestamp("updatedAt")?.toDate()?.time,
+                        createdMs = streamSnap
+                            .getTimestamp("createdAt")?.toDate()?.time,
+                        nowMs = System.currentTimeMillis()
+                    )
+                ) {
+                    return@runTransaction LiveJoinResult.ENDED
+                }
 
                 val viewerSnap = tx.get(viewerRef)
                 // 100-viewer cap at join too: a new viewer beyond the cap
@@ -576,6 +658,17 @@ class LiveRepository(
                 }
                 tx.set(viewerRef, viewerPayload)
 
+                if (uid == hostId) {
+                    // Host resume: fresh heartbeat in the same
+                    // transaction, so viewers see the room alive again.
+                    tx.update(
+                        streamRef,
+                        mapOf(
+                            "hostHeartbeatAt" to FieldValue.serverTimestamp(),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
                 if (uid != hostId && !viewerSnap.exists()) {
                     val currentPeak = streamSnap.getLong("peakViewerCount") ?: 0L
                     val nextCount = currentCount + 1L

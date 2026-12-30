@@ -8,6 +8,37 @@ import kotlin.math.max
  */
 object LiveModerationUtils {
 
+    /** Host heartbeat cadence while the host is in the LIVE room. */
+    const val HOST_HEARTBEAT_INTERVAL_MS = 60_000L
+
+    /**
+     * A LIVE whose host heartbeat is older than this is a ghost: the
+     * host app died/was killed without ending the stream. 240s = four
+     * missed 60s beats, so a brief network stall never hides a real
+     * LIVE. firestore.rules enforces the same 240s window server-side.
+     */
+    const val GHOST_LIVE_STALE_MS = 240_000L
+
+    /** Legacy streams (started before heartbeats existed) fall back
+     * to updatedAt with a longer window so an old-APK host who is
+     * really broadcasting is not hidden mid-stream. */
+    const val LEGACY_LIVE_STALE_MS = 30L * 60L * 1000L
+
+    fun isGhostLive(
+        hostHeartbeatMs: Long?,
+        updatedMs: Long?,
+        createdMs: Long?,
+        nowMs: Long
+    ): Boolean {
+        if (hostHeartbeatMs != null && hostHeartbeatMs > 0L) {
+            return nowMs - hostHeartbeatMs > GHOST_LIVE_STALE_MS
+        }
+        val effective = updatedMs?.takeIf { it > 0L }
+            ?: createdMs?.takeIf { it > 0L }
+            ?: return false
+        return nowMs - effective > LEGACY_LIVE_STALE_MS
+    }
+
     fun containsBannedWord(comment: String, bannedWords: List<String>): Boolean {
         if (comment.isBlank() || bannedWords.isEmpty()) return false
         val normalizedComment = comment.lowercase(Locale.US)
