@@ -776,8 +776,18 @@ service cloud.firestore {
     function contactOkAt(uids, index) {
       let uid = uids.size() <= index ? request.auth.uid : uids[index];
       let accountPath = /databases/$(database)/documents/users/$(uid)/private/account;
+      // Pairwise block lock (Agent 8, 2026-12-30): this member's blocked
+      // list must not contain ANY other member, not only the creator/
+      // adder. Without it an accomplice (or second account) who is
+      // blocked by nobody could put a victim and the person they blocked
+      // in one group; the blocked person then reads the victim's group
+      // messages and can react/pin/rename. On create every slot runs
+      // this, so all member pairs are covered; on add it covers the new
+      // member's direction (existing direction is below).
       return uid == request.auth.uid || !exists(accountPath) ||
              (!(request.auth.uid in get(accountPath).data.get('blockedUserIds', [])) &&
+              !get(accountPath).data.get('blockedUserIds', [])
+                 .hasAny(uids.removeAll([uid])) &&
               (get(accountPath).data.get('visibility', 'public') != 'private' ||
                isAcceptedFriendOf(uid)));
     }
@@ -813,13 +823,30 @@ service cloud.firestore {
              contactOkAt(uids, uids.size() - 1 - fromEnd);
     }
 
+    // Existing-member direction of the pairwise block lock: an existing
+    // member who blocked a newly added member must not end up in a group
+    // with them just because a third member did the adding. Skipped
+    // when nobody is being added (title-only update reads no accounts).
+    function existingMemberBlockOkAt(uids, existingUids, index) {
+      return existingUids.size() <= index ||
+             uids.size() <= existingUids.size() ||
+             !blockedUserIdsOf(existingUids[index])
+                .hasAny(uids.removeAll(existingUids));
+    }
+
     function addedMembersContactOk(uids, existingUids) {
       return !blockedUserIdsOf(request.auth.uid).hasAny(
                uids.removeAll(existingUids).removeAll([request.auth.uid])) &&
              addedMemberContactOkAt(uids, existingUids, 0) &&
              addedMemberContactOkAt(uids, existingUids, 1) &&
              addedMemberContactOkAt(uids, existingUids, 2) &&
-             addedMemberContactOkAt(uids, existingUids, 3);
+             addedMemberContactOkAt(uids, existingUids, 3) &&
+             existingMemberBlockOkAt(uids, existingUids, 0) &&
+             existingMemberBlockOkAt(uids, existingUids, 1) &&
+             existingMemberBlockOkAt(uids, existingUids, 2) &&
+             existingMemberBlockOkAt(uids, existingUids, 3) &&
+             existingMemberBlockOkAt(uids, existingUids, 4) &&
+             existingMemberBlockOkAt(uids, existingUids, 5);
     }
 
     // Spam rate limit: every content/comment/message create must bump

@@ -2651,6 +2651,31 @@ test("S4 block lock: comments, group create/add, group message", async (t) => {
     title: "Renamed", updatedAt: serverTs(),
   }));
 
+  // Pairwise member block (Agent 8, 2026-12-30): dave is nobody's
+  // blocker/blocked, so creator-only checks pass for dave -- but alice
+  // blocked bob, so dave must not be able to put alice+bob in one group
+  // (accomplice / second-account bypass), by create or by add, in
+  // either block direction. Legit adds still succeed.
+  const daveDb = testEnv.authenticatedContext(DAVE_UID).firestore();
+  await assertFails(ratedSet(daveDb, DAVE_UID, "conversation", "grp_s4_pair",
+    daveDb.collection("conversations").doc("grp_s4_pair"),
+    conv(DAVE_UID, [DAVE_UID, ALICE_UID, BOB_UID])));
+  await assertSucceeds(ratedSet(daveDb, DAVE_UID, "conversation", "grp_s4_pair2",
+    daveDb.collection("conversations").doc("grp_s4_pair2"),
+    conv(DAVE_UID, [DAVE_UID, ALICE_UID])));
+  // Existing member alice blocked the new member bob.
+  await assertFails(daveDb.collection("conversations").doc("grp_s4_pair2")
+    .update({ participantUids: [DAVE_UID, ALICE_UID, BOB_UID], updatedAt: serverTs() }));
+  await assertSucceeds(ratedSet(daveDb, DAVE_UID, "conversation", "grp_s4_pair3",
+    daveDb.collection("conversations").doc("grp_s4_pair3"),
+    conv(DAVE_UID, [DAVE_UID, CHARLIE_UID])));
+  // New member bob blocked the existing member charlie.
+  await assertFails(daveDb.collection("conversations").doc("grp_s4_pair3")
+    .update({ participantUids: [DAVE_UID, CHARLIE_UID, BOB_UID], updatedAt: serverTs() }));
+  // No pairwise block: legit add still works.
+  await assertSucceeds(daveDb.collection("conversations").doc("grp_s4_pair2")
+    .update({ participantUids: [DAVE_UID, ALICE_UID, CHARLIE_UID], updatedAt: serverTs() }));
+
   // (c) Group message: seeded group alice+bob+charlie (pre-block state).
   // Bob is blocked by alice, charlie is blocked by bob: both fail; alice ok.
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
