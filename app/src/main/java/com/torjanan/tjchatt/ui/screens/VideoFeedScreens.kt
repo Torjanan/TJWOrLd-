@@ -291,6 +291,14 @@ fun VideoFeedCard(
                                     }
                                 )
                             } else if (onBlockAuthorClick != null) {
+                                com.torjanan.tjchatt.ui.components.ReportMenuItem(
+                                    target = com.torjanan.tjchatt.data.repository.ReportTarget(
+                                        targetType = "video",
+                                        targetId = video.id,
+                                        reportedUserId = video.authorId,
+                                        label = resolvedName
+                                    )
+                                ) { menuExpanded = false }
                                 DropdownMenuItem(
                                     text = { Text("Block $resolvedName") },
                                     leadingIcon = {
@@ -1589,6 +1597,18 @@ fun VideoCommentsBottomSheet(
                                             Text(
                                                 text = cmt.text,
                                                 style = MaterialTheme.typography.bodyMedium
+                                            )
+                                        }
+                                        if (cmt.authorId != currentUserId && cmt.id.isNotBlank()) {
+                                            com.torjanan.tjchatt.ui.components.ReportIconButton(
+                                                target = com.torjanan.tjchatt.data.repository.ReportTarget(
+                                                    targetType = "comment",
+                                                    targetId = cmt.id,
+                                                    parentType = "video",
+                                                    parentId = video.id,
+                                                    reportedUserId = cmt.authorId,
+                                                    label = cmt.authorName
+                                                )
                                             )
                                         }
                                         if ((cmt.authorId == currentUserId || video.authorId == currentUserId) && cmt.id.isNotBlank()) {

@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BugReport
@@ -195,6 +196,10 @@ fun SettingsScreen(
     var showPolicyDialog by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
     var showLogoutConfirm by remember { mutableStateOf(false) }
+    var showDeleteAccountConfirm by remember { mutableStateOf(false) }
+    var deleteAccountStep by remember { mutableStateOf<String?>(null) }
+    var deleteAccountError by remember { mutableStateOf<String?>(null) }
+    var deleteAccountDone by remember { mutableStateOf(false) }
     var appCheckDiag by remember { mutableStateOf<com.torjanan.tjchatt.core.AppCheckDiagnostic?>(null) }
     var lastCrashReport by remember {
         mutableStateOf(com.torjanan.tjchatt.core.CrashReporter.getLastCrashReport(context))
@@ -401,6 +406,27 @@ fun SettingsScreen(
             item {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 TjGlassButton(tone = TjGlassTone.DANGER,
+                    onClick = { showDeleteAccountConfirm = true },
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("delete_account_button")
+                ) {
+                    Icon(
+                        Icons.Filled.DeleteForever,
+                        contentDescription = "Account delete karo",
+                        tint = CallDeclineRed
+                    )
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                    Text(
+                        "Account delete karo",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = CallDeclineRed
+                    )
+                }
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                TjGlassButton(tone = TjGlassTone.DANGER,
                     onClick = { showLogoutConfirm = true },
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
@@ -414,6 +440,122 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteAccountConfirm) {
+        AlertDialog(
+            onDismissRequest = {
+                if (deleteAccountStep == null) showDeleteAccountConfirm = false
+            },
+            title = { Text("Account hamesha ke liye delete karo?", color = CallDeclineRed) },
+            text = {
+                Column {
+                    val step = deleteAccountStep
+                    val error = deleteAccountError
+                    when {
+                        deleteAccountDone -> Text(
+                            "Account delete ho gaya hai. Ab tum login screen par jaoge."
+                        )
+                        error != null -> Text(error)
+                        step != null -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(TjPremiumTokens.IconMd),
+                                    strokeWidth = 2.dp,
+                                    color = CallDeclineRed
+                                )
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                                Text("Delete ho raha hai: $step")
+                            }
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                            Text(
+                                "App band mat karo. Agar beech mein ruk jaye to " +
+                                    "dobara login karke yahi se phir delete kar sakte ho.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        else -> Text(
+                            "Ye wapas nahi aayega. Tumhari profile, handle, posts, " +
+                                "videos, reels, stories, media files, dostiyan, follows " +
+                                "aur private data hamesha ke liye delete ho jayega.\n\n" +
+                                "Pehle dobara Google sign-in karna hoga taake pakka ho " +
+                                "ke account tumhara hi hai. Dusre ka data kabhi nahi mitega."
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                when {
+                    deleteAccountDone -> TjGlassButton(
+                        tone = TjGlassTone.PRIMARY,
+                        compact = true,
+                        onClick = {
+                            showDeleteAccountConfirm = false
+                            onLogout()
+                        }
+                    ) { Text("Theek hai") }
+                    deleteAccountStep != null -> {}
+                    else -> TjGlassButton(
+                        tone = TjGlassTone.DANGER,
+                        compact = true,
+                        onClick = {
+                            deleteAccountError = null
+                            deleteAccountStep = "Google sign-in verify"
+                            scope.launch {
+                                val credentialManager =
+                                    androidx.credentials.CredentialManager.create(context)
+                                val reauth = com.torjanan.tjchatt.data.auth
+                                    .reauthenticateWithGoogle(context, credentialManager)
+                                if (reauth.isFailure) {
+                                    deleteAccountStep = null
+                                    deleteAccountError = reauth.exceptionOrNull()?.message
+                                        ?: "Google sign-in verify nahi hua. Kuch delete nahi hua."
+                                    return@launch
+                                }
+                                try {
+                                    val repository =
+                                        com.torjanan.tjchatt.data.repository.AccountDeleteRepository(
+                                            com.google.firebase.firestore.FirebaseFirestore.getInstance(
+                                                context.getString(
+                                                    com.torjanan.tjchatt.R.string.firestore_database_id
+                                                )
+                                            )
+                                        )
+                                    repository.deleteAccountData { step ->
+                                        deleteAccountStep = step
+                                    }
+                                    deleteAccountStep = null
+                                    deleteAccountDone = true
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    deleteAccountStep = null
+                                    deleteAccountError = e.message
+                                        ?: "Account pura delete nahi hua. Dobara try karo."
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("delete_account_confirm")
+                    ) {
+                        Text(
+                            if (deleteAccountError != null) "Dobara try karo"
+                            else "Google se verify karke delete karo",
+                            color = CallDeclineRed
+                        )
+                    }
+                }
+            },
+            dismissButton = {
+                if (deleteAccountStep == null && !deleteAccountDone) {
+                    TjGlassButton(
+                        tone = TjGlassTone.NEUTRAL,
+                        compact = true,
+                        onClick = { showDeleteAccountConfirm = false }
+                    ) { Text(strings.cancel) }
+                }
+            }
+        )
     }
 
     if (showLogoutConfirm) {

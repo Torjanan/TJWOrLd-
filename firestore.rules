@@ -130,6 +130,72 @@ service cloud.firestore {
              canViewDoc(stream, stream.hostId);
     }
 
+    // Account-delete purge gate: the owner's profile is gone after
+    // this write (deleted in the same batch or an earlier purge
+    // batch). Only then may create-only markers (rate limits, wallet,
+    // notification marks, daily caps) be deleted, so they can never
+    // be reset while the account is alive. Sacrificing the profile
+    // and handle to reset a counter costs the account itself, and
+    // the Auth delete at the end of the flow makes it final.
+    function accountPurging() {
+      return !existsAfter(/databases/$(database)/documents/public_profiles/$(request.auth.uid));
+    }
+
+    // Content/user report framing lock (same shape as the LIVE one):
+    // reportedUserId must be the target's real author and the
+    // reporter must be able to view the target. Without this a
+    // modified client could file reports naming an innocent user on
+    // any content, even private content it cannot see.
+    function reportContentOk(path) {
+      let parent = get(path).data;
+      return incoming().reportedUserId == parent.authorId &&
+             canViewDoc(parent, parent.authorId) &&
+             notBlockedBy(parent.authorId, request.auth.uid);
+    }
+
+    function reportCommentOk(parentPath) {
+      let parent = get(parentPath).data;
+      let comment = get(/databases/$(database)/documents/$(incoming().parentType + 's')/$(incoming().parentId)/comments/$(incoming().targetId)).data;
+      return incoming().reportedUserId == comment.authorId &&
+             canViewDoc(parent, parent.authorId) &&
+             notBlockedBy(comment.authorId, request.auth.uid);
+    }
+
+    function contentReportTargetOk() {
+      let d = incoming();
+      return
+        (d.targetType == 'post' && d.parentType == '' && d.parentId == '' &&
+         exists(/databases/$(database)/documents/posts/$(d.targetId)) &&
+         reportContentOk(/databases/$(database)/documents/posts/$(d.targetId))) ||
+        (d.targetType == 'video' && d.parentType == '' && d.parentId == '' &&
+         exists(/databases/$(database)/documents/videos/$(d.targetId)) &&
+         reportContentOk(/databases/$(database)/documents/videos/$(d.targetId))) ||
+        (d.targetType == 'reel' && d.parentType == '' && d.parentId == '' &&
+         exists(/databases/$(database)/documents/reels/$(d.targetId)) &&
+         reportContentOk(/databases/$(database)/documents/reels/$(d.targetId))) ||
+        (d.targetType == 'story' && d.parentType == '' && d.parentId == '' &&
+         exists(/databases/$(database)/documents/stories/$(d.targetId)) &&
+         reportContentOk(/databases/$(database)/documents/stories/$(d.targetId))) ||
+        (d.targetType == 'comment' && d.parentType == 'post' &&
+         exists(/databases/$(database)/documents/posts/$(d.parentId)) &&
+         exists(/databases/$(database)/documents/posts/$(d.parentId)/comments/$(d.targetId)) &&
+         reportCommentOk(/databases/$(database)/documents/posts/$(d.parentId))) ||
+        (d.targetType == 'comment' && d.parentType == 'video' &&
+         exists(/databases/$(database)/documents/videos/$(d.parentId)) &&
+         exists(/databases/$(database)/documents/videos/$(d.parentId)/comments/$(d.targetId)) &&
+         reportCommentOk(/databases/$(database)/documents/videos/$(d.parentId))) ||
+        (d.targetType == 'comment' && d.parentType == 'reel' &&
+         exists(/databases/$(database)/documents/reels/$(d.parentId)) &&
+         exists(/databases/$(database)/documents/reels/$(d.parentId)/comments/$(d.targetId)) &&
+         reportCommentOk(/databases/$(database)/documents/reels/$(d.parentId))) ||
+        (d.targetType == 'user' && d.parentType == '' && d.parentId == '' &&
+         d.targetId == d.reportedUserId &&
+         exists(/databases/$(database)/documents/public_profiles/$(d.reportedUserId)) &&
+         (visibilityOf(get(/databases/$(database)/documents/public_profiles/$(d.reportedUserId)).data) == 'public' ||
+          (visibilityOf(get(/databases/$(database)/documents/public_profiles/$(d.reportedUserId)).data) == 'friends' &&
+           isAcceptedFriendOf(d.reportedUserId))));
+    }
+
     function parentNotBlocked(path) {
       let parent = get(path).data;
       return notBlockedBy(parent.get('authorId', parent.get('hostId', '')), request.auth.uid);
@@ -1730,7 +1796,9 @@ service cloud.firestore {
     match /users/{userId}/rate_limits/{bucket} {
       allow get: if isSignedIn() && request.auth.uid == userId &&
                     bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest', 'conversation', 'live'];
-      allow list: if false;
+      // Owner may list own markers so account delete can enumerate
+      // them; delete below stays purge-only, so no reset while alive.
+      allow list: if isSignedIn() && request.auth.uid == userId;
 
       allow create: if isSignedIn() && request.auth.uid == userId &&
                        bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest', 'conversation', 'live'] &&
@@ -1763,7 +1831,7 @@ service cloud.firestore {
                          incoming().windowStart == request.time &&
                          incoming().count == 1));
 
-      allow delete: if false;
+      allow delete: if isSignedIn() && request.auth.uid == userId && accountPurging();
     }
 
     // Gift wallet. Owner reads own balance; client may only create an
@@ -1773,7 +1841,7 @@ service cloud.firestore {
     // forged and no cash promise is implied.
     match /users/{userId}/wallet/{walletId} {
       allow get: if isSignedIn() && request.auth.uid == userId && walletId == 'main';
-      allow list: if false;
+      allow list: if isSignedIn() && request.auth.uid == userId;
 
       allow create: if isSignedIn() && request.auth.uid == userId &&
                        walletId == 'main' &&
@@ -1808,7 +1876,11 @@ service cloud.firestore {
                          existing().balance - incoming().balance &&
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.get('streamHostId', '') != request.auth.uid;
 
-      allow delete: if false;
+      // Purge-only: deleting the wallet can never mint coins (a
+      // recreated wallet starts at 0), and only once the profile
+      // is gone, so the balance cannot be wiped mid-account.
+      allow delete: if isSignedIn() && request.auth.uid == userId &&
+                       walletId == 'main' && accountPurging();
     }
 
     match /users/{userId}/liked_posts/{postId} {
@@ -1927,7 +1999,7 @@ service cloud.firestore {
     // same batch; never update/delete, so it cannot be reset.
     match /users/{userId}/notif_marks/{markId} {
       allow get: if isSignedIn() && request.auth.uid == userId;
-      allow list: if false;
+      allow list: if isSignedIn() && request.auth.uid == userId;
       allow create: if isSignedIn() && request.auth.uid == userId &&
                        incoming().senderId == request.auth.uid &&
                        markId == incoming().recipientId + '_' + incoming().notificationId &&
@@ -1949,7 +2021,8 @@ service cloud.firestore {
                        getAfter(/databases/$(database)/documents/users/$(incoming().recipientId)/notifications/$(incoming().notificationId)).data.recipientId == incoming().recipientId &&
                        getAfter(/databases/$(database)/documents/users/$(incoming().recipientId)/notifications/$(incoming().notificationId)).data.type == incoming().type &&
                        getAfter(/databases/$(database)/documents/users/$(incoming().recipientId)/notifications/$(incoming().notificationId)).data.eventId == incoming().eventId;
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isSignedIn() && request.auth.uid == userId && accountPurging();
     }
 
     match /users/{userId}/notifications/{notificationId} {
@@ -2119,6 +2192,12 @@ service cloud.firestore {
                          rateMarkerAfterOk('comment', commentId) &&
                          postCommentParentOk(postId, commentId);
 
+        // Account-delete purge: parent author may delete comments
+        // under own content without the counter dance once the
+        // profile is gone (the parent itself is being deleted).
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
+                         get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid &&
+                         accountPurging();
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid) &&
@@ -2140,7 +2219,11 @@ service cloud.firestore {
                          incoming().keys().hasOnly(['userId', 'createdAt']) &&
                          exists(/databases/$(database)/documents/posts/$(postId)) &&
                          shareParentOk(/databases/$(database)/documents/posts/$(postId));
-        allow update, delete: if false;
+        allow update: if false;
+        // Purge only, and only under the deleter's own content, so a
+        // share marker can never be reset to re-share for +1.
+        allow delete: if isSignedIn() && accountPurging() &&
+                         get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid;
       }
     }
 
@@ -2187,6 +2270,12 @@ service cloud.firestore {
                          rateMarkerAfterOk('comment', commentId) &&
                          videoCommentParentOk(videoId, commentId);
 
+        // Account-delete purge: parent author may delete comments
+        // under own content without the counter dance once the
+        // profile is gone (the parent itself is being deleted).
+        allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
+                         get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
+                         accountPurging();
         allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid) &&
@@ -2208,7 +2297,11 @@ service cloud.firestore {
                          incoming().keys().hasOnly(['userId', 'createdAt']) &&
                          exists(/databases/$(database)/documents/videos/$(videoId)) &&
                          shareParentOk(/databases/$(database)/documents/videos/$(videoId));
-        allow update, delete: if false;
+        allow update: if false;
+        // Purge only, and only under the deleter's own content, so a
+        // share marker can never be reset to re-share for +1.
+        allow delete: if isSignedIn() && accountPurging() &&
+                         get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid;
       }
     }
 
@@ -2255,6 +2348,12 @@ service cloud.firestore {
                          rateMarkerAfterOk('comment', commentId) &&
                          reelCommentParentOk(reelId, commentId);
 
+        // Account-delete purge: parent author may delete comments
+        // under own content without the counter dance once the
+        // profile is gone (the parent itself is being deleted).
+        allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
+                         get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid &&
+                         accountPurging();
         allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid) &&
@@ -2276,7 +2375,11 @@ service cloud.firestore {
                          incoming().keys().hasOnly(['userId', 'createdAt']) &&
                          exists(/databases/$(database)/documents/reels/$(reelId)) &&
                          shareParentOk(/databases/$(database)/documents/reels/$(reelId));
-        allow update, delete: if false;
+        allow update: if false;
+        // Purge only, and only under the deleter's own content, so a
+        // share marker can never be reset to re-share for +1.
+        allow delete: if isSignedIn() && accountPurging() &&
+                         get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid;
       }
     }
 
@@ -2337,7 +2440,9 @@ service cloud.firestore {
                          incoming().keys().hasOnly(['userId', 'createdAt']) &&
                          exists(/databases/$(database)/documents/stories/$(storyId)) &&
                          storyViewerParentOk(storyId);
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if isSignedIn() && accountPurging() &&
+                         get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid;
       }
     }
 
@@ -2870,7 +2975,9 @@ service cloud.firestore {
                                  liveViewerParentOk(streamId);
 
         allow delete: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
-          liveViewerDeleteOk(streamId);
+          (liveViewerDeleteOk(streamId) ||
+           (accountPurging() &&
+            get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid));
       }
 
       // Per-user LIVE like marker: count only grows, by at most 25 per
@@ -2900,7 +3007,8 @@ service cloud.firestore {
                          incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']) &&
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
                          liveLikeParentOk(streamId);
-        allow delete: if false;
+        allow delete: if isSignedIn() && accountPurging() &&
+                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid;
       }
 
       // Slow-mode/rate marker: only own, server time, no delete
@@ -2914,7 +3022,8 @@ service cloud.firestore {
                          incoming().keys().hasAll(['userId', 'lastCommentAt']) &&
                          incoming().keys().hasOnly(['userId', 'lastCommentAt']) &&
                          liveLikeParentOk(streamId);
-        allow delete: if false;
+        allow delete: if isSignedIn() && accountPurging() &&
+                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid;
       }
 
       match /candidates/{candidateId} {
@@ -2974,7 +3083,7 @@ service cloud.firestore {
                                    ? incoming().count == existing().count + 1
                                    : incoming().count == 1));
 
-      allow delete: if false;
+      allow delete: if isSignedIn() && request.auth.uid == userId && accountPurging();
     }
 
     match /feedback/{feedbackId} {
@@ -3038,6 +3147,87 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['reporterId', 'streamId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
                        incoming().createdAt == request.time &&
                        isValidLiveReport(incoming());
+
+      allow delete: if isSignedIn() && isValidId(reportId) &&
+                       (existing().reporterId == request.auth.uid || isFeedbackAdmin());
+    }
+
+    // Daily report cap, feedback_limits shape plus lastReportId tied
+    // to the exact report created in the same transaction, so one
+    // counter step cannot mint many reports in a batch.
+    match /report_limits/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+
+      allow create, update: if isSignedIn() && request.auth.uid == userId &&
+                             incoming().keys().hasAll(['userId', 'day', 'count', 'lastReportId', 'updatedAt']) &&
+                             incoming().keys().hasOnly(['userId', 'day', 'count', 'lastReportId', 'updatedAt']) &&
+                             incoming().userId == request.auth.uid &&
+                             incoming().day == feedbackToday() &&
+                             incoming().count is int &&
+                             incoming().count >= 1 && incoming().count <= 20 &&
+                             incoming().lastReportId is string &&
+                             incoming().lastReportId.size() >= 1 &&
+                             incoming().lastReportId.size() <= 128 &&
+                             incoming().updatedAt == request.time &&
+                             (resource == null
+                               ? incoming().count == 1
+                               : (existing().day == feedbackToday()
+                                   ? (incoming().count == existing().count + 1 &&
+                                      incoming().lastReportId != existing().lastReportId)
+                                   : incoming().count == 1));
+
+      // Account delete only (profile gone after the write).
+      allow delete: if isSignedIn() && request.auth.uid == userId && accountPurging();
+    }
+
+    // Post/video/reel/story/comment/user reports. Deterministic id
+    // (one report per reporter per target), framing lock in
+    // contentReportTargetOk, daily cap via report_limits above.
+    // Read: reporter or verified admin only. Admin triages status;
+    // reporter may delete own report (account delete / withdraw).
+    match /content_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) &&
+                    (existing().reporterId == request.auth.uid || isFeedbackAdmin());
+      allow list: if isSignedIn() &&
+                     (existing().reporterId == request.auth.uid || isFeedbackAdmin());
+
+      allow create: if isSignedIn() && isValidId(reportId) &&
+                       incoming().keys().hasAll(['reporterId', 'targetType', 'targetId', 'parentType', 'parentId', 'reportedUserId', 'reason', 'details', 'status', 'day', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'parentType', 'parentId', 'reportedUserId', 'reason', 'details', 'status', 'day', 'createdAt', 'updatedAt']) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().reportedUserId != request.auth.uid &&
+                       incoming().targetType in ['post', 'video', 'reel', 'story', 'comment', 'user'] &&
+                       incoming().targetId is string &&
+                       incoming().targetId.size() >= 1 && incoming().targetId.size() <= 80 &&
+                       incoming().parentType is string && incoming().parentType.size() <= 16 &&
+                       incoming().parentId is string && incoming().parentId.size() <= 80 &&
+                       incoming().reportedUserId is string &&
+                       incoming().reportedUserId.size() >= 1 &&
+                       incoming().reportedUserId.size() <= 128 &&
+                       reportId == 'rep_' + incoming().targetType + '_' +
+                         incoming().targetId + '_' + request.auth.uid &&
+                       incoming().reason in ['scam', 'abuse', 'fraud', 'other'] &&
+                       incoming().details is string && incoming().details.size() <= 500 &&
+                       incoming().status == 'new' &&
+                       incoming().day == feedbackToday() &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time &&
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.day == feedbackToday() &&
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.updatedAt == request.time &&
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.count >= 1 &&
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.count <= 20 &&
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.lastReportId == reportId &&
+                       contentReportTargetOk();
+
+      // Admin triage only: status + updatedAt may change, nothing else.
+      allow update: if isFeedbackAdmin() && isValidId(reportId) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                       incoming().status in ['new', 'read', 'done'] &&
+                       incoming().updatedAt == request.time;
+
+      allow delete: if isSignedIn() && isValidId(reportId) &&
+                       (existing().reporterId == request.auth.uid || isFeedbackAdmin());
     }
   }
 }

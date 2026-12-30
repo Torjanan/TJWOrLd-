@@ -175,3 +175,59 @@ fun signOut(
         }
     }
 }
+
+/**
+ * Recent-login proof for account deletion: interactive Google
+ * sign-in again, then Firebase reauthenticate. The uid must stay
+ * exactly the same — choosing a different Google account fails
+ * here and nothing is deleted.
+ */
+suspend fun reauthenticateWithGoogle(
+    context: Context,
+    credentialManager: CredentialManager
+): Result<Unit> {
+    val currentUser = Firebase.auth.currentUser
+        ?: return Result.failure(IllegalStateException("Pehle login karo."))
+    val uidBefore = currentUser.uid
+    val clientId = try {
+        context.getString(R.string.default_web_client_id)
+    } catch (_: Throwable) {
+        return Result.failure(
+            IllegalStateException("Google Sign-In configuration missing hai.")
+        )
+    }
+    return try {
+        val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(signInOption)
+            .build()
+        val activityContext = context.findActivity() ?: context
+        val cred = credentialManager.getCredential(activityContext, request).credential
+        if (cred !is CustomCredential || cred.type != TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            return Result.failure(IllegalStateException("Google account verify nahi hua."))
+        }
+        val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+        currentUser.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
+        if (Firebase.auth.currentUser?.uid != uidBefore) {
+            Result.failure(
+                IllegalStateException(
+                    "Ye dusra Google account hai. Wahi account chuno jis se login ho."
+                )
+            )
+        } else {
+            Result.success(Unit)
+        }
+    } catch (e: GetCredentialCancellationException) {
+        Result.failure(IllegalStateException("Google sign-in cancel ho gaya. Kuch delete nahi hua."))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Log.e(TAG, "Reauthenticate failed", e)
+        Result.failure(
+            IllegalStateException(
+                "Google sign-in verify nahi hua. Wahi account chuno jis se login ho, " +
+                    "phir dobara try karo. Kuch delete nahi hua."
+            )
+        )
+    }
+}

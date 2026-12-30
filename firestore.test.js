@@ -4356,3 +4356,213 @@ test("Queue locks: unverified email, viewer loop, conv/live rate, expired story,
   await assertFails(bobDb.collection("users").doc(BOB_UID)
     .collection("notif_marks").doc(`${ALICE_UID}_n_like_post_res`).delete());
 });
+
+test("Content reports: framing lock, dedup id, daily cap tie, admin inbox", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid", {
+    email: "bazygrbazigar@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const fakeAdminDb = testEnv.authenticatedContext("fake_admin", {
+    email: "bazygrbazigar@gmail.com",
+    email_verified: false,
+  }).firestore();
+  const day = new Date().toISOString().slice(0, 10);
+
+  // Alice public post + private post + a comment by Charlie on it.
+  await seedDoc("posts", "post_rep_1", {
+    authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+    content: "scam post", visibility: "public", likesCount: 0,
+    commentsCount: 1, sharesCount: 0,
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  await seedDoc("posts", "post_rep_priv", {
+    authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+    content: "private", visibility: "private", likesCount: 0,
+    commentsCount: 0, sharesCount: 0,
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("posts").doc("post_rep_1")
+      .collection("comments").doc("cmt_rep_1").set({
+        postId: "post_rep_1", postVisibility: "public",
+        authorId: CHARLIE_UID, authorName: "Charlie",
+        authorHandle: "@charlie", text: "gandi zuban",
+        createdAt: new Date(),
+      });
+  });
+
+  function reportPayload(overrides = {}) {
+    return {
+      reporterId: BOB_UID, targetType: "post", targetId: "post_rep_1",
+      parentType: "", parentId: "", reportedUserId: ALICE_UID,
+      reason: "scam", details: "dhoka hai", status: "new", day,
+      createdAt: serverTs(), updatedAt: serverTs(), ...overrides,
+    };
+  }
+  async function submitReport(db, uid, payload, count) {
+    const reportId = `rep_${payload.targetType}_${payload.targetId}_${uid}`;
+    const batch = db.batch();
+    batch.set(db.collection("report_limits").doc(uid), {
+      userId: uid, day, count, lastReportId: reportId, updatedAt: serverTs(),
+    });
+    batch.set(db.collection("content_reports").doc(reportId), payload);
+    return batch.commit();
+  }
+
+  // Framing: naming innocent Charlie for Alice's post fails.
+  await assertFails(submitReport(bobDb, BOB_UID,
+    reportPayload({ reportedUserId: CHARLIE_UID }), 1));
+  // Private content a stranger cannot view cannot be reported.
+  await assertFails(submitReport(bobDb, BOB_UID,
+    reportPayload({ targetId: "post_rep_priv" }), 1));
+  // Self-report fails.
+  await assertFails(submitReport(aliceDb, ALICE_UID,
+    reportPayload({ reporterId: ALICE_UID }), 1));
+  // No daily-cap bump in the same write fails.
+  await assertFails(bobDb.collection("content_reports")
+    .doc(`rep_post_post_rep_1_${BOB_UID}`).set(reportPayload()));
+  // Bad reason fails.
+  await assertFails(submitReport(bobDb, BOB_UID,
+    reportPayload({ reason: "spam" }), 1));
+
+  // Real report succeeds exactly once (deterministic id).
+  await assertSucceeds(submitReport(bobDb, BOB_UID, reportPayload(), 1));
+  await assertFails(submitReport(bobDb, BOB_UID, reportPayload(), 2));
+
+  // Comment report binds to the comment's real author (Charlie).
+  await assertFails(submitReport(bobDb, BOB_UID, reportPayload({
+    targetType: "comment", targetId: "cmt_rep_1",
+    parentType: "post", parentId: "post_rep_1",
+    reportedUserId: ALICE_UID, reason: "abuse",
+  }), 2));
+  await assertSucceeds(submitReport(bobDb, BOB_UID, reportPayload({
+    targetType: "comment", targetId: "cmt_rep_1",
+    parentType: "post", parentId: "post_rep_1",
+    reportedUserId: CHARLIE_UID, reason: "abuse",
+  }), 2));
+
+  // User report on a public profile succeeds.
+  await assertSucceeds(submitReport(bobDb, BOB_UID, reportPayload({
+    targetType: "user", targetId: CHARLIE_UID,
+    reportedUserId: CHARLIE_UID, reason: "fraud",
+  }), 3));
+
+  // Read locks: reporter + verified admin only.
+  const reportRef = `rep_post_post_rep_1_${BOB_UID}`;
+  await assertSucceeds(bobDb.collection("content_reports").doc(reportRef).get());
+  await assertFails(aliceDb.collection("content_reports").doc(reportRef).get());
+  await assertSucceeds(adminDb.collection("content_reports").doc(reportRef).get());
+  await assertFails(fakeAdminDb.collection("content_reports").doc(reportRef).get());
+  await assertSucceeds(adminDb.collection("content_reports")
+    .orderBy("createdAt", "desc").limit(10).get());
+
+  // Admin triage: status only; reporter cannot change status.
+  await assertFails(bobDb.collection("content_reports").doc(reportRef)
+    .update({ status: "done", updatedAt: serverTs() }));
+  await assertSucceeds(adminDb.collection("content_reports").doc(reportRef)
+    .update({ status: "done", updatedAt: serverTs() }));
+  await assertFails(adminDb.collection("content_reports").doc(reportRef)
+    .update({ details: "badal diya", updatedAt: serverTs() }));
+
+  // Reporter may withdraw own report; reported user may not delete it.
+  await assertFails(aliceDb.collection("content_reports")
+    .doc(`rep_comment_cmt_rep_1_${BOB_UID}`).delete());
+  await assertSucceeds(bobDb.collection("content_reports")
+    .doc(`rep_comment_cmt_rep_1_${BOB_UID}`).delete());
+});
+
+test("Account delete purge: markers only after profile gone, others safe", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  // Seed Alice markers + own post with a comment/share by Bob.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(ALICE_UID).collection("rate_limits")
+      .doc("content").set({
+        userId: ALICE_UID, count: 3, lastId: "post_purge_1",
+        windowStart: new Date(), updatedAt: new Date(),
+      });
+    await db.collection("users").doc(ALICE_UID).collection("wallet")
+      .doc("main").set({
+        userId: ALICE_UID, balance: 50, lastGiftCommentId: "",
+        lastGiftStreamId: "", updatedAt: new Date(),
+      });
+    await db.collection("users").doc(ALICE_UID).collection("notif_marks")
+      .doc(`${BOB_UID}_n_like_post_purge_1`).set({
+        senderId: ALICE_UID, recipientId: BOB_UID,
+        notificationId: "n_like_post_purge_1", type: "like",
+        eventId: "post_purge_1", createdAt: new Date(),
+      });
+    await db.collection("posts").doc("post_purge_1").set({
+      authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+      content: "mera post", visibility: "public", likesCount: 0,
+      commentsCount: 1, sharesCount: 1,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("posts").doc("post_purge_1").collection("comments")
+      .doc("cmt_purge_1").set({
+        postId: "post_purge_1", postVisibility: "public",
+        authorId: BOB_UID, authorName: "Bob", authorHandle: "@bob",
+        text: "comment", createdAt: new Date(),
+      });
+    await db.collection("posts").doc("post_purge_1").collection("shares")
+      .doc(BOB_UID).set({ userId: BOB_UID, createdAt: new Date() });
+    await db.collection("posts").doc("post_bob_1").set({
+      authorId: BOB_UID, authorName: "Bob", authorHandle: "@bob",
+      content: "bob post", visibility: "public", likesCount: 0,
+      commentsCount: 0, sharesCount: 1,
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("posts").doc("post_bob_1").collection("shares")
+      .doc(ALICE_UID).set({ userId: ALICE_UID, createdAt: new Date() });
+  });
+
+  const rateRef = aliceDb.collection("users").doc(ALICE_UID)
+    .collection("rate_limits").doc("content");
+  const walletRef = aliceDb.collection("users").doc(ALICE_UID)
+    .collection("wallet").doc("main");
+  const markRef = aliceDb.collection("users").doc(ALICE_UID)
+    .collection("notif_marks").doc(`${BOB_UID}_n_like_post_purge_1`);
+
+  // While the profile is alive, markers cannot be reset/deleted.
+  await assertFails(rateRef.delete());
+  await assertFails(walletRef.delete());
+  await assertFails(markRef.delete());
+  // Bob cannot delete Alice's markers or profile either.
+  await assertFails(bobDb.collection("users").doc(ALICE_UID)
+    .collection("rate_limits").doc("content").delete());
+  await assertFails(bobDb.collection("public_profiles").doc(ALICE_UID).delete());
+  // Share marker under Bob's post cannot be reset by Alice.
+  await assertFails(aliceDb.collection("posts").doc("post_bob_1")
+    .collection("shares").doc(ALICE_UID).delete());
+
+  // Owner lists own markers for enumeration.
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID)
+    .collection("rate_limits").get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID)
+    .collection("rate_limits").get());
+
+  // Purge step 1: profile delete unlocks the purge clauses.
+  await assertSucceeds(aliceDb.collection("public_profiles").doc(ALICE_UID).delete());
+  await assertSucceeds(rateRef.delete());
+  await assertSucceeds(walletRef.delete());
+  await assertSucceeds(markRef.delete());
+
+  // Own content tree: comments/shares under own post, then the post.
+  await assertSucceeds(aliceDb.collection("posts").doc("post_purge_1")
+    .collection("comments").doc("cmt_purge_1").delete());
+  await assertSucceeds(aliceDb.collection("posts").doc("post_purge_1")
+    .collection("shares").doc(BOB_UID).delete());
+  await assertSucceeds(aliceDb.collection("posts").doc("post_purge_1").delete());
+
+  // Bob's post and Alice's share marker under it stay untouched.
+  await assertFails(aliceDb.collection("posts").doc("post_bob_1").delete());
+  await assertFails(aliceDb.collection("posts").doc("post_bob_1")
+    .collection("shares").doc(ALICE_UID).delete());
+  await assertSucceeds(bobDb.collection("posts").doc("post_bob_1").get());
+});

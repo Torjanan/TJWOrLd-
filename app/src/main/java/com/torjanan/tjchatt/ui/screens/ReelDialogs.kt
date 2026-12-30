@@ -338,6 +338,18 @@ internal fun ReelCommentsBottomSheet(
                                                 )
                                             }
                                         }
+                                        if (cmt.authorId != currentUserId && cmt.id.isNotBlank()) {
+                                            com.torjanan.tjchatt.ui.components.ReportIconButton(
+                                                target = com.torjanan.tjchatt.data.repository.ReportTarget(
+                                                    targetType = "comment",
+                                                    targetId = cmt.id,
+                                                    parentType = "reel",
+                                                    parentId = reel.id,
+                                                    reportedUserId = cmt.authorId,
+                                                    label = cmt.authorName
+                                                )
+                                            )
+                                        }
                                         if ((cmt.authorId == currentUserId || reel.authorId == currentUserId) && cmt.id.isNotBlank()) {
                                             TjGlassIconButton(
                                                 onClick = { onDeleteComment(cmt.id) },

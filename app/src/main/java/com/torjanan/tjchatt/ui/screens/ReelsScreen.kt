@@ -1252,6 +1252,14 @@ private fun ReelPagerPage(
                             }
                         )
                     } else {
+                        com.torjanan.tjchatt.ui.components.ReportMenuItem(
+                            target = com.torjanan.tjchatt.data.repository.ReportTarget(
+                                targetType = "reel",
+                                targetId = reel.id,
+                                reportedUserId = reel.authorId,
+                                label = resolvedName
+                            )
+                        ) { menuExpanded = false }
                         DropdownMenuItem(
                             text = { Text("Block $resolvedName") },
                             leadingIcon = {

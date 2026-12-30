@@ -50,7 +50,10 @@ import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.repository.FeedbackItem
 import com.torjanan.tjchatt.data.repository.FeedbackLogic
+import com.torjanan.tjchatt.data.repository.ContentReportItem
 import com.torjanan.tjchatt.data.repository.FeedbackRepository
+import com.torjanan.tjchatt.data.repository.ReportLogic
+import com.torjanan.tjchatt.data.repository.ReportRepository
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
@@ -95,6 +98,56 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     var adminError by remember { mutableStateOf<String?>(null) }
     var deleteTarget by remember { mutableStateOf<FeedbackItem?>(null) }
     var deleting by remember { mutableStateOf(false) }
+
+    // Admin content/user reports live in the same inbox sheet.
+    val reportRepository = remember {
+        ReportRepository(
+            FirebaseFirestore.getInstance(
+                context.getString(R.string.firestore_database_id)
+            )
+        )
+    }
+    var reportItems by remember { mutableStateOf<List<ContentReportItem>>(emptyList()) }
+    var reportLoading by remember { mutableStateOf(false) }
+    var reportCursor by remember { mutableStateOf<DocumentSnapshot?>(null) }
+    var reportHasMore by remember { mutableStateOf(false) }
+    var reportError by remember { mutableStateOf<String?>(null) }
+    var reportDeleteTarget by remember { mutableStateOf<ContentReportItem?>(null) }
+
+    fun refreshReports() {
+        if (!isAdmin) return
+        reportLoading = true
+        reportError = null
+        scope.launch {
+            runCatching { reportRepository.loadAdminReportPage() }
+                .onSuccess { page ->
+                    reportItems = page.items
+                    reportCursor = page.lastDocument
+                    reportHasMore = page.hasMore
+                }
+                .onFailure {
+                    reportError = "Reports load nahi huin. Net check karke dobara kholo."
+                }
+            reportLoading = false
+        }
+    }
+
+    fun loadMoreReports() {
+        val cursor = reportCursor ?: return
+        if (!isAdmin || reportLoading || !reportHasMore) return
+        reportLoading = true
+        scope.launch {
+            runCatching { reportRepository.loadAdminReportPage(after = cursor) }
+                .onSuccess { page ->
+                    val seen = reportItems.mapTo(HashSet()) { it.id }
+                    reportItems = reportItems + page.items.filter { seen.add(it.id) }
+                    reportCursor = page.lastDocument ?: cursor
+                    reportHasMore = page.hasMore
+                }
+                .onFailure { reportError = "Purani reports load nahi huin." }
+            reportLoading = false
+        }
+    }
 
     fun refreshQuota() {
         scope.launch {
@@ -144,6 +197,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     LaunchedEffect(Unit) {
         refreshQuota()
         refreshAdmin()
+        refreshReports()
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -456,8 +510,204 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Admin — Reports (${reportItems.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (reportLoading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(TjPremiumTokens.IconSm),
+                            strokeWidth = 2.dp,
+                            color = com.torjanan.tjchatt.ui.components.TjReportOrange
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                reportError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VioletNeon,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                }
+                if (!reportLoading && reportItems.isEmpty()) {
+                    Text(
+                        text = "Abhi koi report nahi aayi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 340.dp),
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                ) {
+                    items(reportItems, key = { it.id }) { item ->
+                        Surface(
+                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(
+                                1.dp,
+                                com.torjanan.tjchatt.ui.components.TjReportOrange.copy(alpha = 0.45f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
+                                Text(
+                                    text = "${ReportLogic.targetLabel(item.targetType)} • " +
+                                        "${ReportLogic.reasonLabel(item.reason)} • ${item.status}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = com.torjanan.tjchatt.ui.components.TjReportOrange,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (item.details.isNotBlank()) {
+                                    Text(
+                                        text = item.details,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                                Text(
+                                    text = listOf(
+                                        "target: ${item.targetId}",
+                                        if (item.parentId.isNotBlank()) {
+                                            "parent: ${item.parentType}/${item.parentId}"
+                                        } else {
+                                            ""
+                                        },
+                                        "reported: ${item.reportedUserId}",
+                                        "reporter: ${item.reporterId}",
+                                        item.day
+                                    ).filter { it.isNotBlank() }.joinToString(" • "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                                    if (item.status == "new") {
+                                        TjGlassButton(
+                                            tone = TjGlassTone.NEUTRAL,
+                                            compact = true,
+                                            onClick = {
+                                                scope.launch {
+                                                    runCatching {
+                                                        reportRepository.updateStatus(item.id, "read")
+                                                    }.onSuccess {
+                                                        reportItems = reportItems.map {
+                                                            if (it.id == item.id) {
+                                                                it.copy(status = "read")
+                                                            } else {
+                                                                it
+                                                            }
+                                                        }
+                                                    }.onFailure {
+                                                        reportError = "Status change nahi hua."
+                                                    }
+                                                }
+                                            }
+                                        ) { Text("Read") }
+                                    }
+                                    if (item.status != "done") {
+                                        TjGlassButton(
+                                            tone = TjGlassTone.SUCCESS,
+                                            compact = true,
+                                            onClick = {
+                                                scope.launch {
+                                                    runCatching {
+                                                        reportRepository.updateStatus(item.id, "done")
+                                                    }.onSuccess {
+                                                        reportItems = reportItems.map {
+                                                            if (it.id == item.id) {
+                                                                it.copy(status = "done")
+                                                            } else {
+                                                                it
+                                                            }
+                                                        }
+                                                    }.onFailure {
+                                                        reportError = "Status change nahi hua."
+                                                    }
+                                                }
+                                            }
+                                        ) { Text(strings.done) }
+                                    }
+                                    TjGlassButton(
+                                        tone = TjGlassTone.DANGER,
+                                        compact = true,
+                                        onClick = { reportDeleteTarget = item },
+                                        modifier = Modifier.testTag("report_delete_${item.id}")
+                                    ) { Text(strings.delete) }
+                                }
+                            }
+                        }
+                    }
+                    if (reportHasMore) {
+                        item(key = "report_load_more") {
+                            TjGlassButton(
+                                tone = TjGlassTone.NEUTRAL,
+                                enabled = !reportLoading,
+                                onClick = { loadMoreReports() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("report_load_more_button")
+                            ) {
+                                Text("Purani reports aur dikhao")
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+
+    reportDeleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { reportDeleteTarget = null },
+            title = { Text("Report delete karo?") },
+            text = {
+                Text(
+                    "Ye report hamesha ke liye delete ho jayegi.\n\n" +
+                        "${ReportLogic.targetLabel(target.targetType)} • " +
+                        ReportLogic.reasonLabel(target.reason)
+                )
+            },
+            confirmButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    compact = true,
+                    onClick = {
+                        scope.launch {
+                            runCatching { reportRepository.deleteReport(target.id) }
+                                .onSuccess {
+                                    reportItems = reportItems.filterNot { it.id == target.id }
+                                    reportDeleteTarget = null
+                                }
+                                .onFailure {
+                                    reportError = "Report delete nahi hui."
+                                    reportDeleteTarget = null
+                                }
+                        }
+                    },
+                    modifier = Modifier.testTag("report_delete_confirm")
+                ) { Text(strings.delete) }
+            },
+            dismissButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.NEUTRAL,
+                    compact = true,
+                    onClick = { reportDeleteTarget = null }
+                ) { Text("Cancel") }
+            }
+        )
     }
 
     deleteTarget?.let { target ->

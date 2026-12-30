@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BugReport
@@ -585,6 +586,28 @@ fun UserProfileScreen(
                                         Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(if (isBlocked) "Unblock" else "Block")
+                                    }
+                                    TjGlassButton(tone = TjGlassTone.ORANGE,
+                                        onClick = {
+                                            com.torjanan.tjchatt.ui.components.ReportLauncher.request(
+                                                com.torjanan.tjchatt.data.repository.ReportTarget(
+                                                    targetType = "user",
+                                                    targetId = profile.userId,
+                                                    reportedUserId = profile.userId,
+                                                    label = profile.displayName
+                                                )
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(50),
+                                        modifier = Modifier.testTag("user_profile_report_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Flag,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(TjPremiumTokens.IconSm)
+                                        )
+                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
+                                        Text("Report")
                                     }
                                 }
                                 if (onToggleFollow != null) {

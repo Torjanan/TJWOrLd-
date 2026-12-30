@@ -2559,6 +2559,16 @@ private fun AuthenticatedTjShell(
             }
         }
 
+        // Shared content/user report dialog (every menu's Report row).
+        val reportRepository = remember(currentUserId) {
+            com.torjanan.tjchatt.data.repository.ReportRepository(
+                FirebaseFirestore.getInstance(
+                    appContext.getString(R.string.firestore_database_id)
+                )
+            )
+        }
+        com.torjanan.tjchatt.ui.components.ReportHost(reportRepository)
+
         // Cosmic Create Universe Modal Bottom Sheet
         if (showCreateHubSheet) {
             CreateUniverseBottomSheet(

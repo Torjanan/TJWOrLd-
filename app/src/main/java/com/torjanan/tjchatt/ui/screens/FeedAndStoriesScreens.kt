@@ -1140,6 +1140,18 @@ fun PostCommentsBottomSheet(
                                                 style = MaterialTheme.typography.bodyMedium
                                             )
                                         }
+                                        if (cmt.authorId != currentUserId && cmt.id.isNotBlank()) {
+                                            com.torjanan.tjchatt.ui.components.ReportIconButton(
+                                                target = com.torjanan.tjchatt.data.repository.ReportTarget(
+                                                    targetType = "comment",
+                                                    targetId = cmt.id,
+                                                    parentType = "post",
+                                                    parentId = post.id,
+                                                    reportedUserId = cmt.authorId,
+                                                    label = cmt.authorName
+                                                )
+                                            )
+                                        }
                                         if ((cmt.authorId == currentUserId || post.authorId == currentUserId) && cmt.id.isNotBlank()) {
                                             IconButton(
                                                 onClick = { deleteCandidateCommentId = cmt.id },

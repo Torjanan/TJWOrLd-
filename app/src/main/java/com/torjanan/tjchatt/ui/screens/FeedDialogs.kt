@@ -1139,6 +1139,16 @@ internal fun StoryViewerDialog(
                         )
                     }
                 }
+                if (!isOwner) {
+                    com.torjanan.tjchatt.ui.components.ReportIconButton(
+                        target = com.torjanan.tjchatt.data.repository.ReportTarget(
+                            targetType = "story",
+                            targetId = story.id,
+                            reportedUserId = story.authorId,
+                            label = story.authorName
+                        )
+                    )
+                }
                 if (isOwner) {
                     TjGlassIconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(

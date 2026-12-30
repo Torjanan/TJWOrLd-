@@ -1336,6 +1336,14 @@ fun PostCard(
                                     }
                                 )
                             } else if (onBlockAuthorClick != null) {
+                                ReportMenuItem(
+                                    target = com.torjanan.tjchatt.data.repository.ReportTarget(
+                                        targetType = "post",
+                                        targetId = post.id,
+                                        reportedUserId = post.authorId,
+                                        label = resolvedName
+                                    )
+                                ) { menuExpanded = false }
                                 DropdownMenuItem(
                                     text = { Text("Block $resolvedName") },
                                     onClick = {

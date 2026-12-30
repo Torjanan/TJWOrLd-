@@ -1382,6 +1382,14 @@ private fun FriendCard(
                             showUnfriendConfirm = true
                         }
                     )
+                    com.torjanan.tjchatt.ui.components.ReportMenuItem(
+                        target = com.torjanan.tjchatt.data.repository.ReportTarget(
+                            targetType = "user",
+                            targetId = profile.userId,
+                            reportedUserId = profile.userId,
+                            label = profile.displayName
+                        )
+                    ) { menuExpanded = false }
                     DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Filled.Block, contentDescription = null, tint = CallDeclineRed) },
                         text = { Text(strings.block, color = CallDeclineRed) },
