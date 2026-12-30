@@ -637,17 +637,25 @@ test("Calls: ringing, WebRTC offer/answer/ICE signaling, accept, end, and termin
     })
   );
 
-  // Alice & Bob exchange ICE candidates; Charlie cannot read them
-  await assertSucceeds(
-    aliceDb.collection("calls").doc("call_1").collection("candidates").doc("ice_1").set({
+  // Alice & Bob exchange ICE candidates; Charlie cannot read them.
+  // Candidate + ice_marks counter ride one batch (flood cap).
+  const iceBatch = aliceDb.batch();
+  iceBatch.set(
+    aliceDb.collection("calls").doc("call_1").collection("candidates").doc("ice_1"),
+    {
       senderId: ALICE_UID,
       participantUids: [ALICE_UID, BOB_UID],
       sdpMid: "0",
       sdpMLineIndex: 0,
       candidate: "candidate:1 1 UDP 2122252543 192.0.2.1 54400 typ host",
       createdAt: serverTs(),
-    })
+    }
   );
+  iceBatch.set(
+    aliceDb.collection("calls").doc("call_1").collection("ice_marks").doc(ALICE_UID),
+    { userId: ALICE_UID, count: 1, lastCandidateId: "ice_1", updatedAt: serverTs() }
+  );
+  await assertSucceeds(iceBatch.commit());
   await assertSucceeds(
     bobDb.collection("calls").doc("call_1").collection("candidates").where("participantUids", "array-contains", BOB_UID).get()
   );
@@ -746,10 +754,17 @@ test("Calls: stale ghost ringing cannot be accepted/offered/ICE-filled, cleanup 
   await assertFails(
     aliceDb.collection("calls").doc("call_done").collection("candidates").doc("ice_done").set(ice(ALICE_UID))
   );
-  // Long accepted call: late ICE still allowed.
-  await assertSucceeds(
-    bobDb.collection("calls").doc("call_long").collection("candidates").doc("ice_long").set(ice(BOB_UID))
+  // Long accepted call: late ICE still allowed (with marker bump).
+  const longIceBatch = bobDb.batch();
+  longIceBatch.set(
+    bobDb.collection("calls").doc("call_long").collection("candidates").doc("ice_long"),
+    ice(BOB_UID)
   );
+  longIceBatch.set(
+    bobDb.collection("calls").doc("call_long").collection("ice_marks").doc(BOB_UID),
+    { userId: BOB_UID, count: 1, lastCandidateId: "ice_long", updatedAt: serverTs() }
+  );
+  await assertSucceeds(longIceBatch.commit());
   // Long accepted call: caller ICE-restart offer still allowed.
   await assertSucceeds(
     aliceDb.collection("calls").doc("call_long").update({
