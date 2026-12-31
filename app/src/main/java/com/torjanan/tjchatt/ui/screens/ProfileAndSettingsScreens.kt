@@ -682,7 +682,8 @@ fun ProfileScreen(
                             entries = repostEntries,
                             totalShares = totalShares,
                             ownerName = displayName,
-                            onOpenReels = onOpenReel
+                            onOpenReels = onOpenReel,
+                            nothingSharedTitle = strings.nothingSharedYet
                         )
                     }
                     else -> {
@@ -964,7 +965,8 @@ internal fun LazyListScope.profileRepostItems(
     entries: List<ProfileContentLogic.RepostEntry>,
     totalShares: Long,
     ownerName: String,
-    onOpenReels: (String) -> Unit
+    onOpenReels: (String) -> Unit,
+    nothingSharedTitle: String
 ) {
     item {
         Text(
@@ -978,7 +980,7 @@ internal fun LazyListScope.profileRepostItems(
         item {
             EmptyStateCard(
                 icon = Icons.Filled.Repeat,
-                title = strings.nothingSharedYet,
+                title = nothingSharedTitle,
                 description = "Jab log $ownerName ki posts, videos ya reels share karenge, woh yahan dikhengi.",
                 accentColor = CosmicPink
             )

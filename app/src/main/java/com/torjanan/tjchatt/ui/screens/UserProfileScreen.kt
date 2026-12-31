@@ -798,7 +798,8 @@ fun UserProfileScreen(
                         entries = repostEntries,
                         totalShares = totalShares,
                         ownerName = profile.displayName,
-                        onOpenReels = onOpenReel
+                        onOpenReels = onOpenReel,
+                        nothingSharedTitle = strings.nothingSharedYet
                     )
                 }
                 "Photos" -> {
