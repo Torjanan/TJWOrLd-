@@ -808,7 +808,7 @@ service cloud.firestore {
       let blocked = accountData.get('blockedUserIds', []);
       return uid == request.auth.uid ||
              (!exists(accountPath) && !requireAccount) ||
-             (!(request.auth.uid in blocked) &&
+             (exists(accountPath) && !(request.auth.uid in blocked) &&
               // Pairwise check is redundant at size<=2 (member-blocked-
               // creator above covers the only pair); skipping it keeps
               // ordinary creates under the expression cap.
