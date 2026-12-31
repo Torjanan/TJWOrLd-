@@ -246,6 +246,26 @@ fun GoLivePreScreen(
                     .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.ScreenPadding),
                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
             ) {
+                // VVIP branding: rose-gold bar + studio mark.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(TjPremiumTokens.SpaceXs)
+                        .background(
+                            Brush.horizontalGradient(listOf(LiveRose, LiveGold, LiveCrimson)),
+                            RoundedCornerShape(TjPremiumTokens.RadiusPill)
+                        )
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Sensors, contentDescription = null, tint = LiveRose, modifier = Modifier.size(TjPremiumTokens.IconMd))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                    Text(
+                        text = "TJ CHATT \uD83C\uDF38 LIVE Studio",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
                 if (!hasCameraPerm || !hasMicPerm) {
                     Surface(
                         onClick = {
@@ -595,7 +615,7 @@ fun GoLivePreScreen(
                                 Icon(Icons.Default.Sensors, contentDescription = null, tint = Color.White)
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(
-                                    text = "Go LIVE",
+                                    text = strings.goLive,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White

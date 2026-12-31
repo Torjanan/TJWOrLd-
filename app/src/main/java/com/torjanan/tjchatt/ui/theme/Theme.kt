@@ -33,6 +33,13 @@ private val LightColorScheme = lightColorScheme(
     onSurfaceVariant = LightOnSurfaceMuted,
     outline = LightOutline,
     outlineVariant = LightOutline.copy(alpha = 0.65f),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = CreamDeep,
+    surfaceContainer = LightSurface,
+    surfaceContainerHigh = CreamAccent,
+    surfaceContainerHighest = CreamDeep,
+    surfaceBright = Color.White,
+    surfaceDim = CreamDeep,
     error = CallDeclineRedOnLight, // white text: 6.47:1 (was 3.76:1)
     onError = Color.White
 )
@@ -58,6 +65,13 @@ private val DarkColorScheme = darkColorScheme(
     onSurfaceVariant = DarkOnSurfaceMuted,
     outline = DarkOutline,
     outlineVariant = DarkOutline.copy(alpha = 0.7f),
+    surfaceContainerLowest = DarkBackground,
+    surfaceContainerLow = DarkSurface,
+    surfaceContainer = DarkSurfaceVariant,
+    surfaceContainerHigh = Color(0xFF4A2C36),
+    surfaceContainerHighest = Color(0xFF5A3644),
+    surfaceBright = DarkSurfaceVariant,
+    surfaceDim = DarkBackground,
     error = Color(0xFFF87171),
     onError = Color(0xFF450A0A)
 )

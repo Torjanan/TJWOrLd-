@@ -448,7 +448,7 @@ fun LiveRoomScreen(
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = Color.Black.copy(alpha = 0.52f),
-                                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
+                                border = BorderStroke(1.dp, LiveRose.copy(alpha = 0.65f)),
                                 modifier = Modifier.weight(1f, fill = false)
                             ) {
                                 Row(
@@ -498,7 +498,7 @@ fun LiveRoomScreen(
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
-                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
+                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                                             )
                                         }
                                     }
@@ -616,7 +616,7 @@ fun LiveRoomScreen(
                                     Surface(
                                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                         color = Color.Black.copy(alpha = 0.65f),
-                                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.6f))
+                                        border = BorderStroke(1.dp, LiveGold.copy(alpha = 0.7f))
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
@@ -634,19 +634,21 @@ fun LiveRoomScreen(
                                             Icon(
                                                 imageVector = if (guest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
                                                 contentDescription = null,
-                                                tint = if (guest.micMuted) LiveCrimson else NeonCyan,
+                                                tint = if (guest.micMuted) LiveCrimson else LiveGold,
                                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                                             )
                                             if (isHost) {
-                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                                Icon(
-                                                    imageVector = Icons.Default.Close,
-                                                    contentDescription = "Remove co-host",
-                                                    tint = Color.White.copy(alpha = 0.8f),
-                                                    modifier = Modifier
-                                                        .size(TjPremiumTokens.IconSm)
-                                                        .clickable { onRemoveGuest(stream, guest.requesterId) }
-                                                )
+                                                IconButton(
+                                                    onClick = { onRemoveGuest(stream, guest.requesterId) },
+                                                    modifier = Modifier.size(TjPremiumTokens.TouchTarget)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Close,
+                                                        contentDescription = "Remove co-host",
+                                                        tint = Color.White.copy(alpha = 0.85f),
+                                                        modifier = Modifier.size(TjPremiumTokens.IconMd)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
