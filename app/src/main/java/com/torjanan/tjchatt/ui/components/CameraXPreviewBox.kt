@@ -47,11 +47,10 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.ElectricBlue
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.NeonCyan
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.UniverseMidnight
 import com.torjanan.tjchatt.ui.theme.UniverseVoid
 import com.torjanan.tjchatt.ui.theme.TjScene12F97316
@@ -243,7 +242,7 @@ fun LiveStageFallbackBackdrop(
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        listOf(ElectricBlue.copy(alpha = 0.20f), RoyalPurple.copy(alpha = 0.14f), Color.Transparent),
+                        listOf(RosePrimary.copy(alpha = 0.20f), LiveGold.copy(alpha = 0.14f), Color.Transparent),
                         center = Offset(w * 0.82f, h * 0.66f),
                         radius = w * 0.68f
                     ),

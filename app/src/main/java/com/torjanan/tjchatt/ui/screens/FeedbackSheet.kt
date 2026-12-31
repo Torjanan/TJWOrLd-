@@ -56,8 +56,8 @@ import com.torjanan.tjchatt.data.repository.ReportLogic
 import com.torjanan.tjchatt.data.repository.ReportRepository
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.VioletNeon
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
@@ -212,7 +212,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 Icon(
                     imageVector = Icons.Filled.Feedback,
                     contentDescription = null,
-                    tint = VioletNeon,
+                    tint = RoseDeep,
                     modifier = Modifier.size(TjPremiumTokens.IconLg)
                 )
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -245,7 +245,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         },
                         border = BorderStroke(
                             1.dp,
-                            if (selected) VioletNeon else RoyalPurple.copy(alpha = 0.35f)
+                            if (selected) RoseDeep else RosePrimary.copy(alpha = 0.35f)
                         ),
                         modifier = Modifier.testTag("feedback_category_$cat")
                     ) {
@@ -294,7 +294,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodySmall,
-                    color = VioletNeon,
+                    color = RoseDeep,
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -390,7 +390,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(TjPremiumTokens.IconSm),
                             strokeWidth = 2.dp,
-                            color = VioletNeon
+                            color = RoseDeep
                         )
                     }
                 }
@@ -399,7 +399,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,
-                        color = VioletNeon,
+                        color = RoseDeep,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -428,7 +428,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                 Text(
                                     text = "${FeedbackLogic.categoryLabel(item.category)} • ${item.status}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = VioletNeon,
+                                    color = RoseDeep,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
@@ -535,7 +535,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,
-                        color = VioletNeon,
+                        color = RoseDeep,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))

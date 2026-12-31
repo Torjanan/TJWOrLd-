@@ -811,7 +811,7 @@ service cloud.firestore {
     // private stranger does not). Mirror present = mirror decides, and
     // the profile-update mirror-sync lock below keeps it from going
     // stale. Extra profile read only for mirror-less members.
-    function contactOkAt(uids, index) {
+    function contactOkAt(uids, index, group) {
       let uid = uids.size() <= index ? request.auth.uid : uids[index];
       let accountPath = /databases/$(database)/documents/users/$(uid)/private/account;
       // Pairwise block lock (Agent 8, 2026-12-30): this member's blocked
@@ -837,19 +837,20 @@ service cloud.firestore {
       // Mirror-less member: access-call limit at 6 members prevents
       // fail-closed here; residual gap queued (member syncs mirror
       // on new-app open). Visibility-less mirror = private below.
-      return uid == request.auth.uid || !exists(accountPath) ||
+      return uid == request.auth.uid || (!group && !exists(accountPath)) ||
+             (exists(accountPath) &&
              (!get(accountPath).data.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
               (get(accountPath).data.get('visibility', 'private') != 'private' ||
-               isAcceptedFriendOf(uid)));
+               isAcceptedFriendOf(uid))));
     }
 
-    function conversationCreateContactOk(uids) {
+    function conversationCreateContactOk(uids, group) {
       return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
-             contactOkAt(uids, 0) && contactOkAt(uids, 1) &&
-             contactOkAt(uids, 2) && contactOkAt(uids, 3) &&
-             contactOkAt(uids, 4) && contactOkAt(uids, 5);
+             contactOkAt(uids, 0, group) && contactOkAt(uids, 1, group) &&
+             contactOkAt(uids, 2, group) && contactOkAt(uids, 3, group) &&
+             contactOkAt(uids, 4, group) && contactOkAt(uids, 5, group);
     }
     function addedMemberPrivateOkAt(uids, existingUids, fromEnd) {
       return uids.size() <= fromEnd ||
@@ -871,7 +872,7 @@ service cloud.firestore {
     function addedMemberContactOkAt(uids, existingUids, fromEnd) {
       return uids.size() <= fromEnd ||
              uids[uids.size() - 1 - fromEnd] in existingUids ||
-             contactOkAt(uids, uids.size() - 1 - fromEnd);
+             contactOkAt(uids, uids.size() - 1 - fromEnd, true);
     }
 
     // Existing-member direction of the pairwise block lock: an existing
@@ -2761,7 +2762,7 @@ service cloud.firestore {
                        incoming().groupChat == true &&
                        incoming().participantUids.size() <= 6 &&
                        !conversationId.matches('^dm_.*') &&
-                       conversationCreateContactOk(incoming().participantUids) &&
+                       conversationCreateContactOk(incoming().participantUids, true) &&
                        incoming().createdBy == request.auth.uid &&
                        incoming().createdAt == request.time &&
                        request.auth.uid in incoming().participantUids &&
@@ -2787,7 +2788,7 @@ service cloud.firestore {
                         (incoming().participantUids.size() == 1 &&
                          incoming().participantUids[0] == request.auth.uid &&
                          conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid)) &&
-                       conversationCreateContactOk(incoming().participantUids) &&
+                       conversationCreateContactOk(incoming().participantUids, false) &&
                        privateContactOk(
                          incoming().participantUids[0] == request.auth.uid
                            ? incoming().participantUids[incoming().participantUids.size() - 1]
@@ -3298,7 +3299,7 @@ service cloud.firestore {
         // actually live (and the viewer is not kicked; the host is exempt
         // from the kick check on their own stream), so presence cannot be
         // forged into an ended or nonexistent stream.
-        allow create: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(streamId) && isValidId(viewerId) &&
                                  viewerId == request.auth.uid &&
                                  incoming().userId == request.auth.uid &&
                                  incoming().streamId == streamId &&
@@ -3338,7 +3339,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && request.auth.uid == markUid;
         allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
           (accountPurging() && get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid));
-        allow create: if isSignedIn() && request.auth.uid == markUid &&
+        allow create: if isSignedIn() && isVerifiedWriter() && request.auth.uid == markUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().count is int &&
                          incoming().count >= 1 && incoming().count <= 25 &&

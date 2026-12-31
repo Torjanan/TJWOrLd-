@@ -1910,6 +1910,20 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
   await assertFails(bobDb.collection("live_streams").doc("live_priv").get());
   await assertSucceeds(bobDb.collection("live_streams").where("visibility", "==", "public").get());
 
+  // Unverified email cannot join as viewer or like (cheap token gate).
+  const unvLiveDb = testEnv.authenticatedContext(CHARLIE_UID, {
+    email: "charlie@example.com", email_verified: false,
+  }).firestore();
+  await assertFails(unvLiveDb.collection("live_streams").doc("live_1")
+    .collection("viewers").doc(CHARLIE_UID).set({
+      streamId: "live_1", streamVisibility: "public", userId: CHARLIE_UID,
+      displayName: "Charlie", handle: "@charlie",
+      joinedAt: serverTs(), lastActiveAt: serverTs(),
+    }));
+  await assertFails(unvLiveDb.collection("live_streams").doc("live_1")
+    .collection("like_marks").doc(CHARLIE_UID)
+    .set({ userId: CHARLIE_UID, count: 5, updatedAt: serverTs() }));
+
   // Bob joins as viewer atomically (viewer doc + viewer/peak counters)
   const joinBatch = bobDb.batch();
   joinBatch.set(
@@ -4089,6 +4103,17 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     "grp_novis_bad",
     charlieDb.collection("conversations").doc("grp_novis_bad"),
     conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
+  // Mirror-less private member: group create + group-add fail closed.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID)
+      .collection("private").doc("account").delete();
+  });
+  await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
+    "grp_nomirror_bad",
+    charlieDb.collection("conversations").doc("grp_nomirror_bad"),
+    conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
+  await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
+    .update({ participantUids: [BOB_UID, CHARLIE_UID, ALICE_UID], updatedAt: serverTs() }));
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().collection("users").doc(ALICE_UID)
       .collection("private").doc("account").set({
