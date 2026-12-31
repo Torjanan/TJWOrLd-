@@ -4057,6 +4057,12 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     conv(CHARLIE_UID, [CHARLIE_UID, DAVE_UID], true)));
   await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
     .update({ participantUids: [BOB_UID, CHARLIE_UID, DAVE_UID], updatedAt: serverTs() }));
+  // Public member with no mirror still joins a group (lock is not
+  // fail-closed for everyone, only private strangers are stopped).
+  await assertSucceeds(ratedSet(charlieDb, CHARLIE_UID, "conversation",
+    "grp_pub_nomirror",
+    charlieDb.collection("conversations").doc("grp_pub_nomirror"),
+    conv(CHARLIE_UID, [CHARLIE_UID, BOB_UID], true)));
   // Visibility mirror lock: Alice flipping privacy without syncing the
   // mirror in the same batch fails; batch with mirror succeeds.
   await assertFails(aliceDb.collection("public_profiles").doc(ALICE_UID)
