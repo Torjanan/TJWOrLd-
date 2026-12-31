@@ -1366,7 +1366,7 @@ service cloud.firestore {
              data.filterPreset in ['natural', 'studio_glow', 'neon_cyber', 'warm_gold', 'cinema_noir'] &&
              data.cameraEnabled is bool &&
              data.micEnabled is bool &&
-             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) && isValidDeleting(data) &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
              data.status in ['live', 'ended'] &&
              data.viewerCount is int && data.viewerCount >= 0 &&
              data.peakViewerCount is int && data.peakViewerCount >= 0 &&
