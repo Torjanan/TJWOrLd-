@@ -2847,16 +2847,6 @@ test("S4 block lock: comments, group create/add, group message", async (t) => {
   // Max-size group (6 members = group cap, within access-call limit):
   // create + message succeed; bob at last slot fails; 7th over cap.
   const many = [ALICE_UID, CHARLIE_UID, DAVE_UID, "u4", "u5", "u6"];
-  await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    const db = ctx.firestore();
-    for (const uid of ["u4", "u5", "u6"]) {
-      await db.collection("users").doc(uid).collection("private")
-        .doc("account").set({
-          userId: uid, blockedUserIds: [], visibility: "public",
-          createdAt: new Date(), updatedAt: new Date(),
-        });
-    }
-  });
   await assertSucceeds(ratedSet(aliceDb, ALICE_UID, "conversation", "grp_s4_big",
     aliceDb.collection("conversations").doc("grp_s4_big"),
     conv(ALICE_UID, many)));
