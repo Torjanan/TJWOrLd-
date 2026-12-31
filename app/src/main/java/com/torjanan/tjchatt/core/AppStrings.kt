@@ -261,7 +261,7 @@ data class AppStrings(
     var createFirstReel: String = "Create First Reel"
     var inspectingVideo: String = "Inspecting video..."
     var sendingVoiceNote: String = "🎤 Sending voice note... 0:%02d"
-    var noMatchingUsers: String = "No matching users for "%s""
+    var noMatchingUsers: String = "No matching users for \"%s\""
     var noOtherMembers: String = "No other members registered yet"
     var tryAnotherName: String = "Try another name, @handle, or tap Refresh."
     var noMatchingPosts: String = "No matching posts"
@@ -492,7 +492,7 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         createLabel = "بنائیں",
         captionRequired = "عنوان (لازمی)",
     ).apply {
-        noMatchingUsers = ""%s" کے لیے کوئی صارف نہیں ملا"
+        noMatchingUsers = "\"%s\" کے لیے کوئی صارف نہیں ملا"
         noOtherMembers = "ابھی کوئی اور رکن نہیں"
         tryAnotherName = "دوسرا نام یا @handle آزمائیں، یا Refresh دبائیں۔"
         noMatchingPosts = "کوئی پوسٹ نہیں ملی"
@@ -783,7 +783,7 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         createLabel = "جوړ کړئ",
         captionRequired = "سرلیک (اړین)",
     ).apply {
-        noMatchingUsers = "د "%s" لپاره کارن ونه موندل شو"
+        noMatchingUsers = "د \"%s\" لپاره کارن ونه موندل شو"
         noOtherMembers = "لا بل غړی نشته"
         tryAnotherName = "بل نوم یا @handle وازمایئ، یا Refresh کېکاږئ."
         noMatchingPosts = "پوسټ ونه موندل شو"
@@ -1074,7 +1074,7 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         createLabel = "إنشاء",
         captionRequired = "التعليق (مطلوب)",
     ).apply {
-        noMatchingUsers = "لا مستخدمين مطابقين لـ "%s""
+        noMatchingUsers = "لا مستخدمين مطابقين لـ \"%s\""
         noOtherMembers = "لا أعضاء آخرون بعد"
         tryAnotherName = "جرّب اسمًا آخر أو @handle أو حدّث."
         noMatchingPosts = "لا منشورات مطابقة"
@@ -1365,7 +1365,7 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         createLabel = "Crear",
         captionRequired = "Título (obligatorio)",
     ).apply {
-        noMatchingUsers = "Sin usuarios para "%s""
+        noMatchingUsers = "Sin usuarios para \"%s\""
         noOtherMembers = "Aún no hay otros miembros"
         tryAnotherName = "Prueba otro nombre, @usuario o actualiza."
         noMatchingPosts = "Sin publicaciones"
