@@ -2754,9 +2754,13 @@ service cloud.firestore {
                        request.auth.uid in existing().participantUids &&
                        incoming().createdBy == existing().createdBy &&
                        incoming().createdAt == existing().createdAt &&
-                       incoming().groupChat == existing().groupChat &&
-                       isValidConversation(incoming()) && (
-                         (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'lastMessageAt', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
+                       incoming().groupChat == existing().groupChat && (
+                         // isValidConversation per-branch below, NOT on
+                         // group-add: full validator + member checks
+                         // blew the 1000-expression cap on legit adds.
+                         // Group-add carries its own bounds instead.
+                         (isValidConversation(incoming()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'lastMessageAt', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
                           // This branch may only CLEAR a pin (deleted
                           // message cleanup); setting one is below.
                           (!incoming().diff(existing()).affectedKeys().hasAny(['pinnedMessageId', 'pinnedBy']) ||
@@ -2776,7 +2780,8 @@ service cloud.firestore {
                          // Pin/unpin: participant only, id must name a
                          // real message of THIS conversation (text is
                          // never copied, so it cannot be forged).
-                         (incoming().diff(existing()).affectedKeys().hasOnly(['pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
+                         (isValidConversation(incoming()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
                           incoming().updatedAt == request.time &&
                           ((incoming().get('pinnedMessageId', '') == '' &&
                             incoming().get('pinnedBy', '') == '') ||
@@ -2784,6 +2789,7 @@ service cloud.firestore {
                             exists(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().pinnedMessageId)) &&
                             get(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().pinnedMessageId)).data.participantUids == existing().participantUids))) ||
                          (existing().groupChat == true &&
+                          incoming().title.size() <= 80 &&
                           request.auth.uid in incoming().participantUids &&
                           incoming().participantUids.size() <= 6 &&
                           // At most 4 added at once: block/private
@@ -2809,7 +2815,8 @@ service cloud.firestore {
                          // Leave group: a member may remove ONLY
                          // themselves (exact list minus own uid);
                          // nobody can kick another member this way.
-                         (existing().groupChat == true &&
+                         (isValidConversation(incoming()) &&
+                          existing().groupChat == true &&
                           incoming().participantUids ==
                             existing().participantUids.removeAll([request.auth.uid]) &&
                           incoming().participantUids.size() >= 1 &&
