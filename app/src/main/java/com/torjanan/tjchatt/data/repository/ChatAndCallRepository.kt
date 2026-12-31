@@ -202,6 +202,54 @@ class ChatAndCallRepository(
         }
     }
 
+    /**
+     * Delete a group the signed-in user is now ALONE in. Rules only
+     * allow the conversation delete when participantUids == [uid]
+     * (creator or not); with 2+ members nobody can delete it.
+     * Messages are cleared first in best-effort batches — a cleanup
+     * failure never blocks the conversation delete itself.
+     */
+    suspend fun deleteGroup(conversation: Conversation): Result<Unit> {
+        val path = "conversations/${conversation.id}"
+        return try {
+            val uid = requireUserId()
+            require(conversation.groupChat) { "Only group chats can be deleted this way." }
+            require(conversation.participantUids == listOf(uid)) {
+                "Group tabhi delete hoga jab aap akelay member hon."
+            }
+            val convRef = db.collection("conversations").document(conversation.id)
+            // Best-effort message cleanup, one page per batch.
+            var rounds = 0
+            while (rounds < 25) {
+                rounds++
+                val page = try {
+                    convRef.collection("messages").limit(400).get().await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    break
+                }
+                if (page.isEmpty) break
+                try {
+                    val batch = db.batch()
+                    page.documents.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    break
+                }
+            }
+            convRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun getOrCreateDirectConversation(partnerUid: String): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val pair = listOf(uid, partnerUid).sorted()

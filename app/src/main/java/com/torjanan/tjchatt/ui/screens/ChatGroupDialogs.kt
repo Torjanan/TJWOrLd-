@@ -270,10 +270,15 @@ internal fun GroupInfoDialog(
     onAuthorClick: (String) -> Unit = {},
     onDismiss: () -> Unit,
     onAddMembers: (List<String>) -> Unit,
-    onLeaveGroup: () -> Unit = {}
+    onLeaveGroup: () -> Unit = {},
+    blockedUserIds: Set<String> = emptySet(),
+    onDeleteGroup: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     var showLeaveConfirm by remember { mutableStateOf(false) }
+    // Akela member group chhor nahi sakta (rules last member ko
+    // leave nahi karne dete) — us ke liye Delete group hai.
+    val isSoleMember = conversation.participantUids == listOf(currentUserId)
     val profileById = remember(allProfiles) { allProfiles.associateBy { it.userId } }
     val candidates = remember(allProfiles, conversation.participantUids) {
         allProfiles.filter { it.userId != currentUserId && it.userId !in conversation.participantUids }
@@ -288,14 +293,18 @@ internal fun GroupInfoDialog(
                 Text(
                     "Members (${conversation.participantUids.size}) — tap a name to see profile",
                     style = MaterialTheme.typography.labelLarge,
-                    color = EmeraldPrimary
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 LazyColumn(modifier = Modifier.height(140.dp)) {
                     itemsIndexed(conversation.participantUids.distinct(), key = { _, uid -> "${uid.ifBlank { "uid" }}" }) { _, uid ->
                         val p = profileById[uid]
+                        // Blocked member: raw UID kabhi nahi, photo
+                        // nahi, profile tap band — sirf saaf naam.
+                        val isBlocked = uid != currentUserId && uid in blockedUserIds
                         val name = when {
                             uid == currentUserId -> "You"
+                            isBlocked -> "Blocked user"
                             p != null -> p.displayName
                             else -> uid
                         }
@@ -303,23 +312,31 @@ internal fun GroupInfoDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    onDismiss()
-                                    onAuthorClick(uid)
-                                }
-                                .padding(vertical = TjPremiumTokens.SpaceXs)
+                                .then(
+                                    if (isBlocked) Modifier
+                                    else Modifier.clickable {
+                                        onDismiss()
+                                        onAuthorClick(uid)
+                                    }
+                                )
+                                .padding(vertical = TjPremiumTokens.SpaceSm)
                                 .testTag("group_member_profile")
                         ) {
                             UserAvatar(
                                 displayName = name,
-                                avatarUrl = p?.avatarUrl.orEmpty(),
-                                avatarBase64 = p?.avatarBase64.orEmpty(),
+                                avatarUrl = if (isBlocked) "" else p?.avatarUrl.orEmpty(),
+                                avatarBase64 = if (isBlocked) "" else p?.avatarBase64.orEmpty(),
                                 size = TjPremiumTokens.AvatarSm
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = name,
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (isBlocked) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
                             )
                         }
                     }
@@ -368,16 +385,23 @@ internal fun GroupInfoDialog(
                     onClick = { showLeaveConfirm = true },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("leave_group_button")
+                        .testTag(if (isSoleMember) "delete_group_button" else "leave_group_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                        imageVector = if (isSoleMember) {
+                            Icons.Filled.Delete
+                        } else {
+                            Icons.AutoMirrored.Filled.ExitToApp
+                        },
                         contentDescription = null,
                         tint = CallDeclineRed,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text("Leave group", color = CallDeclineRed)
+                    Text(
+                        if (isSoleMember) "Delete group" else "Leave group",
+                        color = CallDeclineRed
+                    )
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Row(
@@ -401,11 +425,17 @@ internal fun GroupInfoDialog(
     if (showLeaveConfirm) {
         AlertDialog(
             onDismissRequest = { showLeaveConfirm = false },
-            title = { Text("Leave this group?") },
+            title = { Text(if (isSoleMember) "Delete this group?" else "Leave this group?") },
             text = {
                 Text(
-                    "Group chhorne ke baad naye messages nahi milenge. " +
-                        "Dobara join karne ke liye kisi member ko add karna hoga."
+                    if (isSoleMember) {
+                        "Aap is group ke akelay member hain. Delete karne se " +
+                            "group aur is ke messages hamesha ke liye khatam ho " +
+                            "jayenge. Ye wapas nahi aayega."
+                    } else {
+                        "Group chhorne ke baad naye messages nahi milenge. " +
+                            "Dobara join karne ke liye kisi member ko add karna hoga."
+                    }
                 )
             },
             confirmButton = {
@@ -414,9 +444,14 @@ internal fun GroupInfoDialog(
                     compact = true,
                     onClick = {
                         showLeaveConfirm = false
-                        onLeaveGroup()
+                        if (isSoleMember) onDeleteGroup() else onLeaveGroup()
                     }
-                ) { Text("Leave group", color = CallDeclineRed) }
+                ) {
+                    Text(
+                        if (isSoleMember) "Delete group" else "Leave group",
+                        color = CallDeclineRed
+                    )
+                }
             },
             dismissButton = {
                 TjGlassButton(

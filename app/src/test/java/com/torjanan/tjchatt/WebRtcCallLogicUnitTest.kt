@@ -221,4 +221,55 @@ class WebRtcCallLogicUnitTest {
     }
 
     private fun Triple<Int, Int, Int>.heightExceeds(maxHeight: Int): Boolean = second > maxHeight
+
+    private fun acceptRemote(
+        nowMs: Long = 100_000L,
+        lastAcceptedAtMs: Long = 0L,
+        acceptedCount: Int = 0,
+        disposed: Boolean = false,
+        isCaller: Boolean = true,
+        negotiationInProgress: Boolean = false,
+        isSignalingStable: Boolean = true
+    ): Boolean = WebRtcCallManager.shouldAcceptRemoteRenegotiate(
+        nowMs = nowMs,
+        lastAcceptedAtMs = lastAcceptedAtMs,
+        acceptedCount = acceptedCount,
+        disposed = disposed,
+        isCaller = isCaller,
+        negotiationInProgress = negotiationInProgress,
+        isSignalingStable = isSignalingStable
+    )
+
+    @Test
+    fun remoteRenegotiate_firstRequestAcceptedThenCooldownLocks() {
+        assertTrue(acceptRemote())
+        // Inside the 10s cooldown: ignored, even 1ms before it ends.
+        assertFalse(acceptRemote(nowMs = 100_000L, lastAcceptedAtMs = 100_000L))
+        assertFalse(acceptRemote(nowMs = 109_999L, lastAcceptedAtMs = 100_000L))
+        // Exactly at 10s the next restart may be accepted again.
+        assertTrue(acceptRemote(nowMs = 110_000L, lastAcceptedAtMs = 100_000L))
+    }
+
+    @Test
+    fun remoteRenegotiate_hardCapTenPerCall() {
+        assertTrue(acceptRemote(acceptedCount = 9))
+        assertFalse(acceptRemote(acceptedCount = 10))
+        assertFalse(acceptRemote(acceptedCount = 25))
+    }
+
+    @Test
+    fun remoteRenegotiate_ignoredWhileNegotiatingOrUnstableOrNotCaller() {
+        assertFalse(acceptRemote(negotiationInProgress = true))
+        assertFalse(acceptRemote(isSignalingStable = false))
+        assertFalse(acceptRemote(isCaller = false))
+        assertFalse(acceptRemote(disposed = true))
+    }
+
+    @Test
+    fun controlMessage_oversizedPast256BytesOnly() {
+        assertFalse(WebRtcCallManager.isControlMessageOversized(0))
+        assertFalse(WebRtcCallManager.isControlMessageOversized(256))
+        assertTrue(WebRtcCallManager.isControlMessageOversized(257))
+        assertTrue(WebRtcCallManager.isControlMessageOversized(100_000))
+    }
 }

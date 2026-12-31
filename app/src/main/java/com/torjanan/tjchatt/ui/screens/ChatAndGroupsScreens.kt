@@ -165,6 +165,7 @@ import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.EmeraldTeal
 import com.torjanan.tjchatt.ui.theme.InfoBlue
 import com.torjanan.tjchatt.ui.theme.NeonCyan
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
@@ -776,6 +777,8 @@ fun ChatDetailScreen(
     // Route id: draft survives while the conversation doc loads.
     conversationId: String = "",
     onLeaveGroup: (Conversation, () -> Unit) -> Unit = { _, _ -> },
+    onDeleteGroup: (Conversation, () -> Unit) -> Unit = { _, _ -> },
+    blockedUserIds: Set<String> = emptySet(),
     isLoadingMoreMessages: Boolean = false,
     loadMoreMessagesFailed: Boolean = false,
     onRetryLoadMoreMessages: () -> Unit = {},
@@ -963,15 +966,32 @@ fun ChatDetailScreen(
     }
 
     val messages = (messagesState as? UiState.Success)?.data.orEmpty()
+    // Search filter lives here (not inside the list branch) so the
+    // pinned banner and auto-scroll index the SAME list the
+    // LazyColumn shows — indexing the full list while searching
+    // scrolled to the wrong message.
+    val displayedMessages = remember(messages, messageSearchQuery) {
+        val q = messageSearchQuery.trim()
+        if (q.isBlank()) messages
+        else messages.filter {
+            it.text.contains(q, ignoreCase = true) ||
+                it.senderName.contains(q, ignoreCase = true)
+        }
+    }
+    val searchActive = messageSearchQuery.isNotBlank()
     com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(listState) {
         onLoadMoreMessages()
     }
     // Scroll to bottom on open / new message only — not when older
-    // messages prepend via pagination.
+    // messages prepend via pagination, and never while searching
+    // (the user is reading matches, a new message must not yank
+    // the list away). Index comes from the displayed list.
     LaunchedEffect(messages.lastOrNull()?.id, pendingVoiceDurations.size) {
-        if (messages.isNotEmpty()) {
+        if (!searchActive && displayedMessages.isNotEmpty()) {
             // +1 for the pagination header item at the top.
-            listState.animateScrollToItem(messages.lastIndex + 1 + pendingVoiceDurations.size)
+            listState.animateScrollToItem(
+                displayedMessages.lastIndex + 1 + pendingVoiceDurations.size
+            )
         }
     }
     LaunchedEffect(conversation?.id, messages, isResumed) {
@@ -1157,9 +1177,9 @@ fun ChatDetailScreen(
                     onValueChange = { messageSearchQuery = it },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Search),
-                    placeholder = { Text(strings.headerSearch, color = Color.White.copy(alpha = 0.72f)) },
+                    placeholder = { Text(strings.headerSearch, color = Color.White.copy(alpha = 0.8f)) },
                     leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = SkyCyan)
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = RoseSoft)
                     },
                     trailingIcon = {
                         if (messageSearchQuery.isNotBlank()) {
@@ -1171,7 +1191,7 @@ fun ChatDetailScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = Color.White,
                         unfocusedTextColor = Color.White,
-                        focusedBorderColor = NeonCyan,
+                        focusedBorderColor = RoseSoft,
                         unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
                         focusedContainerColor = Color.Black.copy(alpha = 0.2f),
                         unfocusedContainerColor = Color.Black.copy(alpha = 0.2f)
@@ -1206,15 +1226,38 @@ fun ChatDetailScreen(
             ) {
                 Row(
                     modifier = Modifier
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(
+                                    RosePrimary.copy(alpha = 0.18f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
                         .clickable {
-                            val idx = messages.indexOfFirst { it.id == pinnedId }
-                            if (idx >= 0) {
-                                scope.launch { listState.animateScrollToItem(idx + 1) }
-                            } else {
-                                onLoadMoreMessages()
+                            val displayedIdx =
+                                displayedMessages.indexOfFirst { it.id == pinnedId }
+                            val fullIdx = messages.indexOfFirst { it.id == pinnedId }
+                            when {
+                                displayedIdx >= 0 -> scope.launch {
+                                    listState.animateScrollToItem(displayedIdx + 1)
+                                }
+                                // Pinned message search filter mein
+                                // chhupa hai: search saaf karo, phir
+                                // poori list ke index par scroll karo.
+                                fullIdx >= 0 -> scope.launch {
+                                    messageSearchQuery = ""
+                                    showSearchBar = false
+                                    delay(60L)
+                                    listState.animateScrollToItem(fullIdx + 1)
+                                }
+                                else -> onLoadMoreMessages()
                             }
                         }
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
+                        .padding(
+                            horizontal = TjPremiumTokens.ScreenPadding,
+                            vertical = TjPremiumTokens.SpaceSm
+                        ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1242,6 +1285,7 @@ fun ChatDetailScreen(
                                 }
                             } ?: "Purana message — tap karke load karo",
                             style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1293,20 +1337,12 @@ fun ChatDetailScreen(
                     }
                 }
                 is UiState.Success -> {
-                    val displayedMessages = remember(messages, messageSearchQuery) {
-                        val q = messageSearchQuery.trim()
-                        if (q.isBlank()) messages
-                        else messages.filter {
-                            it.text.contains(q, ignoreCase = true) ||
-                                it.senderName.contains(q, ignoreCase = true)
-                        }
-                    }
                     if (displayedMessages.isEmpty() && pendingVoiceDurations.isEmpty()) {
                         EmptyStateCard(
                             icon = Icons.AutoMirrored.Filled.Chat,
                             title = if (messageSearchQuery.isNotBlank()) "No matching messages" else if (isSavedMessages) strings.savedMessages else "Say hello!",
                             description = if (messageSearchQuery.isNotBlank()) "Try another keyword." else "Messages, photos, videos, and voice notes sync across devices in real time.",
-                            accentColor = ElectricBlue,
+                            accentColor = RosePrimary,
                             modifier = Modifier.align(Alignment.Center)
                         )
                     } else {
@@ -1316,7 +1352,7 @@ fun ChatDetailScreen(
                                 .fillMaxSize()
                                 .widthIn(max = 700.dp)
                                 .align(Alignment.Center),
-                            contentPadding = PaddingValues(12.dp),
+                            contentPadding = PaddingValues(TjPremiumTokens.SpaceMd),
                             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                         ) {
                             // Older messages load at the top.
@@ -2125,6 +2161,11 @@ fun ChatDetailScreen(
             onLeaveGroup = {
                 showGroupInfoDialog = false
                 onLeaveGroup(conversation) { onBack() }
+            },
+            blockedUserIds = blockedUserIds,
+            onDeleteGroup = {
+                showGroupInfoDialog = false
+                onDeleteGroup(conversation) { onBack() }
             },
             onDismiss = { showGroupInfoDialog = false },
             onAddMembers = { selectedIds ->

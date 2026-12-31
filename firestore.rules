@@ -2736,7 +2736,12 @@ service cloud.firestore {
                            !(request.auth.uid in incoming().typingUids)))
                        );
 
-      allow delete: if isSignedIn() && isValidId(conversationId) && existing().createdBy == request.auth.uid;
+      // Delete sirf akela member: participantUids exactly [uid]
+      // (creator ho ya na ho). 2+ members hon to koi bhi — creator
+      // bhi nahi — conversation delete nahi kar sakta; pehle sab
+      // leave karein, aakhri member delete kare.
+      allow delete: if isSignedIn() && isValidId(conversationId) &&
+                       existing().participantUids == [request.auth.uid];
 
       match /messages/{messageId} {
         allow get: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && request.auth.uid in existing().participantUids;
@@ -2795,7 +2800,14 @@ service cloud.firestore {
                           (!(request.auth.uid in existing().get('seenBy', [])) &&
                            incoming().seenBy.size() == existing().get('seenBy', []).size() + 1))));
 
-        allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && existing().senderId == request.auth.uid;
+        // Sender apna message delete kar sakta hai. Akela bacha
+        // member group delete karte waqt purane members ke messages
+        // bhi saaf kar sakta hai (warna woh orphan reh kar purane
+        // participants ko direct path se parhe ja sakte thay).
+        allow delete: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
+                         (existing().senderId == request.auth.uid ||
+                          (exists(/databases/$(database)/documents/conversations/$(conversationId)) &&
+                           get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantUids == [request.auth.uid]));
       }
     }
 

@@ -2121,6 +2121,10 @@ private fun AuthenticatedTjShell(
                                 onLeaveGroup = { conv, onDone ->
                                     mainViewModel.leaveGroup(conv, onDone)
                                 },
+                                onDeleteGroup = { conv, onDone ->
+                                    mainViewModel.deleteGroup(conv, onDone)
+                                },
+                                blockedUserIds = blockedSet,
                                 isLoadingMoreMessages = messagesLoadingMore,
                                 loadMoreMessagesFailed = messagesLoadMoreError,
                                 onRetryLoadMoreMessages = {

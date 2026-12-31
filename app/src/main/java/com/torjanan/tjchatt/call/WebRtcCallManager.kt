@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.projection.MediaProjection
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.torjanan.tjchatt.data.model.IceCandidateDoc
 import org.webrtc.AudioSource
@@ -149,6 +150,10 @@ class WebRtcCallManager(
     private var hasTurnConfigured = false
     private var transportNote = ""
     private var reconnectAttempts = 0
+    // Remote renegotiate flood lock: only touched on the WebRTC
+    // executor, so a flooding peer cannot race the counters.
+    private var lastRemoteRenegotiateAcceptedAtMs = 0L
+    private var remoteRestartCount = 0
     private var disconnectMonitorRunnable: Runnable? = null
     private var connectingWatchdogRunnable: Runnable? = null
 
@@ -1449,6 +1454,10 @@ class WebRtcCallManager(
 
             override fun onMessage(buffer: DataChannel.Buffer?) {
                 val raw = buffer?.data ?: return
+                // Control messages are tiny fixed strings. Anything
+                // bigger is dropped silently: no allocation, no log,
+                // so a flooding peer cannot burn memory or log quota.
+                if (isControlMessageOversized(raw.remaining())) return
                 val bytes = ByteArray(raw.remaining())
                 raw.get(bytes)
                 val msg = String(bytes, StandardCharsets.UTF_8).trim()
@@ -1470,19 +1479,45 @@ class WebRtcCallManager(
     }
 
     private fun handleControlMessage(message: String) {
+        // Defence in depth if a caller ever bypasses onMessage.
+        if (isControlMessageOversized(message.toByteArray(StandardCharsets.UTF_8).size)) return
         Log.d(TAG, "Received remote control message: $message")
         when (message) {
             CONTROL_RENEGOTIATE_REQUEST -> {
                 // Callee asked for a fresh offer (ICE trouble / late
                 // camera). Only the caller offers, so no glare.
+                // Flood lock: 10s cooldown, max 10 remote restarts
+                // per call, never while a negotiation is running or
+                // signaling is not stable. reconnectAttempts is NOT
+                // reset here — a remote peer must not be able to
+                // refill the local automatic-restart budget.
                 if (isCaller) {
                     runOnWebRtc {
-                        if (!disposed) {
-                            reconnectAttempts = 0
-                            publishStatus(CallMediaPhase.RECONNECTING)
-                            scheduleConnectingWatchdog()
-                            peerConnection?.let { createOfferInternal(it, iceRestart = true) }
+                        val pc = peerConnection ?: return@runOnWebRtc
+                        val isStable = try {
+                            pc.signalingState() == PeerConnection.SignalingState.STABLE
+                        } catch (_: Throwable) {
+                            false
                         }
+                        val nowMs = SystemClock.elapsedRealtime()
+                        if (!shouldAcceptRemoteRenegotiate(
+                                nowMs = nowMs,
+                                lastAcceptedAtMs = lastRemoteRenegotiateAcceptedAtMs,
+                                acceptedCount = remoteRestartCount,
+                                disposed = disposed,
+                                isCaller = isCaller,
+                                negotiationInProgress = negotiationInProgress,
+                                isSignalingStable = isStable
+                            )
+                        ) {
+                            Log.d(TAG, "Remote renegotiate ignored (flood lock)")
+                            return@runOnWebRtc
+                        }
+                        lastRemoteRenegotiateAcceptedAtMs = nowMs
+                        remoteRestartCount++
+                        publishStatus(CallMediaPhase.RECONNECTING)
+                        scheduleConnectingWatchdog()
+                        createOfferInternal(pc, iceRestart = true)
                     }
                 }
             }
@@ -1854,6 +1889,9 @@ class WebRtcCallManager(
     internal companion object {
         const val TAG = "WebRtcCallManager"
         const val MAX_RECONNECT_ATTEMPTS = 2
+        internal const val REMOTE_RENEGOTIATE_COOLDOWN_MS = 10_000L
+        internal const val MAX_REMOTE_RESTARTS_PER_CALL = 10
+        internal const val MAX_CONTROL_MESSAGE_BYTES = 256
         const val CONNECTING_STALL_TIMEOUT_MS = 20_000L
         private const val SCREEN_SHARE_FPS = 20
         private const val CONTROL_VIDEO_SCREEN = "video_mode:screen"
@@ -1887,6 +1925,32 @@ class WebRtcCallManager(
             val alignedW = ((scaledW + 8) / 16 * 16).coerceIn(320, 1280)
             val alignedH = ((scaledH + 8) / 16 * 16).coerceIn(320, 1280)
             return alignedW to alignedH
+        }
+
+        internal fun isControlMessageOversized(byteCount: Int): Boolean =
+            byteCount > MAX_CONTROL_MESSAGE_BYTES
+
+        /**
+         * Remote renegotiate flood gate. Pure so unit tests can pin
+         * every lock: caller-only, stable signaling, no negotiation
+         * already running, 10s between accepted restarts, and a hard
+         * cap of 10 accepted remote restarts for the whole call.
+         */
+        internal fun shouldAcceptRemoteRenegotiate(
+            nowMs: Long,
+            lastAcceptedAtMs: Long,
+            acceptedCount: Int,
+            disposed: Boolean,
+            isCaller: Boolean,
+            negotiationInProgress: Boolean,
+            isSignalingStable: Boolean
+        ): Boolean = when {
+            disposed || !isCaller -> false
+            negotiationInProgress || !isSignalingStable -> false
+            acceptedCount >= MAX_REMOTE_RESTARTS_PER_CALL -> false
+            lastAcceptedAtMs > 0L &&
+                nowMs - lastAcceptedAtMs < REMOTE_RENEGOTIATE_COOLDOWN_MS -> false
+            else -> true
         }
 
         internal fun hasVideoMediaSection(sdp: String): Boolean =

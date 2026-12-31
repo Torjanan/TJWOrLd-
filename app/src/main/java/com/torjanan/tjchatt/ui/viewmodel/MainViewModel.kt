@@ -435,6 +435,22 @@ class MainViewModel(
         }
     }
 
+    fun deleteGroup(conversation: Conversation, onDone: () -> Unit = {}) {
+        viewModelScope.launch {
+            val result = chatAndCallRepository.deleteGroup(conversation)
+            _statusMessage.value = result.fold(
+                onSuccess = { "Group delete ho gaya." },
+                onFailure = { it.localizedMessage ?: "Group delete nahi ho saka." }
+            )
+            if (result.isSuccess) {
+                if (_fetchedConversation.value?.id == conversation.id) {
+                    _fetchedConversation.value = null
+                }
+                onDone()
+            }
+        }
+    }
+
     // Server-side people search results (prefix queries on
     // handleLower/nameLower), merged into the directory by navigation.
     private val _searchResults = MutableStateFlow<List<PublicProfile>>(emptyList())

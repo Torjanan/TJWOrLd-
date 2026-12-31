@@ -4914,3 +4914,41 @@ test("Account delete purge: tombstone + profile gone only, no recreate, others s
     .collection("shares").doc(ALICE_UID).delete());
   await assertSucceeds(bobDb.collection("posts").doc("post_bob_1").get());
 });
+
+test("Group delete: sirf akela member, 2+ par creator bhi nahi", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const conv = (participantUids, createdBy) => ({
+    title: "Group", groupChat: true, participantUids, createdBy,
+    lastMessageText: "", lastMessageSenderId: createdBy, typingUids: [],
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    // Alice akeli bachi, creator Bob tha (leave kar gaya).
+    await db.collection("conversations").doc("grp_solo_alice")
+      .set(conv([ALICE_UID], BOB_UID));
+    await db.collection("conversations").doc("grp_solo_alice")
+      .collection("messages").doc("m_old_bob").set({
+        conversationId: "grp_solo_alice", senderId: BOB_UID,
+        senderName: "Bob", text: "purana", messageType: "text",
+        participantUids: [ALICE_UID, BOB_UID], createdAt: new Date(),
+      });
+    await db.collection("conversations").doc("grp_two")
+      .set(conv([ALICE_UID, BOB_UID], ALICE_UID));
+    await db.collection("conversations").doc("grp_solo_bob")
+      .set(conv([BOB_UID], ALICE_UID));
+  });
+
+  // 2 members: creator Alice bhi delete nahi kar sakti, Bob bhi nahi.
+  await assertFails(aliceDb.collection("conversations").doc("grp_two").delete());
+  await assertFails(bobDb.collection("conversations").doc("grp_two").delete());
+  // Creator jo member nahi raha: akelay Bob ka group delete nahi kar sakti.
+  await assertFails(aliceDb.collection("conversations").doc("grp_solo_bob").delete());
+  // Akela member purane member ke messages bhi saaf kar sakta hai,
+  // phir conversation delete (creator na ho tab bhi).
+  await assertSucceeds(aliceDb.collection("conversations").doc("grp_solo_alice")
+    .collection("messages").doc("m_old_bob").delete());
+  await assertSucceeds(aliceDb.collection("conversations").doc("grp_solo_alice").delete());
+  await assertSucceeds(bobDb.collection("conversations").doc("grp_solo_bob").delete());
+});
