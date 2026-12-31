@@ -77,6 +77,9 @@ import com.torjanan.tjchatt.data.model.LiveGiftTier
 import com.torjanan.tjchatt.data.model.LiveGuestRequest
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.LiveViewer
+import com.torjanan.tjchatt.ui.theme.TjGiftBurstSize
+import com.torjanan.tjchatt.ui.theme.TjGiftEmojiSize
+import com.torjanan.tjchatt.ui.theme.TjGiftPickerEmojiSize
 import com.torjanan.tjchatt.ui.theme.CallAcceptGreen
 import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
@@ -146,7 +149,7 @@ fun LiveGiftCelebrationBanner(
                 if (legendary) {
                     Text(
                         text = banner.gift.emoji,
-                        fontSize = 92.sp,
+                        fontSize = TjGiftBurstSize,
                         modifier = Modifier.scale(pulse.value)
                     )
                     Text(
@@ -169,7 +172,7 @@ fun LiveGiftCelebrationBanner(
                             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(text = banner.gift.emoji, fontSize = 24.sp)
+                        Text(text = banner.gift.emoji, fontSize = TjGiftEmojiSize)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Column {
                             Text(
@@ -267,7 +270,7 @@ fun LiveGiftPickerSheet(
                             modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceMd, horizontal = TjPremiumTokens.SpaceSm),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(text = gift.emoji, fontSize = 30.sp)
+                            Text(text = gift.emoji, fontSize = TjGiftPickerEmojiSize)
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = gift.name,
@@ -342,7 +345,7 @@ fun LiveGuestsAndViewersSheet(
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Viewers (${viewers.size})") }
+                    text = { Text(strings.viewersCount.format(viewers.size)) }
                 )
             }
 
@@ -375,7 +378,7 @@ fun LiveGuestsAndViewersSheet(
                                         onClick = onLeaveCoHost,
                                         modifier = Modifier.weight(1f).height(48.dp)
                                     ) {
-                                        Text("Leave Stage")
+                                        Text(strings.leaveStage)
                                     }
                                 }
                             }
@@ -401,7 +404,7 @@ fun LiveGuestsAndViewersSheet(
                                         .height(50.dp)
                                         .testTag("request_cohost_button")
                                 ) {
-                                    Text("Request to Join as Co-Host", fontWeight = FontWeight.Bold)
+                                    Text(strings.requestCoHost, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -586,6 +589,7 @@ fun LiveModerationSheet(
     onDismiss: () -> Unit,
     onSaveModeration: (slowModeSeconds: Int, bannedWordsEnabled: Boolean, bannedWords: List<String>) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var slowMode by remember(stream.id) { mutableIntStateOf(stream.slowModeSeconds) }
     var filterEnabled by remember(stream.id) { mutableStateOf(stream.bannedWordsEnabled) }
     var bannedRaw by remember(stream.id) { mutableStateOf(stream.bannedWords.joinToString(", ")) }
@@ -606,7 +610,7 @@ fun LiveModerationSheet(
                     fontWeight = FontWeight.Bold
                 )
             }
-            Text("Slow Mode (comment cooldown)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Text(strings.slowMode, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 listOf(0, 5, 15, 30).forEach { sec ->
                     TjGlassButton(
@@ -630,7 +634,7 @@ fun LiveModerationSheet(
             OutlinedTextField(
                 value = bannedRaw,
                 onValueChange = { bannedRaw = it },
-                label = { Text("Banned words (comma separated)") },
+                label = { Text(strings.bannedWordsHint) },
                 enabled = filterEnabled,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -728,9 +732,10 @@ fun EndLiveConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirmEnd: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("End LIVE Broadcast?", fontWeight = FontWeight.Bold) },
+        title = { Text(strings.endLiveTitle, fontWeight = FontWeight.Bold) },
         text = {
             Text(
                 if (viewerCount > 0L) {
@@ -749,7 +754,7 @@ fun EndLiveConfirmationDialog(
             }
         },
         dismissButton = {
-            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text("Keep Streaming") }
+            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.keepStreaming) }
         }
     )
 }

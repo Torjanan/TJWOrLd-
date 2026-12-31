@@ -108,6 +108,7 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.ui.theme.TjSceneDC0B1124
 
 /**
  * TJ AI — ONE chat section, WhatsApp Meta AI style. Everything happens in
@@ -314,7 +315,7 @@ fun AiAssistantScreen(
         }
 
         Surface(
-            color = if (isDark) Color(0xDC0B1124) else MaterialTheme.colorScheme.surface,
+            color = if (isDark) TjSceneDC0B1124 else MaterialTheme.colorScheme.surface,
             border = BorderStroke(
                 0.9.dp,
                 Brush.verticalGradient(

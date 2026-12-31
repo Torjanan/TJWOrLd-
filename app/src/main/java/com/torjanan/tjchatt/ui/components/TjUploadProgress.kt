@@ -51,13 +51,17 @@ import com.torjanan.tjchatt.ui.theme.GoldWarm
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.RoseSoft
+import com.torjanan.tjchatt.ui.theme.DownloadInk
+import com.torjanan.tjchatt.ui.theme.TjSceneFF6E4A55
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFFE3EC
+import com.torjanan.tjchatt.ui.theme.TjUploadGlyphSize
 
 // Creamy rose upload card (Abdul: uploading page premium + stylish +
 // professional, creamy gulab rang, likhai saaf readable). The card keeps
 // its own cream surface with dark writing in BOTH themes, so the labels
 // never wash out over glass or a dark background.
-private val UploadInk = Color(0xFF3A1F28) // dark rose-brown on cream
-private val UploadInkSoft = Color(0xFF6E4A55)
+private val UploadInk = DownloadInk // dark rose-brown on cream
+private val UploadInkSoft = TjSceneFF6E4A55
 
 /** Whole percent for the big number, clamped so it never shows 101%. */
 fun tjUploadPercent(progress: Float): Int =
@@ -124,7 +128,7 @@ fun TjUploadProgressCard(
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
             .background(
                 Brush.linearGradient(
-                    listOf(CreamSoft, Cream, Color(0xFFFFE3EC), RoseSoft.copy(alpha = 0.55f))
+                    listOf(CreamSoft, Cream, TjSceneFFFFE3EC, RoseSoft.copy(alpha = 0.55f))
                 )
             )
             .semantics {
@@ -176,7 +180,7 @@ fun TjUploadProgressCard(
                 if (percent != null) {
                     Text(
                         text = "$percent%",
-                        fontSize = 28.sp,
+                        fontSize = TjUploadGlyphSize,
                         fontWeight = FontWeight.ExtraBold,
                         color = RoseDeep
                     )

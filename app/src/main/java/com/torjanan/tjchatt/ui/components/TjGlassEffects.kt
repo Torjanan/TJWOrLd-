@@ -54,6 +54,7 @@ import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.theme.CreamDeep
 import com.torjanan.tjchatt.ui.theme.CreamSoft
 import com.torjanan.tjchatt.ui.theme.UniverseNebula
+import com.torjanan.tjchatt.ui.theme.TjSceneFF45303A
 
 /**
  * Legacy base64 bitmap for display/fullscreen-click, decoded off the main
@@ -168,7 +169,7 @@ fun rememberShimmerBrush(): Brush {
     )
     // Creamy shimmer (warm plum-brown in dark), never blue-grey.
     val base = if (isDark) UniverseNebula else CreamDeep
-    val highlight = if (isDark) Color(0xFF45303A) else CreamSoft
+    val highlight = if (isDark) TjSceneFF45303A else CreamSoft
     return Brush.linearGradient(
         colors = listOf(base, highlight, base),
         start = Offset(translate - 280f, 0f),

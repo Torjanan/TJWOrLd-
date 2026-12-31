@@ -54,6 +54,15 @@ import com.torjanan.tjchatt.ui.theme.NeonCyan
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.UniverseMidnight
 import com.torjanan.tjchatt.ui.theme.UniverseVoid
+import com.torjanan.tjchatt.ui.theme.TjScene12F97316
+import com.torjanan.tjchatt.ui.theme.TjScene16F472B6
+import com.torjanan.tjchatt.ui.theme.TjScene181E293B
+import com.torjanan.tjchatt.ui.theme.TjScene28FFF3E0
+import com.torjanan.tjchatt.ui.theme.TjScene3304060E
+import com.torjanan.tjchatt.ui.theme.TjScene331E1205
+import com.torjanan.tjchatt.ui.theme.TjScene38090B1A
+import com.torjanan.tjchatt.ui.theme.TjScene4D04060E
+import com.torjanan.tjchatt.ui.theme.TjSceneFF1D071D
 
 /**
  * Lifecycle-safe CameraX live preview with front/back switching, beauty/filter atmospheric overlay,
@@ -163,16 +172,16 @@ fun LiveFilterOverlay(preset: LiveFilterPreset) {
             listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent, Color.Black.copy(alpha = 0.35f))
         )
         LiveFilterPreset.STUDIO_GLOW -> Brush.radialGradient(
-            colors = listOf(Color(0x28FFF3E0), Color(0x16F472B6), Color(0x38090B1A))
+            colors = listOf(TjScene28FFF3E0, TjScene16F472B6, TjScene38090B1A)
         )
         LiveFilterPreset.NEON_CYBER -> Brush.linearGradient(
             colors = listOf(NeonCyan.copy(alpha = 0.16f), RoyalPurple.copy(alpha = 0.22f), CosmicPink.copy(alpha = 0.14f))
         )
         LiveFilterPreset.WARM_GOLD -> Brush.verticalGradient(
-            colors = listOf(LiveGold.copy(alpha = 0.18f), Color(0x12F97316), Color(0x331E1205))
+            colors = listOf(LiveGold.copy(alpha = 0.18f), TjScene12F97316, TjScene331E1205)
         )
         LiveFilterPreset.CINEMA_NOIR -> Brush.verticalGradient(
-            colors = listOf(Color(0x3304060E), Color(0x181E293B), Color(0x4D04060E))
+            colors = listOf(TjScene3304060E, TjScene181E293B, TjScene4D04060E)
         )
     }
     Box(
@@ -205,7 +214,7 @@ fun LiveStageFallbackBackdrop(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(UniverseVoid, UniverseMidnight, Color(0xFF1D071D))))
+            .background(Brush.verticalGradient(listOf(UniverseVoid, UniverseMidnight, TjSceneFF1D071D)))
     ) {
         if (coverUrl.isNotBlank() || coverBase64.isNotBlank()) {
             TjPhotoImage(

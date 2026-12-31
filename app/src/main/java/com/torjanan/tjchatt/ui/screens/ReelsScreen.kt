@@ -186,6 +186,17 @@ import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import androidx.compose.material.icons.automirrored.filled.Reply
 import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.ui.theme.AquaTeal
+import com.torjanan.tjchatt.ui.theme.EmeraldBright
+import com.torjanan.tjchatt.ui.theme.GlassPink
+import com.torjanan.tjchatt.ui.theme.GlassSkyLight
+import com.torjanan.tjchatt.ui.theme.GlassViolet
+import com.torjanan.tjchatt.ui.theme.OptionShare
+import com.torjanan.tjchatt.ui.theme.TjSceneFF1A0812
+import com.torjanan.tjchatt.ui.theme.TjSceneFF1A1424
+import com.torjanan.tjchatt.ui.theme.TjSceneFF2A1020
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFFD9C9
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFFF3E4
 
 /**
  * Full-screen vertical Reels experience powered by VerticalPager and a bounded
@@ -1089,7 +1100,7 @@ private fun ReelPagerPage(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .border(2.5.dp, Brush.linearGradient(listOf(Color(0xFFF59E0B), Color(0xFFEC4899), Color(0xFF8B5CF6))), CircleShape)
+                        .border(2.5.dp, Brush.linearGradient(listOf(GoldenAmber, GlassPink, GlassViolet)), CircleShape)
                         .padding(TjPremiumTokens.SpaceXs)
                 ) {
                     UserAvatar(
@@ -1125,7 +1136,7 @@ private fun ReelPagerPage(
             // Comment action + count
             ReelRailActionButton(
                 icon = Icons.Filled.ChatBubble,
-                iconTint = Color(0xFF7DD3FC),
+                iconTint = GlassSkyLight,
                 countText = formatCompactCount(reel.commentsCount),
                 contentDescription = "Comments",
                 testTag = "reel_comment_button_${reel.id}",
@@ -1137,7 +1148,7 @@ private fun ReelPagerPage(
             if (isOwnReel || reel.allowShare) {
             ReelRailActionButton(
                 icon = Icons.AutoMirrored.Filled.Reply,
-                iconTint = Color(0xFFFF4D8D),
+                iconTint = OptionShare,
                 countText = formatCompactCount(reel.sharesCount),
                 contentDescription = "Share Reel",
                 testTag = "reel_share_button_${reel.id}",
@@ -1161,7 +1172,7 @@ private fun ReelPagerPage(
             // Mute / Unmute toggle
             ReelRailActionButton(
                 icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                iconTint = if (isMuted) Color(0xFF2DD4BF).copy(alpha = 0.55f) else Color(0xFF2DD4BF),
+                iconTint = if (isMuted) AquaTeal.copy(alpha = 0.55f) else AquaTeal,
                 countText = if (isMuted) "Muted" else "Sound",
                 contentDescription = if (isMuted) "Unmute Reel" else "Mute Reel",
                 testTag = "reel_mute_button_${reel.id}",
@@ -1182,7 +1193,7 @@ private fun ReelPagerPage(
                         Icon(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = "More Reel options",
-                            tint = Color(0xFFA78BFA),
+                            tint = EmeraldBright,
                             modifier = Modifier.size(30.dp)
                         )
                     }
@@ -1193,7 +1204,7 @@ private fun ReelPagerPage(
                         color = Color.White,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0xFFA78BFA).copy(alpha = 0.45f))
+                            .background(EmeraldBright.copy(alpha = 0.45f))
                             .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
                     )
                 }
@@ -1314,7 +1325,7 @@ private fun ReelPagerPage(
                     .clip(CircleShape)
                     .background(
                         Brush.sweepGradient(
-                            colors = listOf(RoyalPurple, CosmicPink, Color(0xFF1A1424), GoldenAmber, RoyalPurple)
+                            colors = listOf(RoyalPurple, CosmicPink, TjSceneFF1A1424, GoldenAmber, RoyalPurple)
                         )
                     )
                     .border(1.5.dp, YellowHeartGold.copy(alpha = 0.85f), CircleShape),
@@ -1338,7 +1349,7 @@ private fun ReelPagerPage(
                 .height(240.dp)
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xFF1A0812).copy(alpha = 0.72f))
+                        listOf(Color.Transparent, TjSceneFF1A0812.copy(alpha = 0.72f))
                     )
                 )
         )
@@ -1458,12 +1469,12 @@ private fun ReelRailActionButton(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color(0xFFFFF3E4).copy(alpha = 0.30f),
-                                    Color(0xFF2A1020).copy(alpha = 0.55f)
+                                    TjSceneFFFFF3E4.copy(alpha = 0.30f),
+                                    TjSceneFF2A1020.copy(alpha = 0.55f)
                                 )
                             )
                         )
-                        .border(1.dp, Color(0xFFFFD9C9).copy(alpha = 0.65f), CircleShape)
+                        .border(1.dp, TjSceneFFFFD9C9.copy(alpha = 0.65f), CircleShape)
                 )
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)

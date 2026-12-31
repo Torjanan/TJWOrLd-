@@ -187,6 +187,8 @@ import com.torjanan.tjchatt.ui.components.rememberBase64Bitmap
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
+import com.torjanan.tjchatt.ui.theme.TjSceneDC0B1124
+import com.torjanan.tjchatt.ui.theme.TjSceneFF0A2A66
 
 /**
  * TikTok-style unified Inbox merging Messages, Groups, and Activity Notifications.
@@ -1044,7 +1046,7 @@ fun ChatDetailScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.linearGradient(listOf(ElectricBlueDeep, Color(0xFF0A2A66), ElectricBlue))
+                    Brush.linearGradient(listOf(ElectricBlueDeep, TjSceneFF0A2A66, ElectricBlue))
                 )
         ) {
             Row(
@@ -1643,7 +1645,7 @@ fun ChatDetailScreen(
 
         val isDark = MaterialTheme.colorScheme.background.red < 0.2f
         Surface(
-            color = if (isDark) Color(0xDC0B1124) else MaterialTheme.colorScheme.surface,
+            color = if (isDark) TjSceneDC0B1124 else MaterialTheme.colorScheme.surface,
             border = BorderStroke(
                 0.9.dp,
                 Brush.verticalGradient(

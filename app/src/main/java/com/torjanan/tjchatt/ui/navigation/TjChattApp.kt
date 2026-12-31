@@ -228,6 +228,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.theme.GlassViolet
+import com.torjanan.tjchatt.ui.theme.TjSceneCC2B1A20
+import com.torjanan.tjchatt.ui.theme.TjSceneF2FFFBF2
+import com.torjanan.tjchatt.ui.theme.TjSceneF52E1D24
 
 object TjRoutes {
     const val FEED = "feed"
@@ -1160,7 +1164,7 @@ private fun AuthenticatedTjShell(
         Row(modifier = Modifier.fillMaxSize()) {
             if (isWideScreen && showPrimaryNav) {
                 NavigationRail(
-                    containerColor = if (accountPrefs.darkMode) Color(0xCC2B1A20) else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    containerColor = if (accountPrefs.darkMode) TjSceneCC2B1A20 else MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                     header = {
                         TjGlassIconButton(
                             icon = Icons.Filled.Add,
@@ -1315,7 +1319,7 @@ private fun AuthenticatedTjShell(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-                                color = if (isDarkTheme) UniverseGlassDark else Color(0xF2FFFBF2),
+                                color = if (isDarkTheme) UniverseGlassDark else TjSceneF2FFFBF2,
                                 border = BorderStroke(
                                     width = 0.95.dp,
                                     brush = Brush.verticalGradient(
@@ -1384,9 +1388,9 @@ private fun AuthenticatedTjShell(
                                                 .background(
                                                     Brush.linearGradient(
                                                         listOf(
-                                                            Color(0xFFF59E0B),
+                                                            GoldenAmber,
                                                             RosePrimary,
-                                                            Color(0xFF8B5CF6)
+                                                            GlassViolet
                                                         )
                                                     )
                                                 )
@@ -2705,7 +2709,7 @@ private fun CreateUniverseBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (isDark) Color(0xF52E1D24) else MaterialTheme.colorScheme.surface
+        containerColor = if (isDark) TjSceneF52E1D24 else MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier

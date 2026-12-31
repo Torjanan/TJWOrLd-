@@ -81,11 +81,18 @@ import com.torjanan.tjchatt.ui.theme.UniverseVoid
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlin.math.cos
 import kotlin.math.sin
+import com.torjanan.tjchatt.ui.theme.AquaTeal
+import com.torjanan.tjchatt.ui.theme.OptionSearch
+import com.torjanan.tjchatt.ui.theme.OptionShare
+import com.torjanan.tjchatt.ui.theme.TjSceneFF34D399
+import com.torjanan.tjchatt.ui.theme.TjSceneFFF472B6
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFB923C
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFBBF24
 
 private val CitizenCardColours = listOf(
-    Color(0xFFFF4D8D), Color(0xFF38BDF8), Color(0xFF2DD4BF),
-    Color(0xFFA78BFA), Color(0xFFFBBF24), Color(0xFFFB923C),
-    Color(0xFF34D399), Color(0xFFF472B6)
+    OptionShare, OptionSearch, AquaTeal,
+    EmeraldBright, TjSceneFFFBBF24, TjSceneFFFB923C,
+    TjSceneFF34D399, TjSceneFFF472B6
 )
 
 /**

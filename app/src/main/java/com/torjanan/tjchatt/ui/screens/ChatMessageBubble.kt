@@ -183,6 +183,7 @@ import com.torjanan.tjchatt.ui.components.rememberBase64Bitmap
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
+import com.torjanan.tjchatt.ui.theme.TjSceneFF0096C7
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -239,7 +240,7 @@ internal fun ChatMessageBubble(
                     if (isMine) {
                         Modifier
                             .clip(bubbleShape)
-                            .background(Brush.linearGradient(listOf(ElectricBlue, Color(0xFF0096C7))))
+                            .background(Brush.linearGradient(listOf(ElectricBlue, TjSceneFF0096C7)))
                     } else {
                         Modifier
                     }

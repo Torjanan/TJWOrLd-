@@ -107,3 +107,9 @@ val TjTypography = Typography(
         lineHeight = 14.sp
     )
 )
+
+// VVIP display sizes (design system: screens mein scattered .sp nahi).
+val TjGiftBurstSize = 92.sp
+val TjGiftEmojiSize = 24.sp
+val TjGiftPickerEmojiSize = 30.sp
+val TjUploadGlyphSize = 28.sp

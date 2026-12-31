@@ -87,6 +87,8 @@ import com.torjanan.tjchatt.ui.theme.UniverseMidnight
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.theme.TjSceneFF33061F
+import com.torjanan.tjchatt.ui.theme.TjSceneFF3E0A2F
 
 @Composable
 fun LiveFeedScreen(
@@ -389,7 +391,7 @@ private fun FeaturedLiveCard(
                         .fillMaxSize()
                         .background(
                             Brush.linearGradient(
-                                listOf(Color(0xFF33061F), RoyalPurple, ElectricBlue.copy(alpha = 0.8f))
+                                listOf(TjSceneFF33061F, RoyalPurple, ElectricBlue.copy(alpha = 0.8f))
                             )
                         )
                 )
@@ -549,7 +551,7 @@ private fun LiveGridCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(UniverseMidnight, Color(0xFF3E0A2F))))
+                        .background(Brush.verticalGradient(listOf(UniverseMidnight, TjSceneFF3E0A2F)))
                 )
             }
             Box(

@@ -102,20 +102,42 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
+import com.torjanan.tjchatt.ui.theme.TjScene0AFFF6E8
+import com.torjanan.tjchatt.ui.theme.TjScene14FFF6E8
+import com.torjanan.tjchatt.ui.theme.TjScene26FFF3E0
+import com.torjanan.tjchatt.ui.theme.TjScene73FFEFDB
+import com.torjanan.tjchatt.ui.theme.TjScene8CFFF6E8
+import com.torjanan.tjchatt.ui.theme.TjSceneD9FFF3E0
+import com.torjanan.tjchatt.ui.theme.TjSceneD9FFFBF2
+import com.torjanan.tjchatt.ui.theme.TjSceneF2FDE8EC
+import com.torjanan.tjchatt.ui.theme.TjSceneF7FFFBF2
+import com.torjanan.tjchatt.ui.theme.TjSceneFF2C1909
+import com.torjanan.tjchatt.ui.theme.TjSceneFF33231A
+import com.torjanan.tjchatt.ui.theme.TjSceneFF34A853
+import com.torjanan.tjchatt.ui.theme.TjSceneFF4285F4
+import com.torjanan.tjchatt.ui.theme.TjSceneFF4A2C36
+import com.torjanan.tjchatt.ui.theme.TjSceneFF8C5B28
+import com.torjanan.tjchatt.ui.theme.TjSceneFFC98A2D
+import com.torjanan.tjchatt.ui.theme.TjSceneFFD6336C
+import com.torjanan.tjchatt.ui.theme.TjSceneFFD99E52
+import com.torjanan.tjchatt.ui.theme.TjSceneFFEA4335
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFBBC05
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFFE49E
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFFF3E0
 
 // Creamy dream-entry palette: soft cream wash over the enchanted tree,
 // rose/gold aurora and ornaments, warm dark writing. No dark blue void.
-private val CreamWashTop = Color(0x8CFFF6E8)
-private val CreamWashMid = Color(0x73FFEFDB)
-private val CreamWashBottom = Color(0xD9FFF3E0)
-private val InkWarm = Color(0xFF33231A)
-private val VividMagenta = Color(0xFFD6336C)
-private val VividGold = Color(0xFFC98A2D)
+private val CreamWashTop = TjScene8CFFF6E8
+private val CreamWashMid = TjScene73FFEFDB
+private val CreamWashBottom = TjSceneD9FFF3E0
+private val InkWarm = TjSceneFF33231A
+private val VividMagenta = TjSceneFFD6336C
+private val VividGold = TjSceneFFC98A2D
 
-private val RopeShadow = Color(0xFF2C1909)
-private val RopeCore = Color(0xFF8C5B28)
-private val RopeStrand = Color(0xFFD99E52)
-private val RopeHighlight = Color(0xFFFFE49E)
+private val RopeShadow = TjSceneFF2C1909
+private val RopeCore = TjSceneFF8C5B28
+private val RopeStrand = TjSceneFFD99E52
+private val RopeHighlight = TjSceneFFFFE49E
 
 /**
  * Next-Generation Cinematic Enchanted Tree Splash Screen.
@@ -340,9 +362,9 @@ fun AuthScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color(0x14FFF6E8),
-                        0.45f to Color(0x0AFFF6E8),
-                        1.0f to Color(0x26FFF3E0)
+                        0.0f to TjScene14FFF6E8,
+                        0.45f to TjScene0AFFF6E8,
+                        1.0f to TjScene26FFF3E0
                     )
                 )
         )
@@ -521,7 +543,7 @@ fun AuthScreen(
                         .fillMaxWidth()
                         .padding(horizontal = TjPremiumTokens.SpaceLg)
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
-                        .background(Color(0xF7FFFBF2))
+                        .background(TjSceneF7FFFBF2)
                         .border(1.dp, VividGold.copy(alpha = 0.55f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
                         .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 22.dp)
                 ) {
@@ -576,7 +598,7 @@ fun AuthScreen(
                     if (!errorMessage.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                         Surface(
-                            color = Color(0xF2FDE8EC),
+                            color = TjSceneF2FDE8EC,
                             shape = RoundedCornerShape(50),
                             border = BorderStroke(1.dp, VividMagenta.copy(alpha = 0.78f)),
                             modifier = Modifier.fillMaxWidth()
@@ -606,7 +628,7 @@ fun AuthScreen(
 
                 // Minimal Frosted Capsule Signature Near Forest Roots (Zero Version Labels)
                 Surface(
-                    color = Color(0xD9FFFBF2),
+                    color = TjSceneD9FFFBF2,
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(
                         width = 0.9.dp,
@@ -689,7 +711,7 @@ private fun IlluminatedPersonalMedallion(
 
             // Deep shadow rim for 3D detachment
             drawCircle(
-                color = Color(0xFF4A2C36).copy(alpha = 0.55f),
+                color = TjSceneFF4A2C36.copy(alpha = 0.55f),
                 radius = radius * 0.91f,
                 center = Offset(center.x, center.y + 3f)
             )
@@ -870,8 +892,8 @@ private fun SpatialGlassGoogleSignInPill(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color(0xFFFFFFFF),
-                            Color(0xFFFFF3E0)
+                            Color.White,
+                            TjSceneFFFFF3E0
                         )
                     )
                 )
@@ -955,7 +977,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
         val topLeft = Offset(pad, pad)
 
         drawArc(
-            color = Color(0xFFEA4335),
+            color = TjSceneFFEA4335,
             startAngle = 212f,
             sweepAngle = 116f,
             useCenter = false,
@@ -964,7 +986,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
             style = Stroke(width = stroke, cap = StrokeCap.Butt)
         )
         drawArc(
-            color = Color(0xFFFBBC05),
+            color = TjSceneFFFBBC05,
             startAngle = 138f,
             sweepAngle = 76f,
             useCenter = false,
@@ -973,7 +995,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
             style = Stroke(width = stroke, cap = StrokeCap.Butt)
         )
         drawArc(
-            color = Color(0xFF34A853),
+            color = TjSceneFF34A853,
             startAngle = 42f,
             sweepAngle = 98f,
             useCenter = false,
@@ -982,7 +1004,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
             style = Stroke(width = stroke, cap = StrokeCap.Butt)
         )
         drawArc(
-            color = Color(0xFF4285F4),
+            color = TjSceneFF4285F4,
             startAngle = -5f,
             sweepAngle = 50f,
             useCenter = false,
@@ -991,7 +1013,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
             style = Stroke(width = stroke, cap = StrokeCap.Butt)
         )
         drawLine(
-            color = Color(0xFF4285F4),
+            color = TjSceneFF4285F4,
             start = Offset(size.width * 0.50f, size.height * 0.50f),
             end = Offset(size.width - stroke * 0.15f, size.height * 0.50f),
             strokeWidth = stroke,

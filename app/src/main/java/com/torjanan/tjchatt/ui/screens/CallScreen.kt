@@ -128,6 +128,9 @@ import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import androidx.compose.material.icons.automirrored.filled.ScreenShare
 import androidx.compose.material.icons.automirrored.filled.StopScreenShare
+import com.torjanan.tjchatt.ui.theme.TjSceneFF03140A
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFF8A80
+import com.torjanan.tjchatt.ui.theme.TjSceneFFFFB4AB
 
 /**
  * Full-screen incoming and active Voice / Video Call overlay with Firestore SDP/ICE signaling,
@@ -178,6 +181,7 @@ fun ActiveCallScreen(
         )
     }
 
+    val strings = LocalAppStrings.current
     var hasAudioPermission by remember(call.id) {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -502,7 +506,7 @@ fun ActiveCallScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(listOf(EmeraldDeep, EmeraldDark, Color(0xFF03140A)))
+                        Brush.verticalGradient(listOf(EmeraldDeep, EmeraldDark, TjSceneFF03140A))
                     )
             )
         } else {
@@ -546,7 +550,7 @@ fun ActiveCallScreen(
                         else -> "Connected • %02d:%02d".format(elapsedSeconds / 60, elapsedSeconds % 60)
                     },
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (mediaStatus.phase == CallMediaPhase.FAILED) Color(0xFFFF8A80) else EmeraldNeon
+                    color = if (mediaStatus.phase == CallMediaPhase.FAILED) TjSceneFFFF8A80 else EmeraldNeon
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
@@ -705,7 +709,7 @@ fun ActiveCallScreen(
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Text("Retry Camera", style = MaterialTheme.typography.labelMedium)
+                        Text(strings.retryCamera, style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
@@ -724,7 +728,7 @@ fun ActiveCallScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Warning,
                                     contentDescription = "Connection error",
-                                    tint = Color(0xFFFFB4AB),
+                                    tint = TjSceneFFFFB4AB,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -749,7 +753,7 @@ fun ActiveCallScreen(
                                         .height(34.dp)
                                         .testTag("grant_call_permission_button")
                                 ) {
-                                    Text("Grant Permission", style = MaterialTheme.typography.labelMedium)
+                                    Text(strings.grantPermission, style = MaterialTheme.typography.labelMedium)
                                 }
                             } else if (call.status == "accepted") {
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -761,7 +765,7 @@ fun ActiveCallScreen(
                                 ) {
                                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                    Text("Retry Connection", style = MaterialTheme.typography.labelMedium)
+                                    Text(strings.retryConnection, style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }

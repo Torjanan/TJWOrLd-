@@ -130,6 +130,8 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlinx.coroutines.launch
+import com.torjanan.tjchatt.ui.theme.GlassSuccessDeep
+import com.torjanan.tjchatt.ui.theme.TjSceneFF3A222B
 
 /**
  * Futuristic 3D orbital emblem for TJ CHATT DIGITAL UNIVERSE, combining tilted planetary rings,
@@ -294,7 +296,7 @@ fun TjBrandOrb(
                 .align(Alignment.BottomEnd)
                 .clip(RoundedCornerShape(50))
                 .background(
-                    Brush.horizontalGradient(listOf(Color(0xFF3A222B), RoseDeep))
+                    Brush.horizontalGradient(listOf(TjSceneFF3A222B, RoseDeep))
                 )
                 .border(1.3.dp, accentColors.first(), RoundedCornerShape(50))
                 .padding(horizontal = (size.value * 0.06f).dp.coerceAtLeast(4.dp), vertical = 1.dp),
@@ -907,7 +909,7 @@ fun UserAvatar(
                     .align(Alignment.BottomEnd)
                     .size((size.value * 0.28f).dp.coerceAtLeast(10.dp))
                     .clip(CircleShape)
-                    .background(Color(0xFF2E9E6B))
+                    .background(GlassSuccessDeep)
                     .border(2.dp, MaterialTheme.colorScheme.surface, CircleShape)
             )
         }
@@ -930,7 +932,7 @@ fun OfflineBanner(isOffline: Boolean) {
     if (!isOffline) return
     val strings = LocalAppStrings.current
     Surface(
-        color = Color(0xFF3A222B), // warm plum banner, white writing both modes
+        color = TjSceneFF3A222B, // warm plum banner, white writing both modes
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -965,7 +967,7 @@ fun OnlineSyncPill(
     val (icon, text, tint) = when {
         isOffline -> Triple(Icons.Filled.CloudOff, strings.offlineQueued, YellowHeartGold)
         isSyncing -> Triple(Icons.Filled.CloudSync, strings.syncingNow, RosePrimary)
-        else -> Triple(Icons.Filled.CloudDone, strings.onlineSynced, Color(0xFF2E9E6B))
+        else -> Triple(Icons.Filled.CloudDone, strings.onlineSynced, GlassSuccessDeep)
     }
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),

@@ -164,6 +164,7 @@ import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
+import com.torjanan.tjchatt.ui.theme.TjSceneFF0E1428
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -393,7 +394,7 @@ fun UserProfileScreen(
                                         Brush.verticalGradient(
                                             colors = listOf(
                                                 Color.Black.copy(alpha = 0.14f),
-                                                (if (isDark) Color(0xFF0E1428) else MaterialTheme.colorScheme.surface).copy(alpha = 0.85f)
+                                                (if (isDark) TjSceneFF0E1428 else MaterialTheme.colorScheme.surface).copy(alpha = 0.85f)
                                             )
                                         )
                                     )

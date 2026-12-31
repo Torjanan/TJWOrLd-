@@ -62,6 +62,7 @@ import com.torjanan.tjchatt.ui.theme.NeonCyan
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.ui.theme.GlassPink
 
 @Composable
 fun LiveSummaryScreen(
@@ -191,7 +192,7 @@ fun LiveSummaryScreen(
                                         icon = Icons.Default.Favorite,
                                         label = "Likes",
                                         value = LiveModerationUtils.formatCompactCount(stream.likesCount),
-                                        tint = Color(0xFFEC4899),
+                                        tint = GlassPink,
                                         modifier = Modifier.weight(1f)
                                     )
                                     SummaryStatTile(
