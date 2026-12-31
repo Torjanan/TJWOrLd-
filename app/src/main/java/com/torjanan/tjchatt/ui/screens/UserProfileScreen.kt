@@ -246,7 +246,7 @@ fun UserProfileScreen(
                 tone = TjGlassTone.PRIMARY,
                 modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding),
                 onClick = onToggleBlock
-            ) { Text("Unblock karo") }
+            ) { Text(strings.unblock) }
         }
         return
     }
@@ -282,7 +282,7 @@ fun UserProfileScreen(
                             )
                         )
                     }
-                ) { Text("Friend request bhejo") }
+                ) { Text(strings.sendFriendRequest) }
                 friendship == null -> Text(
                     "Is member ka naam/handle abhi load nahi hua, ya account bilkul private hai — friend request nahi bheji ja sakti.",
                     modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding)
@@ -292,7 +292,7 @@ fun UserProfileScreen(
                     tone = TjGlassTone.PRIMARY,
                     modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding),
                     onClick = { onAcceptRequest(friendship) }
-                ) { Text("Request accept karo") }
+                ) { Text(strings.acceptRequestLabel) }
                 friendship.status == "pending" -> Text(
                     "Request bheji hui hai — jawab ka intezaar hai.",
                     modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding)
@@ -519,7 +519,7 @@ fun UserProfileScreen(
                                     ) {
                                         Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                        Text("Call")
+                                        Text(strings.tabCalls)
                                     }
                                     Surface(
                                         shape = CircleShape,
@@ -546,7 +546,7 @@ fun UserProfileScreen(
                                             ) {
                                                 Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                                Text("Friends (Remove)")
+                                                Text(strings.friendsRemoveLabel)
                                             }
                                         }
                                         "pending" -> {
@@ -556,7 +556,7 @@ fun UserProfileScreen(
                                                     shape = RoundedCornerShape(50),
                                                     modifier = Modifier.weight(1f)
                                                 ) {
-                                                    Text("Accept Request")
+                                                    Text(strings.acceptRequestLabel)
                                                 }
                                             } else {
                                                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
@@ -564,7 +564,7 @@ fun UserProfileScreen(
                                                     shape = RoundedCornerShape(50),
                                                     modifier = Modifier.weight(1f)
                                                 ) {
-                                                    Text("Cancel Request")
+                                                    Text(strings.cancelRequestLabel)
                                                 }
                                             }
                                         }

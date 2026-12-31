@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.Manifest
@@ -110,6 +111,7 @@ fun GoLivePreScreen(
         onFinished: () -> Unit
     ) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     BackHandler { onClose() }
 
@@ -311,7 +313,7 @@ fun GoLivePreScreen(
                     OutlinedTextField(
                         value = title,
                         onValueChange = { if (it.length <= 100) title = it },
-                        placeholder = { Text("LIVE title likho...", color = Color.White.copy(alpha = 0.55f)) },
+                        placeholder = { Text(strings.liveTitleHint, color = Color.White.copy(alpha = 0.55f)) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
@@ -526,7 +528,7 @@ fun GoLivePreScreen(
                             OutlinedTextField(
                                 value = bannedWordsRaw,
                                 onValueChange = { bannedWordsRaw = it },
-                                label = { Text("Banned words (comma separated)", color = Color.White.copy(alpha = 0.7f)) },
+                                label = { Text(strings.bannedWordsHint, color = Color.White.copy(alpha = 0.7f)) },
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,

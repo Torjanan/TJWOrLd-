@@ -1097,6 +1097,29 @@ fun EmptyStateCard(
                 .padding(TjPremiumTokens.SpaceXl),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // VVIP branding: rose-gold accent bar + TJ CHATT mark on
+            // every empty/loading/error state (Home/Chats/Reels/
+            // Citizens share this card, so identity stays one).
+            Box(
+                modifier = Modifier
+                    .width(TjPremiumTokens.SpaceXl * 2)
+                    .height(TjPremiumTokens.SpaceXs)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(RoseSoft, accentColor, RosePrimary)
+                        ),
+                        RoundedCornerShape(TjPremiumTokens.RadiusPill)
+                    )
+            )
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+            Text(
+                text = "TJ CHATT \uD83C\uDF38",
+                style = MaterialTheme.typography.labelSmall,
+                color = RoseDeep,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
             TjPremiumIconHalo(
                 icon = icon,
                 contentDescription = title,

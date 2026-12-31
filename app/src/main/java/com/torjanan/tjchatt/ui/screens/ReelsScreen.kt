@@ -488,9 +488,9 @@ fun ReelsScreen(
             is UiState.Error -> {
                 ReelsEmptyOrErrorState(
                     icon = Icons.Filled.ErrorOutline,
-                    title = "Could not load Reels",
+                    title = strings.reelsLoadError,
                     description = reelsState.message,
-                    actionLabel = "Retry",
+                    actionLabel = strings.retry,
                     onAction = onRetryReels
                 )
             }
@@ -499,9 +499,9 @@ fun ReelsScreen(
                 if (reels.isEmpty()) {
                     ReelsEmptyOrErrorState(
                         icon = Icons.Filled.VideoLibrary,
-                        title = "No Reels yet",
-                        description = "Be the first creator on TJ CHATT Reels! Share a vertical short video with music & captions.",
-                        actionLabel = "Create First Reel",
+                        title = strings.noReelsYet,
+                        description = strings.firstReelHint,
+                        actionLabel = strings.createFirstReel,
                         onAction = {
                             onResetReelUploadState()
                             showUploadDialog = true
@@ -790,8 +790,8 @@ fun ReelsScreen(
     deleteConfirmReel?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteConfirmReel = null },
-            title = { Text("Delete Reel?") },
-            text = { Text("This will permanently remove your Reel and its comments.") },
+            title = { Text(strings.deleteReelTitle) },
+            text = { Text(strings.deleteReelBody) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {

@@ -451,14 +451,14 @@ fun SettingsScreen(
             onDismissRequest = {
                 if (deleteAccountStep == null) showDeleteAccountConfirm = false
             },
-            title = { Text("Account hamesha ke liye delete karo?", color = CallDeclineRed) },
+            title = { Text(strings.accountDeleteTitle, color = CallDeclineRed) },
             text = {
                 Column {
                     if (hasPasswordProvider && !deleteAccountDone) {
                         androidx.compose.material3.OutlinedTextField(
                             value = deletePassword,
                             onValueChange = { deletePassword = it },
-                            label = { Text("Apna password likho") },
+                            label = { Text(strings.enterYourPassword) },
                             singleLine = true,
                             visualTransformation =
                                 androidx.compose.ui.text.input.PasswordVisualTransformation(),
@@ -482,7 +482,7 @@ fun SettingsScreen(
                                     color = CallDeclineRed
                                 )
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                Text("Delete ho raha hai: $step")
+                                Text(strings.deletingStep.format(step))
                             }
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Text(
@@ -584,7 +584,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showLogoutConfirm = false },
             title = { Text(strings.logout) },
-            text = { Text("You will need to sign in again to use TJ CHATT on this device.") },
+            text = { Text(strings.signInAgainBody) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
@@ -645,7 +645,7 @@ fun SettingsScreen(
             title = { Text(strings.blockedUsers) },
             text = {
                 if (blockedIds.isEmpty()) {
-                    Text("You haven't blocked anyone. You can block someone from their profile or post menu.")
+                    Text(strings.noBlockedBody)
                 } else {
                     Column {
                         blockedIds.forEach { uid ->
@@ -692,7 +692,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showPrivacyDialog = false }) { Text("OK") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showPrivacyDialog = false }) { Text(strings.okay) }
             }
         )
     }

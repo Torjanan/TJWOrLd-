@@ -370,7 +370,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text("Email")
+                    Text(strings.authEmail)
                 }
             }
 
@@ -672,7 +672,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     reportDeleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { reportDeleteTarget = null },
-            title = { Text("Report delete karo?") },
+            title = { Text(strings.reportDeleteTitle) },
             text = {
                 Text(
                     "Ye report hamesha ke liye delete ho jayegi.\n\n" +
@@ -713,7 +713,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { if (!deleting) deleteTarget = null },
-            title = { Text("Feedback delete karo?") },
+            title = { Text(strings.feedbackDeleteTitle) },
             text = {
                 Text(
                     "Ye feedback hamesha ke liye delete ho jayega, wapas nahi aayega.\n\n" +

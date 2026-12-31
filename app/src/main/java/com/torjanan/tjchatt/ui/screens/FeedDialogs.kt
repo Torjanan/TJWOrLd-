@@ -1233,7 +1233,7 @@ internal fun StoryViewerDialog(
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(strings.deleteStoryTitle) },
-            text = { Text("This story will be permanently removed for all viewers.") },
+            text = { Text(strings.deleteStoryBody) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {

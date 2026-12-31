@@ -1183,9 +1183,34 @@ class SocialRepository(
                     "Ye handle official/support ke liye reserved hai. Dusra handle chuno."
                 )
             }
+            // Visibility mirror lock: account privacy changes update
+            // private/account in the same transaction, so group rules
+            // never read a stale public mirror (see firestore.rules).
+            val privateRef = db.collection("users").document(uid)
+                .collection("private").document("account")
+            val privateExists = if (accountVisibility != null) {
+                try {
+                    privateRef.get(Source.SERVER).await().exists()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+            } else {
+                false
+            }
             try {
                 writeProfileWithHandleClaim(uid, formattedHandle, oldHandle) { tx ->
                     tx.update(profileRef, updates)
+                    if (accountVisibility != null && privateExists) {
+                        tx.update(
+                            privateRef,
+                            mapOf(
+                                "visibility" to accountVisibility,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 if (e is HandleTakenException || e.cause is HandleTakenException) {

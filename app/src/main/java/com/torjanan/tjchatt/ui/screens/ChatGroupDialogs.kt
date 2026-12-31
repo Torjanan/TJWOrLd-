@@ -208,7 +208,7 @@ internal fun CreateGroupDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                Text("Select Members (zyada se zyada 5, aap samait total 6)", style = MaterialTheme.typography.labelLarge)
+                Text(strings.selectMembersMax, style = MaterialTheme.typography.labelLarge)
                 if (otherUsers.isEmpty()) {
                     Text(
                         text = "You can create a group now and add members later when friends join.",
@@ -416,7 +416,7 @@ internal fun GroupInfoDialog(
                         TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = { onAddMembers(selectedNew.toList()) }
                         ) {
-                            Text("Add (${selectedNew.size})")
+                            Text(strings.addCount.format(selectedNew.size))
                         }
                     }
                 }

@@ -122,7 +122,7 @@ fun LiveSummaryScreen(
                         modifier = Modifier.align(Alignment.Center).padding(TjPremiumTokens.SpaceXl),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Broadcast summary unavailable.")
+                        Text(strings.broadcastSummaryUnavailable)
                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                         TjGlassButton(tone = TjGlassTone.PRIMARY, onClick = onDone) { Text(strings.backToLive) }
                     }
@@ -221,7 +221,7 @@ fun LiveSummaryScreen(
                                         value = replayCaption,
                                         onValueChange = { if (it.length <= 2000) replayCaption = it },
                                         enabled = !alreadySaved,
-                                        label = { Text("Highlight caption") },
+                                        label = { Text(strings.highlightCaption) },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     TjGlassButton(tone = TjGlassTone.DANGER,
@@ -274,7 +274,7 @@ fun LiveSummaryScreen(
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null)
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                            Text("Share Summary Externally", fontWeight = FontWeight.SemiBold)
+                            Text(strings.shareSummaryExternally, fontWeight = FontWeight.SemiBold)
                         }
                         }
 

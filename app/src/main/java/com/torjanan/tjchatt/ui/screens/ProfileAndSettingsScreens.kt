@@ -1157,13 +1157,13 @@ internal fun EditProfileDialog(
                 ) {
                     com.torjanan.tjchatt.ui.components.TjBrandOrb(size = 24.dp)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text("Use TJ Creator Photo")
+                    Text(strings.useCreatorPhoto)
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Display Name") },
+                    label = { Text(strings.displayNameLabel) },
                     isError = name.trim().length !in 1..60,
                     supportingText = { TjLengthCounter(name.trim().length, 60) },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
@@ -1175,7 +1175,7 @@ internal fun EditProfileDialog(
                 OutlinedTextField(
                     value = handle,
                     onValueChange = { handle = it },
-                    label = { Text("Handle (@username)") },
+                    label = { Text(strings.authHandle) },
                     isError = ProfileSearchKeys.normalizeHandle(handle) == null,
                     supportingText = { TjLengthCounter(handle.trim().length, 32) },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
@@ -1197,7 +1197,7 @@ internal fun EditProfileDialog(
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { bio = it },
-                    label = { Text("Bio") },
+                    label = { Text(strings.bioLabel) },
                     isError = bio.trim().length > 220,
                     supportingText = { TjLengthCounter(bio.trim().length, 220) },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),

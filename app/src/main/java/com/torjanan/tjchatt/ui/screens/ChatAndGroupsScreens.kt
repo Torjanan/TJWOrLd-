@@ -376,7 +376,7 @@ fun InboxScreen(
                         is UiState.Error -> {
                             EmptyStateCard(
                                 icon = Icons.AutoMirrored.Filled.Chat,
-                                title = "Unable to load messages",
+                                title = strings.messagesLoadError,
                                 description = conversationsState.message,
                                 accentColor = ElectricBlue
                             )
@@ -463,11 +463,11 @@ fun InboxScreen(
                                     item {
                                         EmptyStateCard(
                                             icon = if (selectedTab == 1) Icons.Filled.Group else Icons.AutoMirrored.Filled.Chat,
-                                            title = if (selectedTab == 1) "No group chats yet" else "No conversations yet",
+                                            title = if (selectedTab == 1) strings.noGroupChatsYet else strings.noConversationsYet,
                                             description = if (selectedTab == 1) {
-                                                "Apna pehla group banao aur doston ko add karo."
+                                                strings.firstGroupHint
                                             } else {
-                                                "Kisi dost ko pehla message bhejo."
+                                                strings.firstMessageHint
                                             },
                                             actionLabel = if (selectedTab == 1) {
                                                 "Create group"
@@ -2041,7 +2041,7 @@ fun ChatDetailScreen(
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Column {
-                                Text("Download to Gallery", style = MaterialTheme.typography.titleSmall)
+                                Text(strings.downloadToGallery, style = MaterialTheme.typography.titleSmall)
                                 Text(
                                     "Saved in the TJ CHATT album",
                                     style = MaterialTheme.typography.labelSmall,
@@ -2119,7 +2119,7 @@ fun ChatDetailScreen(
         Dialog(onDismissRequest = { forwardCandidateMessage = null }) {
             Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
                 Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                    Text("Forward Message", style = MaterialTheme.typography.titleLarge)
+                    Text(strings.forwardMessageLabel, style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = msg.text.ifBlank { "📷 Attachment" },
@@ -2173,8 +2173,8 @@ fun ChatDetailScreen(
     deleteCandidateMessage?.let { msg ->
         AlertDialog(
             onDismissRequest = { deleteCandidateMessage = null },
-            title = { Text("Delete Message") },
-            text = { Text("Remove this message for everyone in the chat?") },
+            title = { Text(strings.deleteMessageTitle) },
+            text = { Text(strings.deleteMessageBody) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {

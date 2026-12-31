@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.repository.AlreadyReportedException
 import com.torjanan.tjchatt.data.repository.ReportLimitException
 import com.torjanan.tjchatt.data.repository.ReportLogic
@@ -71,8 +72,9 @@ val TjReportOrange: Color = ReportOrange
 /** "Report" row for a content/profile dropdown menu. */
 @Composable
 fun ReportMenuItem(target: ReportTarget, onClick: () -> Unit = {}) {
+    val strings = LocalAppStrings.current
     DropdownMenuItem(
-        text = { Text("Report", color = TjReportOrange) },
+        text = { Text(strings.report, color = TjReportOrange) },
         leadingIcon = {
             Icon(
                 imageVector = Icons.Filled.Flag,
@@ -109,6 +111,7 @@ fun ReportIconButton(target: ReportTarget) {
 
 @Composable
 fun ReportHost(reportRepository: ReportRepository) {
+    val strings = LocalAppStrings.current
     val target = ReportLauncher.pendingTarget ?: return
     val scope = rememberCoroutineScope()
     var reason by remember(target) { mutableStateOf("scam") }
@@ -206,7 +209,7 @@ fun ReportHost(reportRepository: ReportRepository) {
                         onValueChange = {
                             details = it.take(ReportLogic.MAX_DETAILS_CHARS)
                         },
-                        placeholder = { Text("Thori tafseel (optional)") },
+                        placeholder = { Text(strings.reportDetailsOptional) },
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -222,7 +225,7 @@ fun ReportHost(reportRepository: ReportRepository) {
                     tone = TjGlassTone.PRIMARY,
                     compact = true,
                     onClick = { ReportLauncher.clear() }
-                ) { Text("Theek hai") }
+                ) { Text(strings.okay) }
             } else {
                 TjGlassButton(
                     tone = TjGlassTone.ORANGE,
@@ -253,7 +256,7 @@ fun ReportHost(reportRepository: ReportRepository) {
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Text("Report bhejo")
+                        Text(strings.sendReport)
                     }
                 }
             }
@@ -265,7 +268,7 @@ fun ReportHost(reportRepository: ReportRepository) {
                     compact = true,
                     enabled = !sending,
                     onClick = { ReportLauncher.clear() }
-                ) { Text("Cancel") }
+                ) { Text(strings.cancel) }
             }
         }
     )

@@ -4043,6 +4043,39 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     .set(conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
   await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
     .update({ participantUids: [BOB_UID, CHARLIE_UID, ALICE_UID], updatedAt: serverTs() }));
+  // Private-group stranger lock: private profile with NO account mirror
+  // fails closed on group create AND group add (mirror missing used to
+  // read as public). Dave has a private profile, no mirror doc.
+  await seedProfiles([DAVE_UID]);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("public_profiles").doc(DAVE_UID)
+      .update({ visibility: "private" });
+  });
+  await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
+    "grp_priv_nomirror",
+    charlieDb.collection("conversations").doc("grp_priv_nomirror"),
+    conv(CHARLIE_UID, [CHARLIE_UID, DAVE_UID], true)));
+  await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
+    .update({ participantUids: [BOB_UID, CHARLIE_UID, DAVE_UID], updatedAt: serverTs() }));
+  // Visibility mirror lock: Alice flipping privacy without syncing the
+  // mirror in the same batch fails; batch with mirror succeeds.
+  await assertFails(aliceDb.collection("public_profiles").doc(ALICE_UID)
+    .update({ visibility: "public", updatedAt: serverTs() }));
+  const mirrorBatch = aliceDb.batch();
+  mirrorBatch.update(aliceDb.collection("public_profiles").doc(ALICE_UID),
+    { visibility: "public", updatedAt: serverTs() });
+  mirrorBatch.update(aliceDb.collection("users").doc(ALICE_UID)
+    .collection("private").doc("account"),
+    { visibility: "public", updatedAt: serverTs() });
+  await assertSucceeds(mirrorBatch.commit());
+  // Restore private (with mirror) for the DM/call asserts below.
+  const restoreBatch = aliceDb.batch();
+  restoreBatch.update(aliceDb.collection("public_profiles").doc(ALICE_UID),
+    { visibility: "private", updatedAt: serverTs() });
+  restoreBatch.update(aliceDb.collection("users").doc(ALICE_UID)
+    .collection("private").doc("account"),
+    { visibility: "private", updatedAt: serverTs() });
+  await assertSucceeds(restoreBatch.commit());
   const call = (caller, callerName, callee, calleeName) => ({
     callerId: caller, callerName, calleeId: callee, calleeName,
     participantUids: [caller, callee], callType: "voice", status: "ringing",

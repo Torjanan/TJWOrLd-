@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.Manifest
@@ -103,6 +104,7 @@ internal fun AiLiveWorkspace(
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.isDark
     val lifecycleOwner = LocalLifecycleOwner.current
     val listState = rememberLazyListState()
@@ -269,7 +271,7 @@ internal fun AiLiveWorkspace(
 
                     if (transcripts.isNotEmpty()) {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onClearTranscripts) {
-                            Text("Clear", style = MaterialTheme.typography.labelMedium)
+                            Text(strings.clear, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }

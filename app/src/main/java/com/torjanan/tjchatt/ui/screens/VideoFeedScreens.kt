@@ -621,9 +621,9 @@ fun VideoFeedCard(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Video?") },
+            title = { Text(strings.deleteVideoTitle) },
             text = {
-                Text("This permanently deletes \"${video.caption}\" and its video file. This action cannot be undone.")
+                Text(strings.deleteVideoBody.format(video.caption))
             },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER,
@@ -1356,7 +1356,7 @@ fun UploadVideoDialog(
                                 onClick = { customThumbnailUri = null },
                                 enabled = !isUploading
                             ) {
-                                Text("Use Auto")
+                                Text(strings.useAuto)
                             }
                         }
                     }
@@ -1380,7 +1380,7 @@ fun UploadVideoDialog(
                     value = caption,
                     onValueChange = { if (it.length <= 120) caption = it },
                     label = { Text(strings.captionRequired) },
-                    placeholder = { Text("Give your video a catchy title...") },
+                    placeholder = { Text(strings.videoTitleHint) },
                     singleLine = true,
                     enabled = !isUploading,
                     supportingText = { Text("${caption.length}/120") },
@@ -1395,7 +1395,7 @@ fun UploadVideoDialog(
                     value = description,
                     onValueChange = { if (it.length <= 1000) description = it },
                     label = { Text(strings.descriptionOptional) },
-                    placeholder = { Text("Tell viewers what happens in this video...") },
+                    placeholder = { Text(strings.videoDescHint) },
                     minLines = 2,
                     maxLines = 4,
                     enabled = !isUploading,

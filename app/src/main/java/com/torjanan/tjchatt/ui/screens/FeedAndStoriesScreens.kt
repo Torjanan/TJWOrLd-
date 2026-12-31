@@ -671,9 +671,9 @@ UiState.Success(fresh)
                         item {
                             EmptyStateCard(
                                 icon = Icons.Filled.DynamicFeed,
-                                title = if (feedError != null) "Unable to load feed" else "No posts yet",
-                                description = feedError ?: "Be the first to share a thought, photo or video on TJ CHATT!",
-                                actionLabel = if (feedError != null) "Retry" else "Create post",
+                                title = if (feedError != null) strings.feedLoadError else strings.noPostsYet,
+                                description = feedError ?: strings.firstShareHint,
+                                actionLabel = if (feedError != null) strings.retry else strings.createPostLabel,
                                 onAction = { if (feedError != null) onRetryFeed() else showCreatePostDialog = true }
                             )
                         }

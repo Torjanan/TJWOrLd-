@@ -341,7 +341,7 @@ fun LiveGuestsAndViewersSheet(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Co-Hosts (${acceptedGuests.size + pendingRequests.size})") }
+                    text = { Text(strings.coHostsCount.format(acceptedGuests.size + pendingRequests.size)) }
                 )
                 Tab(
                     selected = selectedTab == 1,

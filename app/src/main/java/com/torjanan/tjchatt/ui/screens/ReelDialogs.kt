@@ -780,7 +780,7 @@ internal fun UploadReelDialog(
                 OutlinedTextField(
                     value = caption,
                     onValueChange = { if (it.length <= 150) caption = it },
-                    label = { Text("Reel Caption (required)") },
+                    label = { Text(strings.reelCaptionRequired) },
                     supportingText = { Text("${caption.trim().length}/150") },
                     maxLines = 3,
                     enabled = !inFlight,
@@ -796,7 +796,7 @@ internal fun UploadReelDialog(
                     OutlinedTextField(
                         value = musicTitle,
                         onValueChange = { if (it.length <= 80) musicTitle = it },
-                        label = { Text("Music Title (optional)") },
+                        label = { Text(strings.musicTitleOptional) },
                         singleLine = true,
                         enabled = !inFlight,
                         modifier = Modifier
@@ -806,7 +806,7 @@ internal fun UploadReelDialog(
                     OutlinedTextField(
                         value = musicArtist,
                         onValueChange = { if (it.length <= 60) musicArtist = it },
-                        label = { Text("Artist (optional)") },
+                        label = { Text(strings.artistOptional) },
                         singleLine = true,
                         enabled = !inFlight,
                         modifier = Modifier

@@ -94,6 +94,11 @@ class TjGlassButtonsUnitTest {
             assertTrue(lang, s.keepStreaming.isNotBlank() && s.keepStreaming != english.keepStreaming)
             assertTrue(lang, s.notifRationaleBody.isNotBlank() && s.notifRationaleBody != english.notifRationaleBody)
             assertTrue(lang, s.blockName.contains("%s") && s.viewersCount.contains("%s"))
+            // Batch 2026-12-31: empty-state + delete/dialog strings.
+            assertTrue(lang, s.noPostsYet.isNotBlank() && s.noPostsYet != english.noPostsYet)
+            assertTrue(lang, s.noReelsYet.isNotBlank() && s.noReelsYet != english.noReelsYet)
+            assertTrue(lang, s.noCitizensYet.isNotBlank() && s.noCitizensYet != english.noCitizensYet)
+            assertTrue(lang, s.deleteVideoBody.contains("%s") && s.addCount.contains("%s"))
         }
     }
 }

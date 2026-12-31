@@ -305,8 +305,8 @@ fun CitizensScreen(
                 item {
                     EmptyStateCard(
                         icon = Icons.Filled.People,
-                        title = "No citizens yet",
-                        description = "Log yahan nazar ayenge jab woh TJ CHATT join karenge."
+                        title = strings.noCitizensYet,
+                        description = strings.citizensHint
                     )
                 }
             } else {

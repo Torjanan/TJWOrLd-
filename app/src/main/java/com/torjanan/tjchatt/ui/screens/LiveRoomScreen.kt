@@ -331,7 +331,7 @@ fun LiveRoomScreen(
             is UiState.Success -> {
                 if (stream == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("LIVE room not found.", color = Color.White)
+                        Text(strings.liveRoomNotFound, color = Color.White)
                     }
                 } else {
                     val activeFilter = LiveFilterPreset.fromId(stream.filterPreset)
