@@ -198,7 +198,7 @@ fun AiAssistantScreen(
             "Data nikalo" to { onExtractDocData() }
         )
         messages.size <= 2 -> listOf(
-            "Image banao" to { imageModeNext = true },
+            strings.makeImage to { imageModeNext = true },
             "Post likho" to { onSendPrompt("Mere liye ek achi si social post likho.", false) },
             "Translate karo" to { onSendPrompt("'Hello my friend, how are you?' ko Urdu aur Pashto mein translate karo.", false) },
             "Code likho" to { onSendPrompt("Ek simple Kotlin function likho jo list ke numbers ka sum nikale, samjha kar.", false) },
@@ -226,7 +226,7 @@ fun AiAssistantScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Feedback,
-                        contentDescription = "Feedback Assistant",
+                        contentDescription = strings.feedbackAssistant,
                         tint = LocalContentColor.current
                     )
                 }
@@ -397,7 +397,7 @@ fun AiAssistantScreen(
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                     Text(
-                                        text = "Image banao",
+                                        text = strings.makeImage,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -435,7 +435,7 @@ fun AiAssistantScreen(
                             onDismissRequest = { showAttachMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Image banao") },
+                                text = { Text(strings.makeImage) },
                                 leadingIcon = { Icon(Icons.Filled.Image, contentDescription = null) },
                                 onClick = {
                                     showAttachMenu = false
@@ -443,7 +443,7 @@ fun AiAssistantScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Feedback Assistant") },
+                                text = { Text(strings.feedbackAssistant) },
                                 leadingIcon = { Icon(Icons.Filled.Feedback, contentDescription = null) },
                                 onClick = {
                                     showAttachMenu = false
@@ -451,7 +451,7 @@ fun AiAssistantScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Document lagao") },
+                                text = { Text(strings.attachDocument) },
                                 leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
                                 onClick = {
                                     showAttachMenu = false

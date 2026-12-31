@@ -694,7 +694,7 @@ fun ActiveCallScreen(
                     ) {
                         Icon(Icons.Filled.Videocam, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Text("Enable Camera", style = MaterialTheme.typography.labelMedium)
+                        Text(strings.enableCameraLabel, style = MaterialTheme.typography.labelMedium)
                     }
                 } else if (localCameraSlow && !hasLocalVideo) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))

@@ -899,7 +899,9 @@ async function destroyCloudinaryAsset({
     body: body.toString(),
   });
   if (!res.ok) {
-    throw new Error(`Cloudinary destroy returned HTTP ${res.status}`);
+    const err = new Error(`Cloudinary destroy returned HTTP ${res.status}`);
+    err.statusCode = res.status;
+    throw err;
   }
   const data = await res.json();
   return data?.result || "unknown";
@@ -4099,9 +4101,10 @@ export function createWorkerHandler({
             });
           }
         } catch (err) {
-          // Upstream failed: give the cap claim back so an outage does
-          // not burn the user's daily delete quota.
-          await releaseCaps({
+          // Refund sirf network/5xx par: 429 (upstream rate limit) par
+          // cap wapas nahi, warna loop quota kha kar bhi refund leta rahega.
+          const st = err?.statusCode;
+          if (!st || st >= 500) await releaseCaps({
             caps: deleteCaps.map((cap) => ({ key: cap.key })),
             dayKey,
             durable: capResult.durable,
@@ -4405,7 +4408,8 @@ export function createWorkerHandler({
         if (kind !== "doc" && kind !== "live" && kind !== "chat") {
           return jsonResponse({ error: "Invalid kind.", code: "AI_BAD_REQUEST" }, 400);
         }
-        // Doc weight by size (units of ~100KB, min 1, max 20); live = 1 session.
+        // Doc weight by size (units of ~100KB, floor 5, max 20); live = 1 session.
+        // Floor 5: sizeKb jhoot chhota likhne ka faida band (Abdul quota faisla note).
         const sizeKb = Math.max(0, Math.min(12288, Number(body?.sizeKb) || 0));
         // sizeKb client batata hai: doc par 0/ghayab size ka matlab sab se
         // bara weight (20), warna bara doc 1 unit mein nikal jata tha.
@@ -4413,7 +4417,7 @@ export function createWorkerHandler({
         const amount =
           kind === "doc"
             ? sizeKb > 0
-              ? Math.max(1, Math.min(20, Math.ceil(sizeKb / 100)))
+              ? Math.max(5, Math.min(20, Math.ceil(sizeKb / 100)))
               : 20
             : 1;
         const nowSeconds = nowSecondsFn();

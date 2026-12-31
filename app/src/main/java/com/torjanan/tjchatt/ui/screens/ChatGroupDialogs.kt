@@ -202,7 +202,7 @@ internal fun CreateGroupDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { if (it.length <= 80) title = it },
-                    label = { Text("Group Name (e.g. Friends Group)") },
+                    label = { Text(strings.groupNameHint) },
                     supportingText = { TjLengthCounter(title.trim().length, 80) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()

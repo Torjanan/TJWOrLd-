@@ -278,7 +278,7 @@ fun VideoFeedCard(
                             }
                             if (isOwnVideo) {
                                 DropdownMenuItem(
-                                    text = { Text("Delete Video", color = CallDeclineRed) },
+                                    text = { Text(strings.deleteVideoLabel, color = CallDeclineRed) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Delete,
@@ -1379,7 +1379,7 @@ fun UploadVideoDialog(
                 OutlinedTextField(
                     value = caption,
                     onValueChange = { if (it.length <= 120) caption = it },
-                    label = { Text("Caption (required)") },
+                    label = { Text(strings.captionRequired) },
                     placeholder = { Text("Give your video a catchy title...") },
                     singleLine = true,
                     enabled = !isUploading,
@@ -1394,7 +1394,7 @@ fun UploadVideoDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { if (it.length <= 1000) description = it },
-                    label = { Text("Description (optional)") },
+                    label = { Text(strings.descriptionOptional) },
                     placeholder = { Text("Tell viewers what happens in this video...") },
                     minLines = 2,
                     maxLines = 4,

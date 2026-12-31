@@ -245,7 +245,7 @@ internal fun CreatePostDialog(
                 OutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
-                    placeholder = { Text("Share an update with friends...") },
+                    placeholder = { Text(strings.shareUpdateHint) },
                     // Orphan-photo lock: had (rules/repo 2000) pehle dikhe,
                     // Post disabled ho, text mehfooz rahe — photo upload
                     // validation ke BAAD hi hota hai.
@@ -461,7 +461,7 @@ internal fun CreateStoryDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Add Status Story", style = MaterialTheme.typography.titleLarge)
+                    Text(strings.addStatusStory, style = MaterialTheme.typography.titleLarge)
                     TjGlassIconButton(
                         onClick = onDismiss,
                         enabled = !inFlight
@@ -473,7 +473,7 @@ internal fun CreateStoryDialog(
                 OutlinedTextField(
                     value = caption,
                     onValueChange = { if (it.length <= 300) caption = it },
-                    placeholder = { Text("Good vibes today...") },
+                    placeholder = { Text(strings.goodVibesHint) },
                     minLines = 2,
                     maxLines = 4,
                     enabled = !inFlight,
@@ -1232,7 +1232,7 @@ internal fun StoryViewerDialog(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Story?") },
+            title = { Text(strings.deleteStoryTitle) },
             text = { Text("This story will be permanently removed for all viewers.") },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,

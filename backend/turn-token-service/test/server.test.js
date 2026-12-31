@@ -1059,6 +1059,46 @@ test("POST /cloudinary/delete daily cap: 429 after limit, invalid request does n
   assert.equal(destroyCalls.length, 8);
 });
 
+test("POST /cloudinary/delete refund sirf 5xx/network, 429 par nahi", async () => {
+  let mode = 429;
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "uid_del_refund", emailVerified: true, signInProvider: "google.com" }),
+    fetchFn: async () => {
+      if (mode === "net") throw new Error("down");
+      return new Response(JSON.stringify(mode === 200 ? { result: "ok" } : { error: {} }), {
+        status: mode, headers: { "Content-Type": "application/json" },
+      });
+    },
+  });
+  const env = { ...CLOUD_ENV, CLOUDINARY_DELETE_DAILY_LIMIT_PER_USER: "2" };
+  const del = (id) => handler(new Request("https://worker.example/cloudinary/delete", {
+    method: "POST", headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+    body: JSON.stringify({ purpose: "image", imageId: id }),
+  }), env);
+  assert.equal((await del("img_r429a")).status, 500);
+  assert.equal((await del("img_r429b")).status, 500);
+  mode = 200;
+  // 429 par refund nahi hua: cap poora, teesra daily-limit 429.
+  assert.equal((await del("img_r429c")).status, 429);
+  mode = 502;
+  const handler2 = createWorkerHandler({
+    verifyToken: async () => ({ uid: "uid_del_refund2", emailVerified: true, signInProvider: "google.com" }),
+    fetchFn: async () => mode === "net" ? Promise.reject(new Error("down")) :
+      new Response("{}", { status: mode, headers: { "Content-Type": "application/json" } }),
+  });
+  const del2 = (id) => handler2(new Request("https://worker.example/cloudinary/delete", {
+    method: "POST", headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+    body: JSON.stringify({ purpose: "image", imageId: id }),
+  }), env);
+  assert.equal((await del2("img_r502a")).status, 500);
+  mode = "net";
+  assert.equal((await del2("img_rneta")).status, 500);
+  mode = 200;
+  // 5xx+network refund hue: dono asal delete ab bhi chalenge.
+  assert.equal((await del2("img_rok1")).status, 200);
+  assert.equal((await del2("img_rok2")).status, 200);
+});
+
 // --- Push test fixtures -----------------------------------------------------
 
 async function makeServiceAccountEnv() {
@@ -5012,7 +5052,7 @@ test("POST /feedback daily ping cap stops a sender flood of distinct docs", asyn
 test("Gemini claim caps doc/live per user; AI failure releases quota", async () => {
   const handler = createWorkerHandler({
     verifyToken: async (token) => ({
-      uid: token === "other" ? "uid_other" : "uid_gemini",
+      uid: token === "other" ? "uid_other" : token === "flooruser" ? "uid_floor" : "uid_gemini",
       emailVerified: true,
       signInProvider: "google.com",
     }),
@@ -5034,6 +5074,9 @@ test("Gemini claim caps doc/live per user; AI failure releases quota", async () 
   assert.equal(over.status, 429);
   assert.equal((await over.json()).code, "AI_GEMINI_DAILY_LIMIT");
   assert.equal((await claim("live", 0, "other")).status, 200);
+  // Doc floor: sizeKb=1 jhoot bhi 5 unit, 8 claims = 40 cap (fresh user).
+  for (let i = 0; i < 8; i++) assert.equal((await claim("doc", 1, "flooruser")).status, 200);
+  assert.equal((await claim("doc", 1, "flooruser")).status, 429);
   // Doc weighted: 12000KB = 20 units, two claims = 40 cap, third 429.
   assert.equal((await claim("doc", 12000)).status, 200);
   assert.equal((await claim("doc", 12000)).status, 200);

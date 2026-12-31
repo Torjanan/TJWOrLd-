@@ -1342,7 +1342,7 @@ private fun AuthenticatedTjShell(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(
                                     imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = "TJ AI kholo",
+                                    contentDescription = strings.openTjAi,
                                     tint = Color.White,
                                     modifier = Modifier.size(22.dp)
                                 )

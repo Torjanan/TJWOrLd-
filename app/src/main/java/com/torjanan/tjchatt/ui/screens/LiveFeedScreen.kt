@@ -161,7 +161,7 @@ fun LiveFeedScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search hosts or stream titles...") },
+                placeholder = { Text(strings.searchHostsHint) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),

@@ -680,13 +680,13 @@ fun InboxScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ChatBubble,
-                        contentDescription = "Start new chat",
+                        contentDescription = strings.startNewChat,
                         tint = Color.White,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = "New Chat",
+                        text = strings.newChatLabel,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelLarge

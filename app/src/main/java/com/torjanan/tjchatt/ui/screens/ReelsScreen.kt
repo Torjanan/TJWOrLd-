@@ -718,7 +718,7 @@ fun ReelsScreen(
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text("Create", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                            Text(strings.createLabel, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -1249,7 +1249,7 @@ private fun ReelPagerPage(
                     }
                     if (isOwnReel) {
                         DropdownMenuItem(
-                            text = { Text("Delete Reel", color = CallDeclineRed) },
+                            text = { Text(strings.deleteReelLabel, color = CallDeclineRed) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Filled.Delete,

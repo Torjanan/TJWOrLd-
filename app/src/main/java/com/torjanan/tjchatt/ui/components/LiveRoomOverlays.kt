@@ -629,7 +629,7 @@ fun LiveModerationSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Banned Words Filter", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(strings.bannedWordsFilterLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Switch(checked = filterEnabled, onCheckedChange = { filterEnabled = it })
             }
             OutlinedTextField(
@@ -652,7 +652,7 @@ fun LiveModerationSheet(
                     .height(50.dp)
                     .testTag("save_moderation_button")
             ) {
-                Text("Apply Moderation", fontWeight = FontWeight.Bold)
+                Text(strings.applyModerationLabel, fontWeight = FontWeight.Bold)
             }
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
         }
@@ -751,7 +751,7 @@ fun EndLiveConfirmationDialog(
                 onClick = onConfirmEnd,
                 modifier = Modifier.testTag("confirm_end_live_button")
             ) {
-                Text("End LIVE")
+                Text(strings.endLiveLabel)
             }
         },
         dismissButton = {

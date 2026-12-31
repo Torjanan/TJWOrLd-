@@ -86,6 +86,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.R
+import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.auth.onGoogleSignInClicked
 import com.torjanan.tjchatt.data.auth.createAccountWithEmail
 import com.torjanan.tjchatt.data.auth.signInWithEmail
@@ -1402,6 +1403,7 @@ private fun DrawScope.drawVariantShootingStar(
 /** Email auth: Create profile / Login / Forgot password (VVIP creamy-rose). */
 @Composable
 private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Unit) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf(0) } // 0 login, 1 create, 2 forgot
@@ -1415,7 +1417,7 @@ private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Un
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf("Login", "Create profile", "Forgot").forEachIndexed { index, label ->
+            listOf(strings.authLogin, strings.authCreateProfile, strings.authForgot).forEachIndexed { index, label ->
                 Surface(
                     color = if (mode == index) RoseDeep else CreamSoft,
                     shape = RoundedCornerShape(50),
@@ -1434,15 +1436,15 @@ private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Un
         }
         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
         if (mode == 1) {
-            AuthField(name, { name = it }, "Naam", "auth_name")
-            AuthField(handle, { handle = it }, "Handle (@username)", "auth_handle")
+            AuthField(name, { name = it }, strings.authName, "auth_name")
+            AuthField(handle, { handle = it }, strings.authHandle, "auth_handle")
         }
-        AuthField(email, { email = it }, "Email", "auth_email")
+        AuthField(email, { email = it }, strings.authEmail, "auth_email")
         if (mode != 2) {
-            AuthField(password, { password = it }, "Password", "auth_password", isPassword = true)
+            AuthField(password, { password = it }, strings.authPassword, "auth_password", isPassword = true)
         }
         if (mode == 1) {
-            AuthField(confirm, { confirm = it }, "Password dobara", "auth_confirm", isPassword = true)
+            AuthField(confirm, { confirm = it }, strings.authPasswordAgain, "auth_confirm", isPassword = true)
         }
         if (info != null) {
             Text(info.orEmpty(), color = RoseDeep, style = MaterialTheme.typography.bodySmall)
@@ -1505,9 +1507,9 @@ private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Un
         ) {
             Text(
                 when {
-                    busy -> "Ruko..."
+                    busy -> strings.authWait
                     mode == 1 -> "🌸 Create profile"
-                    mode == 2 -> "Reset link bhejo"
+                    mode == 2 -> strings.authResetSend
                     else -> "🌸 Login"
                 },
                 color = Color.White,
@@ -1538,7 +1540,7 @@ private fun AuthField(
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
             keyboardType = when {
                 isPassword -> androidx.compose.ui.text.input.KeyboardType.Password
-                label == "Email" -> androidx.compose.ui.text.input.KeyboardType.Email
+                tag == "auth_email" -> androidx.compose.ui.text.input.KeyboardType.Email
                 else -> androidx.compose.ui.text.input.KeyboardType.Text
             }
         ),

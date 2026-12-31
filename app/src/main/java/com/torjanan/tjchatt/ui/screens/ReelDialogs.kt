@@ -484,7 +484,7 @@ internal fun ShareReelDialog(
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text("Share Outside TJ CHATT")
+                    Text(strings.shareOutside)
                 }
 
                 if ((reel.authorId == currentUserId || (reel.visibility == "public" && reel.allowShare)) && conversations.isNotEmpty()) {
@@ -908,7 +908,7 @@ internal fun UploadReelDialog(
                                 !isInspecting,
                             modifier = Modifier.testTag("reel_publish_button")
                         ) {
-                            Text("Publish Reel")
+                            Text(strings.publishReel)
                         }
                     }
                 }

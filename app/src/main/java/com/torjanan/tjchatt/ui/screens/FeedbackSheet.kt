@@ -264,7 +264,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.take(FeedbackLogic.MAX_TEXT_CHARS) },
-                placeholder = { Text("Apna feedback likho...") },
+                placeholder = { Text(strings.writeFeedback) },
                 minLines = 3,
                 maxLines = 6,
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
@@ -341,7 +341,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text("Feedback Bhejo", fontWeight = FontWeight.Bold)
+                    Text(strings.sendFeedback, fontWeight = FontWeight.Bold)
                 }
                 TjGlassButton(
                     tone = TjGlassTone.NEUTRAL,
@@ -505,7 +505,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     .fillMaxWidth()
                                     .testTag("feedback_load_more_button")
                             ) {
-                                Text("Purana feedback aur dikhao")
+                                Text(strings.showOlderFeedback)
                             }
                         }
                     }
@@ -660,7 +660,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     .fillMaxWidth()
                                     .testTag("report_load_more_button")
                             ) {
-                                Text("Purani reports aur dikhao")
+                                Text(strings.showOlderReports)
                             }
                         }
                     }

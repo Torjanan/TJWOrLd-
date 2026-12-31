@@ -1119,7 +1119,7 @@ internal fun EditProfileDialog(
                         .background(TjPremiumTokens.roseGoldBrush)
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                Text("Edit Profile", style = MaterialTheme.typography.titleLarge)
+                Text(strings.editProfileLabel, style = MaterialTheme.typography.titleLarge)
                 Text(
                     "TJ CHATT 🌸 apni pehchan, apna style",
                     style = MaterialTheme.typography.bodySmall,
