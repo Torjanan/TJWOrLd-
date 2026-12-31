@@ -806,8 +806,7 @@ service cloud.firestore {
       // member's direction (existing direction is below).
       return uid == request.auth.uid ||
              (!exists(accountPath) ? privateContactOk(uid) :
-              (!(request.auth.uid in get(accountPath).data.get('blockedUserIds', [])) &&
-               !get(accountPath).data.get('blockedUserIds', [])
+              (!get(accountPath).data.get('blockedUserIds', [])
                   .hasAny(uids.removeAll([uid])) &&
                (('visibility' in get(accountPath).data)
                   ? (get(accountPath).data.visibility != 'private' ||
