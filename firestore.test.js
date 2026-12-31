@@ -5070,3 +5070,33 @@ test("Group delete: sirf akela member, 2+ par creator bhi nahi", async () => {
   await assertSucceeds(aliceDb.collection("conversations").doc("grp_solo_alice").delete());
   await assertSucceeds(bobDb.collection("conversations").doc("grp_solo_bob").delete());
 });
+
+test("Pentest P1: unverified email gate + fake official create lock", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID]);
+  const unverifiedDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com", email_verified: false,
+  }).firestore();
+  const verifiedDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com", email_verified: true,
+  }).firestore();
+  const post = {
+    authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+    content: "hi", visibility: "public", likesCount: 0, commentsCount: 0,
+    sharesCount: 0, createdAt: serverTs(), updatedAt: serverTs(),
+  };
+  await assertFails(ratedSet(unverifiedDb, ALICE_UID, "content", "post_unv",
+    unverifiedDb.collection("posts").doc("post_unv"), post));
+  await assertSucceeds(ratedSet(verifiedDb, ALICE_UID, "content", "post_ver",
+    verifiedDb.collection("posts").doc("post_ver"), post));
+  // Fake official display name on profile CREATE fails (batch with handle).
+  const eveDb = testEnv.authenticatedContext("eve_999", {
+    email: "eve@example.com", email_verified: true,
+  }).firestore();
+  const batch = eveDb.batch();
+  batch.set(eveDb.collection("handles").doc("@eve999"), {
+    uid: "eve_999", handle: "@eve999", createdAt: serverTs(),
+  });
+  batch.set(eveDb.collection("public_profiles").doc("eve_999"),
+    profilePayload("eve_999", "TJ CHATT Official", "@eve999"));
+  await assertFails(batch.commit());
+});

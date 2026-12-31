@@ -12,6 +12,15 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    // Email-verification gate (pentest P1): a password account whose
+    // email is not verified cannot create public content/chat/LIVE.
+    // Google tokens carry email_verified=true; tokens with no email
+    // claim (legacy/test) pass so old Google APKs never break.
+    function isVerifiedWriter() {
+      return !('email' in request.auth.token) ||
+             request.auth.token.get('email_verified', false) == true;
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -1882,6 +1891,8 @@ service cloud.firestore {
                        incoming().get('followersCount', 0) == 0 &&
                        incoming().get('followingCount', 0) == 0 &&
                        incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$') &&
+                       !fakeOfficialName(incoming().get('displayName', '')) &&
+                       !fakeOfficialHandle(incoming().get('handleLower', '')) &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['userId', 'displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'visibility', 'verifiedBadge', 'onlineStatus', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'visibility', 'verifiedBadge', 'onlineStatus', 'friendsCount', 'followersCount', 'followingCount', 'createdAt', 'updatedAt']) &&
@@ -2068,7 +2079,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(postId) && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
 
-      allow create: if isSignedIn() && isValidId(postId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(postId) &&
                        request.auth.uid == userId &&
                        incoming().postId == postId &&
                        incoming().keys().hasAll(['postId', 'createdAt']) &&
@@ -2105,7 +2116,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(videoId) && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
 
-      allow create: if isSignedIn() && isValidId(videoId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(videoId) &&
                        request.auth.uid == userId &&
                        incoming().videoId == videoId &&
                        incoming().createdAt == request.time &&
@@ -2142,7 +2153,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(reelId) && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
 
-      allow create: if isSignedIn() && isValidId(reelId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(reelId) &&
                        request.auth.uid == userId &&
                        incoming().reelId == reelId &&
                        incoming().createdAt == request.time &&
@@ -2341,7 +2352,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(postId) && (resource == null || canViewDoc(existing(), existing().authorId));
       allow list: if isSignedIn() && canViewDoc(existing(), existing().authorId);
 
-      allow create: if isSignedIn() && isValidId(postId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(postId) &&
                        incoming().authorId == request.auth.uid &&
                        incoming().likesCount == 0 && reactionTotal(incoming()) == 0 &&
                        incoming().commentsCount == 0 &&
@@ -2367,7 +2378,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId) && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/posts/$(postId)));
         allow list: if isSignedIn() && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/posts/$(postId)));
 
-        allow create: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(postId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().postId == postId &&
                          incoming().keys().hasAll(['postId', 'postVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'createdAt']) &&
@@ -2418,7 +2429,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(videoId) && (resource == null || canViewDoc(existing(), existing().authorId));
       allow list: if isSignedIn() && canViewDoc(existing(), existing().authorId);
 
-      allow create: if isSignedIn() && isValidId(videoId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(videoId) &&
                        incoming().authorId == request.auth.uid &&
                        incoming().likesCount == 0 && reactionTotal(incoming()) == 0 &&
                        incoming().commentsCount == 0 &&
@@ -2445,7 +2456,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && isValidId(videoId) && isValidId(commentId) && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/videos/$(videoId)));
         allow list: if isSignedIn() && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/videos/$(videoId)));
 
-        allow create: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(videoId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().videoId == videoId &&
                        incoming().createdAt == request.time &&
@@ -2496,7 +2507,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(reelId) && (resource == null || canViewDoc(existing(), existing().authorId));
       allow list: if isSignedIn() && canViewDoc(existing(), existing().authorId);
 
-      allow create: if isSignedIn() && isValidId(reelId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(reelId) &&
                        incoming().authorId == request.auth.uid &&
                        incoming().likesCount == 0 && reactionTotal(incoming()) == 0 &&
                        incoming().commentsCount == 0 &&
@@ -2523,7 +2534,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && isValidId(reelId) && isValidId(commentId) && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/reels/$(reelId)));
         allow list: if isSignedIn() && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/reels/$(reelId)));
 
-        allow create: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(reelId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().reelId == reelId &&
                        incoming().createdAt == request.time &&
@@ -2583,7 +2594,7 @@ service cloud.firestore {
         (existing().authorId == request.auth.uid ||
          existing().createdAt > request.time - duration.value(24, 'h'));
 
-      allow create: if isSignedIn() && isValidId(storyId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(storyId) &&
                        incoming().authorId == request.auth.uid &&
                        incoming().viewersCount == 0 &&
                        incoming().createdAt == request.time &&
@@ -2643,7 +2654,7 @@ service cloud.firestore {
       );
       allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
 
-      allow create: if isSignedIn() && isValidId(friendshipId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(friendshipId) &&
                        incoming().requesterId == request.auth.uid &&
                        friendshipId == incoming().participantUids[0] + '_' + incoming().participantUids[1] &&
                        incoming().participantUids[0] < incoming().participantUids[1] &&
@@ -2688,7 +2699,7 @@ service cloud.firestore {
       // Split group/DM create allows: one combined clause blew the
       // 1000-expression cap on ordinary group creates. Group first so
       // a legit group never evaluates the DM clause.
-      allow create: if isSignedIn() && isValidId(conversationId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(conversationId) &&
                        incoming().groupChat == true &&
                        incoming().participantUids.size() <= 6 &&
                        !conversationId.matches('^dm_.*') &&
@@ -2709,7 +2720,7 @@ service cloud.firestore {
                        incoming().lastMessageText.size() <= 500 &&
                        incoming().updatedAt == request.time;
 
-      allow create: if isSignedIn() && isValidId(conversationId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(conversationId) &&
                        incoming().groupChat != true &&
                        incoming().participantUids.size() <= 2 &&
                        ((incoming().participantUids.size() == 2 &&
@@ -2826,7 +2837,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) && request.auth.uid in existing().participantUids;
         allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
 
-        allow create: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(conversationId) && isValidId(messageId) &&
                          incoming().senderId == request.auth.uid &&
                          incoming().conversationId == conversationId &&
                        incoming().createdAt == request.time &&
@@ -2894,7 +2905,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(callId) && request.auth.uid in existing().participantUids;
       allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
 
-      allow create: if isSignedIn() && isValidId(callId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(callId) &&
                        incoming().callerId == request.auth.uid &&
                        exists(/databases/$(database)/documents/public_profiles/$(incoming().calleeId)) &&
                        privateContactOk(incoming().calleeId) &&
@@ -2968,7 +2979,7 @@ service cloud.firestore {
         // atomic write; otherwise a signed-in attacker could create
         // markers under fake call ids, delete them (parent missing)
         // and loop create/delete to burn the shared write quota.
-        allow create: if isSignedIn() && isValidId(callId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(callId) &&
                          iceMarkWriteOk(markUid) && incoming().count == 1 &&
                          existsAfter(/databases/$(database)/documents/calls/$(callId)/candidates/$(incoming().lastCandidateId)) &&
                          getAfter(/databases/$(database)/documents/calls/$(callId)/candidates/$(incoming().lastCandidateId)).data.senderId == request.auth.uid;
@@ -2993,7 +3004,7 @@ service cloud.firestore {
       );
       allow list: if isSignedIn() && (existing().followerId == request.auth.uid || existing().followingId == request.auth.uid);
 
-      allow create: if isSignedIn() && isValidId(followId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(followId) &&
                        incoming().followerId == request.auth.uid &&
                        followId == incoming().followerId + '_' + incoming().followingId &&
                        incoming().keys().hasAll(['followerId', 'followingId', 'followerName', 'followingName', 'createdAt']) &&
@@ -3055,7 +3066,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(streamId) && (resource == null || canViewDoc(existing(), existing().hostId));
       allow list: if isSignedIn() && canViewDoc(existing(), existing().hostId);
 
-      allow create: if isSignedIn() && isValidId(streamId) &&
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(streamId) &&
                        incoming().hostId == request.auth.uid &&
                        incoming().status == 'live' &&
                        incoming().likesCount == 0 && reactionTotal(incoming()) == 0 &&
@@ -3107,7 +3118,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && isValidId(streamId) && isValidId(commentId) && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/live_streams/$(streamId)));
         allow list: if isSignedIn() && (existing().authorId == request.auth.uid || canViewParentOk(/databases/$(database)/documents/live_streams/$(streamId)));
 
-        allow create: if isSignedIn() && isValidId(streamId) && isValidId(commentId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(streamId) && isValidId(commentId) &&
                          incoming().authorId == request.auth.uid &&
                          incoming().streamId == streamId &&
                          incoming().keys().hasAll(['streamId', 'streamVisibility', 'authorId', 'authorName', 'authorHandle', 'text', 'commentType', 'createdAt']) &&
@@ -3133,7 +3144,7 @@ service cloud.firestore {
         );
         allow list: if isSignedIn() && (existing().hostId == request.auth.uid || existing().requesterId == request.auth.uid);
 
-        allow create: if isSignedIn() && isValidId(streamId) && isValidId(guestId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(streamId) && isValidId(guestId) &&
                          guestId == request.auth.uid &&
                          incoming().requesterId == request.auth.uid &&
                          incoming().streamId == streamId &&
@@ -3309,7 +3320,7 @@ service cloud.firestore {
         allow list: if false;
         // Same lock as call ice_marks: marker only with a real own
         // candidate in the same atomic write (no fake-stream loop).
-        allow create: if isSignedIn() && isValidId(streamId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(streamId) &&
                          iceMarkWriteOk(markUid) && incoming().count == 1 &&
                          existsAfter(/databases/$(database)/documents/live_streams/$(streamId)/candidates/$(incoming().lastCandidateId)) &&
                          getAfter(/databases/$(database)/documents/live_streams/$(streamId)/candidates/$(incoming().lastCandidateId)).data.senderId == request.auth.uid;
