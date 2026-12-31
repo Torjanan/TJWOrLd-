@@ -244,7 +244,9 @@ data class AppStrings(
     val reelsLoadError: String = "Could not load Reels",
     val noReelsYet: String = "No Reels yet",
     val firstReelHint: String = "Be the first creator on TJ CHATT Reels! 🌸",
-    val createFirstReel: String = "Create First Reel"
+    val createFirstReel: String = "Create First Reel",
+    val inspectingVideo: String = "Inspecting video...",
+    val sendingVoiceNote: String = "🎤 Sending voice note... 0:%02d"
 )
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -486,7 +488,9 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         reelsLoadError = "ریلز لوڈ نہیں ہوئیں",
         noReelsYet = "ابھی کوئی ریل نہیں",
         firstReelHint = "TJ CHATT ریلز کے پہلے تخلیق کار بنیں! 🌸",
-        createFirstReel = "پہلی ریل بنائیں"
+        createFirstReel = "پہلی ریل بنائیں",
+        inspectingVideo = "ویڈیو چیک ہو رہی ہے...",
+        sendingVoiceNote = "🎤 وائس نوٹ بھیجا جا رہا ہے... 0:%02d"
     )
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -726,7 +730,9 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         reelsLoadError = "ریلونه بار نشول",
         noReelsYet = "لا ریل نشته",
         firstReelHint = "د TJ CHATT ریلونو لومړی جوړونکی شئ! 🌸",
-        createFirstReel = "لومړی ریل جوړ کړئ"
+        createFirstReel = "لومړی ریل جوړ کړئ",
+        inspectingVideo = "ویډیو کتل کیږي...",
+        sendingVoiceNote = "🎤 غږیز پیغام لیږل کیږي... 0:%02d"
     )
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -966,7 +972,9 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         reelsLoadError = "تعذر تحميل الريلز",
         noReelsYet = "لا ريلز بعد",
         firstReelHint = "كن أول منشئ على ريلز TJ CHATT! 🌸",
-        createFirstReel = "إنشاء أول ريل"
+        createFirstReel = "إنشاء أول ريل",
+        inspectingVideo = "جارٍ فحص الفيديو...",
+        sendingVoiceNote = "🎤 جارٍ إرسال الرسالة الصوتية... 0:%02d"
     )
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -1206,7 +1214,9 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         reelsLoadError = "No se pudieron cargar reels",
         noReelsYet = "Aún no hay reels",
         firstReelHint = "¡Sé el primer creador en Reels! 🌸",
-        createFirstReel = "Crear primer reel"
+        createFirstReel = "Crear primer reel",
+        inspectingVideo = "Inspeccionando video...",
+        sendingVoiceNote = "🎤 Enviando nota de voz... 0:%02d"
     )
     else -> AppStrings()
 }

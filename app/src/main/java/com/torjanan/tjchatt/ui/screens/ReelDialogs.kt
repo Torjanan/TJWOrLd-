@@ -706,7 +706,7 @@ internal fun UploadReelDialog(
                         }
                         if (isInspecting) {
                             CircularProgressIndicator(color = EmeraldPrimary, modifier = Modifier.size(TjPremiumTokens.IconMd))
-                            Text("Inspecting selected video...", style = MaterialTheme.typography.bodySmall)
+                            Text(strings.inspectingVideo, style = MaterialTheme.typography.bodySmall)
                         } else if (inspectedMetadata != null) {
                             val meta = inspectedMetadata
                             Text(

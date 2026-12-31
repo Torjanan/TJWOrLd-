@@ -574,7 +574,7 @@ internal fun CreateStoryDialog(
                                         color = EmeraldPrimary,
                                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                                     )
-                                    Text("Inspecting video...", style = MaterialTheme.typography.bodySmall)
+                                    Text(strings.inspectingVideo, style = MaterialTheme.typography.bodySmall)
                                 } else inspectedVideoMeta?.let { meta ->
                                     Text(
                                         text = "${meta.displayName} • ${VideoUtils.formatVideoDuration(meta.durationMs)} • ${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)}",

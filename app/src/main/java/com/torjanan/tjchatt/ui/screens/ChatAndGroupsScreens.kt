@@ -1428,7 +1428,7 @@ fun ChatDetailScreen(
                                         Row(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm), verticalAlignment = Alignment.CenterVertically) {
                                             CircularProgressIndicator(modifier = Modifier.size(TjPremiumTokens.IconSm), strokeWidth = 2.dp)
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                            Text("🎤 Voice note bhej raha hai... 0:%02d".format(duration), style = MaterialTheme.typography.bodyMedium)
+                                            Text(strings.sendingVoiceNote.format(duration), style = MaterialTheme.typography.bodyMedium)
                                         }
                                     }
                                 }
