@@ -837,11 +837,11 @@ service cloud.firestore {
       // Mirror-less group member: profile private check decides
       // (public joins, private stranger does not). DM mirror-less:
       // privateContactOk in DM clause already guards, skip here.
+      let data = get(accountPath).data;
       return uid == request.auth.uid ||
-             (!exists(accountPath) && privateContactOk(uid)) ||
-             (!get(accountPath).data.get('blockedUserIds', [])
-                 .hasAny(uids.removeAll([uid])) &&
-              (get(accountPath).data.get('visibility', 'private') != 'private' ||
+             (data == null && privateContactOk(uid)) ||
+             (!data.get('blockedUserIds', []).hasAny(uids.removeAll([uid])) &&
+              (data.get('visibility', 'private') != 'private' ||
                isAcceptedFriendOf(uid)));
     }
 
@@ -2769,14 +2769,9 @@ service cloud.firestore {
                        noDuplicateUids(incoming().participantUids) &&
                        incoming().get('typingUids', []).size() == 0 &&
                        rateMarkerAfterOk('conversation', conversationId) &&
-                       incoming().keys().size() <= 13 &&
-                       incoming().get('lastMessageId', '') == '' &&
-                       incoming().get('pinnedMessageId', '') == '' &&
-                       incoming().get('pinnedBy', '') == '' &&
                        incoming().lastMessageSenderId == request.auth.uid &&
-                       incoming().get('lastMessageAt', request.time) == request.time &&
                        incoming().title.size() <= 80 &&
-                       incoming().lastMessageText in ['', 'Start chatting on TJ CHATT', 'Personal cloud notes & voice memos', 'Group created'] &&
+                       incoming().lastMessageText in ['', 'Group created'] &&
                        incoming().updatedAt == request.time;
 
       allow create: if isSignedIn() && isVerifiedWriter() && isValidId(conversationId) &&
