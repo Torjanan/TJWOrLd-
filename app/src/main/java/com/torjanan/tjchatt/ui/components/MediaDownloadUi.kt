@@ -43,6 +43,7 @@ import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.ChatMessage
 import com.torjanan.tjchatt.ui.theme.CreamSoft
+import com.torjanan.tjchatt.ui.theme.DownloadInk
 import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
@@ -297,7 +298,7 @@ fun TjDownloadPill(
             text = label,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFF3A1F28)
+            color = DownloadInk
         )
     }
 }

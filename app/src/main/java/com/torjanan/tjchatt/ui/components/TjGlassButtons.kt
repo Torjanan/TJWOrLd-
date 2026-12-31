@@ -43,6 +43,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.ui.theme.DustyRose
+import com.torjanan.tjchatt.ui.theme.GlassGoldDeep
+import com.torjanan.tjchatt.ui.theme.GlassGoldLight
+import com.torjanan.tjchatt.ui.theme.GlassOrange
+import com.torjanan.tjchatt.ui.theme.GlassOrangeDeep
+import com.torjanan.tjchatt.ui.theme.GlassOrangeLight
+import com.torjanan.tjchatt.ui.theme.GlassPink
+import com.torjanan.tjchatt.ui.theme.GlassPinkDeep
+import com.torjanan.tjchatt.ui.theme.GlassPinkLight
+import com.torjanan.tjchatt.ui.theme.GlassSky
+import com.torjanan.tjchatt.ui.theme.GlassSkyDeep
+import com.torjanan.tjchatt.ui.theme.GlassSkyLight
+import com.torjanan.tjchatt.ui.theme.GlassSuccessDeep
+import com.torjanan.tjchatt.ui.theme.GlassSuccessLight
+import com.torjanan.tjchatt.ui.theme.GlassTeal
+import com.torjanan.tjchatt.ui.theme.GlassTealDeep
+import com.torjanan.tjchatt.ui.theme.GlassTealLight
+import com.torjanan.tjchatt.ui.theme.GlassViolet
+import com.torjanan.tjchatt.ui.theme.GlassVioletDeep
+import com.torjanan.tjchatt.ui.theme.GlassVioletLight
 import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.GoldWarm
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
@@ -59,15 +78,15 @@ internal fun TjGlassTone.gradient(): List<Color> = when (this) {
     // violet/blue. Fills composite over the surface scrim at tjGlassFillAlpha,
     // keeping onSurface writing above 5:1 in both light and dark modes.
     TjGlassTone.PRIMARY -> listOf(RoseSoft, RosePrimary, GoldSoft)
-    TjGlassTone.SUCCESS -> listOf(Color(0xFF7FCB9B), Color(0xFF2E9E6B))
+    TjGlassTone.SUCCESS -> listOf(GlassSuccessLight, GlassSuccessDeep)
     TjGlassTone.DANGER -> listOf(CoralWarm, LiveCrimson)
-    TjGlassTone.GOLD -> listOf(Color(0xFFFDE68A), YellowHeartGold, Color(0xFFB45309))
+    TjGlassTone.GOLD -> listOf(GlassGoldLight, YellowHeartGold, GlassGoldDeep)
     TjGlassTone.NEUTRAL -> listOf(GoldWarm, DustyRose)
-    TjGlassTone.SKY -> listOf(Color(0xFF7DD3FC), Color(0xFF0EA5E9), Color(0xFF0369A1))
-    TjGlassTone.VIOLET -> listOf(Color(0xFFC4B5FD), Color(0xFF8B5CF6), Color(0xFF6D28D9))
-    TjGlassTone.TEAL -> listOf(Color(0xFF5EEAD4), Color(0xFF14B8A6), Color(0xFF0F766E))
-    TjGlassTone.ORANGE -> listOf(Color(0xFFFDBA74), Color(0xFFF97316), Color(0xFFC2410C))
-    TjGlassTone.PINK -> listOf(Color(0xFFF9A8D4), Color(0xFFEC4899), Color(0xFFBE185D))
+    TjGlassTone.SKY -> listOf(GlassSkyLight, GlassSky, GlassSkyDeep)
+    TjGlassTone.VIOLET -> listOf(GlassVioletLight, GlassViolet, GlassVioletDeep)
+    TjGlassTone.TEAL -> listOf(GlassTealLight, GlassTeal, GlassTealDeep)
+    TjGlassTone.ORANGE -> listOf(GlassOrangeLight, GlassOrange, GlassOrangeDeep)
+    TjGlassTone.PINK -> listOf(GlassPinkLight, GlassPink, GlassPinkDeep)
 }
 
 /** Glass fill strength: backdrop stays visible, label stays readable. */
@@ -110,21 +129,21 @@ fun TjGlassButton(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .tjPressDepth(source)
             .shadow(
-                if (enabled) 10.dp else 0.dp, shape,
+                if (enabled && selected) 14.dp else if (enabled) 10.dp else 0.dp, shape,
                 ambientColor = colors[1], spotColor = colors[1]
             )
             .clip(shape)
             // Readability scrim under the glass tint: writing stays clear
             // over any backdrop while the colourised glass look remains.
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.68f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = if (selected) 0.86f else 0.68f))
             .background(
                 Brush.linearGradient(
-                    colors.map { it.copy(alpha = tjGlassFillAlpha(enabled, compact) + if (selected) 0.26f else 0f) }
+                    colors.map { it.copy(alpha = tjGlassFillAlpha(enabled, compact) + if (selected) 0.16f else 0f) }
                 )
             )
             .border(
                 BorderStroke(
-                    1.5.dp,
+                    if (selected) 2.dp else 1.5.dp,
                     Brush.horizontalGradient(
                         colors.map { it.copy(alpha = if (enabled) 0.95f else 0.35f) }
                     )

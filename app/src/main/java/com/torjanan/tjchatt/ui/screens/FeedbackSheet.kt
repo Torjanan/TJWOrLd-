@@ -462,7 +462,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                                     }
                                                 }
                                             }
-                                        ) { Text("Read") }
+                                        ) { Text(strings.readLabel) }
                                     }
                                     if (item.status != "done") {
                                         TjGlassButton(
@@ -615,7 +615,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                                     }
                                                 }
                                             }
-                                        ) { Text("Read") }
+                                        ) { Text(strings.readLabel) }
                                     }
                                     if (item.status != "done") {
                                         TjGlassButton(
@@ -705,7 +705,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     tone = TjGlassTone.NEUTRAL,
                     compact = true,
                     onClick = { reportDeleteTarget = null }
-                ) { Text("Cancel") }
+                ) { Text(strings.cancel) }
             }
         )
     }
@@ -753,7 +753,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     compact = true,
                     enabled = !deleting,
                     onClick = { deleteTarget = null }
-                ) { Text("Cancel") }
+                ) { Text(strings.cancel) }
             }
         )
     }

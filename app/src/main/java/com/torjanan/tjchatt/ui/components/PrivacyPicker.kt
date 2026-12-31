@@ -207,7 +207,7 @@ fun ChangePrivacyDialog(
     }
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Privacy badlo") },
+        title = { Text(strings.privacyChange) },
         text = {
             Column {
                 PrivacyChoiceSection(

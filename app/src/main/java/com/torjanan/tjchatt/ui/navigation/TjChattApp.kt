@@ -798,16 +798,11 @@ private fun AuthenticatedTjShell(
     }
 
     if (showNotifRationale) {
+        val strings = LocalAppStrings.current
         AlertDialog(
             onDismissRequest = { showNotifRationale = false },
-            title = { Text("Turn on notifications?") },
-            text = {
-                Text(
-                    "TJ CHATT uses notifications for new messages, calls, friend requests, " +
-                        "likes and comments, so you do not miss anything while the app is closed. " +
-                        "You can change this anytime in Settings."
-                )
-            },
+            title = { Text(strings.turnOnNotifications) },
+            text = { Text(strings.notifRationaleBody) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                     onClick = {
@@ -815,11 +810,11 @@ private fun AuthenticatedTjShell(
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 ) {
-                    Text("Continue")
+                    Text(strings.continueLabel)
                 }
             },
             dismissButton = {
-                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showNotifRationale = false }) { Text("Not now") }
+                TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showNotifRationale = false }) { Text(strings.notNow) }
             }
         )
     }
@@ -1263,7 +1258,7 @@ private fun AuthenticatedTjShell(
                         selected = false,
                         onClick = { navController.navigate(TjRoutes.AI) { launchSingleTop = true } },
                         icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = "TJ AI") },
-                        label = { Text("TJ AI", maxLines = 1) },
+                        label = { Text(strings.tabAi, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = VioletNeon,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant

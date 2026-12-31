@@ -282,4 +282,14 @@ class DownloadAndNotificationUnitTest {
         assertEquals(1, TjNotificationHelper.avatarSampleSize(512, 512))
         assertTrue(TjNotificationHelper.avatarSampleSize(1280, 1280) >= 2)
     }
+
+    @Test
+    fun `legacy file uri tap kabhi crash nahi`() {
+        // API 24-28: file:// in a notification tap throws
+        // FileUriExposedException; only content:// (FileProvider /
+        // MediaStore) may be handed to another app.
+        assertFalse(MediaDownloadHelper.isSafeViewScheme("file"))
+        assertFalse(MediaDownloadHelper.isSafeViewScheme(null))
+        assertTrue(MediaDownloadHelper.isSafeViewScheme("content"))
+    }
 }

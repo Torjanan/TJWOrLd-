@@ -1229,7 +1229,7 @@ private fun ReelPagerPage(
                     )
                     if (isOwnReel && onChangePrivacy != null) {
                         DropdownMenuItem(
-                            text = { Text("Privacy badlo") },
+                            text = { Text(strings.privacyChange) },
                             onClick = {
                                 menuExpanded = false
                                 showPrivacyDialog = true
@@ -1261,7 +1261,7 @@ private fun ReelPagerPage(
                             )
                         ) { menuExpanded = false }
                         DropdownMenuItem(
-                            text = { Text("Block $resolvedName") },
+                            text = { Text(strings.blockName.replace("%s", resolvedName)) },
                             leadingIcon = {
                                 Icon(Icons.Filled.Block, contentDescription = null)
                             },
@@ -1288,8 +1288,8 @@ private fun ReelPagerPage(
             if (showBlockConfirm) {
                 AlertDialog(
                     onDismissRequest = { showBlockConfirm = false },
-                    title = { Text("Block $resolvedName?") },
-                    text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
+                    title = { Text(strings.blockNameQuestion.replace("%s", resolvedName)) },
+                    text = { Text(strings.blockConfirmBody) },
                     confirmButton = {
                         TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                             onClick = {

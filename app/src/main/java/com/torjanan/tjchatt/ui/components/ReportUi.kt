@@ -36,6 +36,11 @@ import com.torjanan.tjchatt.data.repository.ReportLimitException
 import com.torjanan.tjchatt.data.repository.ReportLogic
 import com.torjanan.tjchatt.data.repository.ReportRepository
 import com.torjanan.tjchatt.data.repository.ReportTarget
+import com.torjanan.tjchatt.ui.theme.CallDeclineRed
+import com.torjanan.tjchatt.ui.theme.OptionChats
+import com.torjanan.tjchatt.ui.theme.OptionFavourite
+import com.torjanan.tjchatt.ui.theme.OptionReels
+import com.torjanan.tjchatt.ui.theme.ReportOrange
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -61,7 +66,7 @@ object ReportLauncher {
 }
 
 /** Orange flag colour, distinct from Block red and every other option. */
-val TjReportOrange: Color = Color(0xFFF97316)
+val TjReportOrange: Color = ReportOrange
 
 /** "Report" row for a content/profile dropdown menu. */
 @Composable
@@ -151,8 +156,8 @@ fun ReportHost(reportRepository: ReportRepository) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     // Two chips per row, each reason its own colour.
                     val reasonColors = listOf(
-                        Color(0xFFEF4444), Color(0xFF8B5CF6),
-                        Color(0xFFF59E0B), Color(0xFF14B8A6)
+                        CallDeclineRed, OptionReels,
+                        OptionFavourite, OptionChats
                     )
                     ReportLogic.REASONS.chunked(2).forEachIndexed { rowIndex, rowReasons ->
                         Row(

@@ -112,7 +112,7 @@ fun LiveSummaryScreen(
                 ) {
                     Text(streamState.message, textAlign = TextAlign.Center)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                    TjGlassButton(tone = TjGlassTone.PRIMARY, onClick = onDone) { Text("Back to LIVE") }
+                    TjGlassButton(tone = TjGlassTone.PRIMARY, onClick = onDone) { Text(strings.backToLive) }
                 }
             }
             is UiState.Success -> {
@@ -123,7 +123,7 @@ fun LiveSummaryScreen(
                     ) {
                         Text("Broadcast summary unavailable.")
                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                        TjGlassButton(tone = TjGlassTone.PRIMARY, onClick = onDone) { Text("Back to LIVE") }
+                        TjGlassButton(tone = TjGlassTone.PRIMARY, onClick = onDone) { Text(strings.backToLive) }
                     }
                 } else {
                     val startMs = stream.createdAt?.toDate()?.time ?: 0L

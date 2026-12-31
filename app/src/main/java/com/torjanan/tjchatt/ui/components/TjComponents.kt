@@ -560,7 +560,7 @@ fun TjSegmentedTabs(
             .fillMaxWidth()
             .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm),
         shape = RoundedCornerShape(50),
-        color = if (isDark) Color(0xA62E1D24) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+        color = if (isDark) UniverseGlassDark.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
         border = BorderStroke(
             width = 0.9.dp,
             brush = Brush.verticalGradient(
@@ -579,12 +579,15 @@ fun TjSegmentedTabs(
             tabs.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
                 val tabColor = TjOptionColors.forIndex(index)
+                // Selected fill uses the deep twin so white writing stays
+                // readable on every option colour (bright stops failed AA).
+                val selectedColor = TjOptionColors.selectedForIndex(index)
                 val bgColor by animateColorAsState(
-                    targetValue = if (selected) tabColor else tabColor.copy(alpha = 0.14f),
+                    targetValue = if (selected) selectedColor else tabColor.copy(alpha = 0.14f),
                     label = "tab_bg_$index"
                 )
                 val textColor by animateColorAsState(
-                    targetValue = if (selected) Color.White else tabColor,
+                    targetValue = if (selected) Color.White else if (isDark) tabColor else selectedColor,
                     label = "tab_fg_$index"
                 )
                 val tag = testTags.getOrNull(index).orEmpty()
@@ -592,11 +595,11 @@ fun TjSegmentedTabs(
                     onClick = { onSelectTab(index) },
                     shape = RoundedCornerShape(50),
                     color = bgColor,
-                    border = BorderStroke(1.dp, tabColor.copy(alpha = if (selected) 0.9f else 0.45f)),
-                    shadowElevation = if (selected) 3.dp else 0.dp,
+                    border = BorderStroke(if (selected) 1.5.dp else 1.dp, (if (selected) selectedColor else tabColor).copy(alpha = if (selected) 0.95f else 0.45f)),
+                    shadowElevation = if (selected) 6.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .height(TjPremiumTokens.ChipHeight)
+                        .height(TjPremiumTokens.ChipTouchHeight)
                         .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier)
                 ) {
                     Box(
@@ -1320,7 +1323,7 @@ fun PostCard(
                             }
                             if (isOwnPost && onChangePrivacy != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Privacy badlo") },
+                                    text = { Text(strings.privacyChange) },
                                     onClick = {
                                         menuExpanded = false
                                         showPrivacyDialog = true
@@ -1329,7 +1332,7 @@ fun PostCard(
                             }
                             if (isOwnPost) {
                                 DropdownMenuItem(
-                                    text = { Text("Delete Post") },
+                                    text = { Text(strings.deletePost) },
                                     onClick = {
                                         menuExpanded = false
                                         showDeleteConfirm = true
@@ -1345,7 +1348,7 @@ fun PostCard(
                                     )
                                 ) { menuExpanded = false }
                                 DropdownMenuItem(
-                                    text = { Text("Block $resolvedName") },
+                                    text = { Text(strings.blockName.replace("%s", resolvedName)) },
                                     onClick = {
                                         menuExpanded = false
                                         showBlockConfirm = true
@@ -1513,8 +1516,8 @@ fun PostCard(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Post") },
-            text = { Text("Permanently delete this post? This cannot be undone.") },
+            title = { Text(strings.deletePost) },
+            text = { Text(strings.deletePostConfirm) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
@@ -1534,8 +1537,8 @@ fun PostCard(
     if (showBlockConfirm && onBlockAuthorClick != null) {
         AlertDialog(
             onDismissRequest = { showBlockConfirm = false },
-            title = { Text("Block $resolvedName?") },
-            text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
+            title = { Text(strings.blockNameQuestion.replace("%s", resolvedName)) },
+            text = { Text(strings.blockConfirmBody) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
@@ -1762,10 +1765,10 @@ fun SharePostDialog(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
         ) {
             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                Text("Share Post", style = MaterialTheme.typography.titleLarge)
+                Text(strings.sharePost, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
-                    Text("🔒 Yeh post share nahi ho sakti — owner ne privacy lock lagaya hai.")
+                    Text(strings.shareLockedPost)
                 }
                 if (canShare) TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
@@ -1785,12 +1788,12 @@ fun SharePostDialog(
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = "Share outside app")
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text("Share to Another App")
+                    Text(strings.shareAnotherApp)
                 }
 
                 if (canShare && conversations.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                    Text("Send to TJ CHATT", style = MaterialTheme.typography.labelLarge)
+                    Text(strings.sendToTjChatt, style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     LazyColumn(modifier = Modifier.height(180.dp)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "conv" }}" }) { _, conv ->

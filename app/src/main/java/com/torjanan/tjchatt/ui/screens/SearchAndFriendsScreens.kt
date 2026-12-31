@@ -304,7 +304,7 @@ fun SearchScreen(
                 value = query,
                 onValueChange = { query = it },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Search),
-                placeholder = { Text("Find anyone by name, @handle, or ID...") },
+                placeholder = { Text(strings.findAnyoneHint) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = strings.headerSearch) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
@@ -374,7 +374,7 @@ fun SearchScreen(
                                         ) {
                                             Icon(Icons.Filled.Refresh, contentDescription = null)
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                            Text("Retry Sync")
+                                            Text(strings.retrySync)
                                         }
                                     }
                                 }
@@ -893,7 +893,7 @@ fun FriendsScreen(
                             selectedTab = 2
                         }
                     },
-                    placeholder = { Text("Search friends or find anyone...") },
+                    placeholder = { Text(strings.searchFriendsHint) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = strings.headerSearch) },
                     trailingIcon = {
                         if (filterQuery.isNotEmpty()) {
@@ -918,7 +918,7 @@ fun FriendsScreen(
                     selected = onlineOnly,
                     onClick = { onlineOnly = !onlineOnly }
                 ) {
-                    Text("Online ($onlineFriendsCount)")
+                    Text(strings.onlineCount.replace("%s", onlineFriendsCount.toString()))
                 }
             }
 
@@ -1011,7 +1011,7 @@ fun FriendsScreen(
                                         ) {
                                             Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                            Text("Invite")
+                                            Text(strings.invite)
                                         }
                                     }
                                 }
@@ -1361,7 +1361,7 @@ private fun FriendCard(
                 shape = RoundedCornerShape(50),
                 contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd)
             ) {
-                Text("Chat")
+                Text(strings.chat)
             }
             Box {
                 TjGlassIconButton(onClick = { menuExpanded = true }) {
@@ -1376,7 +1376,7 @@ private fun FriendCard(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Unfriend") },
+                        text = { Text(strings.unfriend) },
                         onClick = {
                             menuExpanded = false
                             showUnfriendConfirm = true
@@ -1406,8 +1406,8 @@ private fun FriendCard(
     if (showUnfriendConfirm) {
         AlertDialog(
             onDismissRequest = { showUnfriendConfirm = false },
-            title = { Text("Remove ${profile.displayName}?") },
-            text = { Text("They will be removed from your friends. You can send a new friend request later.") },
+            title = { Text(strings.removeNameQuestion.replace("%s", profile.displayName)) },
+            text = { Text(strings.removeFriendBody) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
@@ -1415,7 +1415,7 @@ private fun FriendCard(
                         onUnfriend()
                     }
                 ) {
-                    Text("Remove", color = CallDeclineRed)
+                    Text(strings.remove, color = CallDeclineRed)
                 }
             },
             dismissButton = {
@@ -1427,8 +1427,8 @@ private fun FriendCard(
     if (showBlockConfirm) {
         AlertDialog(
             onDismissRequest = { showBlockConfirm = false },
-            title = { Text("Block ${profile.displayName}?") },
-            text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
+            title = { Text(strings.blockNameQuestion.replace("%s", profile.displayName)) },
+            text = { Text(strings.blockConfirmBody) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {

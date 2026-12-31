@@ -12,7 +12,10 @@ import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.RoseSoft
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import androidx.compose.ui.graphics.Color
+import com.torjanan.tjchatt.core.stringsForLanguage
 import org.junit.Test
+import kotlin.math.pow
 
 class TjGlassButtonsUnitTest {
 
@@ -59,5 +62,38 @@ class TjGlassButtonsUnitTest {
             TjGlassTone.SKY, TjGlassTone.VIOLET, TjGlassTone.TEAL,
             TjGlassTone.ORANGE, TjGlassTone.PINK
         ).forEach { assertTrue(it.gradient().size >= 3) }
+    }
+
+    @Test
+    fun selectedChip_whiteTextReadableOnEveryDeepStop() {
+        // VVIP selected chips: white writing on the deep twin of every
+        // option colour must clear WCAG AA (4.5:1).
+        fun luminance(c: Color): Double {
+            fun channel(v: Float): Double {
+                val d = v.toDouble()
+                return if (d <= 0.03928) d / 12.92 else ((d + 0.055) / 1.055).pow(2.4)
+            }
+            return 0.2126 * channel(c.red) + 0.7152 * channel(c.green) + 0.0722 * channel(c.blue)
+        }
+        TjOptionColors.selectedCycle.forEach { deep ->
+            val ratio = 1.05 / (luminance(deep) + 0.05)
+            assertTrue("selected stop $deep ratio $ratio", ratio >= 4.5)
+        }
+        assertEquals(TjOptionColors.cycle.size, TjOptionColors.selectedCycle.size)
+    }
+
+    @Test
+    fun nayeStrings_harZubanMein() {
+        // Language switch: the newly wired strings exist in every
+        // language and actually change with the language.
+        val english = stringsForLanguage("English")
+        listOf("Urdu", "Pashto", "Arabic", "Spanish").forEach { lang ->
+            val s = stringsForLanguage(lang)
+            assertTrue(lang, s.privacyChange.isNotBlank() && s.privacyChange != english.privacyChange)
+            assertTrue(lang, s.deleteCommentTitle.isNotBlank() && s.deleteCommentTitle != english.deleteCommentTitle)
+            assertTrue(lang, s.keepStreaming.isNotBlank() && s.keepStreaming != english.keepStreaming)
+            assertTrue(lang, s.notifRationaleBody.isNotBlank() && s.notifRationaleBody != english.notifRationaleBody)
+            assertTrue(lang, s.blockName.contains("%s") && s.viewersCount.contains("%s"))
+        }
     }
 }

@@ -669,7 +669,7 @@ fun LiveReportAndBlockDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Report or Block $hostName", fontWeight = FontWeight.Bold) },
+        title = { Text(strings.reportOrBlockName.replace("%s", hostName), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 reasons.forEach { reason ->
@@ -690,7 +690,7 @@ fun LiveReportAndBlockDialog(
                 OutlinedTextField(
                     value = details,
                     onValueChange = { if (it.length <= 500) details = it },
-                    label = { Text("Additional details (optional)") },
+                    label = { Text(strings.additionalDetailsOptional) },
                     modifier = Modifier.fillMaxWidth()
                 )
                 TjGlassButton(tone = TjGlassTone.DANGER,
@@ -713,7 +713,7 @@ fun LiveReportAndBlockDialog(
                     onDismiss()
                 }
             ) {
-                Text("Submit Report")
+                Text(strings.submitReport)
             }
         },
         dismissButton = {

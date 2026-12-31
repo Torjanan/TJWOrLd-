@@ -989,13 +989,13 @@ fun LiveRoomScreen(
                                             onToggleMuteViewer(stream, comment.authorId, comment.authorName)
                                             selectedCommentForHostAction = null
                                         }
-                                    ) { Text("Mute") }
+                                    ) { Text(strings.mute) }
                                     TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                                         onClick = {
                                             onKickViewer(stream, comment.authorId, comment.authorName)
                                             selectedCommentForHostAction = null
                                         }
-                                    ) { Text("Kick", color = LiveCrimson) }
+                                    ) { Text(strings.kick, color = LiveCrimson) }
                                 }
                             },
                             dismissButton = {

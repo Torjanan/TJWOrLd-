@@ -39,8 +39,34 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.torjanan.tjchatt.ui.theme.CreamSoft
+import com.torjanan.tjchatt.ui.theme.LiveCrimson as ThemeLiveCrimson
+import com.torjanan.tjchatt.ui.theme.OptionAi
+import com.torjanan.tjchatt.ui.theme.OptionAiDeep
+import com.torjanan.tjchatt.ui.theme.OptionCalls
+import com.torjanan.tjchatt.ui.theme.OptionCallsDeep
+import com.torjanan.tjchatt.ui.theme.OptionChats
+import com.torjanan.tjchatt.ui.theme.OptionChatsDeep
+import com.torjanan.tjchatt.ui.theme.OptionCitizens
+import com.torjanan.tjchatt.ui.theme.OptionCitizensDeep
+import com.torjanan.tjchatt.ui.theme.OptionComment
+import com.torjanan.tjchatt.ui.theme.OptionCommentDeep
+import com.torjanan.tjchatt.ui.theme.OptionFavourite
+import com.torjanan.tjchatt.ui.theme.OptionFavouriteDeep
+import com.torjanan.tjchatt.ui.theme.OptionFriends
+import com.torjanan.tjchatt.ui.theme.OptionHome
+import com.torjanan.tjchatt.ui.theme.OptionHomeDeep
+import com.torjanan.tjchatt.ui.theme.OptionMore
+import com.torjanan.tjchatt.ui.theme.OptionNotifications
+import com.torjanan.tjchatt.ui.theme.OptionReels
+import com.torjanan.tjchatt.ui.theme.OptionReelsDeep
+import com.torjanan.tjchatt.ui.theme.OptionSearch
+import com.torjanan.tjchatt.ui.theme.OptionSettings
+import com.torjanan.tjchatt.ui.theme.OptionShare
+import com.torjanan.tjchatt.ui.theme.OptionSound
 import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.RoseDeep
@@ -89,6 +115,19 @@ object TjPremiumTokens {
     val TouchTarget: Dp = 48.dp
     val ButtonHeight: Dp = 48.dp
     val ChipHeight: Dp = 32.dp
+    // Selected/segmented chips keep a real touch target even though the
+    // visible pill stays small and premium (easy use, Abdul VVIP order).
+    val ChipTouchHeight: Dp = 44.dp
+    // Brand/type stops outside Material typography (splash, badges):
+    // one named scale instead of scattered fontSize literals.
+    val TypeBrandEyebrow: TextUnit = 12.sp
+    val TypeBrandEyebrowSmall: TextUnit = 11.sp
+    val TypeBrandTitle: TextUnit = 18.sp
+    val TypeBrandCaption: TextUnit = 12.sp
+    val TypeBrandFooter: TextUnit = 11.5.sp
+    val TypeButtonLabel: TextUnit = 15.5.sp
+    val TypeStatusLabel: TextUnit = 15.sp
+    val TypeBadge: TextUnit = 11.sp
     val RailButton: Dp = 46.dp
     val HeaderIconButton: Dp = 40.dp
     const val MotionFastMs: Int = 160
@@ -111,22 +150,22 @@ object TjPremiumTokens {
  * orange, comment sky, share pink, favourite gold, sound teal.
  */
 object TjOptionColors {
-    val Home: Color = Color(0xFFEC4899)
-    val Chats: Color = Color(0xFF14B8A6)
-    val Reels: Color = Color(0xFF8B5CF6)
-    val Citizens: Color = Color(0xFFF97316)
-    val Comment: Color = Color(0xFF0EA5E9)
-    val Share: Color = Color(0xFFFF4D8D)
-    val Favourite: Color = Color(0xFFF59E0B)
-    val Sound: Color = Color(0xFF2DD4BF)
-    val More: Color = Color(0xFFA78BFA)
-    val Live: Color = Color(0xFFFF1744)
-    val Ai: Color = Color(0xFF7C3AED)
-    val Friends: Color = Color(0xFF6366F1)
-    val Search: Color = Color(0xFF38BDF8)
-    val Settings: Color = Color(0xFF64748B)
-    val Calls: Color = Color(0xFF22C55E)
-    val Notifications: Color = Color(0xFFF97316)
+    val Home: Color = OptionHome
+    val Chats: Color = OptionChats
+    val Reels: Color = OptionReels
+    val Citizens: Color = OptionCitizens
+    val Comment: Color = OptionComment
+    val Share: Color = OptionShare
+    val Favourite: Color = OptionFavourite
+    val Sound: Color = OptionSound
+    val More: Color = OptionMore
+    val Live: Color = ThemeLiveCrimson
+    val Ai: Color = OptionAi
+    val Friends: Color = OptionFriends
+    val Search: Color = OptionSearch
+    val Settings: Color = OptionSettings
+    val Calls: Color = OptionCalls
+    val Notifications: Color = OptionNotifications
 
     /** Tab/row cycle: har agli row ko agla rang, koi do sath wali ek jaisi nahi. */
     val cycle: List<Color> = listOf(
@@ -134,6 +173,15 @@ object TjOptionColors {
     )
 
     fun forIndex(index: Int): Color = cycle[((index % cycle.size) + cycle.size) % cycle.size]
+
+    /** Deep twin of [cycle]: selected chip fill behind white writing. */
+    val selectedCycle: List<Color> = listOf(
+        OptionHomeDeep, OptionChatsDeep, OptionReelsDeep, OptionCitizensDeep,
+        OptionCommentDeep, OptionFavouriteDeep, OptionAiDeep, OptionCallsDeep
+    )
+
+    fun selectedForIndex(index: Int): Color =
+        selectedCycle[((index % selectedCycle.size) + selectedCycle.size) % selectedCycle.size]
 
     /** Settings/menu row ka rang title se pakka (har dafa wahi rang). */
     fun forTitle(title: String): Color =

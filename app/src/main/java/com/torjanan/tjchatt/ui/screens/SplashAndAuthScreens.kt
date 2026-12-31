@@ -1,7 +1,5 @@
 package com.torjanan.tjchatt.ui.screens
 
-import com.torjanan.tjchatt.ui.components.TjPremiumTokens
-
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -90,6 +88,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.auth.onGoogleSignInClicked
 import com.torjanan.tjchatt.ui.components.DreamEntryPlanner
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+import com.torjanan.tjchatt.ui.theme.BrandBrown
 import com.torjanan.tjchatt.ui.theme.CinzelFontFamily
 import com.torjanan.tjchatt.ui.theme.OutfitFontFamily
 import com.torjanan.tjchatt.ui.theme.PlusJakartaFontFamily
@@ -260,7 +260,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                 text = "TJ CHATT • DIGITAL UNIVERSE",
                 fontFamily = PlusJakartaFontFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 12.sp,
+                fontSize = TjPremiumTokens.TypeBrandEyebrow,
                 color = RoseDeep.copy(alpha = 0.92f),
                 letterSpacing = 2.4.sp
             )
@@ -502,7 +502,7 @@ fun AuthScreen(
                         text = "NEXT-GEN DIGITAL UNIVERSE",
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp,
+                        fontSize = TjPremiumTokens.TypeBrandEyebrowSmall,
                         color = RoseDeep.copy(alpha = 0.92f),
                         letterSpacing = 1.8.sp,
                         textAlign = TextAlign.Center,
@@ -529,7 +529,7 @@ fun AuthScreen(
                         text = "Enter the Living Universe",
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 18.sp,
+                        fontSize = TjPremiumTokens.TypeBrandTitle,
                         color = InkWarm,
                         letterSpacing = 0.3.sp,
                         textAlign = TextAlign.Center,
@@ -539,8 +539,8 @@ fun AuthScreen(
                         text = "Spatial Chats  •  HD Calls  •  Reels  •  TJ AI",
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = 12.sp,
-                        color = Color(0xFF6B3A14),
+                        fontSize = TjPremiumTokens.TypeBrandCaption,
+                        color = BrandBrown,
                         letterSpacing = 0.5.sp,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -638,7 +638,7 @@ fun AuthScreen(
                             text = "By TOR JANAN  •  Secured with Google",
                             fontFamily = PlusJakartaFontFamily,
                             fontWeight = FontWeight.Medium,
-                            fontSize = 11.5.sp,
+                            fontSize = TjPremiumTokens.TypeBrandFooter,
                             color = InkWarm.copy(alpha = 0.88f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -911,7 +911,7 @@ private fun SpatialGlassGoogleSignInPill(
                         text = "Connecting...",
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
+                        fontSize = TjPremiumTokens.TypeStatusLabel,
                         color = InkWarm
                     )
                 }
@@ -936,7 +936,7 @@ private fun SpatialGlassGoogleSignInPill(
                         text = "Continue with Google",
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.5.sp,
+                        fontSize = TjPremiumTokens.TypeButtonLabel,
                         color = InkWarm,
                         letterSpacing = 0.25.sp
                     )

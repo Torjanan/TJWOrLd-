@@ -14,6 +14,7 @@ import android.provider.MediaStore
 import android.util.Base64
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -681,9 +682,19 @@ object MediaDownloadHelper {
             arrayOf(mimeType),
             null
         )
+        // API 24-28 crash lock: a file:// Uri in a notification tap throws
+        // FileUriExposedException. Hand out a FileProvider content:// Uri
+        // (grant-scoped to the TJ CHATT album folders in file_paths.xml);
+        // if the provider cannot map it, return no Uri so the tap is a
+        // safe no-op instead of a crash.
+        val safeUri = try {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target)
+        } catch (_: Throwable) {
+            null
+        }
         return TjDownloadResult(
             true,
-            uri = Uri.fromFile(target),
+            uri = safeUri,
             displayName = target.name,
             mimeType = mimeType
         )
@@ -696,10 +707,24 @@ object MediaDownloadHelper {
         }
     }
 
-    /** Intent that opens a downloaded file in the gallery/player. */
+    /**
+     * Intent that opens a downloaded file in the gallery/player.
+     * Defence in depth: a legacy file:// Uri is never handed to another
+     * app (FileUriExposedException on API 24+); callers check
+     * [isSafeViewUri] and skip the tap action for such Uris.
+     */
+    fun isSafeViewUri(uri: Uri?): Boolean = isSafeViewScheme(uri?.scheme)
+
+    internal fun isSafeViewScheme(scheme: String?): Boolean =
+        scheme != null && scheme != "file"
+
     fun viewIntent(uri: Uri, mimeType: String): Intent =
         Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, mimeType.ifBlank { "*/*" })
+            if (isSafeViewUri(uri)) {
+                setDataAndType(uri, mimeType.ifBlank { "*/*" })
+            } else {
+                type = mimeType.ifBlank { "*/*" }
+            }
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
 }

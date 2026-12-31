@@ -269,7 +269,7 @@ fun VideoFeedCard(
                             }
                             if (isOwnVideo && onChangePrivacy != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Privacy badlo") },
+                                    text = { Text(strings.privacyChange) },
                                     onClick = {
                                         menuExpanded = false
                                         showPrivacyDialog = true
@@ -301,7 +301,7 @@ fun VideoFeedCard(
                                     )
                                 ) { menuExpanded = false }
                                 DropdownMenuItem(
-                                    text = { Text("Block $resolvedName") },
+                                    text = { Text(strings.blockName.replace("%s", resolvedName)) },
                                     leadingIcon = {
                                         Icon(
                                             imageVector = Icons.Filled.Block,
@@ -647,8 +647,8 @@ fun VideoFeedCard(
     if (showBlockConfirm && onBlockAuthorClick != null) {
         AlertDialog(
             onDismissRequest = { showBlockConfirm = false },
-            title = { Text("Block $resolvedName?") },
-            text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
+            title = { Text(strings.blockNameQuestion.replace("%s", resolvedName)) },
+            text = { Text(strings.blockConfirmBody) },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                     onClick = {
@@ -1685,8 +1685,8 @@ fun VideoCommentsBottomSheet(
     deleteCandidateCommentId?.let { commentId ->
         AlertDialog(
             onDismissRequest = { deleteCandidateCommentId = null },
-            title = { Text("Delete comment?") },
-            text = { Text("Ye comment sab ke liye delete ho jayega.") },
+            title = { Text(strings.deleteCommentTitle) },
+            text = { Text(strings.deleteCommentBody) },
             confirmButton = {
                 TjGlassButton(
                     tone = TjGlassTone.DANGER,
@@ -1727,10 +1727,10 @@ fun ShareVideoDialog(
     Dialog(onDismissRequest = onDismiss) {
         Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                Text("Share Video", style = MaterialTheme.typography.titleLarge)
+                Text(strings.shareVideo, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
-                    Text("🔒 Yeh video share nahi ho sakti — owner ne privacy lock lagaya hai.")
+                    Text(strings.shareLockedVideo)
                 }
                 if (canShare) TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
@@ -1754,12 +1754,12 @@ fun ShareVideoDialog(
                 ) {
                     Icon(Icons.Outlined.Share, contentDescription = "Share outside app")
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text("Share to Another App")
+                    Text(strings.shareAnotherApp)
                 }
 
                 if (canShare && conversations.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                    Text("Send to TJ CHATT", style = MaterialTheme.typography.labelLarge)
+                    Text(strings.sendToTjChatt, style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     LazyColumn(modifier = Modifier.height(180.dp)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "vconv" }}" }) { _, conv ->

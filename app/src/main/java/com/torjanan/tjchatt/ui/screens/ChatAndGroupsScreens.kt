@@ -677,7 +677,7 @@ fun InboxScreen(
         Dialog(onDismissRequest = { showNewChatDialog = false }) {
             Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
                 Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                    Text("Start New Chat", style = MaterialTheme.typography.titleLarge)
+                    Text(strings.startNewChat, style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
@@ -2052,7 +2052,7 @@ fun ChatDetailScreen(
                                 .clickable {
                                     try {
                                         val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("Message", msg.text))
+                                        cm?.setPrimaryClip(android.content.ClipData.newPlainText(strings.message, msg.text))
                                         android.widget.Toast.makeText(context, strings.copied, android.widget.Toast.LENGTH_SHORT).show()
                                     } catch (_: Throwable) {
                                     }

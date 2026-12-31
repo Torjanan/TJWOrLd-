@@ -494,7 +494,7 @@ fun SettingsScreen(
                             showDeleteAccountConfirm = false
                             onLogout()
                         }
-                    ) { Text("Theek hai") }
+                    ) { Text(strings.okay) }
                     deleteAccountStep != null -> {}
                     else -> TjGlassButton(
                         tone = TjGlassTone.DANGER,
@@ -637,7 +637,7 @@ fun SettingsScreen(
                             ) {
                                 Text(user?.displayName ?: uid)
                                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { onToggleBlockUser(uid, blockedIds) }) {
-                                    Text("Unblock")
+                                    Text(strings.unblock)
                                 }
                             }
                         }

@@ -1229,8 +1229,8 @@ fun PostCommentsBottomSheet(
     deleteCandidateCommentId?.let { commentId ->
         AlertDialog(
             onDismissRequest = { deleteCandidateCommentId = null },
-            title = { Text("Delete comment?") },
-            text = { Text("Ye comment sab ke liye delete ho jayega.") },
+            title = { Text(strings.deleteCommentTitle) },
+            text = { Text(strings.deleteCommentBody) },
             confirmButton = {
                 TjGlassButton(
                     tone = TjGlassTone.DANGER,
@@ -1375,7 +1375,7 @@ private fun StoriesStrip(
                         Text(
                             text = "LIVE",
                             color = Color.White,
-                            fontSize = 9.sp,
+                            fontSize = TjPremiumTokens.TypeBadge,
                             fontWeight = FontWeight.ExtraBold,
                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
                         )

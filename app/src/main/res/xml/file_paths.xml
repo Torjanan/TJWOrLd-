@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
     <cache-path name="ai_images" path="ai_images/" />
+    <!-- Legacy (API 24-28) downloads land in the public TJ CHATT album
+         folders; FileProvider serves only those folders so notification
+         taps open a grant-scoped content:// Uri, never file://. -->
+    <external-path name="tj_pictures" path="Pictures/TJ CHATT/" />
+    <external-path name="tj_movies" path="Movies/TJ CHATT/" />
+    <external-path name="tj_music" path="Music/TJ CHATT/" />
 </paths>

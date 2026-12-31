@@ -729,7 +729,7 @@ private fun AiChatBubble(
                             Surface(
                                 onClick = {
                                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    cm?.setPrimaryClip(ClipData.newPlainText("TJ AI", msg.text))
+                                    cm?.setPrimaryClip(ClipData.newPlainText(strings.tabAi, msg.text))
                                     Toast.makeText(context, strings.copied, Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(50),

@@ -427,8 +427,8 @@ internal fun ReelCommentsBottomSheet(
     deleteCandidateCommentId?.let { commentId ->
         AlertDialog(
             onDismissRequest = { deleteCandidateCommentId = null },
-            title = { Text("Delete comment?") },
-            text = { Text("Ye comment sab ke liye delete ho jayega.") },
+            title = { Text(strings.deleteCommentTitle) },
+            text = { Text(strings.deleteCommentBody) },
             confirmButton = {
                 TjGlassButton(
                     tone = TjGlassTone.DANGER,
@@ -462,7 +462,7 @@ internal fun ShareReelDialog(
     val strings = LocalAppStrings.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Share Reel") },
+        title = { Text(strings.shareReel) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 Text(
@@ -474,7 +474,7 @@ internal fun ShareReelDialog(
                 val canShare = reel.authorId == currentUserId ||
                     (reel.visibility == "public" && reel.allowShare)
                 if (!canShare) {
-                    Text("🔒 Yeh reel share nahi ho sakti — owner ne privacy lock lagaya hai.")
+                    Text(strings.shareLockedReel)
                 }
                 if (canShare) TjGlassButton(tone = TjGlassTone.PRIMARY,
                     onClick = onShareExternal,
@@ -759,7 +759,7 @@ internal fun UploadReelDialog(
                             onClick = { customThumbUri = null },
                             enabled = !inFlight
                         ) {
-                            Text("Clear")
+                            Text(strings.clear)
                         }
                     }
                 }

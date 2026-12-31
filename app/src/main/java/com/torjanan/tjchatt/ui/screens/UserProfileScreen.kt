@@ -607,7 +607,7 @@ fun UserProfileScreen(
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                        Text("Report")
+                                        Text(strings.report)
                                     }
                                 }
                                 if (onToggleFollow != null) {
@@ -632,8 +632,8 @@ fun UserProfileScreen(
                 if (showBlockConfirm) {
                     AlertDialog(
                         onDismissRequest = { showBlockConfirm = false },
-                        title = { Text("Block ${profile.displayName}?") },
-                        text = { Text("They will no longer be able to message or call you, and you will not see their posts. You can unblock them later in Settings.") },
+                        title = { Text(strings.blockNameQuestion.replace("%s", profile.displayName)) },
+                        text = { Text(strings.blockConfirmBody) },
                         confirmButton = {
                             TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                                 onClick = {
@@ -652,8 +652,8 @@ fun UserProfileScreen(
                 if (showRemoveFriendConfirm && friendship != null) {
                     AlertDialog(
                         onDismissRequest = { showRemoveFriendConfirm = false },
-                        title = { Text("Remove ${profile.displayName}?") },
-                        text = { Text("They will be removed from your friends. You can send a new friend request later.") },
+                        title = { Text(strings.removeNameQuestion.replace("%s", profile.displayName)) },
+                        text = { Text(strings.removeFriendBody) },
                         confirmButton = {
                             TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                                 onClick = {
@@ -661,7 +661,7 @@ fun UserProfileScreen(
                                     onRemoveFriendship(friendship.id)
                                 }
                             ) {
-                                Text("Remove", color = CallDeclineRed)
+                                Text(strings.remove, color = CallDeclineRed)
                             }
                         },
                         dismissButton = {
