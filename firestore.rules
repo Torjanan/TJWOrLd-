@@ -837,13 +837,13 @@ service cloud.firestore {
       // Mirror-less member: access-call limit at 6 members prevents
       // fail-closed here; residual gap queued (member syncs mirror
       // on new-app open). Visibility-less mirror = private below.
-      let hasMirror = exists(accountPath);
-      return uid == request.auth.uid || (!group && !hasMirror) ||
-             (hasMirror &&
+      // Group mirror-less: get() errors = deny (fail closed, one read).
+      // DM mirror-less: second clause passes, get() never evaluated.
+      return uid == request.auth.uid || (!group && !exists(accountPath)) ||
              (!get(accountPath).data.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
               (get(accountPath).data.get('visibility', 'private') != 'private' ||
-               isAcceptedFriendOf(uid))));
+               isAcceptedFriendOf(uid)));
     }
 
     function conversationCreateContactOk(uids, group) {
