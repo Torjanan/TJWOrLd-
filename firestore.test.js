@@ -5208,3 +5208,45 @@ test("Content delete: deleting flag band karta hai, comments/shares orphan nahi"
   await assertSucceeds(postRef.collection("shares").doc(BOB_UID).delete());
   await assertSucceeds(postRef.delete());
 });
+
+test("SadaPay recharge: manual verify, admin approve hi coins deta hai", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com", email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_1", {
+    email: "bazygrbazigar@gmail.com", email_verified: true,
+  }).firestore();
+  const req = {
+    userId: ALICE_UID, coins: 100, pkr: 100, txnId: "TXN123456",
+    status: "pending", createdAt: serverTs(), updatedAt: serverTs(),
+  };
+  // Ghalat pack / khud approve / khud coin credit sab fail.
+  await assertFails(aliceDb.collection("recharge_requests").doc("rc_bad")
+    .set({ ...req, coins: 10000, pkr: 100 }));
+  await assertSucceeds(aliceDb.collection("recharge_requests").doc("rc_test1").set(req));
+  await assertFails(aliceDb.collection("recharge_requests").doc("rc_test1")
+    .update({ status: "approved", updatedAt: serverTs() }));
+  const wallet = aliceDb.collection("users").doc(ALICE_UID)
+    .collection("wallet").doc("main");
+  await assertFails(wallet.set({
+    userId: ALICE_UID, balance: 100, lastGiftCommentId: "",
+    lastGiftStreamId: "", lastRechargeRequestId: "rc_test1",
+    updatedAt: serverTs(),
+  }));
+  // Admin approve baghair wallet credit fail; batch ke sath pass.
+  await assertFails(adminDb.collection("recharge_requests").doc("rc_test1")
+    .update({ status: "approved", updatedAt: serverTs() }));
+  const batch = adminDb.batch();
+  batch.update(adminDb.collection("recharge_requests").doc("rc_test1"),
+    { status: "approved", updatedAt: serverTs() });
+  batch.set(adminDb.collection("users").doc(ALICE_UID)
+    .collection("wallet").doc("main"), {
+      userId: ALICE_UID, balance: 100, lastGiftCommentId: "",
+      lastGiftStreamId: "", lastRechargeRequestId: "rc_test1",
+      updatedAt: serverTs(),
+    });
+  await assertSucceeds(batch.commit());
+  // Dobara approve nahi hoga.
+  await assertFails(adminDb.collection("recharge_requests").doc("rc_test1")
+    .update({ status: "approved", updatedAt: serverTs() }));
+});

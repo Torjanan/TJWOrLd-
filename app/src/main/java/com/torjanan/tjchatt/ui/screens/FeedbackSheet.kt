@@ -54,6 +54,8 @@ import com.torjanan.tjchatt.data.repository.ContentReportItem
 import com.torjanan.tjchatt.data.repository.FeedbackRepository
 import com.torjanan.tjchatt.data.repository.ReportLogic
 import com.torjanan.tjchatt.data.repository.ReportRepository
+import com.torjanan.tjchatt.data.repository.RechargeRepository
+import com.torjanan.tjchatt.data.repository.RechargeRequest
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.theme.RoseDeep
@@ -149,6 +151,24 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
         }
     }
 
+    val rechargeRepository = remember {
+        RechargeRepository(
+            FirebaseFirestore.getInstance(
+                context.getString(R.string.firestore_database_id)
+            )
+        )
+    }
+    var rechargeItems by remember { mutableStateOf<List<RechargeRequest>>(emptyList()) }
+    var rechargeStatus by remember { mutableStateOf<String?>(null) }
+    fun refreshRecharge() {
+        if (!isAdmin) return
+        scope.launch {
+            runCatching { rechargeRepository.loadPendingAdmin() }
+                .onSuccess { rechargeItems = it }
+                .onFailure { rechargeStatus = "Recharge requests load nahi huin." }
+        }
+    }
+
     fun refreshQuota() {
         scope.launch {
             remaining = runCatching {
@@ -198,6 +218,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
         refreshQuota()
         refreshAdmin()
         refreshReports()
+        refreshRecharge()
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -375,6 +396,66 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
             }
 
             if (isAdmin) {
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
+                Text(
+                    text = "Admin — SadaPay Recharge (${rechargeItems.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Pehle SadaPay app mein asal payment check karo, phir Approve. Screenshot par kabhi nahi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                rechargeStatus?.let { msg ->
+                    Text(text = msg, style = MaterialTheme.typography.bodySmall, color = RoseDeep)
+                }
+                rechargeItems.forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth().padding(top = TjPremiumTokens.SpaceSm)
+                    ) {
+                        Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
+                            Text(
+                                text = "${item.coins} coins • ${item.pkr} PKR • Txn ${item.txnId}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "User ${item.userId}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                                TjGlassButton(
+                                    text = "Approve — Coins Do",
+                                    onClick = {
+                                        scope.launch {
+                                            rechargeRepository.approve(item)
+                                                .onSuccess {
+                                                    rechargeStatus = "Coins de diye hain."
+                                                    refreshRecharge()
+                                                }
+                                                .onFailure { rechargeStatus = "Approve fail: ${it.message}" }
+                                        }
+                                    }
+                                )
+                                TjGlassButton(
+                                    text = "Reject",
+                                    onClick = {
+                                        scope.launch {
+                                            rechargeRepository.reject(item)
+                                                .onSuccess { refreshRecharge() }
+                                                .onFailure { rechargeStatus = "Reject fail: ${it.message}" }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -23,6 +23,12 @@ service cloud.firestore {
              request.auth.token.get('email_verified', false) == true;
     }
 
+    function isAdminEmail() {
+      return isSignedIn() &&
+        request.auth.token.get('email_verified', false) == true &&
+        request.auth.token.get('email', '') == 'bazygrbazigar@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -2103,7 +2109,7 @@ service cloud.firestore {
                        incoming().lastGiftStreamId == '' &&
                        incoming().updatedAt == request.time &&
                        incoming().keys().hasAll(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']);
+                       incoming().keys().hasOnly(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'lastRechargeRequestId', 'updatedAt']);
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
                        walletId == 'main' &&
@@ -2120,13 +2126,43 @@ service cloud.firestore {
                        incoming().lastGiftStreamId.size() <= 128 &&
                        incoming().updatedAt == request.time &&
                        incoming().keys().hasAll(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'lastRechargeRequestId', 'updatedAt']) &&
                        existsAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)) &&
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.authorId == request.auth.uid &&
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.commentType == 'gift' &&
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.giftCoins ==
                          existing().balance - incoming().balance &&
                        getAfter(/databases/$(database)/documents/live_streams/$(incoming().lastGiftStreamId)/comments/$(incoming().lastGiftCommentId)).data.get('streamHostId', '') != request.auth.uid;
+
+      // Admin recharge credit (SadaPay manual verify): only Abdul's
+      // verified admin email, only in the same batch that flips a
+      // pending recharge_request for this user to approved, and only
+      // by exactly that request's pack coins. A screenshot or a
+      // client write can never mint coins.
+      allow create: if isAdminEmail() && walletId == 'main' &&
+                       incoming().userId == userId &&
+                       incoming().balance in [100, 500, 1000] &&
+                       incoming().lastGiftCommentId == '' &&
+                       incoming().lastGiftStreamId == '' &&
+                       incoming().lastRechargeRequestId is string &&
+                       incoming().updatedAt == request.time &&
+                       getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().lastRechargeRequestId)).data.status == 'approved' &&
+                       getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().lastRechargeRequestId)).data.userId == userId &&
+                       getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().lastRechargeRequestId)).data.coins == incoming().balance;
+
+      allow update: if isAdminEmail() && walletId == 'main' &&
+                       incoming().userId == existing().userId &&
+                       incoming().balance is int &&
+                       incoming().balance - existing().balance in [100, 500, 1000] &&
+                       incoming().lastGiftCommentId == existing().lastGiftCommentId &&
+                       incoming().lastGiftStreamId == existing().lastGiftStreamId &&
+                       incoming().lastRechargeRequestId is string &&
+                       incoming().lastRechargeRequestId != existing().get('lastRechargeRequestId', '') &&
+                       incoming().updatedAt == request.time &&
+                       getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().lastRechargeRequestId)).data.status == 'approved' &&
+                       getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().lastRechargeRequestId)).data.userId == userId &&
+                       getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().lastRechargeRequestId)).data.coins ==
+                         incoming().balance - existing().balance;
 
       // Purge-only: deleting the wallet can never mint coins (a
       // recreated wallet starts at 0), and only once the profile
@@ -3525,6 +3561,42 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isValidId(feedbackId) &&
                        ((existing().authorId == request.auth.uid && accountPurging()) ||
                         isFeedbackAdmin());
+    }
+
+    // SadaPay coin recharge requests (manual verify). User creates a
+    // pending request for a fixed pack (100 coins = 100 PKR default);
+    // deterministic id from the transaction id hash means one payment
+    // can never be claimed twice. Only the admin flips status, and
+    // approval must credit the wallet in the same batch (wallet rules
+    // above). No cash promise: coins are appreciation only.
+    match /recharge_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) &&
+                    (existing().userId == request.auth.uid || isAdminEmail());
+      allow list: if isSignedIn() &&
+                     (existing().userId == request.auth.uid || isAdminEmail());
+
+      allow create: if isSignedIn() && isVerifiedWriter() && isValidId(requestId) &&
+                       incoming().keys().hasAll(['userId', 'coins', 'pkr', 'txnId', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'coins', 'pkr', 'txnId', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().userId == request.auth.uid &&
+                       ((incoming().coins == 100 && incoming().pkr == 100) ||
+                        (incoming().coins == 500 && incoming().pkr == 500) ||
+                        (incoming().coins == 1000 && incoming().pkr == 1000)) &&
+                       incoming().txnId is string &&
+                       incoming().txnId.size() >= 6 && incoming().txnId.size() <= 64 &&
+                       incoming().status == 'pending' &&
+                       incoming().createdAt == request.time &&
+                       incoming().updatedAt == request.time;
+
+      allow update: if isAdminEmail() && isValidId(requestId) &&
+                       existing().status == 'pending' &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+                       incoming().status in ['approved', 'rejected'] &&
+                       incoming().updatedAt == request.time &&
+                       (incoming().status == 'rejected' ||
+                        getAfter(/databases/$(database)/documents/users/$(existing().userId)/wallet/main).data.lastRechargeRequestId == requestId);
+
+      allow delete: if false;
     }
 
     match /live_reports/{reportId} {

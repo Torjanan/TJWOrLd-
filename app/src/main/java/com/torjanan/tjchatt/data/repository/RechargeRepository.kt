@@ -1,0 +1,186 @@
+package com.torjanan.tjchatt.data.repository
+
+import com.google.firebase.Firebase
+import com.google.firebase.Timestamp
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import kotlinx.coroutines.tasks.await
+import java.security.MessageDigest
+
+/**
+ * SadaPay coin recharge (manual verify).
+ *
+ * Flow: user pays Abdul's SadaPay/Raast receiving account, submits the
+ * transaction id here, and coins are credited ONLY when the admin has
+ * seen the real payment in the SadaPay app and approved the request.
+ * A screenshot never credits coins. One transaction id can be used
+ * once (deterministic doc id from its hash). Gift coins are an
+ * in-app appreciation unit only — never a cash promise.
+ */
+object SadaPayRechargeConfig {
+    /**
+     * Public receiving detail shown in the app (SadaBiz/Raast QR text,
+     * Raast ID or IBAN + receiving name). Empty until Abdul confirms
+     * the exact public detail — the UI then honestly says recharge is
+     * being set up and never shows a guessed account.
+     */
+    const val RECEIVING_DETAIL = ""
+    const val RECEIVING_NAME = ""
+
+    /** Default packs: 100 coins = 100 PKR (Abdul can change later). */
+    val PACKS = listOf(100 to 100, 500 to 500, 1000 to 1000)
+
+    fun isConfigured(): Boolean = RECEIVING_DETAIL.isNotBlank()
+}
+
+data class RechargeRequest(
+    val id: String = "",
+    val userId: String = "",
+    val coins: Long = 0L,
+    val pkr: Long = 0L,
+    val txnId: String = "",
+    val status: String = "pending",
+    val createdAt: Timestamp? = null
+)
+
+object RechargeLogic {
+    fun normalizeTxn(raw: String): String =
+        raw.trim().uppercase().replace(Regex("[^A-Z0-9-]"), "")
+
+    fun validateTxn(raw: String): String? {
+        val txn = normalizeTxn(raw)
+        return when {
+            txn.length < 6 -> "Transaction ID likho jo SadaPay payment par aya hai."
+            txn.length > 64 -> "Transaction ID bohat lamba hai, dobara check karo."
+            else -> null
+        }
+    }
+
+    fun requestId(txn: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(normalizeTxn(txn).toByteArray(Charsets.UTF_8))
+        return "rc_" + digest.joinToString("") { "%02x".format(it) }.take(40)
+    }
+}
+
+class RechargeRepository(private val db: FirebaseFirestore) {
+    private val auth get() = Firebase.auth
+
+    suspend fun submitRequest(coins: Int, pkr: Int, txnRaw: String): Result<Unit> {
+        val uid = auth.currentUser?.uid
+            ?: return Result.failure(IllegalStateException("Pehle login karo."))
+        RechargeLogic.validateTxn(txnRaw)?.let {
+            return Result.failure(IllegalStateException(it))
+        }
+        if ((coins to pkr) !in SadaPayRechargeConfig.PACKS) {
+            return Result.failure(IllegalStateException("Ye pack mojood nahi hai."))
+        }
+        val txn = RechargeLogic.normalizeTxn(txnRaw)
+        return try {
+            db.collection("recharge_requests")
+                .document(RechargeLogic.requestId(txn))
+                .set(
+                    mapOf(
+                        "userId" to uid,
+                        "coins" to coins.toLong(),
+                        "pkr" to pkr.toLong(),
+                        "txnId" to txn,
+                        "status" to "pending",
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(
+                IllegalStateException(
+                    "Request nahi gayi. Ye transaction ID pehle istemal ho chuki ho sakti hai."
+                )
+            )
+        }
+    }
+
+    suspend fun loadPendingAdmin(): List<RechargeRequest> {
+        val snap = db.collection("recharge_requests")
+            .whereEqualTo("status", "pending")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(50)
+            .get().await()
+        return snap.documents.map { doc ->
+            RechargeRequest(
+                id = doc.id,
+                userId = doc.getString("userId") ?: "",
+                coins = doc.getLong("coins") ?: 0L,
+                pkr = doc.getLong("pkr") ?: 0L,
+                txnId = doc.getString("txnId") ?: "",
+                status = doc.getString("status") ?: "pending",
+                createdAt = doc.getTimestamp("createdAt")
+            )
+        }
+    }
+
+    /**
+     * Admin approve: request pending -> approved AND wallet credited by
+     * exactly the pack coins in one atomic batch. Rules tie both writes
+     * together, so coins can never be credited without an approved
+     * request, and a request can never be approved twice.
+     */
+    suspend fun approve(request: RechargeRequest): Result<Unit> {
+        return try {
+            val walletRef = db.collection("users").document(request.userId)
+                .collection("wallet").document("main")
+            val walletSnap = walletRef.get().await()
+            val batch = db.batch()
+            batch.update(
+                db.collection("recharge_requests").document(request.id),
+                mapOf(
+                    "status" to "approved",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            if (walletSnap.exists()) {
+                batch.update(
+                    walletRef,
+                    mapOf(
+                        "balance" to FieldValue.increment(request.coins),
+                        "lastRechargeRequestId" to request.id,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            } else {
+                batch.set(
+                    walletRef,
+                    mapOf(
+                        "userId" to request.userId,
+                        "balance" to request.coins,
+                        "lastGiftCommentId" to "",
+                        "lastGiftStreamId" to "",
+                        "lastRechargeRequestId" to request.id,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun reject(request: RechargeRequest): Result<Unit> {
+        return try {
+            db.collection("recharge_requests").document(request.id)
+                .update(
+                    mapOf(
+                        "status" to "rejected",
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}

@@ -58,7 +58,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.torjanan.tjchatt.R
+import com.torjanan.tjchatt.data.repository.RechargeRepository
+import com.torjanan.tjchatt.data.repository.SadaPayRechargeConfig
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -292,12 +299,96 @@ fun LiveGiftPickerSheet(
                     }
                 }
             }
-            if (walletBalance <= 0L) {
+            // SadaPay recharge (manual verify): pay, submit txn id,
+            // coins only after admin sees the real payment.
+            val rechargeContext = LocalContext.current
+            val rechargeScope = rememberCoroutineScope()
+            var selectedPack by remember { mutableStateOf(SadaPayRechargeConfig.PACKS.first()) }
+            var txnText by remember { mutableStateOf("") }
+            var rechargeStatus by remember { mutableStateOf<String?>(null) }
+            var rechargeSending by remember { mutableStateOf(false) }
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
+            Text(
+                text = "🌸 Coins Recharge — SadaPay",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (!SadaPayRechargeConfig.isConfigured()) {
                 Text(
-                    text = "Coins balance 0 hai. Coins earning/buying system alag faislay ke baad ayega.",
+                    text = "Recharge jald aa raha hai. 100 coins = 100 PKR pack tayyar hai, SadaPay receiving detail lagte hi yahan dikhegi. Gift sirf appreciation hai, cash ka promise nahi.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = LiveCrimson
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            } else {
+                Text(
+                    text = "SadaPay/Raast par ${selectedPack.second} PKR bhejo: ${SadaPayRechargeConfig.RECEIVING_DETAIL} ${SadaPayRechargeConfig.RECEIVING_NAME}. Phir transaction ID yahan likho — asal payment check kar ke coins milenge, screenshot par nahi.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                    SadaPayRechargeConfig.PACKS.forEach { pack ->
+                        Surface(
+                            onClick = { selectedPack = pack },
+                            shape = RoundedCornerShape(50),
+                            color = if (selectedPack == pack) LiveGold else MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.testTag("recharge_pack_${pack.first}")
+                        ) {
+                            Text(
+                                text = "${pack.first} coins • ${pack.second} PKR",
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selectedPack == pack) Color.Black else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                OutlinedTextField(
+                    value = txnText,
+                    onValueChange = { txnText = it.take(64) },
+                    label = { Text("SadaPay Transaction ID") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("recharge_txn")
+                )
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                Surface(
+                    onClick = {
+                        if (!rechargeSending) {
+                            rechargeSending = true
+                            rechargeScope.launch {
+                                val repo = RechargeRepository(
+                                    FirebaseFirestore.getInstance(
+                                        rechargeContext.getString(R.string.firestore_database_id)
+                                    )
+                                )
+                                repo.submitRequest(selectedPack.first, selectedPack.second, txnText)
+                                    .onSuccess {
+                                        rechargeStatus = "Request bhej di hai. Payment check honay par coins mil jayenge."
+                                        txnText = ""
+                                    }
+                                    .onFailure { rechargeStatus = it.message }
+                                rechargeSending = false
+                            }
+                        }
+                    },
+                    shape = RoundedCornerShape(50),
+                    color = LiveGold,
+                    modifier = Modifier.testTag("recharge_submit")
+                ) {
+                    Text(
+                        text = if (rechargeSending) "Bhej raha hai…" else "Recharge Request Bhejo",
+                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceSm),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.Black
+                    )
+                }
+                rechargeStatus?.let { msg ->
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                    Text(text = msg, style = MaterialTheme.typography.bodySmall, color = LiveGold)
+                }
             }
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
         }
