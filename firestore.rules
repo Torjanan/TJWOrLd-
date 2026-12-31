@@ -811,9 +811,14 @@ service cloud.firestore {
     function conversationCreateContactOk(uids) {
       return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
-             contactOkAt(uids, 0) && contactOkAt(uids, 1) &&
-             contactOkAt(uids, 2) && contactOkAt(uids, 3) &&
-             contactOkAt(uids, 4) && contactOkAt(uids, 5);
+             // Slots past the member count are skipped entirely
+             // (expression budget; empty slot has nobody to check).
+             contactOkAt(uids, 0) &&
+             (uids.size() <= 1 || contactOkAt(uids, 1)) &&
+             (uids.size() <= 2 || contactOkAt(uids, 2)) &&
+             (uids.size() <= 3 || contactOkAt(uids, 3)) &&
+             (uids.size() <= 4 || contactOkAt(uids, 4)) &&
+             (uids.size() <= 5 || contactOkAt(uids, 5));
     }
 
     function addedMemberPrivateOkAt(uids, existingUids, fromEnd) {
