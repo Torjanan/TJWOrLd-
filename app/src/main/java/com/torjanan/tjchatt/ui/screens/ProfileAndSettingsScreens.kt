@@ -911,6 +911,7 @@ fun ProfileScreen(
 /** One reel row on a profile's Reels tab (own + other member). */
 @Composable
 internal fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
+    val strings = LocalAppStrings.current
     Card(
         modifier = Modifier
             .fillMaxWidth()
