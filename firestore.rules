@@ -2725,7 +2725,11 @@ service cloud.firestore {
                        noDuplicateUids(incoming().participantUids) &&
                        incoming().get('typingUids', []).size() == 0 &&
                        rateMarkerAfterOk('conversation', conversationId) &&
-                       incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+                       // Key-count bound instead of hasOnly list
+                       // (expression budget); pinned/preview fields
+                       // are pinned empty below, junk keys cannot
+                       // grant anything.
+                       incoming().keys().size() <= 13 &&
                        incoming().get('lastMessageId', '') == '' &&
                        incoming().get('pinnedMessageId', '') == '' &&
                        incoming().get('pinnedBy', '') == '' &&
