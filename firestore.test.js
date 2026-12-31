@@ -2570,7 +2570,7 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
   chaiBatch.set(streamRef.collection("comments").doc("lg_chai"), {
     streamId: "stream_1", streamVisibility: "public", streamHostId: ALICE_UID,
     authorId: BOB_UID, authorName: "Bob", authorHandle: "@bob",
-    text: "Sent Garam Chai (10 coins)", commentType: "gift",
+    text: "Sent a TJ gift", commentType: "gift",
     giftId: "garam_chai", giftName: "Garam Chai", giftCoins: 10,
     createdAt: serverTs(),
   });
@@ -2591,7 +2591,7 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
   selfBatch.set(aliceStreamRef.collection("comments").doc("lg_self"), {
     streamId: "stream_1", streamVisibility: "public", streamHostId: ALICE_UID,
     authorId: ALICE_UID, authorName: "Alice", authorHandle: "@alice",
-    text: "Sent Sher Roar (5000 coins)", commentType: "gift",
+    text: "Sent a TJ gift", commentType: "gift",
     giftId: "sher_roar", giftName: "Sher Roar", giftCoins: 5000,
     createdAt: serverTs(),
   });
@@ -3048,7 +3048,7 @@ test("Audit conversation: lastMessage sender/time lock, typing still works", asy
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const conv = (uid, sender) => ({
     title: "", groupChat: false, participantUids: [ALICE_UID, BOB_UID],
-    createdBy: uid, lastMessageText: "hi", lastMessageSenderId: sender,
+    createdBy: uid, lastMessageText: "Start chatting on TJ CHATT", lastMessageSenderId: sender,
     typingUids: [], lastMessageAt: serverTs(),
     createdAt: serverTs(), updatedAt: serverTs(),
   });
