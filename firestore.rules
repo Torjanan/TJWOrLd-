@@ -811,8 +811,7 @@ service cloud.firestore {
     // private stranger does not). Mirror present = mirror decides, and
     // the profile-update mirror-sync lock below keeps it from going
     // stale. Extra profile read only for mirror-less members.
-    function contactOkAt(uids, index) { return contactOkMode(uids, index, true); }
-    function contactOkMode(uids, index, group) {
+    function contactOkAt(uids, index) {
       let uid = uids.size() <= index ? request.auth.uid : uids[index];
       let accountPath = /databases/$(database)/documents/users/$(uid)/private/account;
       // Pairwise block lock (Agent 8, 2026-12-30): this member's blocked
@@ -834,23 +833,30 @@ service cloud.firestore {
       // DM (group=false): missing mirror stays allowed because the
       // profile-based privateContactOk already guards private DM.
       return uid == request.auth.uid ||
-             (!group && !exists(accountPath)) ||
              (exists(accountPath) &&
               !get(accountPath).data.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
-              (get(accountPath).data.get('visibility', group ? 'private' : 'public') != 'private' ||
+              (get(accountPath).data.get('visibility', 'private') != 'private' ||
                isAcceptedFriendOf(uid)));
     }
 
     function conversationCreateContactOk(uids) {
-      return conversationCreateContactMode(uids, true);
-    }
-    function conversationCreateContactMode(uids, group) {
       return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
-             contactOkMode(uids, 0, group) && contactOkMode(uids, 1, group) &&
-             contactOkMode(uids, 2, group) && contactOkMode(uids, 3, group) &&
-             contactOkMode(uids, 4, group) && contactOkMode(uids, 5, group);
+             contactOkAt(uids, 0) && contactOkAt(uids, 1) &&
+             contactOkAt(uids, 2) && contactOkAt(uids, 3) &&
+             contactOkAt(uids, 4) && contactOkAt(uids, 5);
+    }
+    // DM: missing mirror allowed (profile privateContactOk guards);
+    // mirror present = block + private check as before.
+    function dmContactOk(uids) {
+      let other = uids[0] == request.auth.uid ? uids[uids.size() - 1] : uids[0];
+      let accountPath = /databases/$(database)/documents/users/$(other)/private/account;
+      return other == request.auth.uid || !exists(accountPath) ||
+             (!get(accountPath).data.get('blockedUserIds', [])
+                 .hasAny([request.auth.uid]) &&
+              (get(accountPath).data.get('visibility', 'public') != 'private' ||
+               isAcceptedFriendOf(other)));
     }
 
     function addedMemberPrivateOkAt(uids, existingUids, fromEnd) {
@@ -2789,7 +2795,7 @@ service cloud.firestore {
                         (incoming().participantUids.size() == 1 &&
                          incoming().participantUids[0] == request.auth.uid &&
                          conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid)) &&
-                       conversationCreateContactMode(incoming().participantUids, false) &&
+                       dmContactOk(incoming().participantUids) &&
                        privateContactOk(
                          incoming().participantUids[0] == request.auth.uid
                            ? incoming().participantUids[incoming().participantUids.size() - 1]
