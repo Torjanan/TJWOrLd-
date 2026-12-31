@@ -135,13 +135,6 @@ async function seedProfiles(uids = [ALICE_UID, BOB_UID, CHARLIE_UID, DAVE_UID]) 
         createdAt: new Date(),
         updatedAt: new Date(),
       });
-      // Real app creates the private/account mirror with the profile.
-      await db.collection("users").doc(uid).collection("private")
-        .doc("account").set({
-          userId: uid, darkMode: false, notificationsEnabled: true,
-          language: "English", blockedUserIds: [], visibility: "public",
-          createdAt: new Date(), updatedAt: new Date(),
-        });
     }
   });
 }
@@ -298,7 +291,7 @@ test("PrivateAccount: strictly owner-isolated PII & settings", async () => {
       darkMode: false,
       notificationsEnabled: true,
       language: "English",
-      blockedUserIds: [],
+      blockedUserIds: [], visibility: "public",
       createdAt: serverTs(),
       updatedAt: serverTs(),
     })
@@ -984,7 +977,7 @@ test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and
       darkMode: true,
       notificationsEnabled: true,
       language: "Urdu",
-      blockedUserIds: [CHARLIE_UID],
+      blockedUserIds: [CHARLIE_UID], visibility: "public",
       createdAt: serverTs(),
       updatedAt: serverTs(),
     })
@@ -996,7 +989,7 @@ test("Two-Account Isolation & Chat Receipts: separate private feeds/accounts and
       darkMode: false,
       notificationsEnabled: true,
       language: "English",
-      blockedUserIds: [],
+      blockedUserIds: [], visibility: "public",
       createdAt: serverTs(),
       updatedAt: serverTs(),
     })
@@ -2703,7 +2696,7 @@ async function seedS456() {
     const priv = (uid, blocked) =>
       db.collection("users").doc(uid).collection("private").doc("account").set({
         userId: uid, darkMode: false, notificationsEnabled: true,
-        language: "English", blockedUserIds: blocked,
+        language: "English", blockedUserIds: blocked, visibility: "public",
         createdAt: new Date(), updatedAt: new Date(),
       });
     await priv(ALICE_UID, [BOB_UID]);
@@ -4459,7 +4452,7 @@ test("Queue locks: unverified email, viewer loop, conv/live rate, expired story,
   }).firestore();
   const privPayload = (email) => ({
     userId: CHARLIE_UID, email, darkMode: false,
-    notificationsEnabled: true, language: "English", blockedUserIds: [],
+    notificationsEnabled: true, language: "English", blockedUserIds: [], visibility: "public",
     createdAt: serverTs(), updatedAt: serverTs(),
   });
   await assertFails(unverifiedDb.collection("users").doc(CHARLIE_UID)
