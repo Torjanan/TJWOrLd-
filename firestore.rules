@@ -808,8 +808,8 @@ service cloud.firestore {
              (!exists(accountPath) ? privateContactOk(uid) :
               (!get(accountPath).data.get('blockedUserIds', [])
                   .hasAny(uids.removeAll([uid])) &&
-               (get(accountPath).data.get('visibility', 'private') != 'private' ||
-                privateContactOk(uid))));
+               (get(accountPath).data.get('visibility', 'public') != 'private' ||
+                isAcceptedFriendOf(uid))));
     }
 
     function conversationCreateContactOk(uids) {
