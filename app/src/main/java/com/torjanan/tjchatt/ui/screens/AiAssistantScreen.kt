@@ -99,7 +99,7 @@ import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
-import com.torjanan.tjchatt.ui.theme.VioletNeon
+import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.AiUiState
@@ -319,7 +319,7 @@ fun AiAssistantScreen(
             border = BorderStroke(
                 0.9.dp,
                 Brush.verticalGradient(
-                    if (isDark) listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.30f), SpecularWhiteLow)
+                    if (isDark) listOf(SpecularWhiteHigh, RoseDeep.copy(alpha = 0.30f), SpecularWhiteLow)
                     else listOf(
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
                         MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
@@ -355,7 +355,7 @@ fun AiAssistantScreen(
                                     Icon(
                                         Icons.Filled.Description,
                                         contentDescription = null,
-                                        tint = VioletNeon,
+                                        tint = RoseDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -392,7 +392,7 @@ fun AiAssistantScreen(
                                     Icon(
                                         Icons.Filled.Image,
                                         contentDescription = null,
-                                        tint = VioletNeon,
+                                        tint = RoseDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -427,7 +427,7 @@ fun AiAssistantScreen(
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = "Attach",
-                                tint = VioletNeon
+                                tint = RoseDeep
                             )
                         }
                         DropdownMenu(
@@ -478,7 +478,7 @@ fun AiAssistantScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = VioletNeon.copy(alpha = 0.85f),
+                            focusedBorderColor = RoseDeep.copy(alpha = 0.85f),
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                         ),
                         modifier = Modifier
@@ -512,7 +512,7 @@ fun AiAssistantScreen(
                         Icon(
                             imageVector = Icons.Filled.Mic,
                             contentDescription = "Voice input",
-                            tint = VioletNeon
+                            tint = RoseDeep
                         )
                     }
 
@@ -614,7 +614,7 @@ private fun AiChatBubble(
         if (!msg.fromUser) {
             Surface(
                 shape = CircleShape,
-                border = BorderStroke(1.dp, VioletNeon.copy(alpha = 0.65f)),
+                border = BorderStroke(1.dp, RoseDeep.copy(alpha = 0.65f)),
                 modifier = Modifier.size(34.dp)
             ) {
                 Image(
@@ -635,7 +635,7 @@ private fun AiChatBubble(
             shape = bubbleShape,
             border = if (msg.fromUser) null else BorderStroke(
                 0.9.dp,
-                Brush.verticalGradient(listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.35f), SpecularWhiteLow))
+                Brush.verticalGradient(listOf(SpecularWhiteHigh, RoseDeep.copy(alpha = 0.35f), SpecularWhiteLow))
             ),
             modifier = Modifier
                 .widthIn(max = 315.dp)
@@ -643,7 +643,7 @@ private fun AiChatBubble(
                     if (msg.fromUser) {
                         Modifier
                             .clip(bubbleShape)
-                            .background(Brush.linearGradient(listOf(RoyalPurple, VioletNeon)))
+                            .background(Brush.linearGradient(listOf(RoyalPurple, RoseDeep)))
                     } else {
                         Modifier
                     }
@@ -676,7 +676,7 @@ private fun AiChatBubble(
                 } else if (msg.streaming && msg.text.isBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
-                            color = VioletNeon,
+                            color = RoseDeep,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
@@ -703,7 +703,7 @@ private fun AiChatBubble(
                     if (msg.streaming) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(
-                                color = VioletNeon,
+                                color = RoseDeep,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
@@ -743,14 +743,14 @@ private fun AiChatBubble(
                                     Icon(
                                         imageVector = Icons.Filled.ContentCopy,
                                         contentDescription = "Copy",
-                                        tint = VioletNeon,
+                                        tint = RoseDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                     Text(
                                         text = "Copy",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = VioletNeon
+                                        color = RoseDeep
                                     )
                                 }
                             }
@@ -776,14 +776,14 @@ private fun AiChatBubble(
                                         Icon(
                                             imageVector = Icons.Filled.Share,
                                             contentDescription = "Share image",
-                                            tint = VioletNeon,
+                                            tint = RoseDeep,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = "Share",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = VioletNeon
+                                            color = RoseDeep
                                         )
                                     }
                                 }

@@ -140,7 +140,6 @@ import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveRose
 import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.ElectricBlue
 import com.torjanan.tjchatt.ui.theme.EmeraldDark
 import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary

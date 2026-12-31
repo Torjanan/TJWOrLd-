@@ -83,7 +83,7 @@ import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
-import com.torjanan.tjchatt.ui.theme.VioletNeon
+import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.LiveAiUiState
 import com.torjanan.tjchatt.ui.components.TjGlassButton
@@ -210,8 +210,8 @@ internal fun AiLiveWorkspace(
             border = BorderStroke(
                 1.dp,
                 Brush.linearGradient(
-                    if (liveActive) listOf(EmeraldNeon, SkyCyan, VioletNeon)
-                    else listOf(SpecularWhiteHigh, VioletNeon.copy(alpha = 0.45f), SpecularWhiteLow)
+                    if (liveActive) listOf(EmeraldNeon, SkyCyan, RoseDeep)
+                    else listOf(SpecularWhiteHigh, RoseDeep.copy(alpha = 0.45f), SpecularWhiteLow)
                 )
             )
         ) {
@@ -235,7 +235,7 @@ internal fun AiLiveWorkspace(
                         },
                         border = BorderStroke(
                             1.dp,
-                            if (liveActive) EmeraldNeon else VioletNeon.copy(alpha = 0.5f)
+                            if (liveActive) EmeraldNeon else RoseDeep.copy(alpha = 0.5f)
                         )
                     ) {
                         Row(
@@ -250,7 +250,7 @@ internal fun AiLiveWorkspace(
                                         when {
                                             liveActive -> EmeraldNeon
                                             liveConnecting -> SkyCyan
-                                            else -> VioletNeon
+                                            else -> RoseDeep
                                         }
                                     )
                             )
@@ -294,7 +294,7 @@ internal fun AiLiveWorkspace(
                             .background(
                                 Brush.radialGradient(
                                     if (liveActive) listOf(EmeraldNeon.copy(alpha = 0.38f), SkyCyan.copy(alpha = 0.16f), Color.Transparent)
-                                    else listOf(VioletNeon.copy(alpha = 0.28f), RoyalPurple.copy(alpha = 0.10f), Color.Transparent)
+                                    else listOf(RoseDeep.copy(alpha = 0.28f), RoyalPurple.copy(alpha = 0.10f), Color.Transparent)
                                 )
                             )
                     )
@@ -317,7 +317,7 @@ internal fun AiLiveWorkspace(
                         },
                         shape = CircleShape,
                         color = if (liveActive) EmeraldPrimary else RoyalPurple,
-                        border = BorderStroke(1.5.dp, if (liveActive) EmeraldNeon else VioletNeon),
+                        border = BorderStroke(1.5.dp, if (liveActive) EmeraldNeon else RoseDeep),
                         shadowElevation = 10.dp,
                         modifier = Modifier
                             .size(72.dp)
@@ -371,7 +371,7 @@ internal fun AiLiveWorkspace(
                             color = if (isChosen) RoyalPurple else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             border = BorderStroke(
                                 1.dp,
-                                if (isChosen) VioletNeon else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                if (isChosen) RoseDeep else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                             )
                         ) {
                             Row(

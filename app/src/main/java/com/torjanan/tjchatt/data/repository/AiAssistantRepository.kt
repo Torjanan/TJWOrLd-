@@ -138,8 +138,11 @@ class AiAssistantRepository {
         forceRefreshAppCheck: Boolean = false
     ): LiveGenerativeModel {
         if (Firebase.auth.currentUser == null) {
-            throw IllegalStateException("Please sign in with Google before starting TJ Live AI.")
+            throw IllegalStateException("Please sign in before starting TJ Live AI.")
         }
+        // Server cap claim model banne se pehle, isi jagah lazmi:
+        // koi naya caller claim bhool jaye to bhi Live Voice cap se bahar nahi chalegi.
+        claimGeminiOrThrow("live")
         maybeRefreshAppCheck(forceRefreshAppCheck)
 
         val liveConfig = liveGenerationConfig {
@@ -190,7 +193,7 @@ class AiAssistantRepository {
     suspend fun claimGeminiOrThrow(kind: String, sizeKb: Long = 0) {
         val idToken = Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
         if (idToken.isNullOrBlank()) {
-            throw IllegalStateException("Please sign in with Google before using TJ AI.")
+            throw IllegalStateException("Please sign in before using TJ AI.")
         }
         XkiroAiClient().claimGemini(idToken, kind, sizeKb)
     }
@@ -227,7 +230,7 @@ class AiAssistantRepository {
         onChunk: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         if (Firebase.auth.currentUser == null) {
-            throw IllegalStateException("Please sign in with Google before analyzing documents with TJ AI.")
+            throw IllegalStateException("Please sign in before analyzing documents with TJ AI.")
         }
 
         claimGeminiOrThrow("doc", doc.inlineBytes.size / 1024L)
@@ -267,7 +270,7 @@ class AiAssistantRepository {
         forceRefreshAppCheck: Boolean = false
     ): ExtractedDocData = withContext(Dispatchers.IO) {
         if (Firebase.auth.currentUser == null) {
-            throw IllegalStateException("Please sign in with Google before extracting document data.")
+            throw IllegalStateException("Please sign in before extracting document data.")
         }
         claimGeminiOrThrow("doc", doc.inlineBytes.size / 1024L)
         maybeRefreshAppCheck(forceRefreshAppCheck)
@@ -374,7 +377,7 @@ class AiAssistantRepository {
      */
     suspend fun generateImage(prompt: String): String = withContext(Dispatchers.IO) {
         val user = Firebase.auth.currentUser
-            ?: throw IllegalStateException("Please sign in with Google before generating images with TJ AI.")
+            ?: throw IllegalStateException("Please sign in before generating images with TJ AI.")
         val idToken = user.getIdToken(false).await()?.token
         if (idToken.isNullOrBlank()) {
             throw IllegalStateException("Authentication required. Please sign in with Google again.")

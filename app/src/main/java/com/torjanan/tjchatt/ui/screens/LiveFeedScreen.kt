@@ -77,7 +77,7 @@ import com.torjanan.tjchatt.ui.components.ShimmerFeedSkeletonList
 import com.torjanan.tjchatt.ui.components.UniverseGlassCard
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.ElectricBlue
+import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.LiveRose
@@ -391,7 +391,7 @@ private fun FeaturedLiveCard(
                         .fillMaxSize()
                         .background(
                             Brush.linearGradient(
-                                listOf(TjSceneFF33061F, RoyalPurple, ElectricBlue.copy(alpha = 0.8f))
+                                listOf(TjSceneFF33061F, RoyalPurple, RoseDeep.copy(alpha = 0.8f))
                             )
                         )
                 )

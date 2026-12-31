@@ -539,8 +539,7 @@ class AiAssistantViewModel(
 
         liveSessionJob = viewModelScope.launch {
             try {
-                // Server cap (reinstall-proof); SharedPreferences is only a hint.
-                repository.claimGeminiOrThrow("live")
+                // Server cap claim createLiveModel ke andar lazmi hai.
                 val model = repository.createLiveModel(
                     voiceName = voice,
                     forceRefreshAppCheck = shouldForceRefresh
