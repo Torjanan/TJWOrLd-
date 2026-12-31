@@ -844,8 +844,10 @@ service cloud.firestore {
       return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
              contactOkAt(uids, 0) && contactOkAt(uids, 1) &&
-             contactOkAt(uids, 2) && contactOkAt(uids, 3) &&
-             contactOkAt(uids, 4) && contactOkAt(uids, 5);
+             (uids.size() <= 2 || contactOkAt(uids, 2)) &&
+             (uids.size() <= 3 || contactOkAt(uids, 3)) &&
+             (uids.size() <= 4 || contactOkAt(uids, 4)) &&
+             (uids.size() <= 5 || contactOkAt(uids, 5));
     }
     // DM: missing mirror allowed (profile privateContactOk guards);
     // mirror present = block + private check as before.
