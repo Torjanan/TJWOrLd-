@@ -919,6 +919,15 @@ service cloud.firestore {
     // exists+get per participant account doc (10 service-call limit, sender
     // profile + conversation already read), so only the first 3 slots are
     // checked; a blocker past slot 2 is not caught.
+    // DM block lock for typing/pin/reaction/seen: in a 2-person chat
+    // neither side may act when a block exists either way. Groups and
+    // self-notes pass (group paths have their own checks).
+    function dmBlockOk(uids) {
+      return uids.size() != 2 ||
+             (notBlockedBy(uids[0], uids[1]) &&
+              notBlockedBy(uids[1], uids[0]));
+    }
+
     function groupMessageBlockOk(uids) {
       return
          participantBlockOkAt(uids, 0) && participantBlockOkAt(uids, 1) &&
@@ -2766,7 +2775,8 @@ service cloud.firestore {
                          // title is bounded here. Full validator +
                          // member checks blew the 1000-expression cap
                          // on legit group adds.
-                         (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'lastMessageAt', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
+                         (dmBlockOk(existing().participantUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'lastMessageAt', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
                           // This branch may only CLEAR a pin (deleted
                           // message cleanup); setting one is below.
                           (!incoming().diff(existing()).affectedKeys().hasAny(['pinnedMessageId', 'pinnedBy']) ||
@@ -2786,7 +2796,8 @@ service cloud.firestore {
                          // Pin/unpin: participant only, id must name a
                          // real message of THIS conversation (text is
                          // never copied, so it cannot be forged).
-                         (incoming().diff(existing()).affectedKeys().hasOnly(['pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
+                         (dmBlockOk(existing().participantUids) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
                           incoming().updatedAt == request.time &&
                           ((incoming().get('pinnedMessageId', '') == '' &&
                             incoming().get('pinnedBy', '') == '') ||
@@ -2815,6 +2826,12 @@ service cloud.firestore {
                           // the adder, nor be blocked by the adder (index
                           // limits in addedMembersBlockOk).
                           addedMembersContactOk(incoming().participantUids, existing().participantUids) &&
+                          // Rename-only: a member blocked by another
+                          // member cannot rename the group. Member-add
+                          // keeps the old behaviour so existing blocked
+                          // pairs never break ordinary adds.
+                          (incoming().participantUids != existing().participantUids ||
+                           groupMessageBlockOk(existing().participantUids)) &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'participantUids', 'updatedAt'])) ||
                          // Leave group: a member may remove ONLY
                          // themselves (exact list minus own uid);
@@ -2874,7 +2891,7 @@ service cloud.firestore {
                         : true)));
 
         allow update: if isSignedIn() && isValidId(conversationId) && isValidId(messageId) &&
-                         request.auth.uid in existing().participantUids && (
+                         request.auth.uid in existing().participantUids && dmBlockOk(existing().participantUids) && (
                          // Reactions pill: only your own uid key may
                          // change, value allowlisted (isValidMessage).
                          (incoming().diff(existing()).affectedKeys().hasOnly(['reactions']) &&
