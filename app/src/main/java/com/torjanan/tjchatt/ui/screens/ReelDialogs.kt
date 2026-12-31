@@ -234,7 +234,7 @@ internal fun ReelCommentsBottomSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Reel Comments (${reel.commentsCount})",
+                        text = strings.reelCommentsLabel.format(reel.commentsCount),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -278,7 +278,7 @@ internal fun ReelCommentsBottomSheet(
                         val list = commentsState.data
                         if (list.isEmpty()) {
                             Text(
-                                text = "No comments yet. Start the conversation!",
+                                text = strings.noCommentsYet,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.align(Alignment.Center)
@@ -489,7 +489,7 @@ internal fun ShareReelDialog(
                 if ((reel.authorId == currentUserId || (reel.visibility == "public" && reel.allowShare)) && conversations.isNotEmpty()) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceXs))
                     Text(
-                        text = "Send to a TJ CHATT Conversation",
+                        text = strings.sendToConversation,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -502,7 +502,7 @@ internal fun ShareReelDialog(
                     ) {
                         conversations.take(12).forEach { conv ->
                             val label = conv.title.ifBlank {
-                                if (conv.groupChat) "Group Chat" else "Direct Chat"
+                                if (conv.groupChat) strings.groupChatLabel else strings.directChatLabel
                             }
                             Surface(
                                 shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
@@ -652,7 +652,7 @@ internal fun UploadReelDialog(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Create TJ Reel",
+                        text = strings.createReelTitle,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -715,7 +715,7 @@ internal fun UploadReelDialog(
                             )
                         } else {
                             Text(
-                                text = "Choose a short video (max 3 min • 100 MB)",
+                                text = strings.chooseReelVideo,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
@@ -732,7 +732,7 @@ internal fun UploadReelDialog(
                 ) {
                     Icon(Icons.Filled.VideoLibrary, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text(if (selectedVideoUri == null) "Select Video (Gallery / Files)" else "Change Selected Video")
+                    Text(if (selectedVideoUri == null) strings.selectVideoLabel else strings.changeVideoLabel)
                 }
 
                 Row(
@@ -751,7 +751,7 @@ internal fun UploadReelDialog(
                     ) {
                         Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Text(if (customThumbUri != null) "Change Cover Photo" else "Optional Custom Cover Photo")
+                        Text(if (customThumbUri != null) strings.changeCoverLabel else strings.optionalCoverLabel)
                     }
                     if (customThumbUri != null) {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
@@ -835,7 +835,7 @@ internal fun UploadReelDialog(
                 ) {
                     TjUploadProgressCard(
                         state = uploadState,
-                        title = "Uploading your Reel",
+                        title = strings.uploadingReel,
                         onCancel = {
                             if (inFlight) onCancelUpload()
                             else {

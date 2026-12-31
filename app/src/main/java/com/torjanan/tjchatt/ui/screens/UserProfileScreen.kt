@@ -237,8 +237,8 @@ fun UserProfileScreen(
             )
             EmptyStateCard(
                 icon = Icons.Filled.Lock,
-                title = "User blocked hai",
-                description = "Blocked user ki posts, videos, reels aur photos nahi dikhengi. Unblock karna hai to neeche tap karo.",
+                title = strings.profileBlockedTitle,
+                description = strings.profileBlockedBody,
                 accentColor = CosmicPink
             )
             TjGlassButton(
@@ -263,8 +263,8 @@ fun UserProfileScreen(
             )
             EmptyStateCard(
                 icon = Icons.Filled.Lock,
-                title = "Yeh profile private hai",
-                description = "Dost banne ke baad hi is member ki profile, posts aur reels dikhengi.",
+                title = strings.privateProfileTitle,
+                description = strings.privateProfileBody,
                 accentColor = CosmicPink
             )
             when {
@@ -293,7 +293,7 @@ fun UserProfileScreen(
                     onClick = { onAcceptRequest(friendship) }
                 ) { Text(strings.acceptRequestLabel) }
                 friendship.status == "pending" -> Text(
-                    "Request bheji hui hai — jawab ka intezaar hai.",
+                    strings.requestPendingBody,
                     modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding)
                 )
             }
@@ -343,7 +343,7 @@ fun UserProfileScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = profile.displayName,
-            subtitle = if (profile.isReallyOnline()) "Online now" else profile.handle,
+            subtitle = if (profile.isReallyOnline()) strings.onlineNow else profile.handle,
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.PROFILE
@@ -464,7 +464,7 @@ fun UserProfileScreen(
                                         Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
-                                            text = "LIVE now • Tap to Watch",
+                                            text = strings.liveTapWatch,
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White
@@ -585,7 +585,7 @@ fun UserProfileScreen(
                                     ) {
                                         Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                        Text(if (isBlocked) "Unblock" else "Block")
+                                        Text(if (isBlocked) strings.unblock else strings.block)
                                     }
                                     TjGlassButton(tone = TjGlassTone.ORANGE,
                                         onClick = {
@@ -619,7 +619,7 @@ fun UserProfileScreen(
                                             .fillMaxWidth()
                                             .testTag("user_profile_follow_button")
                                     ) {
-                                        Text(if (isFollowing) "Following" else "Follow", fontWeight = FontWeight.Bold)
+                                        Text(if (isFollowing) strings.followingLabel else strings.followLabel, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -693,7 +693,7 @@ fun UserProfileScreen(
                         onClick = onLoadMoreProfileContent,
                         modifier = Modifier.fillMaxWidth().testTag("user_profile_load_more_button")
                     ) {
-                        Text(if (profileLoadingMore) "Loading…" else "Purani posts/videos load karo")
+                        Text(if (profileLoadingMore) strings.loadingLabel else strings.loadOlder)
                     }
                 }
             }
@@ -704,7 +704,7 @@ fun UserProfileScreen(
                     item {
                         EmptyStateCard(
                             icon = Icons.Filled.Person,
-                            title = "No posts yet",
+                            title = strings.noPostsYet,
                             description = "${profile.displayName} hasn't shared any posts yet."
                         )
                     }
@@ -738,7 +738,7 @@ fun UserProfileScreen(
                     item {
                         EmptyStateCard(
                             icon = Icons.Filled.Videocam,
-                            title = "No videos yet",
+                            title = strings.noVideosYet,
                             description = "${profile.displayName} hasn't uploaded any videos yet."
                         )
                     }
@@ -782,7 +782,7 @@ fun UserProfileScreen(
                         item {
                             EmptyStateCard(
                                 icon = Icons.Filled.Movie,
-                                title = "No Reels yet",
+                                title = strings.noReelsYet,
                                 description = "${profile.displayName} hasn't published any Reels yet.",
                                 accentColor = CosmicPink
                             )
@@ -806,7 +806,7 @@ fun UserProfileScreen(
                         item {
                             EmptyStateCard(
                                 icon = Icons.Filled.Photo,
-                                title = "No photos yet",
+                                title = strings.noPhotosYet,
                                 description = "${profile.displayName} hasn't shared any photos yet.",
                                 accentColor = ProfileIndigo
                             )

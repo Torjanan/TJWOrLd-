@@ -470,7 +470,7 @@ fun ProfileScreen(
                                             Icon(Icons.Filled.Sensors, contentDescription = null, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                             Text(
-                                                text = "LIVE now • Tap to Return",
+                                                text = strings.liveTapReturn,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White
@@ -540,7 +540,7 @@ fun ProfileScreen(
                             onClick = onLoadMoreProfileContent,
                             modifier = Modifier.fillMaxWidth().testTag("profile_load_more_button")
                         ) {
-                            Text(if (profileLoadingMore) "Loading…" else "Purani posts/videos load karo")
+                            Text(if (profileLoadingMore) strings.loadingLabel else strings.loadOlder)
                         }
                     }
                 }
@@ -551,7 +551,7 @@ fun ProfileScreen(
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Filled.Person,
-                                    title = "No posts yet",
+                                    title = strings.noPostsYet,
                                     description = "Your posts from the newsfeed appear here.",
                                     accentColor = ProfileIndigo
                                 )
@@ -585,7 +585,7 @@ fun ProfileScreen(
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Filled.Movie,
-                                    title = "No Reels yet",
+                                    title = strings.noReelsYet,
                                     description = "Short vertical Reels you publish appear here.",
                                     accentColor = CosmicPink
                                 )
@@ -601,7 +601,7 @@ fun ProfileScreen(
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Filled.Photo,
-                                    title = "No photos yet",
+                                    title = strings.noPhotosYet,
                                     description = "Photos you share in posts appear here.",
                                     accentColor = ProfileIndigo
                                 )
@@ -638,7 +638,7 @@ fun ProfileScreen(
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Filled.Videocam,
-                                    title = "No videos yet",
+                                    title = strings.noVideosYet,
                                     description = "Videos you upload in the Feed appear here.",
                                     accentColor = ProfileIndigo
                                 )
@@ -690,8 +690,8 @@ fun ProfileScreen(
                             item {
                                 EmptyStateCard(
                                     icon = Icons.Filled.Star,
-                                    title = "No favourites yet",
-                                    description = "Tap the star on any post, video or reel to keep it in Favourites.",
+                                    title = strings.noFavouritesYet,
+                                    description = strings.favouritesHint,
                                     accentColor = GoldenAmber
                                 )
                             }
@@ -978,7 +978,7 @@ internal fun LazyListScope.profileRepostItems(
         item {
             EmptyStateCard(
                 icon = Icons.Filled.Repeat,
-                title = "Nothing shared yet",
+                title = strings.nothingSharedYet,
                 description = "Jab log $ownerName ki posts, videos ya reels share karenge, woh yahan dikhengi.",
                 accentColor = CosmicPink
             )
@@ -1134,7 +1134,7 @@ internal fun EditProfileDialog(
                 ) {
                     Icon(Icons.Filled.Photo, contentDescription = "Pick avatar")
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text(if (avatarUri != null) "New Photo Selected" else "Change Profile Photo")
+                    Text(if (avatarUri != null) strings.newPhotoSelected else strings.changeProfilePhoto)
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 // Orphan-photo lock: naam 1-60, handle @+1-31 (kul 32),
@@ -1186,8 +1186,7 @@ internal fun EditProfileDialog(
                 if (reservedIdentity) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = "Ye naam/handle official ya support jaisa hai, " +
-                            "ye nahi rakh sakte. Apna asal naam chuno. 🌸",
+                        text = strings.reservedNameWarning,
                         style = MaterialTheme.typography.bodySmall,
                         color = CallDeclineRed
                     )
@@ -1247,7 +1246,7 @@ internal fun EditProfileDialog(
                         enabled = profileValid && !isUploadingAvatar && !reservedIdentity,
                         loading = isUploadingAvatar
                     ) {
-                        Text(if (isUploadingAvatar) "Uploading photo..." else "Save")
+                        Text(if (isUploadingAvatar) strings.uploadingPhoto else strings.save)
                     }
                 }
             }

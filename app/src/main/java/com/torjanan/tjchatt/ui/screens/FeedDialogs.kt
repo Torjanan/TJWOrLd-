@@ -237,7 +237,7 @@ internal fun CreatePostDialog(
                     .padding(TjPremiumTokens.SpaceLg)
             ) {
                 Text(
-                    text = "Create Post",
+                    text = strings.createPostLabel,
                     style = MaterialTheme.typography.titleLarge
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
@@ -358,7 +358,7 @@ internal fun CreatePostDialog(
                             loading = isUploadingPhoto,
                             modifier = Modifier.testTag("publish_post_button")
                         ) {
-                            Text(if (isUploadingPhoto) "Uploading photo..." else "Post")
+                            Text(if (isUploadingPhoto) strings.uploadingPhoto else strings.postLabel)
                         }
                     }
                 }
@@ -636,7 +636,7 @@ internal fun CreateStoryDialog(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjUploadProgressCard(
                         state = uploadState,
-                        title = "Uploading your Story",
+                        title = strings.uploadingStory,
                         onCancel = {
                             if (inFlight) onCancelUpload()
                             else {
@@ -695,7 +695,7 @@ internal fun CreateStoryDialog(
                     }
                 }
                 Text(
-                    text = "Video stories support up to 3 min • 100 MB",
+                    text = strings.storyVideoSupport,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 6.dp)
@@ -788,9 +788,9 @@ internal fun CreateStoryDialog(
                         ) {
                             Text(
                                 when {
-                                    isUploadingPhoto -> "Uploading photo..."
-                                    selectedVideoUri != null -> "Upload & Share"
-                                    else -> "Share"
+                                    isUploadingPhoto -> strings.uploadingPhoto
+                                    selectedVideoUri != null -> strings.uploadShareLabel
+                                    else -> strings.shareLabel
                                 }
                             )
                         }
@@ -1215,7 +1215,7 @@ internal fun StoryViewerDialog(
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = "Viewers: ${story.viewersCount}",
+                        text = strings.viewersLabel.format(story.viewersCount),
                         color = Color.White,
                         style = MaterialTheme.typography.labelMedium
                     )
