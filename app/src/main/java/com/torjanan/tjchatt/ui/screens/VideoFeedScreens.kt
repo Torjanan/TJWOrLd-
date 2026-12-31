@@ -1494,6 +1494,7 @@ fun VideoCommentsBottomSheet(
 ) {
     val strings = LocalAppStrings.current
     var commentText by rememberSaveable { mutableStateOf("") }
+    var deleteCandidateCommentId by remember { mutableStateOf<String?>(null) }
     var isSendingComment by remember { mutableStateOf(false) }
     val commentsListState = rememberLazyListState()
     com.torjanan.tjchatt.ui.components.LoadMoreNearTopEffect(commentsListState) {
@@ -1613,7 +1614,7 @@ fun VideoCommentsBottomSheet(
                                         }
                                         if ((cmt.authorId == currentUserId || video.authorId == currentUserId) && cmt.id.isNotBlank()) {
                                             IconButton(
-                                                onClick = { onDeleteComment(cmt.id) },
+                                                onClick = { deleteCandidateCommentId = cmt.id },
                                                 modifier = Modifier.size(32.dp)
                                             ) {
                                                 Icon(
@@ -1678,6 +1679,30 @@ fun VideoCommentsBottomSheet(
                 }
             }
         }
+    }
+    deleteCandidateCommentId?.let { commentId ->
+        AlertDialog(
+            onDismissRequest = { deleteCandidateCommentId = null },
+            title = { Text("Delete comment?") },
+            text = { Text("Ye comment sab ke liye delete ho jayega.") },
+            confirmButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    compact = true,
+                    onClick = {
+                        onDeleteComment(commentId)
+                        deleteCandidateCommentId = null
+                    }
+                ) { Text(strings.delete, color = CallDeclineRed) }
+            },
+            dismissButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.NEUTRAL,
+                    compact = true,
+                    onClick = { deleteCandidateCommentId = null }
+                ) { Text(strings.cancel) }
+            }
+        )
     }
 }
 

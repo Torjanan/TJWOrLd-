@@ -614,6 +614,11 @@ private fun AuthenticatedTjShell(
         mainViewModel.loadSavedPosts(accountPrefs.savedPostIds)
     }
 
+    // Unfiltered directory+search for conversation rows only: a blocked
+    // partner's old DM keeps its real name/photo instead of "TJ Friend".
+    val conversationProfiles = remember(rawProfiles, searchResults) {
+        (rawProfiles + searchResults).distinctBy { it.userId }
+    }
     val visibleProfiles = remember(rawProfiles, searchResults, blockedSet) {
         // Directory (first 100) merged with server-side search results so
         // people beyond the directory page can still be found/opened.
@@ -1642,6 +1647,7 @@ private fun AuthenticatedTjShell(
                                 conversationsState = conversationsState,
                                 notificationsState = visibleNotificationsState,
                                 profiles = visibleProfiles,
+                                conversationProfiles = conversationProfiles,
                                 requestedTab = requestedInboxTab,
                                 onTabRequestConsumed = { requestedInboxTab = null },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
@@ -1682,6 +1688,7 @@ private fun AuthenticatedTjShell(
                                 conversationsState = conversationsState,
                                 notificationsState = visibleNotificationsState,
                                 profiles = visibleProfiles,
+                                conversationProfiles = conversationProfiles,
                                 requestedTab = 0,
                                 onTabRequestConsumed = {},
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },

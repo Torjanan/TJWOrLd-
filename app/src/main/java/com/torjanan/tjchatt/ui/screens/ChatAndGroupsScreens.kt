@@ -196,6 +196,10 @@ fun InboxScreen(
     conversationsState: UiState<List<Conversation>>,
     notificationsState: UiState<List<AppNotification>>,
     profiles: List<PublicProfile>,
+    // Conversation rows keep the partner's real name/photo even when
+    // blocked (old chat stays recognisable); Calls/New Chat keep using
+    // the blocked-filtered [profiles] list.
+    conversationProfiles: List<PublicProfile> = profiles,
     requestedTab: Int? = null,
     onTabRequestConsumed: () -> Unit = {},
     onOpenSearch: () -> Unit,
@@ -225,7 +229,7 @@ fun InboxScreen(
     var showCreateGroupDialog by remember { mutableStateOf(false) }
     var showNewChatDialog by remember { mutableStateOf(false) }
     var isRefreshing by remember { mutableStateOf(false) }
-    val profileById = remember(profiles) { profiles.associateBy { it.userId } }
+    val profileById = remember(conversationProfiles) { conversationProfiles.associateBy { it.userId } }
     val otherUsers = remember(profiles, currentUserId) {
         profiles.filter { it.userId != currentUserId }
     }
@@ -556,7 +560,7 @@ fun InboxScreen(
                                                                 avatarUrl = partner?.avatarUrl.orEmpty(),
                                                                 avatarBase64 = partner?.avatarBase64.orEmpty(),
                                                                 size = TjPremiumTokens.AvatarMd,
-                                                                isOnline = partner?.isReallyOnline() == true
+                                                                isOnline = partnerId != null && profiles.any { it.userId == partnerId } && partner?.isReallyOnline() == true
                                                             )
                                                         }
                                                     }

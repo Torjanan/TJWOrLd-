@@ -3036,6 +3036,9 @@ test("Audit LIVE guest: requester cannot self-accept, host decides", async (t) =
   // cooldown lock, re-request after the cooldown succeeds, host declines.
   await assertSucceeds(guest(bobDb).update({ status: "removed", updatedAt: serverTs() }));
   await assertFails(guest(bobDb).update({ status: "pending", updatedAt: serverTs() }));
+  // Cooldown bypass lock: deleting the removed doc (then recreating a
+  // fresh pending request) must fail — the cooldown doc stays alive.
+  await assertFails(guest(bobDb).delete());
   // Simulate the cooldown passing (age the doc with rules disabled).
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().collection("live_streams").doc("stream_audit")
@@ -3044,6 +3047,21 @@ test("Audit LIVE guest: requester cannot self-accept, host decides", async (t) =
   });
   await assertSucceeds(guest(bobDb).update({ status: "pending", updatedAt: serverTs() }));
   await assertSucceeds(guest(aliceDb).update({ status: "declined", updatedAt: serverTs() }));
+  // Declined doc: requester delete fails (cooldown survives), host
+  // cleanup delete still works.
+  await assertFails(guest(bobDb).delete());
+  await assertSucceeds(guest(aliceDb).delete());
+  // Pending withdraw by the requester still works.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("live_streams").doc("stream_audit")
+      .collection("guest_requests").doc(BOB_UID).set({
+        streamId: "stream_audit", streamVisibility: "public",
+        hostId: ALICE_UID, requesterId: BOB_UID, requesterName: "Bob",
+        requesterHandle: "@bob", status: "pending", micMuted: false,
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+  });
+  await assertSucceeds(guest(bobDb).delete());
 });
 
 test("Audit reaction: updatedAt-only bump fails, real switch succeeds", async (t) => {

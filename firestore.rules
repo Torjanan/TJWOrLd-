@@ -3081,8 +3081,14 @@ service cloud.firestore {
                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'micMuted', 'answerSdp', 'updatedAt']))
                          );
 
+        // Host cleanup anytime. Requester may only withdraw a pending
+        // request (or purge during account delete): deleting a
+        // declined/removed/accepted doc would erase the 10-minute
+        // re-request cooldown and let delete+recreate spam the host.
         allow delete: if isSignedIn() && isValidId(streamId) && isValidId(guestId) && (
-          existing().hostId == request.auth.uid || existing().requesterId == request.auth.uid
+          existing().hostId == request.auth.uid ||
+          (existing().requesterId == request.auth.uid &&
+           (existing().status == 'pending' || accountPurging()))
         );
       }
 
