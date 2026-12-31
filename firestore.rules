@@ -796,11 +796,10 @@ service cloud.firestore {
       // Blocked list + mirror read once per slot (expression budget:
       // the privateContactOk fallback pushed 6-member creates over
       // Firestore's 1000-expression limit when re-read per check).
-      let accountExists = exists(accountPath);
-      let blocked = accountExists
-        ? get(accountPath).data.get('blockedUserIds', []) : [];
-      let mirrorVis = accountExists
-        ? get(accountPath).data.get('visibility', 'public') : 'public';
+      let accountExists = uid != request.auth.uid && exists(accountPath);
+      let accountData = accountExists ? get(accountPath).data : {};
+      let blocked = accountData.get('blockedUserIds', []);
+      let mirrorVis = accountData.get('visibility', 'public');
       // Mirror-less fallback is profile-visibility only (no friendship
       // read): a private mirror-less account cannot be group-added by
       // anyone until their app recreates the mirror; public joins.
