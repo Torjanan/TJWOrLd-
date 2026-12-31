@@ -105,6 +105,7 @@ import com.torjanan.tjchatt.ui.theme.CreamSoft
 import com.torjanan.tjchatt.ui.theme.GoldDeep
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
+import com.torjanan.tjchatt.ui.theme.RoseSoft
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
