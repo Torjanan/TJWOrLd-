@@ -24,7 +24,7 @@ service cloud.firestore {
                       request.auth.token.firebase is map)
                        ? request.auth.token.firebase.get('sign_in_provider', '')
                        : '';
-      return (provider == '' || provider in ['google.com', 'password', 'custom']) &&
+      return (provider == null || provider == '' || provider in ['google.com', 'password', 'custom']) &&
              (!('email' in request.auth.token) ||
               request.auth.token.get('email_verified', false) == true);
     }
