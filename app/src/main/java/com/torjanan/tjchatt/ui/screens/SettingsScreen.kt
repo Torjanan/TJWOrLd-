@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjOptionColors
+import com.google.firebase.auth.auth
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 import android.content.Context
 import android.content.Intent
