@@ -702,8 +702,7 @@ service cloud.firestore {
     // create, so nobody can post/comment/message as someone else.
     function profileIdentityMatches(uid, name, handle, avatar) {
       let profilePath = /databases/$(database)/documents/public_profiles/$(uid);
-      return exists(profilePath) &&
-             get(profilePath).data.displayName == name &&
+      return get(profilePath).data.displayName == name &&
              (handle == '' || get(profilePath).data.handle == handle) &&
              (avatar == '' || get(profilePath).data.get('avatarUrl', '') == avatar);
     }
@@ -735,8 +734,10 @@ service cloud.firestore {
     // access-call limit); in a legacy group larger than 6, a participant past slot 7 who blocked the creator is
     // not caught here (group messages re-check the first 7 slots per send).
     function participantBlockOkAt(uids, index) {
-      return uids.size() <= index ||
-             notBlockedBy(uids[index], request.auth.uid);
+      // Strict single-get (no exists) for access budget in 6-member
+      // group message; mirror-less participant = deny until sync.
+      return uids.size() <= index || uids[index] == request.auth.uid ||
+             !(request.auth.uid in get(/databases/$(database)/documents/users/$(uids[index])/private/account).data.get('blockedUserIds', []));
     }
 
     function conversationCreateBlockOk(uids) {
