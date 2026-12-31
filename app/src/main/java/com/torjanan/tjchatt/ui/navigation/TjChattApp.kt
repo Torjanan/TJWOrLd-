@@ -190,7 +190,6 @@ import com.torjanan.tjchatt.ui.screens.SplashScreen
 import com.torjanan.tjchatt.ui.screens.UserProfileScreen
 import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.ElectricBlue
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.FriendsIndigo
@@ -207,7 +206,6 @@ import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.SunsetOrange
 import com.torjanan.tjchatt.ui.theme.TJChattTheme
-import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.theme.Cream
 import com.torjanan.tjchatt.ui.theme.DarkBackground
@@ -1264,7 +1262,7 @@ private fun AuthenticatedTjShell(
                         icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = "TJ AI") },
                         label = { Text(strings.tabAi, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
-                            unselectedIconColor = VioletNeon,
+                            unselectedIconColor = RoseDeep,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.testTag("rail_ai")
@@ -2754,6 +2752,7 @@ private fun CreateUniverseBottomSheet(
     activeLiveCount: Int = 0
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val strings = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -2768,60 +2767,60 @@ private fun CreateUniverseBottomSheet(
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             Text(
-                text = "Create in TJ Universe",
+                text = strings.createHubTitle,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Go LIVE, share HD stories, posts, reels, videos, or chat with TJ AI",
+                text = strings.createHubSubtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
 
             CreateHubActionTile(
-                title = "Go LIVE Broadcast",
-                subtitle = "Start a TikTok-style live stream with filters, gifts & co-hosts",
+                title = strings.goLive,
+                subtitle = strings.goLiveSubtitle,
                 icon = Icons.Filled.WifiTethering,
                 accentColor = LiveCrimson,
                 testTag = "create_hub_go_live",
                 onClick = onGoLive
             )
             CreateHubActionTile(
-                title = if (activeLiveCount > 0) "Watch LIVE ($activeLiveCount)" else "Watch LIVE",
-                subtitle = "Live streams dekho, gift bhejo",
+                title = if (activeLiveCount > 0) "${strings.watchLive} ($activeLiveCount)" else strings.watchLive,
+                subtitle = strings.watchLiveSubtitle,
                 icon = Icons.Filled.Sensors,
                 accentColor = LiveCrimson,
                 testTag = "create_hub_watch_live",
                 onClick = onWatchLive
             )
             CreateHubActionTile(
-                title = "Create Post",
-                subtitle = "Write an update or share an HD photo to your feed",
+                title = strings.createPostLabel,
+                subtitle = strings.createPostSubtitle,
                 icon = Icons.Filled.PostAdd,
                 accentColor = EmeraldPrimary,
                 testTag = "create_hub_post",
                 onClick = onCreatePost
             )
             CreateHubActionTile(
-                title = "Create Story",
-                subtitle = "24-hour gradient photo or video story",
+                title = strings.createStoryLabel,
+                subtitle = strings.createStorySubtitle,
                 icon = Icons.Filled.AutoStories,
                 accentColor = SunsetOrange,
                 testTag = "create_hub_story",
                 onClick = onCreateStory
             )
             CreateHubActionTile(
-                title = "Upload Video",
-                subtitle = "Share HD horizontal or long-form video",
+                title = strings.uploadVideoLabel,
+                subtitle = strings.uploadVideoSubtitle,
                 icon = Icons.Filled.Videocam,
-                accentColor = ElectricBlue,
+                accentColor = RoseDeep,
                 testTag = "create_hub_video",
                 onClick = onUploadVideo
             )
             CreateHubActionTile(
-                title = "Create Reel",
-                subtitle = "Publish a full-screen vertical reel with music",
+                title = strings.createReelLabel,
+                subtitle = strings.createReelSubtitle,
                 icon = Icons.Filled.SmartDisplay,
                 accentColor = CosmicPink,
                 testTag = "create_hub_reel",
@@ -2829,7 +2828,7 @@ private fun CreateUniverseBottomSheet(
             )
             CreateHubActionTile(
                 title = "TJ AI",
-                subtitle = "Ek hi chat — image, document, voice sab yahin",
+                subtitle = strings.tjAiSubtitle,
                 icon = Icons.Filled.AutoAwesome,
                 accentColor = RoyalPurple,
                 testTag = "create_hub_ai",

@@ -4075,6 +4075,11 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     "grp_priv_bad",
     charlieDb.collection("conversations").doc("grp_priv_bad"),
     conv(CHARLIE_UID, [CHARLIE_UID, BOB_UID, ALICE_UID], true)));
+  // 2-member group mirror-less private: privateContactOk guards.
+  await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
+    "grp_nomirror2_bad",
+    charlieDb.collection("conversations").doc("grp_nomirror2_bad"),
+    conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
   await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
     .update({ participantUids: [BOB_UID, CHARLIE_UID, ALICE_UID], updatedAt: serverTs() }));
   // Visibility mirror lock: Alice flipping privacy without syncing the
