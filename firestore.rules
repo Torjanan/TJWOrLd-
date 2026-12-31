@@ -832,9 +832,10 @@ service cloud.firestore {
       // profile-based check and are unaffected.
       // DM (group=false): missing mirror stays allowed because the
       // profile-based privateContactOk already guards private DM.
+      // get() on a missing mirror errors = deny (fail closed), and
+      // saves the exists() access call at 6 members.
       return uid == request.auth.uid ||
-             (exists(accountPath) &&
-              !get(accountPath).data.get('blockedUserIds', [])
+             (!get(accountPath).data.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
               (get(accountPath).data.get('visibility', 'private') != 'private' ||
                isAcceptedFriendOf(uid)));
