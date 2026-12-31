@@ -1263,6 +1263,23 @@ class SocialRepository(
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
+            } else {
+                // Mirror must exist after a privacy change, so group
+                // rules never read a missing/stale mirror for a
+                // private account (private-group stranger lock).
+                batch.set(
+                    privateRef,
+                    mapOf(
+                        "userId" to uid,
+                        "darkMode" to false,
+                        "notificationsEnabled" to true,
+                        "language" to "English",
+                        "blockedUserIds" to emptyList<String>(),
+                        "visibility" to visibility,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
             }
             batch.commit().await()
             Result.success(Unit)

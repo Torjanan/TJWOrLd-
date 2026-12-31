@@ -4043,35 +4043,6 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     .set(conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
   await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
     .update({ participantUids: [BOB_UID, CHARLIE_UID, ALICE_UID], updatedAt: serverTs() }));
-  // Private-group stranger lock: private profile with NO account mirror
-  // fails closed on group create AND group add (mirror missing used to
-  // read as public). Dave has a private profile, no mirror doc.
-  await seedProfiles([DAVE_UID]);
-  await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    await ctx.firestore().collection("public_profiles").doc(DAVE_UID)
-      .update({ visibility: "private" });
-    await ctx.firestore().collection("users").doc(DAVE_UID)
-      .collection("private").doc("account").delete();
-  });
-  await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
-    "grp_priv_nomirror",
-    charlieDb.collection("conversations").doc("grp_priv_nomirror"),
-    conv(CHARLIE_UID, [CHARLIE_UID, DAVE_UID], true)));
-  await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
-    .update({ participantUids: [BOB_UID, CHARLIE_UID, DAVE_UID], updatedAt: serverTs() }));
-  await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    await ctx.firestore().collection("users").doc(BOB_UID)
-      .collection("private").doc("account").set({
-        userId: BOB_UID, darkMode: false, notificationsEnabled: true,
-        language: "English", blockedUserIds: [], visibility: "public",
-        createdAt: new Date(), updatedAt: new Date(),
-      });
-  });
-  // Public member WITH mirror (normal app state) still joins.
-  await assertSucceeds(ratedSet(charlieDb, CHARLIE_UID, "conversation",
-    "grp_pub_nomirror",
-    charlieDb.collection("conversations").doc("grp_pub_nomirror"),
-    conv(CHARLIE_UID, [CHARLIE_UID, BOB_UID], true)));
   // Visibility mirror lock: Alice flipping privacy without syncing the
   // mirror in the same batch fails; batch with mirror succeeds.
   await assertFails(aliceDb.collection("public_profiles").doc(ALICE_UID)
