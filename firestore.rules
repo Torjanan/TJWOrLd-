@@ -800,7 +800,7 @@ service cloud.firestore {
               !get(accountPath).data.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
               (get(accountPath).data.get('visibility', 'public') != 'private' ||
-               isAcceptedFriendOf(uid))));
+               isAcceptedFriendOf(uid)));
     }
 
     function conversationCreateContactOk(uids) {
