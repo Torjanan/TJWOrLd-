@@ -793,26 +793,19 @@ service cloud.firestore {
       // messages and can react/pin/rename. On create every slot runs
       // this, so all member pairs are covered; on add it covers the new
       // member's direction (existing direction is below).
-      // Blocked list + mirror read once per slot (expression budget:
-      // the privateContactOk fallback pushed 6-member creates over
-      // Firestore's 1000-expression limit when re-read per check).
-      let accountExists = uid != request.auth.uid && exists(accountPath);
-      let accountData = accountExists ? get(accountPath).data : {};
-      let blocked = accountData.get('blockedUserIds', []);
-      let mirrorVis = accountData.get('visibility', 'public');
-      // Mirror-less fallback is profile-visibility only (no friendship
-      // read): a private mirror-less account cannot be group-added by
-      // anyone until their app recreates the mirror; public joins.
-      // Cheaper than privateContactOk, which blew the expression cap.
-      let profilePath = /databases/$(database)/documents/public_profiles/$(uid);
+      // Mirror-less fallback: profile visibility decides (private
+      // mirror-less account cannot be group-added; missing profile
+      // errors to deny). One get, no exists/friendship read, to stay
+      // under the 1000-expression cap on 6-member creates.
       return uid == request.auth.uid ||
-             (!accountExists &&
-              (!exists(profilePath) ||
-               get(profilePath).data.get('visibility', 'public') != 'private')) ||
-             (accountExists &&
-              !(request.auth.uid in blocked) &&
-              !blocked.hasAny(uids.removeAll([uid])) &&
-              (mirrorVis != 'private' || isAcceptedFriendOf(uid)));
+             (!exists(accountPath) &&
+              get(/databases/$(database)/documents/public_profiles/$(uid))
+                .data.get('visibility', 'public') != 'private') ||
+             (!(request.auth.uid in get(accountPath).data.get('blockedUserIds', [])) &&
+              !get(accountPath).data.get('blockedUserIds', [])
+                 .hasAny(uids.removeAll([uid])) &&
+              (get(accountPath).data.get('visibility', 'public') != 'private' ||
+               isAcceptedFriendOf(uid)));
     }
 
     function conversationCreateContactOk(uids) {
