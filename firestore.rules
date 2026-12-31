@@ -966,16 +966,18 @@ service cloud.firestore {
     // handle CREATE and only when identity CHANGES on update, so an
     // existing owner's unchanged name/handle is never broken.
     function fakeOfficialHandle(handleLower) {
-      return handleLower.matches('@(tj[._-]?chatt?|tj[._-]?app|tj[._-]?world|torjanan|admin|[a4]dm[i1]n|support|supp[o0]rt|official|[o0]ff[i1]c[i1][a4][l1]|moderator|m[o0]der[a4]t[o0]r|system|help|helpdesk|verified|staff|team)[0-9]*') ||
-             handleLower.matches('@(tj[._-]?chatt?[._-]?(official|support|admin|helpdesk|moderator|verified|staff|team)|(official|support|admin|helpdesk|moderator|verified)[._-]?tj[._-]?chatt?|tj[._-]?(official|support|admin|helpdesk|moderator|verified|staff|team)|(official|support|admin|helpdesk|moderator|verified)[._-]?tj|official[._-]?support|support[._-]?official|official[._-]?team|support[._-]?team)[0-9]*');
+      // Separators may repeat (tj__chatt, tj..official) and leetspeak
+      // folds are covered; client identityKey mirrors this.
+      return handleLower.matches('@(tj[._-]*chatt?|tj[._-]*app|tj[._-]*world|torjanan|admin|[a4]dm[i1]n|support|supp[o0]rt|official|[o0]ff[i1]c[i1][a4][l1]|moderator|m[o0]der[a4]t[o0]r|system|help|helpdesk|verified|staff|team)[0-9]*') ||
+             handleLower.matches('@(tj[._-]*chatt?[._-]*(official|support|admin|helpdesk|moderator|verified|staff|team)|(official|support|admin|helpdesk|moderator|verified)[._-]*tj[._-]*chatt?|tj[._-]*(official|support|admin|helpdesk|moderator|verified|staff|team)|(official|support|admin|helpdesk|moderator|verified)[._-]*tj|official[._-]*support|support[._-]*official|official[._-]*team|support[._-]*team)[0-9]*');
     }
 
     function fakeOfficialName(displayName) {
       let name = displayName.lower();
-      return name.matches('.*[✓✔☑✅].*') ||
-             name.matches('(tj[ ]?chatt?|torjanan|admin|support|official|moderator|system|helpdesk|verified)([ ]?(official|support|admin|helpdesk|moderator|verified|team|staff))?[0-9]*') ||
-             name.matches('.*(tj[ ]?chatt|torjanan).*(official|support|admin|helpdesk|moderator|verified).*') ||
-             name.matches('.*(official|support|admin|helpdesk|moderator|verified).*(tj[ ]?chatt|torjanan).*');
+      return name.matches('.*[✓✔☑✅\u200b\u200c\u200d\ufeff].*') ||
+             name.matches('(tj[ ._-]*chatt?|torjanan|admin|[a4]dm[i1]n|support|supp[o0]rt|official|[o0]ff[i1]c[i1][a4][l1]|moderator|system|helpdesk|verified)([ ._-]*(official|support|admin|helpdesk|moderator|verified|team|staff))?[0-9]*') ||
+             name.matches('.*(tj[ ._-]*chatt|torjanan).*(official|support|admin|helpdesk|moderator|verified).*') ||
+             name.matches('.*(official|support|admin|helpdesk|moderator|verified).*(tj[ ._-]*chatt|torjanan).*');
     }
 
     function isValidPublicProfile(data) {
@@ -2718,7 +2720,7 @@ service cloud.firestore {
                        incoming().lastMessageSenderId == request.auth.uid &&
                        incoming().get('lastMessageAt', request.time) == request.time &&
                        incoming().title.size() <= 80 &&
-                       incoming().lastMessageText in ['Start chatting on TJ CHATT', 'Personal cloud notes & voice memos', 'Group created'] &&
+                       incoming().lastMessageText in ['', 'Start chatting on TJ CHATT', 'Personal cloud notes & voice memos', 'Group created'] &&
                        incoming().updatedAt == request.time;
 
       allow create: if isSignedIn() && isVerifiedWriter() && isValidId(conversationId) &&
@@ -2748,7 +2750,7 @@ service cloud.firestore {
                        incoming().lastMessageSenderId == request.auth.uid &&
                        incoming().get('lastMessageAt', request.time) == request.time &&
                        incoming().title.size() <= 80 &&
-                       incoming().lastMessageText in ['Start chatting on TJ CHATT', 'Personal cloud notes & voice memos', 'Group created'] &&
+                       incoming().lastMessageText in ['', 'Start chatting on TJ CHATT', 'Personal cloud notes & voice memos', 'Group created'] &&
                        incoming().updatedAt == request.time;
 
       allow update: if isSignedIn() && isValidId(conversationId) &&
