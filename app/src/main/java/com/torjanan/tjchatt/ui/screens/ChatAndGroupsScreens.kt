@@ -189,6 +189,7 @@ import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.ui.theme.TjSceneDC0B1124
 import com.torjanan.tjchatt.ui.theme.TjSceneFF0A2A66
+import com.torjanan.tjchatt.ui.theme.RoseDeep
 
 /**
  * TikTok-style unified Inbox merging Messages, Groups, and Activity Notifications.
@@ -660,18 +661,38 @@ fun InboxScreen(
         }
 
         if (selectedTab != 2) {
-            TjGlassIconButton(
-                icon = Icons.Filled.Add,
-                contentDescription = "Start new chat",
-                onClick = { showNewChatDialog = true },
-                tone = TjGlassTone.PRIMARY,
-                size = TjPremiumTokens.AvatarLg,
-                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+            // Chatting floating icon (Abdul 2026-12-31 sahi karo): VVIP
+            // rose-glass pill, dock ke upar safe margin, tap = New Chat.
+            Surface(
+                color = RoseDeep,
+                shape = RoundedCornerShape(50),
+                shadowElevation = 16.dp,
+                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.7f)),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(TjPremiumTokens.ScreenPadding)
+                    .padding(end = TjPremiumTokens.ScreenPadding, bottom = 18.dp)
+                    .clickable { showNewChatDialog = true }
                     .testTag("new_chat_fab")
-            )
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ChatBubble,
+                        contentDescription = "Start new chat",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                    Text(
+                        text = "New Chat",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
         }
     }
 

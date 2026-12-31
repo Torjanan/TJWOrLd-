@@ -87,6 +87,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.auth.onGoogleSignInClicked
+import com.torjanan.tjchatt.data.auth.createAccountWithEmail
+import com.torjanan.tjchatt.data.auth.signInWithEmail
+import com.torjanan.tjchatt.data.auth.sendPasswordReset
+import com.torjanan.tjchatt.data.auth.EmailAuthValidation
+import com.torjanan.tjchatt.data.model.ProfileSearchKeys
+import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.DreamEntryPlanner
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 import com.torjanan.tjchatt.ui.theme.BrandBrown
@@ -569,7 +575,20 @@ fun AuthScreen(
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
+
+                    EmailAuthSection(
+                        onAuthSuccess = onAuthSuccess,
+                        onError = { errorMessage = it }
+                    )
+
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
+                    Text(
+                        text = "— ya —",
+                        color = BrandBrown,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
                     SpatialGlassGoogleSignInPill(
                         isLoading = isLoading,
@@ -1378,4 +1397,156 @@ private fun DrawScope.drawVariantShootingStar(
         cap = StrokeCap.Round
     )
     drawCircle(RoseDeep.copy(alpha = alpha), radius = 2.6f, center = Offset(headX, headY))
+}
+
+/** Email auth: Create profile / Login / Forgot password (VVIP creamy-rose). */
+@Composable
+private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var mode by remember { mutableStateOf(0) } // 0 login, 1 create, 2 forgot
+    var name by remember { mutableStateOf("") }
+    var handle by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var info by remember { mutableStateOf<String?>(null) }
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            listOf("Login", "Create profile", "Forgot").forEachIndexed { index, label ->
+                Surface(
+                    color = if (mode == index) RoseDeep else CreamSoft,
+                    shape = RoundedCornerShape(50),
+                    border = BorderStroke(1.dp, RoseSoft),
+                    modifier = Modifier.clickable { mode = index; info = null; onError(null) }
+                        .testTag("auth_mode_$index")
+                ) {
+                    Text(
+                        label,
+                        color = if (mode == index) Color.White else RoseDeep,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+        if (mode == 1) {
+            AuthField(name, { name = it }, "Naam", "auth_name")
+            AuthField(handle, { handle = it }, "Handle (@username)", "auth_handle")
+        }
+        AuthField(email, { email = it }, "Email", "auth_email")
+        if (mode != 2) {
+            AuthField(password, { password = it }, "Password", "auth_password", isPassword = true)
+        }
+        if (mode == 1) {
+            AuthField(confirm, { confirm = it }, "Password dobara", "auth_confirm", isPassword = true)
+        }
+        if (info != null) {
+            Text(info.orEmpty(), color = RoseDeep, style = MaterialTheme.typography.bodySmall)
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+        }
+        Surface(
+            color = RoseDeep,
+            shape = RoundedCornerShape(50),
+            shadowElevation = 10.dp,
+            modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) {
+                onError(null); info = null
+                val emailErr = EmailAuthValidation.emailError(email)
+                if (emailErr != null) { onError(emailErr); return@clickable }
+                scope.launch {
+                    busy = true
+                    try {
+                        when (mode) {
+                            2 -> info = sendPasswordReset(email).getOrElse {
+                                EmailAuthValidation.RESET_SENT_MESSAGE
+                            }
+                            1 -> {
+                                val normalized = ProfileSearchKeys.normalizeHandle(handle)
+                                when {
+                                    name.trim().length !in 1..60 ->
+                                        onError("Naam 1 se 60 harf ka rakho.")
+                                    ProfileSearchKeys.isReservedDisplayName(name) ->
+                                        onError("Ye naam reserved hai, dusra naam rakho.")
+                                    normalized == null ->
+                                        onError("Handle sahi likho, masalan @ali123")
+                                    ProfileSearchKeys.isReservedHandle(normalized) ->
+                                        onError("Ye handle reserved hai, dusra handle rakho.")
+                                    EmailAuthValidation.passwordError(password) != null ->
+                                        onError(EmailAuthValidation.passwordError(password))
+                                    password != confirm ->
+                                        onError("Dono password ek jaisay nahi hain.")
+                                    else -> {
+                                        val r = createAccountWithEmail(
+                                            context, name, normalized, email, password
+                                        )
+                                        if (r.isSuccess) {
+                                            info = "Account ban gaya. Email par verification " +
+                                                "link bhej diya hai, woh bhi confirm kar lena."
+                                            onAuthSuccess()
+                                        } else onError(r.exceptionOrNull()?.message)
+                                    }
+                                }
+                            }
+                            else -> {
+                                if (password.isEmpty()) onError("Password likho.")
+                                else {
+                                    val r = signInWithEmail(email, password)
+                                    if (r.isSuccess) onAuthSuccess()
+                                    else onError(r.exceptionOrNull()?.message)
+                                }
+                            }
+                        }
+                    } finally { busy = false }
+                }
+            }.testTag("auth_submit")
+        ) {
+            Text(
+                when {
+                    busy -> "Ruko..."
+                    mode == 1 -> "🌸 Create profile"
+                    mode == 2 -> "Reset link bhejo"
+                    else -> "🌸 Login"
+                },
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AuthField(
+    value: String,
+    onChange: (String) -> Unit,
+    label: String,
+    tag: String,
+    isPassword: Boolean = false
+) {
+    androidx.compose.material3.OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        visualTransformation = if (isPassword)
+            androidx.compose.ui.text.input.PasswordVisualTransformation()
+        else androidx.compose.ui.text.input.VisualTransformation.None,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = when {
+                isPassword -> androidx.compose.ui.text.input.KeyboardType.Password
+                label == "Email" -> androidx.compose.ui.text.input.KeyboardType.Email
+                else -> androidx.compose.ui.text.input.KeyboardType.Text
+            }
+        ),
+        shape = RoundedCornerShape(50),
+        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = RoseDeep,
+            unfocusedBorderColor = RoseSoft
+        ),
+        modifier = Modifier.fillMaxWidth().padding(bottom = TjPremiumTokens.SpaceSm).testTag(tag)
+    )
 }

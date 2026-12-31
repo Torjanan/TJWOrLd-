@@ -576,7 +576,11 @@ class MainViewModel(
         Firebase.auth.currentUser?.takeIf { it.uid == currentUserId }?.let { user ->
             viewModelScope.launch {
                 try {
-                    socialRepository.ensureUserProfileInitialized(user)
+                    socialRepository.ensureUserProfileInitialized(
+                        user,
+                        preferencesManager.pendingProfileIdentity(user.uid).first,
+                        preferencesManager.pendingProfileIdentity(user.uid).second
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
@@ -595,7 +599,11 @@ class MainViewModel(
                 }
                 if (needsInit) {
                     Firebase.auth.currentUser?.takeIf { it.uid == currentUserId }?.let { user ->
-                        socialRepository.ensureUserProfileInitialized(user)
+                        socialRepository.ensureUserProfileInitialized(
+                        user,
+                        preferencesManager.pendingProfileIdentity(user.uid).first,
+                        preferencesManager.pendingProfileIdentity(user.uid).second
+                    )
                     }
                 }
             } catch (e: CancellationException) {

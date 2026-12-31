@@ -200,6 +200,9 @@ fun SettingsScreen(
     var deleteAccountStep by remember { mutableStateOf<String?>(null) }
     var deleteAccountError by remember { mutableStateOf<String?>(null) }
     var deleteAccountDone by remember { mutableStateOf(false) }
+    var deletePassword by remember { mutableStateOf("") }
+    val hasPasswordProvider = com.google.firebase.Firebase.auth.currentUser
+        ?.providerData?.any { it.providerId == "password" } == true
     var appCheckDiag by remember { mutableStateOf<com.torjanan.tjchatt.core.AppCheckDiagnostic?>(null) }
     var lastCrashReport by remember {
         mutableStateOf(com.torjanan.tjchatt.core.CrashReporter.getLastCrashReport(context))
@@ -450,6 +453,19 @@ fun SettingsScreen(
             title = { Text("Account hamesha ke liye delete karo?", color = CallDeclineRed) },
             text = {
                 Column {
+                    if (hasPasswordProvider && !deleteAccountDone) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = deletePassword,
+                            onValueChange = { deletePassword = it },
+                            label = { Text("Apna password likho") },
+                            singleLine = true,
+                            visualTransformation =
+                                androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth()
+                                .testTag("delete_account_password")
+                        )
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                    }
                     val step = deleteAccountStep
                     val error = deleteAccountError
                     when {
@@ -501,12 +517,17 @@ fun SettingsScreen(
                         compact = true,
                         onClick = {
                             deleteAccountError = null
-                            deleteAccountStep = "Google sign-in verify"
+                            deleteAccountStep = "Sign-in verify"
                             scope.launch {
-                                val credentialManager =
-                                    androidx.credentials.CredentialManager.create(context)
-                                val reauth = com.torjanan.tjchatt.data.auth
-                                    .reauthenticateWithGoogle(context, credentialManager)
+                                val reauth = if (hasPasswordProvider) {
+                                    com.torjanan.tjchatt.data.auth
+                                        .reauthenticateWithEmail(deletePassword)
+                                } else {
+                                    val credentialManager =
+                                        androidx.credentials.CredentialManager.create(context)
+                                    com.torjanan.tjchatt.data.auth
+                                        .reauthenticateWithGoogle(context, credentialManager)
+                                }
                                 if (reauth.isFailure) {
                                     deleteAccountStep = null
                                     deleteAccountError = reauth.exceptionOrNull()?.message
@@ -540,7 +561,7 @@ fun SettingsScreen(
                     ) {
                         Text(
                             if (deleteAccountError != null) "Dobara try karo"
-                            else "Google se verify karke delete karo",
+                            else if (hasPasswordProvider) "Password se verify karke delete karo" else "Google se verify karke delete karo",
                             color = CallDeclineRed
                         )
                     }

@@ -261,3 +261,108 @@ suspend fun reauthenticateWithGoogle(
         )
     }
 }
+
+/** Email/password auth (Abdul 2026-12-31): create, login, forgot, reauth. */
+internal object EmailAuthValidation {
+    private val emailPattern = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]{2,}$")
+    fun emailError(email: String): String? =
+        if (emailPattern.matches(email.trim())) null else "Sahi email likho."
+    fun passwordError(password: String): String? = when {
+        password.length < 8 -> "Password kam se kam 8 harf ka ho."
+        password.none { it.isLetter() } -> "Password mein harf lazmi hai."
+        password.none { it.isDigit() } -> "Password mein number lazmi hai."
+        else -> null
+    }
+    /** Ek jaisa jawab: account hai ya nahi, pata na chale. */
+    const val RESET_SENT_MESSAGE =
+        "Agar is email par account hai to reset link bhej diya gaya hai. Inbox check karo."
+    fun friendlyError(error: Throwable): String {
+        val msg = error.message.orEmpty()
+        return when {
+            "TOO_MANY_ATTEMPTS" in msg || "too-many-requests" in msg ->
+                "Bohat zyada koshish ho gayi. Thori dair baad dobara try karo."
+            "OPERATION_NOT_ALLOWED" in msg || "operation-not-allowed" in msg ->
+                "Email login abhi on nahi hai. Google se login karo."
+            "EMAIL_EXISTS" in msg || "email-already-in-use" in msg ->
+                "Is email par account pehle se hai. Login karo ya Forgot password use karo."
+            "INVALID_LOGIN_CREDENTIALS" in msg || "wrong-password" in msg ||
+                "user-not-found" in msg || "invalid-credential" in msg ->
+                "Email ya password ghalat hai."
+            "WEAK_PASSWORD" in msg || "weak-password" in msg ->
+                "Password kamzor hai. 8+ harf aur number rakho."
+            "network" in msg.lowercase() -> "Internet check karke dobara try karo."
+            else -> "Login nahi hua. Dobara try karo."
+        }
+    }
+}
+
+/** Desired naam/handle jo profile create par asal flow istemal karega. */
+object PendingProfileIdentity {
+    private const val PREFS = "pending_profile_identity"
+    fun save(context: Context, uid: String, name: String, handle: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("${uid}_name", name).putString("${uid}_handle", handle).apply()
+    }
+    fun read(context: Context, uid: String): Pair<String?, String?> {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        return p.getString("${uid}_name", null) to p.getString("${uid}_handle", null)
+    }
+}
+
+suspend fun createAccountWithEmail(
+    context: Context, name: String, handle: String, email: String, password: String
+): Result<Unit> = try {
+    val result = Firebase.auth.createUserWithEmailAndPassword(email.trim(), password).await()
+    val user = result.user ?: throw IllegalStateException("Account nahi bana.")
+    PendingProfileIdentity.save(context, user.uid, name.trim(), handle)
+    try {
+        user.updateProfile(
+            com.google.firebase.auth.UserProfileChangeRequest.Builder()
+                .setDisplayName(name.trim()).build()
+        ).await()
+    } catch (_: Throwable) { }
+    try { user.sendEmailVerification().await() } catch (_: Throwable) { }
+    Result.success(Unit)
+} catch (e: CancellationException) { throw e }
+catch (e: Throwable) { Result.failure(IllegalStateException(EmailAuthValidation.friendlyError(e))) }
+
+suspend fun signInWithEmail(email: String, password: String): Result<Unit> = try {
+    Firebase.auth.signInWithEmailAndPassword(email.trim(), password).await()
+    Result.success(Unit)
+} catch (e: CancellationException) { throw e }
+catch (e: Throwable) { Result.failure(IllegalStateException(EmailAuthValidation.friendlyError(e))) }
+
+suspend fun sendPasswordReset(email: String): Result<String> = try {
+    Firebase.auth.sendPasswordResetEmail(email.trim()).await()
+    Result.success(EmailAuthValidation.RESET_SENT_MESSAGE)
+} catch (e: CancellationException) { throw e }
+catch (_: Throwable) {
+    // Jawab hamesha ek jaisa — account hai ya nahi, pata na chale.
+    Result.success(EmailAuthValidation.RESET_SENT_MESSAGE)
+}
+
+suspend fun resendEmailVerification(): Result<Unit> = try {
+    val user = Firebase.auth.currentUser ?: throw IllegalStateException("Pehle login karo.")
+    user.sendEmailVerification().await(); Result.success(Unit)
+} catch (e: CancellationException) { throw e }
+catch (e: Throwable) { Result.failure(IllegalStateException(EmailAuthValidation.friendlyError(e))) }
+
+/** Account delete reauth email/password par bhi (Google wala rasta waisa hi). */
+suspend fun reauthenticateWithEmail(password: String): Result<Unit> {
+    val user = Firebase.auth.currentUser
+        ?: return Result.failure(IllegalStateException("Pehle login karo."))
+    val email = user.email
+        ?: return Result.failure(IllegalStateException("Is account par email nahi hai."))
+    val uidBefore = user.uid
+    return try {
+        user.reauthenticate(
+            com.google.firebase.auth.EmailAuthProvider.getCredential(email, password)
+        ).await()
+        if (Firebase.auth.currentUser?.uid != uidBefore)
+            Result.failure(IllegalStateException("Account badal gaya. Kuch delete nahi hua."))
+        else Result.success(Unit)
+    } catch (e: CancellationException) { throw e }
+    catch (e: Throwable) {
+        Result.failure(IllegalStateException(EmailAuthValidation.friendlyError(e) + " Kuch delete nahi hua."))
+    }
+}

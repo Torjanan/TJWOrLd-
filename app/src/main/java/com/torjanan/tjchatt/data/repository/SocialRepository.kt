@@ -280,7 +280,11 @@ class SocialRepository(
      * reject (invalid host/length) is omitted and the create retried
      * without it instead of failing the whole profile.
      */
-    suspend fun ensureUserProfileInitialized(user: FirebaseUser): Result<Unit> {
+    suspend fun ensureUserProfileInitialized(
+        user: FirebaseUser,
+        desiredName: String? = null,
+        desiredHandle: String? = null
+    ): Result<Unit> {
         val uid = user.uid
         val publicPath = "public_profiles/$uid"
         return try {
@@ -321,7 +325,17 @@ class SocialRepository(
                 throw IllegalStateException(ACCOUNT_DELETE_PENDING_MESSAGE)
             }
 
-            val defaults = buildDefaultProfile(user)
+            val defaults = buildDefaultProfile(user).let { base ->
+                val wantedHandle = desiredHandle
+                    ?.let { ProfileSearchKeys.normalizeHandle(it) }
+                    ?.takeIf { !ProfileSearchKeys.isReservedHandle(it) }
+                val wantedName = desiredName?.trim()?.take(60)
+                    ?.takeIf { it.isNotBlank() && !ProfileSearchKeys.isReservedDisplayName(it) }
+                base.copy(
+                    displayName = wantedName ?: base.displayName,
+                    handle = wantedHandle ?: base.handle
+                )
+            }
             val validAvatar = validProfileAvatarOrEmpty(defaults.avatarUrl)
 
             if (!existingPublic.exists()) {

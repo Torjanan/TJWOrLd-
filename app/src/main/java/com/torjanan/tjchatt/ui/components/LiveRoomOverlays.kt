@@ -325,6 +325,7 @@ fun LiveGuestsAndViewersSheet(
     // host: navigating away would tear down their own LIVE room.
     onAuthorClick: (String) -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
     var selectedTab by remember { mutableIntStateOf(initialTab) }
     val pendingRequests = guestRequests.filter { it.status == "pending" }
     val acceptedGuests = guestRequests.filter { it.status == "accepted" }

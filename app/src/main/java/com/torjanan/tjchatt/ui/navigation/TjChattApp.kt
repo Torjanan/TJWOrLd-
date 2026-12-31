@@ -1307,6 +1307,55 @@ private fun AuthenticatedTjShell(
                 containerColor = Color.Transparent,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 contentWindowInsets = WindowInsets.navigationBars,
+                // TJ AI floating icon (Abdul 2026-12-31 wapas): dock ke
+                // UPAR safe margin mein, Chats par new-chat pill ke upar
+                // stack — Chats/dock/message box kuch nahi chhupta.
+                floatingActionButton = {
+                    if (!isWideScreen && showPrimaryNav &&
+                        currentRoute != TjRoutes.REELS && currentRoute != TjRoutes.AI
+                    ) {
+                        val aboveNewChat = currentRoute == TjRoutes.INBOX ||
+                            currentRoute == TjRoutes.CHATS
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .padding(
+                                    end = 2.dp,
+                                    bottom = if (aboveNewChat) 72.dp else 6.dp
+                                )
+                                .size(54.dp)
+                                .shadow(16.dp, CircleShape)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(RosePrimary, GlassViolet, GoldenAmber)
+                                    )
+                                )
+                                .border(1.2.dp, Color.White.copy(alpha = 0.75f), CircleShape)
+                                .clickable {
+                                    navController.navigate(TjRoutes.AI) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                                .testTag("tj_ai_floating")
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = "TJ AI kholo",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(
+                                    text = "TJ AI",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 9.sp
+                                )
+                            }
+                        }
+                    }
+                },
                 bottomBar = {
                     if (!isWideScreen && showPrimaryNav) {
                         val isDarkTheme = accountPrefs.darkMode

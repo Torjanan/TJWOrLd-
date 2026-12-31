@@ -31,6 +31,8 @@ data class LocalAppPreferences(
  * so switching Gmail accounts never leaks settings, bookmarks, or theme state between accounts.
  */
 class PreferencesManager(private val context: Context) {
+    fun pendingProfileIdentity(uid: String): Pair<String?, String?> =
+        com.torjanan.tjchatt.data.auth.PendingProfileIdentity.read(context, uid)
     private fun darkModeKey(uid: String) = booleanPreferencesKey("${uid}_dark_mode")
     private fun creamyDefaultKey(uid: String) = booleanPreferencesKey("${uid}_creamy_default_v2")
     private fun notificationsKey(uid: String) = booleanPreferencesKey("${uid}_notifications_enabled")
