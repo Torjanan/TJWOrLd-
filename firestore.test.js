@@ -135,14 +135,6 @@ async function seedProfiles(uids = [ALICE_UID, BOB_UID, CHARLIE_UID, DAVE_UID]) 
         createdAt: new Date(),
         updatedAt: new Date(),
       });
-      // Real app creates the private/account mirror with the profile;
-      // group rules require it (private-group stranger lock).
-      await db.collection("users").doc(uid).collection("private")
-        .doc("account").set({
-          userId: uid, darkMode: false, notificationsEnabled: true,
-          language: "English", blockedUserIds: [], visibility: "public",
-          createdAt: new Date(), updatedAt: new Date(),
-        });
     }
   });
 }
@@ -4067,6 +4059,14 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     conv(CHARLIE_UID, [CHARLIE_UID, DAVE_UID], true)));
   await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
     .update({ participantUids: [BOB_UID, CHARLIE_UID, DAVE_UID], updatedAt: serverTs() }));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(BOB_UID)
+      .collection("private").doc("account").set({
+        userId: BOB_UID, darkMode: false, notificationsEnabled: true,
+        language: "English", blockedUserIds: [], visibility: "public",
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+  });
   // Public member WITH mirror (normal app state) still joins.
   await assertSucceeds(ratedSet(charlieDb, CHARLIE_UID, "conversation",
     "grp_pub_nomirror",
@@ -4387,6 +4387,19 @@ test("Scan locks: handle delete, one-host-one-LIVE claim move, group add max 4, 
   });
   await assertSucceeds(claim("live_b"));
 
+  // Group members carry account mirrors in the real app; group rules
+  // require them (private-group stranger lock).
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const uid of [BOB_UID, CHARLIE_UID, DAVE_UID, "eve_1"]) {
+      await db.collection("users").doc(uid).collection("private")
+        .doc("account").set({
+          userId: uid, darkMode: false, notificationsEnabled: true,
+          language: "English", blockedUserIds: [], visibility: "public",
+          createdAt: new Date(), updatedAt: new Date(),
+        });
+    }
+  });
   // Group add: 5 at once fails (checks cover last 4), 4 succeeds.
   await seedDoc("conversations", "grp_scan", {
     title: "Group", groupChat: true, participantUids: [ALICE_UID],
