@@ -87,7 +87,12 @@ service cloud.firestore {
     }
 
     function canViewDoc(data, ownerUid) {
-      return canViewContent(ownerUid, visibilityOf(data));
+      // Delete ho raha content dusron ke liye band; owner cleanup ke liye dekh sakta hai.
+      return (data.get('deleting', false) != true || ownerUid == request.auth.uid) &&
+             canViewContent(ownerUid, visibilityOf(data));
+    }
+    function isValidDeleting(data) {
+      return !('deleting' in data) || data.deleting is bool;
     }
 
     // Don't-share lock: allowShare=false blocks share markers,
@@ -1061,7 +1066,7 @@ service cloud.firestore {
              (data.content.size() > 0 ||
               ('photoUrl' in data && data.photoUrl.size() > 0) ||
               ('photoBase64' in data && data.photoBase64.size() > 0)) &&
-             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) && isValidDeleting(data) &&
              isValidSearchTokens(data) &&
              data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
@@ -1103,7 +1108,7 @@ service cloud.firestore {
                ('photoBase64' in data && data.photoBase64.size() > 0) ||
                ('videoUrl' in data && data.videoUrl.size() > 0)
              ) &&
-             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) && isValidDeleting(data) &&
              data.viewersCount is int && data.viewersCount >= 0 &&
              isValidTimestamp(data.createdAt);
     }
@@ -1269,7 +1274,7 @@ service cloud.firestore {
              data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64 && data.mimeType.matches('^video/.*') &&
              data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
              data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 3600000 &&
-             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) && isValidDeleting(data) &&
              isValidSearchTokens(data) &&
              data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
@@ -1307,7 +1312,7 @@ service cloud.firestore {
              data.mimeType is string && data.mimeType.size() >= 5 && data.mimeType.size() <= 64 && data.mimeType.matches('^video/.*') &&
              data.fileSizeBytes is int && data.fileSizeBytes > 0 && data.fileSizeBytes <= 104857600 &&
              data.durationMs is int && data.durationMs >= 0 && data.durationMs <= 180000 &&
-             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) && isValidDeleting(data) &&
              isValidSearchTokens(data) &&
              data.likesCount is int && data.likesCount >= 0 && isValidReactionCounts(data) &&
              data.commentsCount is int && data.commentsCount >= 0 &&
@@ -1361,7 +1366,7 @@ service cloud.firestore {
              data.filterPreset in ['natural', 'studio_glow', 'neon_cyber', 'warm_gold', 'cinema_noir'] &&
              data.cameraEnabled is bool &&
              data.micEnabled is bool &&
-             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) &&
+             isValidVisibility(visibilityOf(data)) && isValidAllowShare(data) && isValidDeleting(data) &&
              data.status in ['live', 'ended'] &&
              data.viewerCount is int && data.viewerCount >= 0 &&
              data.peakViewerCount is int && data.peakViewerCount >= 0 &&
@@ -1501,7 +1506,9 @@ service cloud.firestore {
     function postAuthorUpdateOk() {
       let keys = incoming().diff(existing()).affectedKeys();
       return existing().authorId == request.auth.uid &&
-             keys.hasOnly(['content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'searchTokens', 'updatedAt']) &&
+             keys.hasOnly(['content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'searchTokens', 'updatedAt', 'deleting']) &&
+             existing().get('deleting', false) != true &&
+             (!keys.hasAny(['deleting']) || incoming().deleting == true) &&
              (!keys.hasAny(['photoBase64']) || incoming().get('photoBase64', '') == '') &&
              isValidPost(incoming());
     }
@@ -1509,7 +1516,9 @@ service cloud.firestore {
     function videoAuthorUpdateOk() {
       let keys = incoming().diff(existing()).affectedKeys();
       return existing().authorId == request.auth.uid &&
-             keys.hasOnly(['caption', 'description', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'searchTokens', 'updatedAt']) &&
+             keys.hasOnly(['caption', 'description', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'searchTokens', 'updatedAt', 'deleting']) &&
+             existing().get('deleting', false) != true &&
+             (!keys.hasAny(['deleting']) || incoming().deleting == true) &&
              (!keys.hasAny(['thumbnailUrl']) || isValidOwnThumbnailUrl(incoming())) &&
              isValidVideoPost(incoming());
     }
@@ -1517,7 +1526,9 @@ service cloud.firestore {
     function reelAuthorUpdateOk() {
       let keys = incoming().diff(existing()).affectedKeys();
       return existing().authorId == request.auth.uid &&
-             keys.hasOnly(['caption', 'musicTitle', 'musicArtist', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'searchTokens', 'updatedAt']) &&
+             keys.hasOnly(['caption', 'musicTitle', 'musicArtist', 'thumbnailUrl', 'thumbnailStoragePath', 'visibility', 'allowShare', 'searchTokens', 'updatedAt', 'deleting']) &&
+             existing().get('deleting', false) != true &&
+             (!keys.hasAny(['deleting']) || incoming().deleting == true) &&
              (!keys.hasAny(['thumbnailUrl']) || isValidOwnThumbnailUrl(incoming())) &&
              isValidReel(incoming());
     }
@@ -1525,7 +1536,9 @@ service cloud.firestore {
     function storyAuthorUpdateOk() {
       let keys = incoming().diff(existing()).affectedKeys();
       return existing().authorId == request.auth.uid &&
-             keys.hasOnly(['visibility', 'allowShare']) &&
+             keys.hasOnly(['visibility', 'allowShare', 'deleting']) &&
+             existing().get('deleting', false) != true &&
+             (!keys.hasAny(['deleting']) || incoming().deleting == true) &&
              isValidStory(incoming());
     }
 
@@ -2422,7 +2435,7 @@ service cloud.firestore {
         // profile is gone (the parent itself is being deleted).
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
                          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid &&
-                         accountPurging();
+                         (accountPurging() || get(/databases/$(database)/documents/posts/$(postId)).data.get('deleting', false) == true);
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid) &&
@@ -2447,8 +2460,9 @@ service cloud.firestore {
         allow update: if false;
         // Purge only, and only under the deleter's own content, so a
         // share marker can never be reset to re-share for +1.
-        allow delete: if isSignedIn() && accountPurging() &&
-                         get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid;
+        allow delete: if isSignedIn() &&
+                         get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid &&
+                         (accountPurging() || get(/databases/$(database)/documents/posts/$(postId)).data.get('deleting', false) == true);
       }
     }
 
@@ -2500,7 +2514,7 @@ service cloud.firestore {
         // profile is gone (the parent itself is being deleted).
         allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
                          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
-                         accountPurging();
+                         (accountPurging() || get(/databases/$(database)/documents/videos/$(videoId)).data.get('deleting', false) == true);
         allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid) &&
@@ -2525,8 +2539,9 @@ service cloud.firestore {
         allow update: if false;
         // Purge only, and only under the deleter's own content, so a
         // share marker can never be reset to re-share for +1.
-        allow delete: if isSignedIn() && accountPurging() &&
-                         get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid;
+        allow delete: if isSignedIn() &&
+                         get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
+                         (accountPurging() || get(/databases/$(database)/documents/videos/$(videoId)).data.get('deleting', false) == true);
       }
     }
 
@@ -2578,7 +2593,7 @@ service cloud.firestore {
         // profile is gone (the parent itself is being deleted).
         allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
                          get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid &&
-                         accountPurging();
+                         (accountPurging() || get(/databases/$(database)/documents/reels/$(reelId)).data.get('deleting', false) == true);
         allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid) &&
@@ -2603,8 +2618,9 @@ service cloud.firestore {
         allow update: if false;
         // Purge only, and only under the deleter's own content, so a
         // share marker can never be reset to re-share for +1.
-        allow delete: if isSignedIn() && accountPurging() &&
-                         get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid;
+        allow delete: if isSignedIn() &&
+                         get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid &&
+                         (accountPurging() || get(/databases/$(database)/documents/reels/$(reelId)).data.get('deleting', false) == true);
       }
     }
 
@@ -2666,8 +2682,9 @@ service cloud.firestore {
                          exists(/databases/$(database)/documents/stories/$(storyId)) &&
                          storyViewerParentOk(storyId);
         allow update: if false;
-        allow delete: if isSignedIn() && accountPurging() &&
-                         get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid;
+        allow delete: if isSignedIn() &&
+                         get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid &&
+                         (accountPurging() || get(/databases/$(database)/documents/stories/$(storyId)).data.get('deleting', false) == true);
       }
     }
 
@@ -2988,7 +3005,7 @@ service cloud.firestore {
                             callStatusTransitionOk(existing(), incoming()))))
                        );
 
-      allow delete: if isSignedIn() && isValidId(callId) && existing().callerId == request.auth.uid;
+      allow delete: if isSignedIn() && isValidId(callId) && (existing().callerId == request.auth.uid || (accountPurging() && request.auth.uid in existing().participantUids));
 
       match /candidates/{candidateId} {
         allow get: if isSignedIn() && isValidId(callId) && isValidId(candidateId) && request.auth.uid in existing().participantUids;
@@ -3010,7 +3027,8 @@ service cloud.firestore {
         // slots. Cleanup only once the call is over/gone/stale, or
         // during account purge.
         allow delete: if isSignedIn() && isValidId(callId) && isValidId(candidateId) &&
-                         existing().senderId == request.auth.uid &&
+                         (existing().senderId == request.auth.uid ||
+                          (accountPurging() && request.auth.uid in existing().participantUids)) &&
                          (accountPurging() ||
                           !exists(/databases/$(database)/documents/calls/$(callId)) ||
                           get(/databases/$(database)/documents/calls/$(callId)).data.status in ['declined', 'ended', 'missed'] ||

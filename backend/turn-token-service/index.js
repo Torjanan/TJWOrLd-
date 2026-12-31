@@ -1615,8 +1615,12 @@ async function callXkiroChat(env, fetchFn, messages) {
     ? [primaryModel]
     : [primaryModel, FALLBACK_XKIRO_MODEL];
   let lastStatus = 0;
+  let dispatched = false;
   for (const model of models) {
-    const res = await fetchWithTimeout(
+    dispatched = true;
+    let res;
+    try {
+      res = await fetchWithTimeout(
       fetchFn,
       XKIRO_CHAT_COMPLETIONS_URL,
       {
@@ -1633,8 +1637,14 @@ async function callXkiroChat(env, fetchFn, messages) {
           stream: false,
         }),
       },
-      AI_UPSTREAM_TIMEOUT_MS
-    );
+        AI_UPSTREAM_TIMEOUT_MS
+      );
+    } catch (e) {
+      // Request bhej di gayi, jawab gum: upstream kharch ho sakta hai,
+      // cap refund nahi (refund-drain lock).
+      e.capConsumed = true;
+      throw e;
+    }
     if (res.ok) {
       const data = await res.json().catch(() => null);
       const reply = data?.choices?.[0]?.message?.content;
@@ -1650,6 +1660,9 @@ async function callXkiroChat(env, fetchFn, messages) {
   }
   const err = new Error(`xKiro request failed (HTTP ${lastStatus || "unknown"})`);
   err.statusCode = lastStatus === 429 ? 429 : 502;
+  // Sirf pakki pre-generation rejection (400/401/403) refundable hai.
+  // Empty-200/429/5xx par generation kharch ho sakta hai: cap khara.
+  err.capConsumed = dispatched && ![400, 401, 403].includes(lastStatus);
   throw err;
 }
 
@@ -1658,16 +1671,22 @@ async function callXkiroChat(env, fetchFn, messages) {
 // (older deploy / tests) so the caller can surface the xKiro error.
 async function callWorkersAiChat(env, messages) {
   if (!env || !env.AI || typeof env.AI.run !== "function") return null;
-  const out = await Promise.race([
+  let out;
+  try {
+    out = await Promise.race([
     env.AI.run(WORKERS_AI_CHAT_MODEL, {
       messages: [{ role: "system", content: AI_SYSTEM_PROMPT }, ...messages],
       max_tokens: AI_MAX_OUTPUT_TOKENS,
       temperature: 0.7,
     }),
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error("Workers AI timed out")), AI_UPSTREAM_TIMEOUT_MS)
-    ),
-  ]);
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("Workers AI timed out")), AI_UPSTREAM_TIMEOUT_MS)
+      ),
+    ]);
+  } catch (e) {
+    e.capConsumed = true;
+    throw e;
+  }
   const reply =
     (typeof out?.response === "string" && out.response) ||
     out?.choices?.[0]?.message?.content ||
@@ -1675,6 +1694,7 @@ async function callWorkersAiChat(env, messages) {
   if (typeof reply !== "string" || !reply.trim()) {
     const err = new Error("Workers AI returned an empty reply");
     err.statusCode = 502;
+    err.capConsumed = true;
     throw err;
   }
   return { reply: reply.trim(), model: WORKERS_AI_CHAT_MODEL };
@@ -1709,7 +1729,9 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
     "Content-Type": "application/json",
   };
   const imageModel = resolveXkiroImageModel(env);
-  const submit = await fetchWithTimeout(
+  let submit;
+  try {
+    submit = await fetchWithTimeout(
     fetchFn,
     XKIRO_IMAGE_GENERATIONS_URL,
     {
@@ -1723,8 +1745,12 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
         response_format: "url",
       }),
     },
-    AI_UPSTREAM_TIMEOUT_MS
-  );
+      AI_UPSTREAM_TIMEOUT_MS
+    );
+  } catch (e) {
+    e.capConsumed = true;
+    throw e;
+  }
   const submitData = await submit.json().catch(() => null);
   if (!submit.ok) {
     // 402 = free allowance exhausted and wallet cannot cover it. Surface a
@@ -1732,6 +1758,7 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
     const err = new Error(`xKiro image request failed (HTTP ${submit.status})`);
     err.statusCode = submit.status === 402 || submit.status === 429 ? 429 : 502;
     err.code = submit.status === 402 ? "AI_IMAGE_FREE_LIMIT" : "AI_IMAGE_UPSTREAM";
+    err.capConsumed = ![400, 401, 402, 403, 429].includes(submit.status);
     throw err;
   }
   // Submit kamyab = upstream allowance kharch ho gayi. Is ke baad ki
@@ -1762,12 +1789,17 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
     if (remainingMs <= 0) {
       throw capConsumedError("xKiro image job timed out", 504, "AI_IMAGE_TIMEOUT");
     }
-    const poll = await fetchWithTimeout(
-      fetchFn,
-      `${XKIRO_IMAGE_GENERATIONS_URL}/${encodeURIComponent(jobId)}`,
-      { method: "GET", headers },
-      Math.min(AI_UPSTREAM_TIMEOUT_MS, remainingMs)
-    );
+    let poll;
+    try {
+      poll = await fetchWithTimeout(
+        fetchFn,
+        `${XKIRO_IMAGE_GENERATIONS_URL}/${encodeURIComponent(jobId)}`,
+        { method: "GET", headers },
+        Math.min(AI_UPSTREAM_TIMEOUT_MS, remainingMs)
+      );
+    } catch (e) {
+      throw capConsumedError("xKiro image poll network failed", 502, "AI_IMAGE_UPSTREAM");
+    }
     const data = await poll.json().catch(() => null);
     if (!poll.ok) {
       throw capConsumedError(`xKiro image poll failed (HTTP ${poll.status})`, 502, "AI_IMAGE_UPSTREAM");
@@ -1776,10 +1808,7 @@ async function callXkiroImage(env, fetchFn, prompt, { pollIntervalMs, pollDeadli
     if (status === "succeeded" || status === "completed" || status === "success") {
       const imageUrl = extractImageUrl(data);
       if (imageUrl) return { imageUrl, model: imageModel };
-      const err = new Error("xKiro image job succeeded without a URL");
-      err.statusCode = 502;
-      err.code = "AI_IMAGE_UPSTREAM";
-      throw err;
+      throw capConsumedError("xKiro image job succeeded without a URL", 502, "AI_IMAGE_UPSTREAM");
     }
     if (status !== "processing" && status !== "queued" && status !== "pending" && status !== "") {
       throw capConsumedError(`xKiro image job ended with status ${status}`, 502, "AI_IMAGE_FAILED");
@@ -4223,13 +4252,17 @@ export function createWorkerHandler({
           // backup answers instead, under the same caps already
           // claimed above. If the backup also fails, the original
           // xKiro error wins so quota stays a friendly 429.
+          let workersError = null;
           try {
             result = await callWorkersAiChat(env, messages);
-          } catch {
+          } catch (e) {
+            workersError = e;
             result = null;
           }
           if (!result) {
-            await releaseCaps({
+            // Refund sirf jab koi upstream generation dispatch hi nahi
+            // hui; warna fail/empty loop quota kha kar refund leta rahega.
+            if (!xkiroError?.capConsumed && !workersError?.capConsumed) await releaseCaps({
               caps: [
                 { key: `ai-user:${decoded.uid}`, amount: weight },
                 { key: "ai-global", amount: weight },

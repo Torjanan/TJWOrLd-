@@ -1783,6 +1783,11 @@ class SocialRepository(
             val postRef = db.collection("posts").document(postId)
             val snap = postRef.get().await()
             val photoUrl = snap.getString("photoUrl").orEmpty()
+            // Deleting flag pehle: dusron ke liye band, phir comments/shares
+            // saaf karne ki rules ijazat milti hai (orphan nahi bachega).
+            if (snap.getBoolean("deleting") != true) {
+                postRef.update(mapOf("deleting" to true, "updatedAt" to FieldValue.serverTimestamp())).await()
+            }
             // Comments/shares subcollections first (bounded batches),
             // then the post doc, then the Cloudinary photo so the raw
             // link dies with the post like story/video/reel delete.
@@ -2334,7 +2339,20 @@ class SocialRepository(
                 }
             }
 
-            db.collection("stories").document(story.id).delete().await()
+            val storyRef = db.collection("stories").document(story.id)
+            val storySnap = storyRef.get().await()
+            if (storySnap.exists() && storySnap.getBoolean("deleting") != true) {
+                storyRef.update(mapOf("deleting" to true)).await()
+            }
+            while (true) {
+                val page = storyRef.collection("viewers").limit(200).get().await()
+                if (page.isEmpty) break
+                val batch = db.batch()
+                page.documents.forEach { batch.delete(it.reference) }
+                batch.commit().await()
+                if (page.size() < 200) break
+            }
+            storyRef.delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

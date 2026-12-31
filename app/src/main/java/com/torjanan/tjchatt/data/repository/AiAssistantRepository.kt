@@ -203,99 +203,19 @@ class AiAssistantRepository {
         onChunk: (String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         if (Firebase.auth.currentUser == null) {
-            throw IllegalStateException("Please sign in with Google before using TJ AI.")
+            throw IllegalStateException("Please sign in before using TJ AI.")
         }
-
-        // xKiro-via-Worker first. Definitive Worker errors (daily limit,
-        // quota, not configured) are shown to the user as-is; only
-        // transient failures fall through to Firebase Gemini, and the
-        // Worker reason is kept if Gemini fails too.
-        var xkiroFailure: String? = null
-        try {
-            val idToken = Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
-            if (!idToken.isNullOrBlank()) {
-                onStatus("Thinking...")
-                val reply = XkiroAiClient().chat(idToken, prompt, priorMessages)
-                onChunk(reply)
-                return@withContext reply
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: XkiroAiException) {
-            val definitive = e.statusCode == 429 || e.statusCode == 503 ||
-                e.code.contains("LIMIT", ignoreCase = true) ||
-                e.code.contains("QUOTA", ignoreCase = true) ||
-                e.code.contains("NOT_CONFIGURED", ignoreCase = true)
-            if (definitive) throw e
-            xkiroFailure = e.message
-            Log.w(TAG, "xKiro Worker route unavailable; falling back to Firebase Gemini", e)
-            onChunk("")
-        } catch (e: Exception) {
-            xkiroFailure = e.localizedMessage
-            Log.w(TAG, "xKiro Worker route unavailable; falling back to Firebase Gemini", e)
-            onChunk("")
+        // Chat sirf Worker se: xKiro + Workers AI fallback server par hai,
+        // caps wahin atomic claim hote hain. Direct Firebase Gemini chat
+        // fallback hata diya — claim skip karke quota bypass ho sakta tha.
+        val idToken = Firebase.auth.currentUser?.getIdToken(false)?.await()?.token
+        if (idToken.isNullOrBlank()) {
+            throw IllegalStateException("Please sign in before using TJ AI.")
         }
-
-        claimGeminiOrThrow("chat")
-        maybeRefreshAppCheck(forceRefreshAppCheck)
-
-        val history = priorMessages
-            .filter { !it.streaming && it.text.isNotBlank() && it.id != "welcome" }
-            .takeLast(12)
-            .map { msg ->
-                content(role = if (msg.fromUser) "user" else "model") {
-                    text(msg.text)
-                }
-            }
-
         onStatus("Thinking...")
-        try {
-            withTimeout(PRIMARY_TIMEOUT_MS) {
-                streamWithModel(
-                    model = primaryModel,
-                    prompt = prompt,
-                    history = history,
-                    onChunk = onChunk
-                )
-            }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) timed out; failing over to $FALLBACK_MODEL_NAME", e)
-            onChunk("")
-            onStatus("Switching to fast model...")
-            withTimeout(FALLBACK_TIMEOUT_MS) {
-                streamWithModel(
-                    model = fallbackModel,
-                    prompt = prompt,
-                    history = history,
-                    onChunk = onChunk
-                )
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) {
-                val workerReason = xkiroFailure?.takeIf { it.isNotBlank() }
-                if (workerReason != null) {
-                    throw IllegalStateException(
-                        "TJ AI could not reply. Worker: $workerReason " +
-                            "Gemini: ${e.localizedMessage ?: "unavailable"}"
-                    )
-                }
-                throw e
-            }
-            Log.w(TAG, "Primary model ($PRIMARY_MODEL_NAME) hit transient error; failing over to $FALLBACK_MODEL_NAME", e)
-            onChunk("")
-            onStatus("Model busy, switching to fast model...")
-            withTimeout(FALLBACK_TIMEOUT_MS) {
-                streamWithModel(
-                    model = fallbackModel,
-                    prompt = prompt,
-                    history = history,
-                    onChunk = onChunk
-                )
-            }
-        }
+        val reply = XkiroAiClient().chat(idToken, prompt, priorMessages)
+        onChunk(reply)
+        reply
     }
 
     suspend fun streamDocumentAnalysis(
@@ -462,30 +382,6 @@ class AiAssistantRepository {
         withTimeout(IMAGE_TIMEOUT_MS) {
             XkiroAiClient().generateImage(idToken, prompt)
         }
-    }
-
-    private suspend fun streamWithModel(
-        model: GenerativeModel,
-        prompt: String,
-        history: List<Content>,
-        onChunk: (String) -> Unit
-    ): String {
-        val chat = model.startChat(history = history)
-        val accumulated = StringBuilder()
-        chat.sendMessageStream(prompt).collect { chunk ->
-            val text = chunk.text
-            if (!text.isNullOrEmpty()) {
-                accumulated.append(text)
-                onChunk(accumulated.toString())
-            }
-        }
-        if (accumulated.isNotBlank()) {
-            return accumulated.toString()
-        }
-
-        val fallbackChat = model.startChat(history = history)
-        val unary = fallbackChat.sendMessage(prompt)
-        return unary.text.orEmpty()
     }
 
     internal companion object {

@@ -849,7 +849,22 @@ class ReelsRepository(
                 }
             }
 
-            db.collection("reels").document(reel.id).delete().await()
+            val parentRef = db.collection("reels").document(reel.id)
+            val parentSnap = parentRef.get().await()
+            if (parentSnap.exists() && parentSnap.getBoolean("deleting") != true) {
+                parentRef.update(mapOf("deleting" to true, "updatedAt" to FieldValue.serverTimestamp())).await()
+            }
+            for (sub in listOf("comments", "shares")) {
+                while (true) {
+                    val page = parentRef.collection(sub).limit(200).get().await()
+                    if (page.isEmpty) break
+                    val batch = db.batch()
+                    page.documents.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                    if (page.size() < 200) break
+                }
+            }
+            parentRef.delete().await()
             try {
                 db.collection("users").document(uid)
                     .collection("liked_reels").document(reel.id)

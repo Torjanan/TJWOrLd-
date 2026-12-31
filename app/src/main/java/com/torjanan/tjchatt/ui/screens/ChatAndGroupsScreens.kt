@@ -471,9 +471,9 @@ fun InboxScreen(
                                                 strings.firstMessageHint
                                             },
                                             actionLabel = if (selectedTab == 1) {
-                                                "Create group"
+                                                strings.createGroup
                                             } else {
-                                                "Start new chat"
+                                                strings.newChatLabel
                                             },
                                             onAction = {
                                                 if (selectedTab == 1) {

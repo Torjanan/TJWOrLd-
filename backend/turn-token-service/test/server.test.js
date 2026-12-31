@@ -5083,7 +5083,7 @@ test("Gemini claim caps doc/live per user; AI failure releases quota", async () 
   assert.equal((await claim("doc", 100)).status, 429);
   assert.equal((await claim("bad")).status, 400);
 
-  // AI chat upstream failure must not burn the daily unit.
+  // AI chat dispatched upstream failure cap khara rakhta hai (refund drain lock).
   const env = { XKIRO_API_KEY: "sk-test", AI_DAILY_LIMIT_PER_USER: "1" };
   const chat = () =>
     handler(
@@ -5095,8 +5095,10 @@ test("Gemini claim caps doc/live per user; AI failure releases quota", async () 
       env
     );
   assert.equal((await chat()).status, 502);
-  // Second try reaches upstream again (502), not daily-limit 429.
-  assert.equal((await chat()).status, 502);
+  // Dusri try daily-limit 429: fail loop quota kha kar refund nahi le sakta.
+  const second = await chat();
+  assert.equal(second.status, 429);
+  assert.equal((await second.json()).code, "AI_DAILY_LIMIT");
 });
 
 test("Paisay routes fail closed when service account configured but durable store unavailable; env cannot raise caps; 503 generic", async () => {

@@ -5107,3 +5107,36 @@ test("Pentest P1: unverified email gate + fake official create lock", async () =
     profilePayload("eve_999", "TJ CHATT Official", "@eve999"));
   await assertFails(batch.commit());
 });
+
+test("Content delete: deleting flag band karta hai, comments/shares orphan nahi", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("posts").doc("post_del").set({
+      authorId: ALICE_UID, authorName: "Alice", authorHandle: "@alice",
+      content: "hi", visibility: "public", likesCount: 0, reactionCounts: {},
+      commentsCount: 1, sharesCount: 1, createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("posts").doc("post_del").collection("comments").doc("cmt_del")
+      .set({ postId: "post_del", postVisibility: "public", authorId: BOB_UID,
+        authorName: "Bob", authorHandle: "@bob", text: "x", createdAt: new Date() });
+    await db.collection("posts").doc("post_del").collection("shares").doc(BOB_UID)
+      .set({ userId: BOB_UID, createdAt: new Date() });
+  });
+  const postRef = aliceDb.collection("posts").doc("post_del");
+  // Flag se pehle dusre ka comment/share delete nahi hota.
+  await assertFails(postRef.collection("comments").doc("cmt_del").delete());
+  await assertFails(postRef.collection("shares").doc(BOB_UID).delete());
+  // Bob deleting flag nahi laga sakta; Alice laga sakti hai, wapas nahi.
+  await assertFails(bobDb.collection("posts").doc("post_del")
+    .update({ deleting: true, updatedAt: serverTs() }));
+  await assertSucceeds(postRef.update({ deleting: true, updatedAt: serverTs() }));
+  await assertFails(postRef.update({ deleting: false, updatedAt: serverTs() }));
+  // Deleting halat mein Bob ko post nahi dikhta.
+  await assertFails(bobDb.collection("posts").doc("post_del").get());
+  // Ab subcollections + parent saaf.
+  await assertSucceeds(postRef.collection("comments").doc("cmt_del").delete());
+  await assertSucceeds(postRef.collection("shares").doc(BOB_UID).delete());
+  await assertSucceeds(postRef.delete());
+});

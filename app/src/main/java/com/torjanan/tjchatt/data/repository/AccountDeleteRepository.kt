@@ -113,9 +113,11 @@ class AccountDeleteRepository(
         purgeOwnContent(uid, "reels")
         purgeOwnContent(uid, "stories")
 
-        // 3) Own LIVE streams.
+        // 3) Own LIVE streams + dusron ki LIVE par apne guest/viewer nishan.
         onStep(AccountDeleteLogic.STEPS[2])
         purgeOwnLiveStreams(uid)
+        purgeOwnLiveMarksElsewhere(uid)
+        purgeOwnChatAndCalls(uid)
 
         // 4) Own comments/likes on other people's content.
         onStep(AccountDeleteLogic.STEPS[3])
@@ -302,6 +304,35 @@ class AccountDeleteRepository(
                 .get().await()
             if (page.isEmpty) return
             for (doc in page.documents) {
+                // Live stream pehle ended: warna viewers counter lock par
+                // atak jata tha aur account delete ruk jata tha.
+                if (doc.getString("status") == "live") {
+                    runCatching {
+                        doc.reference.update(
+                            mapOf(
+                                "status" to "ended",
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                }
+                val coverImageId = AccountDeleteLogic.ownImageId(
+                    doc.getString("coverUrl").orEmpty(), uid
+                )
+                if (coverImageId != null) {
+                    try {
+                        withRefreshedTokenOn401 { token ->
+                            cloudinaryClient.deleteImageAsset(token, coverImageId)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        throw IllegalStateException(
+                            "LIVE cover photo abhi delete nahi hui. Kuch dair baad dobara try karo.",
+                            e
+                        )
+                    }
+                }
                 for (sub in listOf(
                     "comments", "guest_requests", "viewers",
                     "like_marks", "comment_marks", "candidates", "ice_marks"
@@ -309,6 +340,80 @@ class AccountDeleteRepository(
                     deleteCollectionPages(doc.reference.collection(sub))
                 }
                 doc.reference.delete().await()
+            }
+        }
+    }
+
+
+    /** Dusron ki LIVE par apne guest request (SDP) aur viewer nishan. */
+    private suspend fun purgeOwnLiveMarksElsewhere(uid: String) {
+        runCatching {
+            deleteQueryPages(
+                db.collectionGroup("guest_requests").whereEqualTo("requesterId", uid)
+            )
+        }
+        runCatching {
+            deleteQueryPages(
+                db.collectionGroup("viewers").whereEqualTo("userId", uid)
+            )
+        }
+    }
+
+    /** Apne chat messages (+ apni media) aur apni calls (+ SDP/candidates). */
+    private suspend fun purgeOwnChatAndCalls(uid: String) {
+        while (true) {
+            val convs = db.collection("conversations")
+                .whereArrayContains("participantUids", uid)
+                .limit(25).get().await()
+            if (convs.isEmpty) break
+            var progressed = false
+            for (conv in convs.documents) {
+                while (true) {
+                    val msgs = conv.reference.collection("messages")
+                        .whereEqualTo("senderId", uid).limit(50).get().await()
+                    if (msgs.isEmpty) break
+                    for (msg in msgs.documents) {
+                        deleteChatMessageMedia(uid, msg)
+                        msg.reference.delete().await()
+                        progressed = true
+                    }
+                }
+                // Akela bacha member: conversation bhi saaf.
+                @Suppress("UNCHECKED_CAST")
+                val parts = (conv.get("participantUids") as? List<String>).orEmpty()
+                if (parts == listOf(uid)) {
+                    deleteCollectionPages(conv.reference.collection("messages"))
+                    conv.reference.delete().await()
+                    progressed = true
+                }
+            }
+            if (!progressed) break
+        }
+        while (true) {
+            val calls = db.collection("calls")
+                .whereArrayContains("participantUids", uid)
+                .limit(25).get().await()
+            if (calls.isEmpty) break
+            for (call in calls.documents) {
+                deleteCollectionPages(call.reference.collection("candidates"))
+                deleteCollectionPages(call.reference.collection("ice_marks"))
+                call.reference.delete().await()
+            }
+        }
+    }
+
+    private suspend fun deleteChatMessageMedia(uid: String, msg: DocumentSnapshot) {
+        val text = msg.getString("text").orEmpty()
+        val imageId = AccountDeleteLogic.ownImageId(text, uid)
+        val videoId = Regex("/tj_chatt/videos/${Regex.escape(uid)}/([A-Za-z0-9_-]+)")
+            .find(text)?.groupValues?.getOrNull(1)
+        if (imageId == null && videoId.isNullOrBlank()) return
+        runCatching {
+            withRefreshedTokenOn401 { token ->
+                if (!videoId.isNullOrBlank()) {
+                    cloudinaryClient.deleteVideoAssets(token, videoId, "both")
+                }
+                if (imageId != null) cloudinaryClient.deleteImageAsset(token, imageId)
             }
         }
     }

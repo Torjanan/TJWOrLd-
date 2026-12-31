@@ -840,7 +840,22 @@ class VideoFeedRepository(
                 }
             }
 
-            db.collection("videos").document(video.id).delete().await()
+            val parentRef = db.collection("videos").document(video.id)
+            val parentSnap = parentRef.get().await()
+            if (parentSnap.exists() && parentSnap.getBoolean("deleting") != true) {
+                parentRef.update(mapOf("deleting" to true, "updatedAt" to FieldValue.serverTimestamp())).await()
+            }
+            for (sub in listOf("comments", "shares")) {
+                while (true) {
+                    val page = parentRef.collection(sub).limit(200).get().await()
+                    if (page.isEmpty) break
+                    val batch = db.batch()
+                    page.documents.forEach { batch.delete(it.reference) }
+                    batch.commit().await()
+                    if (page.size() < 200) break
+                }
+            }
+            parentRef.delete().await()
             try {
                 db.collection("users").document(uid)
                     .collection("liked_videos").document(video.id)
