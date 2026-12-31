@@ -408,6 +408,35 @@ fun SettingsScreen(
             }
 
             item {
+                // Email verification resend (pentest P1): unverified
+                // password accounts cannot post/chat/LIVE until verified.
+                val authUser = com.google.firebase.Firebase.auth.currentUser
+                if (authUser?.email != null && !authUser.isEmailVerified) {
+                    var verifyMsg by remember { mutableStateOf<String?>(null) }
+                    TjGlassButton(tone = TjGlassTone.PRIMARY,
+                        onClick = {
+                            scope.launch {
+                                val r = com.torjanan.tjchatt.data.auth.resendEmailVerification()
+                                verifyMsg = if (r.isSuccess) {
+                                    "Verification link bhej diya, email check karo 🌸"
+                                } else {
+                                    r.exceptionOrNull()?.message ?: "Dobara koshish karo"
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .testTag("resend_verification_button")
+                    ) {
+                        Text(
+                            verifyMsg ?: "Email verify karo — link dobara bhejo",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 TjGlassButton(tone = TjGlassTone.DANGER,
                     onClick = { showDeleteAccountConfirm = true },
