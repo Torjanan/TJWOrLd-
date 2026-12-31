@@ -848,23 +848,9 @@ service cloud.firestore {
       return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
              contactOkAt(uids, 0) && contactOkAt(uids, 1) &&
-             (uids.size() <= 2 || contactOkAt(uids, 2)) &&
-             (uids.size() <= 3 || contactOkAt(uids, 3)) &&
-             (uids.size() <= 4 || contactOkAt(uids, 4)) &&
-             (uids.size() <= 5 || contactOkAt(uids, 5));
+             contactOkAt(uids, 2) && contactOkAt(uids, 3) &&
+             contactOkAt(uids, 4) && contactOkAt(uids, 5);
     }
-    // DM: missing mirror allowed (profile privateContactOk guards);
-    // mirror present = block + private check as before.
-    function dmContactOk(uids) {
-      let other = uids[0] == request.auth.uid ? uids[uids.size() - 1] : uids[0];
-      let accountPath = /databases/$(database)/documents/users/$(other)/private/account;
-      return other == request.auth.uid || !exists(accountPath) ||
-             (!get(accountPath).data.get('blockedUserIds', [])
-                 .hasAny([request.auth.uid]) &&
-              (get(accountPath).data.get('visibility', 'public') != 'private' ||
-               isAcceptedFriendOf(other)));
-    }
-
     function addedMemberPrivateOkAt(uids, existingUids, fromEnd) {
       return uids.size() <= fromEnd ||
              uids[uids.size() - 1 - fromEnd] in existingUids ||
@@ -2801,7 +2787,7 @@ service cloud.firestore {
                         (incoming().participantUids.size() == 1 &&
                          incoming().participantUids[0] == request.auth.uid &&
                          conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid)) &&
-                       dmContactOk(incoming().participantUids) &&
+                       conversationCreateContactOk(incoming().participantUids) &&
                        privateContactOk(
                          incoming().participantUids[0] == request.auth.uid
                            ? incoming().participantUids[incoming().participantUids.size() - 1]
