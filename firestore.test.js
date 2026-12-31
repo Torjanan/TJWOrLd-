@@ -2861,6 +2861,16 @@ test("S4 block lock: comments, group create/add, group message", async (t) => {
   // Max-size group (6 members = group cap, within access-call limit):
   // create + message succeed; bob at last slot fails; 7th over cap.
   const many = [ALICE_UID, CHARLIE_UID, DAVE_UID, "u4", "u5", "u6"];
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const uid of ["u4", "u5", "u6"]) {
+      await db.collection("users").doc(uid).collection("private")
+        .doc("account").set({
+          userId: uid, blockedUserIds: [], visibility: "public",
+          createdAt: new Date(), updatedAt: new Date(),
+        });
+    }
+  });
   await assertSucceeds(ratedSet(aliceDb, ALICE_UID, "conversation", "grp_s4_big",
     aliceDb.collection("conversations").doc("grp_s4_big"),
     conv(ALICE_UID, many)));
@@ -4064,7 +4074,7 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
   await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
     "grp_priv_bad",
     charlieDb.collection("conversations").doc("grp_priv_bad"),
-    conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
+    conv(CHARLIE_UID, [CHARLIE_UID, BOB_UID, ALICE_UID], true)));
   await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
     .update({ participantUids: [BOB_UID, CHARLIE_UID, ALICE_UID], updatedAt: serverTs() }));
   // Visibility mirror lock: Alice flipping privacy without syncing the
@@ -4111,7 +4121,7 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
   await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
     "grp_nomirror_bad",
     charlieDb.collection("conversations").doc("grp_nomirror_bad"),
-    conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
+    conv(CHARLIE_UID, [CHARLIE_UID, BOB_UID, ALICE_UID], true)));
   await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
     .update({ participantUids: [BOB_UID, CHARLIE_UID, ALICE_UID], updatedAt: serverTs() }));
   await testEnv.withSecurityRulesDisabled(async (ctx) => {

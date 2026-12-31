@@ -839,7 +839,7 @@ service cloud.firestore {
       // privateContactOk in DM clause already guards, skip here.
       let data = get(accountPath).data;
       return uid == request.auth.uid ||
-             (data == null && privateContactOk(uid)) ||
+             (data == null && uids.size() <= 2 && privateContactOk(uid)) ||
              (!data.get('blockedUserIds', []).hasAny(uids.removeAll([uid])) &&
               (data.get('visibility', 'private') != 'private' ||
                isAcceptedFriendOf(uid)));
