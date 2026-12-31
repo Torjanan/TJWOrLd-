@@ -793,14 +793,20 @@ service cloud.firestore {
       // messages and can react/pin/rename. On create every slot runs
       // this, so all member pairs are covered; on add it covers the new
       // member's direction (existing direction is below).
+      // Blocked list + mirror read once per slot (expression budget:
+      // the privateContactOk fallback pushed 6-member creates over
+      // Firestore's 1000-expression limit when re-read per check).
+      let accountExists = exists(accountPath);
+      let blocked = accountExists
+        ? get(accountPath).data.get('blockedUserIds', []) : [];
+      let mirrorVis = accountExists
+        ? get(accountPath).data.get('visibility', 'public') : 'public';
       return uid == request.auth.uid ||
-             (!exists(accountPath) && privateContactOk(uid)) ||
-             (exists(accountPath) &&
-              !(request.auth.uid in get(accountPath).data.get('blockedUserIds', [])) &&
-              !get(accountPath).data.get('blockedUserIds', [])
-                 .hasAny(uids.removeAll([uid])) &&
-              (get(accountPath).data.get('visibility', 'public') != 'private' ||
-               isAcceptedFriendOf(uid)));
+             (!accountExists && privateContactOk(uid)) ||
+             (accountExists &&
+              !(request.auth.uid in blocked) &&
+              !blocked.hasAny(uids.removeAll([uid])) &&
+              (mirrorVis != 'private' || isAcceptedFriendOf(uid)));
     }
 
     function conversationCreateContactOk(uids) {
