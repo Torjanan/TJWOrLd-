@@ -2699,10 +2699,10 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidId(conversationId) &&
                        incoming().createdBy == request.auth.uid &&
                        incoming().createdAt == request.time &&
-                       (incoming().groupChat == true || incoming().participantUids.size() <= 2) &&
                        // Group size capped at the block-checked slots so
                        // no participant can hide past the checks.
-                       (incoming().groupChat != true || incoming().participantUids.size() <= 6) &&
+                       incoming().participantUids.size() <=
+                         (incoming().groupChat == true ? 6 : 2) &&
                        // DM id is bound to the sorted participant pair;
                        // nobody can squat another pair's dm_ id, and a
                        // group may not use the dm_ prefix.
@@ -2721,7 +2721,7 @@ service cloud.firestore {
                        // blew the 1000-expression budget with the
                        // rate marker. Update path keeps the validator.
                        noDuplicateUids(incoming().participantUids) &&
-                       (!('typingUids' in incoming()) || incoming().typingUids.size() == 0) &&
+                       incoming().get('typingUids', []).size() == 0 &&
                        rateMarkerAfterOk('conversation', conversationId) &&
                        incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
                        incoming().get('lastMessageId', '') == '' &&
@@ -2737,19 +2737,16 @@ service cloud.firestore {
                        // Group create keeps the mirror-only path (six
                        // profile reads would break the service-call cap).
                        (incoming().groupChat == true ||
-                        incoming().participantUids.size() != 2
-                         ? true
-                         : privateContactOk(
-                             incoming().participantUids[0] == request.auth.uid
-                               ? incoming().participantUids[1]
-                               : incoming().participantUids[0])) &&
+                        privateContactOk(
+                          incoming().participantUids[0] == request.auth.uid
+                            ? incoming().participantUids[incoming().participantUids.size() - 1]
+                            : incoming().participantUids[0])) &&
                        // lastMessage* can only ever name the writer, at
                        // write time (no forged sender / backdated bump).
                        incoming().lastMessageSenderId == request.auth.uid &&
                        (!('lastMessageAt' in incoming()) ||
                         incoming().lastMessageAt == request.time) &&
-                       incoming().title is string && incoming().title.size() <= 80 &&
-                       incoming().lastMessageText is string &&
+                       incoming().title.size() <= 80 &&
                        incoming().lastMessageText.size() <= 500 &&
                        incoming().updatedAt == request.time;
 
