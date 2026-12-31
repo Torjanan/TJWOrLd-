@@ -239,7 +239,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         onClick = { category = cat },
                         shape = RoundedCornerShape(50),
                         color = if (selected) {
-                            RoyalPurple.copy(alpha = 0.20f)
+                            RosePrimary.copy(alpha = 0.20f)
                         } else {
                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
                         },
@@ -421,7 +421,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         Surface(
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.30f)),
+                            border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.30f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {

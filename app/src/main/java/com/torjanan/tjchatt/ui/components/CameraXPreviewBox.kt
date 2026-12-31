@@ -174,7 +174,7 @@ fun LiveFilterOverlay(preset: LiveFilterPreset) {
             colors = listOf(TjScene28FFF3E0, TjScene16F472B6, TjScene38090B1A)
         )
         LiveFilterPreset.NEON_CYBER -> Brush.linearGradient(
-            colors = listOf(NeonCyan.copy(alpha = 0.16f), RoyalPurple.copy(alpha = 0.22f), CosmicPink.copy(alpha = 0.14f))
+            colors = listOf(NeonCyan.copy(alpha = 0.16f), RosePrimary.copy(alpha = 0.22f), CosmicPink.copy(alpha = 0.14f))
         )
         LiveFilterPreset.WARM_GOLD -> Brush.verticalGradient(
             colors = listOf(LiveGold.copy(alpha = 0.18f), TjScene12F97316, TjScene331E1205)
