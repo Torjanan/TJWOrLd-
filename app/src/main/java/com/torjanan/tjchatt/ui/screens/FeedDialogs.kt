@@ -191,7 +191,6 @@ import com.torjanan.tjchatt.ui.theme.SunsetOrange
 import com.torjanan.tjchatt.ui.theme.SunsetOrangeOnLight
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
-import com.torjanan.tjchatt.ui.theme.VioletNeon
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.isDark
 import kotlinx.coroutines.delay
@@ -487,18 +486,25 @@ internal fun CreateStoryDialog(
                 Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                     palette.forEach { hex ->
                         val color = Color(hex.toColorInt())
+                        // 48dp touch target, 32dp premium colour dot inside.
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(color)
-                                .border(
-                                    width = if (selectedHex == hex) 3.dp else 1.dp,
-                                    color = if (selectedHex == hex) EmeraldNeon else Color.Gray,
-                                    shape = CircleShape
-                                )
-                                .clickable(enabled = !inFlight) { selectedHex = hex }
-                        )
+                                .size(48.dp)
+                                .clickable(enabled = !inFlight) { selectedHex = hex },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .border(
+                                        width = if (selectedHex == hex) 3.dp else 1.dp,
+                                        color = if (selectedHex == hex) EmeraldNeon else Color.Gray,
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
                     }
                 }
 

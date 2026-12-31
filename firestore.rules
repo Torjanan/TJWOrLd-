@@ -820,15 +820,19 @@ service cloud.firestore {
       // messages and can react/pin/rename. On create every slot runs
       // this, so all member pairs are covered; on add it covers the new
       // member's direction (existing direction is below).
-      // Mirror-less member: profile fallback was tried 2026-12-31 and
-      // broke 6-member group create (Firestore access-call limit:
-      // account + profile read per slot). Residual gap queued: a
-      // private legacy account with no mirror can still be group-added
-      // until it opens the new app and syncs its mirror.
-      return uid == request.auth.uid || !exists(accountPath) ||
-             (!get(accountPath).data.get('blockedUserIds', [])
+      // Mirror-less / visibility-less member: profile fallback was
+      // tried 2026-12-31 and broke 6-member group create (Firestore
+      // access-call limit). Fail closed instead (2027-01-01): no
+      // mirror or no visibility field = treated private, so a legacy
+      // private account cannot be group-added by a stranger. The
+      // member syncs the mirror by opening the new app (profile load
+      // writes it), then group adds work again. DM/call keep the
+      // profile-based check and are unaffected.
+      return uid == request.auth.uid ||
+             (exists(accountPath) &&
+              !get(accountPath).data.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
-              (get(accountPath).data.get('visibility', 'public') != 'private' ||
+              (get(accountPath).data.get('visibility', 'private') != 'private' ||
                isAcceptedFriendOf(uid)));
     }
 

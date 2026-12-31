@@ -4046,8 +4046,11 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
   await assertFails(charlieDb.collection("conversations")
     .doc(`dm_${ALICE_UID}_${CHARLIE_UID}`)
     .set(conv(CHARLIE_UID, [ALICE_UID, CHARLIE_UID], false)));
-  await assertFails(charlieDb.collection("conversations").doc("grp_priv_bad")
-    .set(conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
+  // Rated batch: fail must come from the private lock, not the rate lock.
+  await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
+    "grp_priv_bad",
+    charlieDb.collection("conversations").doc("grp_priv_bad"),
+    conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
   await assertFails(charlieDb.collection("conversations").doc("grp_priv_seed")
     .update({ participantUids: [BOB_UID, CHARLIE_UID, ALICE_UID], updatedAt: serverTs() }));
   // Visibility mirror lock: Alice flipping privacy without syncing the
@@ -4069,6 +4072,36 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     .collection("private").doc("account"),
     { visibility: "private", updatedAt: serverTs() });
   await assertSucceeds(restoreBatch.commit());
+  // Mirror-less legacy private account: group create fails closed
+  // (stranger AND friend) until the mirror syncs; mirror without a
+  // visibility field is treated private too.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID)
+      .collection("private").doc("account").delete();
+  });
+  await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
+    "grp_nomirror_bad",
+    charlieDb.collection("conversations").doc("grp_nomirror_bad"),
+    conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID)
+      .collection("private").doc("account").set({
+        userId: ALICE_UID, blockedUserIds: [],
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+  });
+  await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
+    "grp_novis_bad",
+    charlieDb.collection("conversations").doc("grp_novis_bad"),
+    conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("users").doc(ALICE_UID)
+      .collection("private").doc("account").set({
+        userId: ALICE_UID, darkMode: false, notificationsEnabled: true,
+        language: "English", blockedUserIds: [], visibility: "private",
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+  });
   const call = (caller, callerName, callee, calleeName) => ({
     callerId: caller, callerName, calleeId: callee, calleeName,
     participantUids: [caller, callee], callType: "voice", status: "ringing",
