@@ -821,9 +821,12 @@ service cloud.firestore {
     function conversationCreateContactOk(uids, groupChat) {
       return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
-             contactOkAt(uids, 0, groupChat) && contactOkAt(uids, 1, groupChat) &&
-             contactOkAt(uids, 2, groupChat) && contactOkAt(uids, 3, groupChat) &&
-             contactOkAt(uids, 4, groupChat) && contactOkAt(uids, 5, groupChat);
+             contactOkAt(uids, 0, groupChat) &&
+             (uids.size() <= 1 || contactOkAt(uids, 1, groupChat)) &&
+             (uids.size() <= 2 || contactOkAt(uids, 2, groupChat)) &&
+             (uids.size() <= 3 || contactOkAt(uids, 3, groupChat)) &&
+             (uids.size() <= 4 || contactOkAt(uids, 4, groupChat)) &&
+             (uids.size() <= 5 || contactOkAt(uids, 5, groupChat));
     }
 
     function addedMemberPrivateOkAt(uids, existingUids, fromEnd) {
