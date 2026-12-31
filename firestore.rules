@@ -846,8 +846,11 @@ service cloud.firestore {
     }
 
     function conversationCreateContactOk(uids) {
-      return !blockedUserIdsOf(request.auth.uid)
-               .hasAny(uids.removeAll([request.auth.uid])) &&
+      // Big group: skip creator-list read for access budget; pairwise
+      // member lists still protect every other member. Creator adding
+      // someone they blocked is their own choice. DM/small keep it.
+      return (uids.size() > 2 || !blockedUserIdsOf(request.auth.uid)
+               .hasAny(uids.removeAll([request.auth.uid]))) &&
              contactOkAt(uids, 0) && contactOkAt(uids, 1) &&
              contactOkAt(uids, 2) && contactOkAt(uids, 3) &&
              contactOkAt(uids, 4) && contactOkAt(uids, 5);
