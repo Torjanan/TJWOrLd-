@@ -804,12 +804,16 @@ service cloud.firestore {
       // messages and can react/pin/rename. On create every slot runs
       // this, so all member pairs are covered; on add it covers the new
       // member's direction (existing direction is below).
-      return uid == request.auth.uid ||
-             (!exists(accountPath) ? privateContactOk(uid) :
-              (!get(accountPath).data.get('blockedUserIds', [])
-                  .hasAny(uids.removeAll([uid])) &&
-               (get(accountPath).data.get('visibility', 'public') != 'private' ||
-                isAcceptedFriendOf(uid))));
+      // Mirror-less member: profile fallback was tried 2026-12-31 and
+      // broke 6-member group create (Firestore access-call limit:
+      // account + profile read per slot). Residual gap queued: a
+      // private legacy account with no mirror can still be group-added
+      // until it opens the new app and syncs its mirror.
+      return uid == request.auth.uid || !exists(accountPath) ||
+             (!get(accountPath).data.get('blockedUserIds', [])
+                 .hasAny(uids.removeAll([uid])) &&
+              (get(accountPath).data.get('visibility', 'public') != 'private' ||
+               isAcceptedFriendOf(uid)));
     }
 
     function conversationCreateContactOk(uids) {
