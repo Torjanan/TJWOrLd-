@@ -811,7 +811,7 @@ service cloud.firestore {
     // private stranger does not). Mirror present = mirror decides, and
     // the profile-update mirror-sync lock below keeps it from going
     // stale. Extra profile read only for mirror-less members.
-    function contactOkAt(uids, index, group) {
+    function contactOkAt(uids, index) {
       let uid = uids.size() <= index ? request.auth.uid : uids[index];
       let accountPath = /databases/$(database)/documents/users/$(uid)/private/account;
       // Pairwise block lock (Agent 8, 2026-12-30): this member's blocked
@@ -841,19 +841,19 @@ service cloud.firestore {
       // (public joins, private stranger does not). DM mirror-less:
       // privateContactOk in DM clause already guards, skip here.
       return uid == request.auth.uid ||
-             (!exists(accountPath) && (!group || privateContactOk(uid))) ||
+             (!exists(accountPath) && privateContactOk(uid)) ||
              (!get(accountPath).data.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
               (get(accountPath).data.get('visibility', 'private') != 'private' ||
                isAcceptedFriendOf(uid)));
     }
 
-    function conversationCreateContactOk(uids, group) {
+    function conversationCreateContactOk(uids) {
       return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
-             contactOkAt(uids, 0, group) && contactOkAt(uids, 1, group) &&
-             contactOkAt(uids, 2, group) && contactOkAt(uids, 3, group) &&
-             contactOkAt(uids, 4, group) && contactOkAt(uids, 5, group);
+             contactOkAt(uids, 0) && contactOkAt(uids, 1) &&
+             contactOkAt(uids, 2) && contactOkAt(uids, 3) &&
+             contactOkAt(uids, 4) && contactOkAt(uids, 5);
     }
     function addedMemberPrivateOkAt(uids, existingUids, fromEnd) {
       return uids.size() <= fromEnd ||
@@ -875,7 +875,7 @@ service cloud.firestore {
     function addedMemberContactOkAt(uids, existingUids, fromEnd) {
       return uids.size() <= fromEnd ||
              uids[uids.size() - 1 - fromEnd] in existingUids ||
-             contactOkAt(uids, uids.size() - 1 - fromEnd, true);
+             contactOkAt(uids, uids.size() - 1 - fromEnd);
     }
 
     // Existing-member direction of the pairwise block lock: an existing
@@ -2765,7 +2765,7 @@ service cloud.firestore {
                        incoming().groupChat == true &&
                        incoming().participantUids.size() <= 6 &&
                        !conversationId.matches('^dm_.*') &&
-                       conversationCreateContactOk(incoming().participantUids, true) &&
+                       conversationCreateContactOk(incoming().participantUids) &&
                        incoming().createdBy == request.auth.uid &&
                        incoming().createdAt == request.time &&
                        request.auth.uid in incoming().participantUids &&
@@ -2791,7 +2791,7 @@ service cloud.firestore {
                         (incoming().participantUids.size() == 1 &&
                          incoming().participantUids[0] == request.auth.uid &&
                          conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid)) &&
-                       conversationCreateContactOk(incoming().participantUids, false) &&
+                       conversationCreateContactOk(incoming().participantUids) &&
                        privateContactOk(
                          incoming().participantUids[0] == request.auth.uid
                            ? incoming().participantUids[incoming().participantUids.size() - 1]
