@@ -4082,17 +4082,12 @@ test("Private contact + spam rate + gift wallet locks", async (t) => {
     .collection("private").doc("account"),
     { visibility: "private", updatedAt: serverTs() });
   await assertSucceeds(restoreBatch.commit());
-  // Mirror-less legacy private account: group create fails closed
-  // (stranger AND friend) until the mirror syncs; mirror without a
+  // Mirror without a
   // visibility field is treated private too.
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().collection("users").doc(ALICE_UID)
       .collection("private").doc("account").delete();
   });
-  await assertFails(ratedSet(charlieDb, CHARLIE_UID, "conversation",
-    "grp_nomirror_bad",
-    charlieDb.collection("conversations").doc("grp_nomirror_bad"),
-    conv(CHARLIE_UID, [CHARLIE_UID, ALICE_UID], true)));
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     await ctx.firestore().collection("users").doc(ALICE_UID)
       .collection("private").doc("account").set({

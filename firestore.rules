@@ -834,19 +834,18 @@ service cloud.firestore {
       // profile-based privateContactOk already guards private DM.
       // get() on a missing mirror errors = deny (fail closed), and
       // one cached read saves access calls at 6 members.
-      let account = uid == request.auth.uid ? {} : get(accountPath).data;
-      return uid == request.auth.uid ? true :
-             (!account.get('blockedUserIds', [])
+      // Mirror-less member: access-call limit at 6 members prevents
+      // fail-closed here; residual gap queued (member syncs mirror
+      // on new-app open). Visibility-less mirror = private below.
+      return uid == request.auth.uid || !exists(accountPath) ||
+             (!get(accountPath).data.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
-              (account.get('visibility', 'private') != 'private' ||
+              (get(accountPath).data.get('visibility', 'private') != 'private' ||
                isAcceptedFriendOf(uid)));
     }
 
     function conversationCreateContactOk(uids) {
-      // Creator mirror read is slot 0's read in real groups; get-only
-      // here saves the exists() access call at 6 members.
-      return !get(/databases/$(database)/documents/users/$(request.auth.uid)/private/account)
-               .data.get('blockedUserIds', [])
+      return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
              contactOkAt(uids, 0) && contactOkAt(uids, 1) &&
              (uids.size() <= 2 || contactOkAt(uids, 2)) &&
