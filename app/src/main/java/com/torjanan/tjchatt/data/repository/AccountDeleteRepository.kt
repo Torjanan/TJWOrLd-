@@ -334,11 +334,19 @@ class AccountDeleteRepository(
                     }
                 }
                 for (sub in listOf(
-                    "comments", "guest_requests", "viewers",
-                    "like_marks", "comment_marks", "candidates", "ice_marks"
+                    "comments", "viewers",
+                    "like_marks", "comment_marks", "ice_marks"
                 )) {
                     deleteCollectionPages(doc.reference.collection(sub))
                 }
+                deleteQueryPages(
+                    doc.reference.collection("guest_requests")
+                        .whereEqualTo("hostId", uid)
+                )
+                deleteQueryPages(
+                    doc.reference.collection("candidates")
+                        .whereArrayContains("participantUids", uid)
+                )
                 doc.reference.delete().await()
             }
         }
@@ -355,6 +363,16 @@ class AccountDeleteRepository(
         runCatching {
             deleteQueryPages(
                 db.collectionGroup("viewers").whereEqualTo("userId", uid)
+            )
+        }
+        runCatching {
+            deleteQueryPages(
+                db.collectionGroup("notifications").whereEqualTo("senderId", uid)
+            )
+        }
+        runCatching {
+            deleteQueryPages(
+                db.collectionGroup("shares").whereEqualTo("userId", uid)
             )
         }
     }
@@ -452,13 +470,12 @@ class AccountDeleteRepository(
                 val parentRef = doc.reference.parent.parent ?: continue
                 when (parentRef.parent.id) {
                     "posts", "videos", "reels" -> {
-                        deleteCommentWithCounter(parentRef, doc.id)
-                        progressed = true
+                        runCatching { deleteCommentWithCounter(parentRef, doc.id) }
+                            .onSuccess { progressed = true }
                     }
                     "live_streams" -> {
-                        // Live comment delete has no counter to fix.
-                        doc.reference.delete().await()
-                        progressed = true
+                        runCatching { doc.reference.delete().await() }
+                            .onSuccess { progressed = true }
                     }
                 }
             }

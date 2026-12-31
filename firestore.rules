@@ -2258,8 +2258,8 @@ service cloud.firestore {
     }
 
     match /users/{userId}/notifications/{notificationId} {
-      allow get: if isSignedIn() && isValidId(notificationId) && request.auth.uid == userId;
-      allow list: if isSignedIn() && request.auth.uid == userId;
+      allow get: if isSignedIn() && isValidId(notificationId) && (request.auth.uid == userId || existing().senderId == request.auth.uid);
+      allow list: if isSignedIn() && (request.auth.uid == userId || existing().senderId == request.auth.uid);
 
       allow create: if isSignedIn() && isValidId(notificationId) &&
                        incoming().senderId == request.auth.uid &&
@@ -2365,6 +2365,7 @@ service cloud.firestore {
       // same batch (delete-for-everyone must not leave badge/preview).
       allow delete: if isSignedIn() && isValidId(notificationId) && (
         request.auth.uid == userId ||
+        (existing().senderId == request.auth.uid && accountPurging()) ||
         (existing().type == 'message' &&
          existing().senderId == request.auth.uid &&
          notificationId == 'n_message_' + existing().eventId &&
@@ -2435,7 +2436,7 @@ service cloud.firestore {
         // profile is gone (the parent itself is being deleted).
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
                          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid &&
-                         (accountPurging() || get(/databases/$(database)/documents/posts/$(postId)).data.get('deleting', false) == true);
+                         (accountPurging() || get(/databases/$(database)/documents/posts/$(postId)).data.get('deleting', false) == true) || (shareUid == request.auth.uid && accountPurging());
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid) &&
@@ -2449,7 +2450,8 @@ service cloud.firestore {
       // One counted share per user; create-only marker.
       match /shares/{shareUid} {
         allow get: if isSignedIn() && request.auth.uid == shareUid;
-        allow list: if false;
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
+          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
         allow create: if isSignedIn() && request.auth.uid == shareUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().createdAt == request.time &&
@@ -2528,7 +2530,8 @@ service cloud.firestore {
       // Share marker (create-only); sharesCount +1 tied to it above.
       match /shares/{shareUid} {
         allow get: if isSignedIn() && request.auth.uid == shareUid;
-        allow list: if false;
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
+          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid);
         allow create: if isSignedIn() && request.auth.uid == shareUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().createdAt == request.time &&
@@ -2607,7 +2610,8 @@ service cloud.firestore {
       // Share marker (create-only); sharesCount +1 tied to it above.
       match /shares/{shareUid} {
         allow get: if isSignedIn() && request.auth.uid == shareUid;
-        allow list: if false;
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
+          get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid);
         allow create: if isSignedIn() && request.auth.uid == shareUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().createdAt == request.time &&
@@ -2665,15 +2669,13 @@ service cloud.firestore {
 
       // Author anytime; any signed-in user may clean up an expired
       // (>24h) story doc. Unexpired stories of others cannot be deleted.
-      allow delete: if isSignedIn() && isValidId(storyId) && (
-        existing().authorId == request.auth.uid ||
-        (visibilityOf(existing()) == 'public' &&
-         existing().createdAt < request.time - duration.value(24, 'h'))
-      );
+      allow delete: if isSignedIn() && isValidId(storyId) &&
+        existing().authorId == request.auth.uid;
 
       match /viewers/{viewerUid} {
         allow get: if isSignedIn() && request.auth.uid == viewerUid;
-        allow list: if false;
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
+          get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid);
         allow create: if isSignedIn() && request.auth.uid == viewerUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().createdAt == request.time &&
@@ -3322,7 +3324,8 @@ service cloud.firestore {
       // liveLikesDeltaOk). No delete, so the record cannot be reset.
       match /like_marks/{markUid} {
         allow get: if isSignedIn() && request.auth.uid == markUid;
-        allow list: if false;
+        allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
+          (accountPurging() && get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid));
         allow create: if isSignedIn() && request.auth.uid == markUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().count is int &&
@@ -3345,14 +3348,16 @@ service cloud.firestore {
                          exists(/databases/$(database)/documents/live_streams/$(streamId)) &&
                          liveLikeParentOk(streamId);
         allow delete: if isSignedIn() && accountPurging() &&
-                         get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid;
+                         (markUid == request.auth.uid ||
+                          get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid);
       }
 
       // Slow-mode/rate marker: only own, server time, no delete
       // (deleting would reset the slow-mode clock).
       match /comment_marks/{markUid} {
         allow get: if isSignedIn() && request.auth.uid == markUid;
-        allow list: if false;
+        allow list: if isSignedIn() && accountPurging() &&
+          get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid;
         allow create, update: if isSignedIn() && request.auth.uid == markUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().lastCommentAt == request.time &&
@@ -3394,7 +3399,8 @@ service cloud.firestore {
 
       match /ice_marks/{markUid} {
         allow get: if isSignedIn() && request.auth.uid == markUid;
-        allow list: if false;
+        allow list: if isSignedIn() && accountPurging() &&
+          get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid;
         // Same lock as call ice_marks: marker only with a real own
         // candidate in the same atomic write (no fake-stream loop).
         allow create: if isSignedIn() && isVerifiedWriter() && isValidId(streamId) &&

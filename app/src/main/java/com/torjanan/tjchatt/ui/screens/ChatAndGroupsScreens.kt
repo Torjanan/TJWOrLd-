@@ -159,8 +159,8 @@ import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.CoralWarm
-import com.torjanan.tjchatt.ui.theme.ElectricBlue
-import com.torjanan.tjchatt.ui.theme.ElectricBlueDeep
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.EmeraldDark
 import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
@@ -250,7 +250,7 @@ fun InboxScreen(
             .eachCount()
     }
     val activeSection = if (selectedTab == 2) TjUniverseSection.CALLS else TjUniverseSection.CHATS
-    val activeAccent = if (selectedTab == 2) SunsetOrange else ElectricBlue
+    val activeAccent = if (selectedTab == 2) SunsetOrange else RoseDeep
     val conversationsListState = rememberLazyListState()
     // Older chats page in near the end of the inbox list. Not while
     // filtering: a short filtered list would chain-load every page.
@@ -319,7 +319,7 @@ fun InboxScreen(
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = "Filter chats",
-                                tint = ElectricBlue
+                                tint = RoseDeep
                             )
                         },
                         trailingIcon = {
@@ -331,7 +331,7 @@ fun InboxScreen(
                         },
                         shape = RoundedCornerShape(50),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ElectricBlue,
+                            focusedBorderColor = RoseDeep,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                         ),
                         modifier = Modifier
@@ -371,7 +371,7 @@ fun InboxScreen(
                     when (conversationsState) {
                         is UiState.Loading -> {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = ElectricBlue)
+                                CircularProgressIndicator(color = RoseDeep)
                             }
                         }
                         is UiState.Error -> {
@@ -379,7 +379,7 @@ fun InboxScreen(
                                 icon = Icons.AutoMirrored.Filled.Chat,
                                 title = strings.messagesLoadError,
                                 description = conversationsState.message,
-                                accentColor = ElectricBlue
+                                accentColor = RoseDeep
                             )
                         }
                         is UiState.Success -> {
@@ -1068,7 +1068,7 @@ fun ChatDetailScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.linearGradient(listOf(ElectricBlueDeep, TjSceneFF0A2A66, ElectricBlue))
+                    Brush.linearGradient(listOf(RoseDeep, RosePrimary, RoseDeep))
                 )
         ) {
             Row(
@@ -1113,7 +1113,7 @@ fun ChatDetailScreen(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(ElectricBlue, NeonCyan))),
+                                    .background(Brush.linearGradient(listOf(RoseDeep, RosePrimary))),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.Bookmark, contentDescription = title, tint = Color.White)
@@ -1124,7 +1124,7 @@ fun ChatDetailScreen(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(ElectricBlue, NeonCyan))),
+                                    .background(Brush.linearGradient(listOf(RoseDeep, RosePrimary))),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Filled.Group, contentDescription = title, tint = Color.White)
@@ -1346,7 +1346,7 @@ fun ChatDetailScreen(
             when (messagesState) {
                 is UiState.Loading -> {
                     CircularProgressIndicator(
-                        color = ElectricBlue,
+                        color = RoseDeep,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -1624,8 +1624,8 @@ fun ChatDetailScreen(
 
         replyingToMessage?.let { replyTarget ->
             Surface(
-                color = ElectricBlue.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.35f)),
+                color = RoseDeep.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, RoseDeep.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1671,7 +1671,7 @@ fun ChatDetailScreen(
             border = BorderStroke(
                 0.9.dp,
                 Brush.verticalGradient(
-                    if (isDark) listOf(SpecularWhiteHigh, ElectricBlue.copy(alpha = 0.28f), SpecularWhiteLow)
+                    if (isDark) listOf(SpecularWhiteHigh, RoseDeep.copy(alpha = 0.28f), SpecularWhiteLow)
                     else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
                 )
             ),
@@ -1723,7 +1723,7 @@ fun ChatDetailScreen(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(ElectricBlue)
+                            .background(RoseDeep)
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
@@ -1754,7 +1754,7 @@ fun ChatDetailScreen(
                         Icon(
                             imageVector = Icons.Filled.Image,
                             contentDescription = "Attach photo",
-                            tint = if (canCompose) ElectricBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (canCompose) RoseDeep else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     TjGlassIconButton(
@@ -1769,7 +1769,7 @@ fun ChatDetailScreen(
                         Icon(
                             imageVector = Icons.Filled.VideoLibrary,
                             contentDescription = "Attach video",
-                            tint = if (canCompose) ElectricBlue else MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = if (canCompose) RoseDeep else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     OutlinedTextField(
@@ -1797,7 +1797,7 @@ fun ChatDetailScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = ElectricBlue.copy(alpha = 0.8f),
+                            focusedBorderColor = RoseDeep.copy(alpha = 0.8f),
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                         ),
                         modifier = Modifier
@@ -1822,12 +1822,12 @@ fun ChatDetailScreen(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(CircleShape)
-                                .background(ElectricBlue.copy(alpha = 0.16f))
+                                .background(RoseDeep.copy(alpha = 0.16f))
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Mic,
                                 contentDescription = "Record voice note",
-                                tint = ElectricBlue
+                                tint = RoseDeep
                             )
                         }
                     } else {
@@ -1914,7 +1914,7 @@ fun ChatDetailScreen(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(CircleShape)
-                                .background(if (sendReady) ElectricBlue else MaterialTheme.colorScheme.outline)
+                                .background(if (sendReady) RoseDeep else MaterialTheme.colorScheme.outline)
                                 .testTag("send_message_button")
                         ) {
                             Icon(
@@ -2015,7 +2015,7 @@ fun ChatDetailScreen(
                             .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "Reply", tint = ElectricBlue)
+                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "Reply", tint = RoseDeep)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(strings.reply, style = MaterialTheme.typography.titleSmall)
                     }
@@ -2189,7 +2189,7 @@ fun ChatDetailScreen(
                                 Icon(
                                     imageVector = if (conv.groupChat) Icons.Filled.Group else Icons.AutoMirrored.Filled.Chat,
                                     contentDescription = null,
-                                    tint = ElectricBlue,
+                                    tint = RoseDeep,
                                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))

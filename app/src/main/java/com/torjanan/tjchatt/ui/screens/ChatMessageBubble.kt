@@ -155,8 +155,8 @@ import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.CoralWarm
-import com.torjanan.tjchatt.ui.theme.ElectricBlue
-import com.torjanan.tjchatt.ui.theme.ElectricBlueDeep
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.EmeraldDark
 import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
@@ -240,7 +240,7 @@ internal fun ChatMessageBubble(
                     if (isMine) {
                         Modifier
                             .clip(bubbleShape)
-                            .background(Brush.linearGradient(listOf(ElectricBlue, TjSceneFF0096C7)))
+                            .background(Brush.linearGradient(listOf(RoseDeep, RosePrimary)))
                     } else {
                         Modifier
                     }
