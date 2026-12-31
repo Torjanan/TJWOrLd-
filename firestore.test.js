@@ -1855,7 +1855,14 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
   });
   await addRateMarker(coverBatch, aliceDb, ALICE_UID, "live", "live_cover");
   await assertSucceeds(coverBatch.commit());
-  await assertSucceeds(aliceDb.collection("active_live").doc(ALICE_UID).delete());
+  // Claim delete while stream is live fails (one-host-one-LIVE bypass lock).
+  await assertFails(aliceDb.collection("active_live").doc(ALICE_UID).delete());
+  const endCoverBatch = aliceDb.batch();
+  endCoverBatch.update(aliceDb.collection("live_streams").doc("live_cover"), {
+    status: "ended", viewerCount: 0, endedAt: serverTs(), updatedAt: serverTs(),
+  });
+  endCoverBatch.delete(aliceDb.collection("active_live").doc(ALICE_UID));
+  await assertSucceeds(endCoverBatch.commit());
   await assertFails(
     aliceDb.collection("live_streams").doc("live_cover_evil").set({
       ...validStream,
@@ -1981,7 +1988,7 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
       authorId: CHARLIE_UID,
       authorName: "Charlie",
       authorHandle: "@charlie",
-      text: "Sent Crown",
+      text: "Sent a TJ gift",
       commentType: "gift",
       giftId: "noor_lantern", giftName: "Noor Lantern",
       giftCoins: 50,
@@ -2523,7 +2530,7 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
   });
   giftBatch.set(streamRef.collection("comments").doc("lg_1"), {
     streamId: "stream_1", streamVisibility: "public", authorId: BOB_UID,
-    authorName: "Bob", authorHandle: "@bob", text: "Sent Rose (1 coins)",
+    authorName: "Bob", authorHandle: "@bob", text: "Sent a TJ gift",
     commentType: "gift", giftId: "gulab", giftName: "Gulab", giftCoins: 1, createdAt: serverTs(),
   });
   giftBatch.update(bobDb.collection("users").doc(BOB_UID)
@@ -2538,7 +2545,7 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
   const badGiftBatch = bobDb.batch();
   badGiftBatch.set(streamRef.collection("comments").doc("lg_2"), {
     streamId: "stream_1", streamVisibility: "public", authorId: BOB_UID,
-    authorName: "Bob", authorHandle: "@bob", text: "Sent Rose (1 coins)",
+    authorName: "Bob", authorHandle: "@bob", text: "Sent a TJ gift",
     commentType: "gift", giftId: "gulab", giftName: "Gulab", giftCoins: 1, createdAt: serverTs(),
   });
   badGiftBatch.update(streamRef, {

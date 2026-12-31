@@ -1371,6 +1371,7 @@ service cloud.firestore {
              data.authorHandle is string && data.authorHandle.size() >= 1 && data.authorHandle.size() <= 32 &&
              isValidAvatarCopy(data, 'authorAvatarUrl') &&
              data.text is string && data.text.size() >= 1 && data.text.size() <= 300 &&
+             (data.commentType != 'gift' || data.text == 'Sent a TJ gift') &&
              data.commentType in ['chat', 'gift', 'system'] &&
              (!('giftName' in data) || (data.giftName is string && data.giftName.size() <= 40)) &&
              (!('giftCoins' in data) || data.giftCoins in [1, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000, 20000]) &&
@@ -2717,7 +2718,7 @@ service cloud.firestore {
                        incoming().lastMessageSenderId == request.auth.uid &&
                        incoming().get('lastMessageAt', request.time) == request.time &&
                        incoming().title.size() <= 80 &&
-                       incoming().lastMessageText.size() <= 500 &&
+                       incoming().lastMessageText in ['Start chatting on TJ CHATT', 'Personal cloud notes & voice memos', 'Group created'] &&
                        incoming().updatedAt == request.time;
 
       allow create: if isSignedIn() && isVerifiedWriter() && isValidId(conversationId) &&
@@ -2747,7 +2748,7 @@ service cloud.firestore {
                        incoming().lastMessageSenderId == request.auth.uid &&
                        incoming().get('lastMessageAt', request.time) == request.time &&
                        incoming().title.size() <= 80 &&
-                       incoming().lastMessageText.size() <= 500 &&
+                       incoming().lastMessageText in ['Start chatting on TJ CHATT', 'Personal cloud notes & voice memos', 'Group created'] &&
                        incoming().updatedAt == request.time;
 
       allow update: if isSignedIn() && isValidId(conversationId) &&
@@ -3059,7 +3060,14 @@ service cloud.firestore {
                        (incoming().streamId == existing().streamId ||
                         !existsAfter(/databases/$(database)/documents/live_streams/$(existing().streamId)) ||
                         getAfter(/databases/$(database)/documents/live_streams/$(existing().streamId)).data.status != 'live');
-      allow delete: if isSignedIn() && request.auth.uid == hostUid;
+      // Delete only when the stream is ended/gone after this write
+      // (endLiveStream batch) or the account is being deleted
+      // (tombstone). Deleting the claim while live used to allow
+      // five concurrent LIVEs.
+      allow delete: if isSignedIn() && request.auth.uid == hostUid &&
+                       (!existsAfter(/databases/$(database)/documents/live_streams/$(existing().streamId)) ||
+                        getAfter(/databases/$(database)/documents/live_streams/$(existing().streamId)).data.status != 'live' ||
+                        exists(/databases/$(database)/documents/deleted_accounts/$(hostUid)));
     }
 
     match /live_streams/{streamId} {

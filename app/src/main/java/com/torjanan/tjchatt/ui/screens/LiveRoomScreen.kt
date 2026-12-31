@@ -752,7 +752,14 @@ fun LiveRoomScreen(
                                         .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
                                 ) {
                                     Text(
-                                        text = if (item.commentType == "system") item.text else "${item.authorName}: ${item.text}",
+                                        text = when (item.commentType) {
+                                            "system" -> item.text
+                                            // Gift line is built from the
+                                            // rules-bound gift fields, never
+                                            // the free text (spoof lock).
+                                            "gift" -> "${item.authorName}: 🌸 ${item.giftName} (${item.giftCoins} coins)"
+                                            else -> "${item.authorName}: ${item.text}"
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (item.commentType == "gift") LiveGold else Color.White
                                     )

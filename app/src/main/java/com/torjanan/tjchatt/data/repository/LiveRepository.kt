@@ -911,7 +911,7 @@ class LiveRepository(
                 "authorId" to uid,
                 "authorName" to serverSender.displayName.ifBlank { "TJ Fan" }.take(60),
                 "authorHandle" to serverSender.handle.ifBlank { "@fan" }.take(32),
-                "text" to "Sent ${gift.emoji} ${gift.name} (${gift.coins} coins)",
+                "text" to "Sent a TJ gift",
                 "commentType" to "gift",
                 "giftId" to gift.id,
                 "giftName" to gift.name.take(40),
