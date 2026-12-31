@@ -716,8 +716,10 @@ service cloud.firestore {
     // must not reach the owner. Missing account doc = nobody blocked yet.
     // Self is exempt so an author can always comment on own content.
     function blockedUserIdsOf(uid) {
-      let data = get(/databases/$(database)/documents/users/$(uid)/private/account).data;
-      return data == null ? [] : data.get('blockedUserIds', []);
+      let accountPath = /databases/$(database)/documents/users/$(uid)/private/account;
+      return exists(accountPath)
+        ? get(accountPath).data.get('blockedUserIds', [])
+        : [];
     }
 
     function notBlockedBy(ownerUid, uid) {
@@ -785,9 +787,10 @@ service cloud.firestore {
     // is not private (no real recipient to protect); call create already
     // requires the callee profile to exist.
     function privateContactOk(uid) {
-      let data = get(/databases/$(database)/documents/public_profiles/$(uid)).data;
-      return uid == request.auth.uid || data == null ||
-             data.get('visibility', 'public') != 'private' ||
+      let profilePath = /databases/$(database)/documents/public_profiles/$(uid);
+      return uid == request.auth.uid ||
+             !exists(profilePath) ||
+             get(profilePath).data.get('visibility', 'public') != 'private' ||
              isAcceptedFriendOf(uid);
     }
 
@@ -837,11 +840,11 @@ service cloud.firestore {
       // Mirror-less group member: profile private check decides
       // (public joins, private stranger does not). DM mirror-less:
       // privateContactOk in DM clause already guards, skip here.
-      let data = get(accountPath).data;
       return uid == request.auth.uid ||
-             (data == null && uids.size() <= 2 && privateContactOk(uid)) ||
-             (!data.get('blockedUserIds', []).hasAny(uids.removeAll([uid])) &&
-              (data.get('visibility', 'private') != 'private' ||
+             (!exists(accountPath) && uids.size() <= 2 && privateContactOk(uid)) ||
+             (!get(accountPath).data.get('blockedUserIds', [])
+                 .hasAny(uids.removeAll([uid])) &&
+              (get(accountPath).data.get('visibility', 'private') != 'private' ||
                isAcceptedFriendOf(uid)));
     }
 
