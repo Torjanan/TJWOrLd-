@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjLengthCounter
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.Manifest
@@ -1749,7 +1750,14 @@ fun ChatDetailScreen(
                     }
                     OutlinedTextField(
                         value = messageInput,
-                        onValueChange = { messageInput = it },
+                        // Rules had 2000: input wahi rukta hai, counter
+                        // creamy-rose pill mein hamesha dikhta hai.
+                        onValueChange = { if (it.length <= 2000) messageInput = it },
+                        supportingText = {
+                            if (messageInput.isNotEmpty()) {
+                                TjLengthCounter(messageInput.trim().length, 2000)
+                            }
+                        },
                         enabled = canCompose,
                         placeholder = {
                             Text(

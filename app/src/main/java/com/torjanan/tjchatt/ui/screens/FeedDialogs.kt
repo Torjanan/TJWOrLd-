@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjLengthCounter
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.graphics.BitmapFactory
@@ -245,6 +246,11 @@ internal fun CreatePostDialog(
                     value = content,
                     onValueChange = { content = it },
                     placeholder = { Text("Share an update with friends...") },
+                    // Orphan-photo lock: had (rules/repo 2000) pehle dikhe,
+                    // Post disabled ho, text mehfooz rahe — photo upload
+                    // validation ke BAAD hi hota hai.
+                    isError = content.trim().length > 2000,
+                    supportingText = { TjLengthCounter(content.trim().length, 2000) },
                     minLines = 3,
                     maxLines = 6,
                     modifier = Modifier
@@ -322,10 +328,13 @@ internal fun CreatePostDialog(
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
+                                // Validation upload se pehle: had se zyada
+                                // text par photo kabhi upload nahi hoti,
+                                // warna orphan photo Cloudinary par reh jati.
+                                if (content.trim().length > 2000) return@TjGlassButton
                                 val uri = selectedUri
                                 if (uri == null) {
                                     onPublish(content, null, sendInHd, null, visibility, allowShare)
-                                    content = ""
                                 } else if (!isUploadingPhoto) {
                                     // Cloudinary first; honest error + retry, no base64 fallback.
                                     isUploadingPhoto = true
@@ -335,7 +344,6 @@ internal fun CreatePostDialog(
                                             onSuccess = { photoUrl ->
                                                 isUploadingPhoto = false
                                                 onPublish(content, uri, sendInHd, photoUrl, visibility, allowShare)
-                                                content = ""
                                             },
                                             onFailure = { err ->
                                                 isUploadingPhoto = false
@@ -347,7 +355,7 @@ internal fun CreatePostDialog(
                                     }
                                 }
                             },
-                            enabled = (content.isNotBlank() || selectedUri != null) && !isUploadingPhoto,
+                            enabled = (content.isNotBlank() || selectedUri != null) && content.trim().length <= 2000 && !isUploadingPhoto,
                             loading = isUploadingPhoto,
                             modifier = Modifier.testTag("publish_post_button")
                         ) {
@@ -469,7 +477,8 @@ internal fun CreateStoryDialog(
                     minLines = 2,
                     maxLines = 4,
                     enabled = !inFlight,
-                    supportingText = { Text("${caption.trim().length}/300") },
+                    isError = caption.trim().length > 300,
+                    supportingText = { TjLengthCounter(caption.trim().length, 300) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("story_caption_input")
@@ -767,7 +776,7 @@ internal fun CreateStoryDialog(
                                     }
                                 }
                             },
-                            enabled = canShare && !isUploadingPhoto,
+                            enabled = canShare && caption.trim().length <= 300 && !isUploadingPhoto,
                             loading = isUploadingPhoto,
                             modifier = Modifier.testTag("story_share_button")
                         ) {

@@ -10,6 +10,8 @@ import worker, {
   fetchWithTimeout,
   liveSessionExpireAtSeconds,
   EXPIRED_CLEANUP_BATCH_SIZE,
+  declaredSdpBitrateBps,
+  liveBudgetWeight,
 } from "../index.js";
 
 function toBase64Url(input) {
@@ -5374,4 +5376,57 @@ test("upstream fetch refuses redirects so secret bodies never replay to another 
   assert.equal(seenOptions.redirect, "manual");
   assert.equal(res.status, 307);
   assert.equal(res.ok, false);
+});
+
+test("LIVE declared bitrate: b=AS/b=TIAS parse, cap reject, budget weight", async () => {
+  // Parse: AS kbps, TIAS bps, har media section ka max, kul jama.
+  assert.equal(declaredSdpBitrateBps("v=0\r\nhost-offer"), 0);
+  assert.equal(
+    declaredSdpBitrateBps("v=0\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\nb=AS:1200\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\nb=AS:64"),
+    1_264_000
+  );
+  assert.equal(
+    declaredSdpBitrateBps("v=0\nm=video 9 x\nb=TIAS:1500000\nb=AS:1200"),
+    1_500_000
+  );
+  // Wazan: baseline (app 1.2 Mbps + 64 kbps) tak 1, zyada declared par 2.
+  assert.equal(liveBudgetWeight(0), 1);
+  assert.equal(liveBudgetWeight(1_264_000), 1);
+  assert.equal(liveBudgetWeight(1_500_000), 2);
+  // NOTE (saaf had): declared rate asal bheji rate ki guarantee nahi;
+  // ye test sirf declared lock + budget wazan sabit karta hai.
+
+  const { handler } = makeLiveHandler();
+  // Cap 1: baseline se zyada declared (wazan 2) budget mein fit nahi.
+  const env = await liveEnv({ LIVE_MONTHLY_VIEWER_JOIN_CAP: "1" });
+  const hostSession = await (
+    await handler(liveRequest("/live/session", "host1", { streamId: "stream1", role: "host" }), env)
+  ).json();
+  const tracks = [
+    { mid: "0", trackName: "video" },
+    { mid: "1", trackName: "audio" },
+  ];
+  // Had (1.6 Mbps) se zyada declare: SFU/budget se pehle 400 reject.
+  const tooHigh = await handler(
+    liveRequest("/live/publish", "host1", {
+      streamId: "stream1", sessionId: hostSession.sessionId, tracks,
+      sdp: "v=0\r\nm=video 9 x\r\nb=AS:5000",
+    }), env);
+  assert.equal(tooHigh.status, 400);
+  assert.equal((await tooHigh.json()).code, "LIVE_BITRATE_TOO_HIGH");
+  // Had ke andar magar baseline se zyada (1.5 Mbps, wazan 2 > cap 1): 429.
+  const heavy = await handler(
+    liveRequest("/live/publish", "host1", {
+      streamId: "stream1", sessionId: hostSession.sessionId, tracks,
+      sdp: "v=0\r\nm=video 9 x\r\nb=TIAS:1500000",
+    }), env);
+  assert.equal(heavy.status, 429);
+  assert.equal((await heavy.json()).code, "LIVE_BUDGET_EXHAUSTED");
+  // Asal app jaisa SDP (b= nahi / baseline): wazan 1, publish chalta hai.
+  const normal = await handler(
+    liveRequest("/live/publish", "host1", {
+      streamId: "stream1", sessionId: hostSession.sessionId, tracks,
+      sdp: "v=0\r\nm=video 9 x\r\nb=AS:1200\r\nm=audio 9 x\r\nb=AS:64",
+    }), env);
+  assert.equal(normal.status, 200);
 });

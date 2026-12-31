@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjLengthCounter
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 import android.Manifest
 import android.content.pm.PackageManager
@@ -200,8 +201,9 @@ internal fun CreateGroupDialog(
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = title,
-                    onValueChange = { title = it },
+                    onValueChange = { if (it.length <= 80) title = it },
                     label = { Text("Group Name (e.g. Friends Group)") },
+                    supportingText = { TjLengthCounter(title.trim().length, 80) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -251,7 +253,7 @@ internal fun CreateGroupDialog(
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = { onCreate(title, selectedUids.toList()) },
-                        enabled = title.isNotBlank()
+                        enabled = title.isNotBlank() && title.trim().length <= 80
                     ) {
                         Text(strings.createGroup)
                     }

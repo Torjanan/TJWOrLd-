@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjOptionColors
+import com.torjanan.tjchatt.ui.components.TjLengthCounter
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.graphics.BitmapFactory
@@ -1183,8 +1184,9 @@ fun PostCommentsBottomSheet(
             ) {
                 OutlinedTextField(
                     value = commentText,
-                    onValueChange = { commentText = it },
+                    onValueChange = { if (it.length <= 500) commentText = it },
                     placeholder = { Text(strings.writeComment) },
+                    supportingText = { TjLengthCounter(commentText.trim().length, 500) },
                     singleLine = true,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier

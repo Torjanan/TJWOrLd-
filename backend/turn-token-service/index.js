@@ -378,6 +378,18 @@ const EXPIRED_LIVE_SESSION_CLEANUP_BATCH_SIZE = 10;
 const EXPIRED_CLEANUP_PROBABILITY = 0.04;
 const EXPIRED_CLEANUP_MIN_INTERVAL_SECONDS = 60;
 const LIVE_TRACK_NAMES = new Set(["video", "audio"]);
+// LIVE declared-bitrate lock: app sender cap 1.2 Mbps video + 64 kbps
+// audio = 1.264 Mbps baseline. Publish/renegotiate SDP jo rate DECLARE
+// kare (b=AS kbps / b=TIAS bps, har media section ka max, kul jama)
+// us ki had 1.6 Mbps hai (~26% margin) — is se zyada declare = reject,
+// aur budget wazan declared rate ke hisaab se (baseline se zyada
+// declare karne wala 2 unit kharch karta hai). SAAF HAD: SDP declared
+// rate asal bheji gayi rate ki guarantee NAHI hai — b= line na lagana
+// ya jhooti declare karna asal rate nahi rokta; ye lock sirf declared
+// rate ko bandhta aur budget ko us ke mutabiq ginata hai. Asal rate
+// SFU/egress taraf se hi pakri ja sakti hai.
+const LIVE_BASELINE_BITRATE_BPS = 1_264_000;
+const LIVE_MAX_DECLARED_BITRATE_BPS = 1_600_000;
 const SAFE_SFU_SESSION_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
 const SAFE_MID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 const LIVE_PATHS = new Set([
@@ -3111,6 +3123,38 @@ function sfuAcceptedTracks(data) {
   return accepted;
 }
 
+// Kul declared bitrate (bps): har m= section mein b=AS (kbps) aur
+// b=TIAS (bps) mein se bara wala, sections ka jama. Session-level
+// (pehle m= se pehle) b= bhi gina jata hai (conservative). Koi b=
+// na ho to 0 — asal app SDP aam tor par b= nahi lagata, woh baseline
+// wazan (1 unit) par chalta hai.
+export function declaredSdpBitrateBps(sdp) {
+  if (typeof sdp !== "string") return 0;
+  let total = 0;
+  let sectionMax = 0;
+  for (const rawLine of sdp.split(/\r\n|\n|\r/)) {
+    const line = rawLine.trim();
+    if (line.startsWith("m=")) {
+      total += sectionMax;
+      sectionMax = 0;
+      continue;
+    }
+    const match = /^b=(AS|TIAS):(\d{1,10})$/.exec(line);
+    if (!match) continue;
+    const value = Number(match[2]);
+    if (!Number.isSafeInteger(value)) continue;
+    const bps = match[1] === "AS" ? value * 1000 : value;
+    if (bps > sectionMax) sectionMax = bps;
+  }
+  return total + sectionMax;
+}
+
+// Budget wazan: baseline tak 1 unit, us se zyada declared par 2.
+export function liveBudgetWeight(declaredBps) {
+  if (!declaredBps || declaredBps <= LIVE_BASELINE_BITRATE_BPS) return 1;
+  return Math.ceil(declaredBps / LIVE_BASELINE_BITRATE_BPS);
+}
+
 function isValidSdp(sdp) {
   return typeof sdp === "string" && sdp.length >= 10 && sdp.length <= 60000;
 }
@@ -5049,6 +5093,7 @@ export function createWorkerHandler({
         let sessionId = null;
         let sdp = null;
         let publishTracks = null;
+        let publishBudgetWeight = 1;
         let closeMids = null;
         let kickTargetUid = null;
         if (path === "/live/session") {
@@ -5076,6 +5121,18 @@ export function createWorkerHandler({
             if (!isValidSdp(sdp)) {
               return liveError(400, "LIVE_BAD_REQUEST", "Invalid or missing sdp.");
             }
+            // Declared-bitrate lock (upar comment: declared != asal
+            // guarantee). Had se zyada declare = SFU/budget se pehle
+            // reject; wazan declared rate ke hisaab se.
+            const declaredBps = declaredSdpBitrateBps(sdp);
+            if (declaredBps > LIVE_MAX_DECLARED_BITRATE_BPS) {
+              return liveError(
+                400,
+                "LIVE_BITRATE_TOO_HIGH",
+                "Declared live bitrate is above the TJ CHATT limit."
+              );
+            }
+            publishBudgetWeight = liveBudgetWeight(declaredBps);
           }
           if (path === "/live/publish") {
             if (!Array.isArray(body.tracks) || body.tracks.length < 1 || body.tracks.length > 2) {
@@ -5460,7 +5517,7 @@ export function createWorkerHandler({
         // (conservative). A session already counted this month — marked on
         // its ownership doc after its first successful publish/subscribe —
         // is not counted again on a repeat call.
-        const claimLiveBudget = async (ownershipDoc) => {
+        const claimLiveBudget = async (ownershipDoc, weight = 1) => {
           if (ownershipDoc?.budgetMonth === monthKey) {
             return { allowed: true, alreadyCounted: true };
           }
@@ -5473,12 +5530,14 @@ export function createWorkerHandler({
                   LIVE_MONTHLY_VIEWER_JOIN_CAP_DEFAULT,
                   LIVE_MONTHLY_VIEWER_JOIN_CAP_HARD_MAX
                 ),
+                amount: weight,
               },
               // Per-user monthly sub-cap: one account cannot burn the
               // whole 800/month budget alone.
               {
                 key: `live-viewer-joins-user:${decoded.uid}`,
                 limit: 100,
+                amount: weight,
               },
             ],
             monthKey
@@ -5665,7 +5724,7 @@ export function createWorkerHandler({
           // Monthly budget counts a successful publish only: claim now
           // (429 before any SFU spend when exhausted), release on every
           // failure path below.
-          const budgetCap = await claimLiveBudget(ownership.doc);
+          const budgetCap = await claimLiveBudget(ownership.doc, publishBudgetWeight);
           if (budgetCap.storeUnavailable) return liveError(503, "LIVE_NOT_CONFIGURED", "Live streaming service error. Please try again.");
           if (!budgetCap.allowed) return liveBudgetExhausted();
 

@@ -1798,6 +1798,12 @@ class MainViewModel(
         allowShare: Boolean = true
     ) {
         viewModelScope.launch {
+            // Orphan lock: lambai check repo se pehle (UI upload se bhi
+            // pehle check karta hai; ye dusri deewar hai).
+            if (content.trim().length > 2000) {
+                _statusMessage.value = "Post 2000 characters se zyada hai, chhota karo. 🌸"
+                return@launch
+            }
             // Screens upload the picked photo to Cloudinary first and pass
             // photoUrl; a uri without a URL means that upload did not
             // happen, so fail honestly instead of writing Firestore base64.
@@ -1912,6 +1918,10 @@ class MainViewModel(
         allowShare: Boolean = true
     ) {
         viewModelScope.launch {
+            if (caption.trim().length > 300) {
+                _statusMessage.value = "Story caption 300 characters se zyada hai, chhota karo. 🌸"
+                return@launch
+            }
             if (photoUrl.isNullOrBlank() && imageUri != null) {
                 _statusMessage.value = "Story photo upload nahi hui. Dobara try karo."
                 return@launch
@@ -2572,6 +2582,14 @@ class MainViewModel(
 
     fun updateProfile(context: Context, displayName: String, handle: String, bio: String, avatarUri: Uri?, avatarUrl: String? = null) {
         viewModelScope.launch {
+            if (displayName.trim().length !in 1..60 ||
+                com.torjanan.tjchatt.data.model.ProfileSearchKeys.normalizeHandle(handle) == null ||
+                bio.trim().length > 220
+            ) {
+                _statusMessage.value =
+                    "Naam 1-60, handle @username (32 tak), bio 220 tak rakho. 🌸"
+                return@launch
+            }
             if (avatarUrl.isNullOrBlank() && avatarUri != null) {
                 _statusMessage.value = "Profile photo upload nahi hui. Dobara try karo."
                 return@launch
@@ -2588,6 +2606,14 @@ class MainViewModel(
 
     fun updateProfileWithAvatarUrl(displayName: String, handle: String, bio: String, avatarUrl: String) {
         viewModelScope.launch {
+            if (displayName.trim().length !in 1..60 ||
+                com.torjanan.tjchatt.data.model.ProfileSearchKeys.normalizeHandle(handle) == null ||
+                bio.trim().length > 220
+            ) {
+                _statusMessage.value =
+                    "Naam 1-60, handle @username (32 tak), bio 220 tak rakho. 🌸"
+                return@launch
+            }
             val result = socialRepository.updateMyProfile(
                 displayName, handle, bio, avatarUrl = avatarUrl
             )
@@ -2606,6 +2632,14 @@ class MainViewModel(
         drawableResId: Int
     ) {
         viewModelScope.launch {
+            if (displayName.trim().length !in 1..60 ||
+                com.torjanan.tjchatt.data.model.ProfileSearchKeys.normalizeHandle(handle) == null ||
+                bio.trim().length > 220
+            ) {
+                _statusMessage.value =
+                    "Naam 1-60, handle @username (32 tak), bio 220 tak rakho. 🌸"
+                return@launch
+            }
             val uri = Uri.parse("android.resource://${context.packageName}/$drawableResId")
             // Creator photo also goes to Cloudinary (avatarUrl); failure is
             // shown honestly, never stored as Firestore base64.

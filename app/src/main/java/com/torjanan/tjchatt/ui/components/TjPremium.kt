@@ -143,6 +143,35 @@ object TjOptionColors {
         Brush.linearGradient(listOf(color.copy(alpha = 0.85f), color, color.copy(alpha = 0.65f)))
 }
 
+/**
+ * TJ creamy-rose length counter (🌸 x/max). One look everywhere a
+ * lambai had hai — post, story, profile, comment, chat, group — taake
+ * user ko had pehle dikhe, server rejection baad mein nahi. Had ke
+ * qareeb gold, had se zyada crimson; text kabhi khud clear nahi hota.
+ */
+@Composable
+fun TjLengthCounter(current: Int, max: Int, modifier: Modifier = Modifier) {
+    val over = current > max
+    val near = !over && max > 0 && current >= (max * 9) / 10
+    Text(
+        text = "🌸 $current/$max" + if (over) " — had se zyada, chhota karo" else "",
+        style = MaterialTheme.typography.labelSmall,
+        color = when {
+            over -> LiveCrimson
+            near -> RoseDeep
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = modifier
+            .clip(RoundedCornerShape(TjPremiumTokens.RadiusPill))
+            .background(
+                if (over) LiveCrimson.copy(alpha = 0.12f)
+                else RoseSoft.copy(alpha = 0.35f)
+            )
+            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
+            .semantics { contentDescription = "Length $current of $max" }
+    )
+}
+
 /** Soft pulsing halo behind an empty-state / feature icon. */
 @Composable
 fun TjPremiumIconHalo(

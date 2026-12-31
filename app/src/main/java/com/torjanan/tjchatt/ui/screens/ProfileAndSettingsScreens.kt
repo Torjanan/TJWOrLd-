@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjLengthCounter
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 import com.torjanan.tjchatt.data.model.ProfileSearchKeys
 
@@ -1134,9 +1135,21 @@ internal fun EditProfileDialog(
                     Text(if (avatarUri != null) "New Photo Selected" else "Change Profile Photo")
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                // Orphan-photo lock: naam 1-60, handle @+1-31 (kul 32),
+                // bio <=220 (rules/repo) — pehle check, photo baad mein.
+                val profileValid = name.trim().length in 1..60 &&
+                    ProfileSearchKeys.normalizeHandle(handle) != null &&
+                    bio.trim().length <= 220
+                // Reserved official/support identity bhi photo upload
+                // se pehle rukti hai; unchanged identity kabhi flag nahi.
+                val reservedIdentity =
+                    (name.trim() != initialName.trim() &&
+                        ProfileSearchKeys.isReservedDisplayName(name)) ||
+                        (handle.trim().lowercase() != initialHandle.trim().lowercase() &&
+                            ProfileSearchKeys.isReservedHandle(handle))
                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
-                    onClick = { onUseCreatorPhoto(name, handle, bio) },
-                    enabled = name.isNotBlank() && handle.isNotBlank(),
+                    onClick = { if (profileValid && !reservedIdentity) onUseCreatorPhoto(name, handle, bio) },
+                    enabled = profileValid && !reservedIdentity,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     com.torjanan.tjchatt.ui.components.TjBrandOrb(size = 24.dp)
@@ -1148,7 +1161,8 @@ internal fun EditProfileDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Display Name") },
-                    supportingText = { Text("${name.trim().length}/60") },
+                    isError = name.trim().length !in 1..60,
+                    supportingText = { TjLengthCounter(name.trim().length, 60) },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
@@ -1159,21 +1173,14 @@ internal fun EditProfileDialog(
                     value = handle,
                     onValueChange = { handle = it },
                     label = { Text("Handle (@username)") },
-                    supportingText = { Text("${handle.trim().length}/32") },
+                    isError = ProfileSearchKeys.normalizeHandle(handle) == null,
+                    supportingText = { TjLengthCounter(handle.trim().length, 32) },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                // Premium live guard: reserved official/support identity
-                // is explained before Save, not after a server rejection.
-                // Unchanged existing identity is never flagged.
-                val reservedIdentity =
-                    (name.trim() != initialName.trim() &&
-                        ProfileSearchKeys.isReservedDisplayName(name)) ||
-                        (handle.trim().lowercase() != initialHandle.trim().lowercase() &&
-                            ProfileSearchKeys.isReservedHandle(handle))
                 if (reservedIdentity) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
@@ -1188,7 +1195,8 @@ internal fun EditProfileDialog(
                     value = bio,
                     onValueChange = { bio = it },
                     label = { Text("Bio") },
-                    supportingText = { Text("${bio.trim().length}/220") },
+                    isError = bio.trim().length > 220,
+                    supportingText = { TjLengthCounter(bio.trim().length, 220) },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
@@ -1210,6 +1218,7 @@ internal fun EditProfileDialog(
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = {
+                            if (!profileValid || reservedIdentity) return@TjGlassButton
                             val uri = avatarUri
                             if (uri == null) {
                                 onSave(name, handle, bio, null, null)
@@ -1233,7 +1242,7 @@ internal fun EditProfileDialog(
                                 }
                             }
                         },
-                        enabled = name.isNotBlank() && handle.isNotBlank() && !isUploadingAvatar && !reservedIdentity,
+                        enabled = profileValid && !isUploadingAvatar && !reservedIdentity,
                         loading = isUploadingAvatar
                     ) {
                         Text(if (isUploadingAvatar) "Uploading photo..." else "Save")
