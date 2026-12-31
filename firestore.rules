@@ -1066,6 +1066,8 @@ service cloud.firestore {
              data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
              data.lastMessageText is string && data.lastMessageText.size() <= 500 &&
              data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128 &&
+             (!('lastMessageId' in data) ||
+              (data.lastMessageId is string && data.lastMessageId.size() <= 128)) &&
              (!('typingUids' in data) || isValidStringList(data.typingUids, 6)) &&
              (!('pinnedMessageId' in data) ||
               (data.pinnedMessageId is string && data.pinnedMessageId.size() <= 128)) &&
@@ -1074,6 +1076,28 @@ service cloud.firestore {
              (!('lastMessageAt' in data) || isValidTimestamp(data.lastMessageAt)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    // Chat-list preview lock: lastMessage* may only change in the
+    // same batch that creates that real message (sender = writer,
+    // created now) or deletes it (preview exactly "Message
+    // deleted"). A lone preview rewrite — scam text, fake bump —
+    // has no matching message write and fails.
+    function previewChangeOk(conversationId) {
+      return incoming().get('lastMessageId', '') is string &&
+             incoming().get('lastMessageId', '').size() >= 1 &&
+             incoming().lastMessageSenderId == request.auth.uid &&
+             'lastMessageAt' in incoming() &&
+             incoming().lastMessageAt == request.time &&
+             ((!exists(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().lastMessageId)) &&
+               existsAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().lastMessageId)) &&
+               getAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().lastMessageId)).data.senderId == request.auth.uid &&
+               getAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().lastMessageId)).data.createdAt == request.time &&
+               getAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().lastMessageId)).data.participantUids == existing().participantUids) ||
+              (incoming().lastMessageText == 'Message deleted' &&
+               exists(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().lastMessageId)) &&
+               !existsAfter(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().lastMessageId)) &&
+               get(/databases/$(database)/documents/conversations/$(conversationId)/messages/$(incoming().lastMessageId)).data.senderId == request.auth.uid));
     }
 
     // Chat reactions pill: uid -> one allowlisted emoji, participants
@@ -2636,7 +2660,8 @@ service cloud.firestore {
                        noDuplicateUids(incoming().participantUids) &&
                        (!('typingUids' in incoming()) || incoming().typingUids.size() == 0) &&
                        rateMarkerAfterOk('conversation', conversationId) &&
-                       incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+                       incoming().get('lastMessageId', '') == '' &&
                        incoming().get('pinnedMessageId', '') == '' &&
                        incoming().get('pinnedBy', '') == '' &&
                        // S4: creator cannot pull in someone who blocked the
@@ -2671,7 +2696,7 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().groupChat == existing().groupChat &&
                        isValidConversation(incoming()) && (
-                         (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'lastMessageAt', 'typingUids', 'pinnedMessageId', 'pinnedBy', 'updatedAt']) &&
                           // This branch may only CLEAR a pin (deleted
                           // message cleanup); setting one is below.
                           (!incoming().diff(existing()).affectedKeys().hasAny(['pinnedMessageId', 'pinnedBy']) ||
@@ -2680,10 +2705,8 @@ service cloud.firestore {
                           // Changing lastMessage* requires naming yourself
                           // as sender with lastMessageAt == request.time;
                           // typing-only updates leave lastMessage* alone.
-                          (!incoming().diff(existing()).affectedKeys().hasAny(['lastMessageText', 'lastMessageSenderId', 'lastMessageAt']) ||
-                           (incoming().lastMessageSenderId == request.auth.uid &&
-                            'lastMessageAt' in incoming() &&
-                            incoming().lastMessageAt == request.time)) &&
+                          (!incoming().diff(existing()).affectedKeys().hasAny(['lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'lastMessageAt']) ||
+                           previewChangeOk(conversationId)) &&
                           // Typing list: only your own uid may appear or
                           // disappear; nobody can fake another's typing.
                           (!('typingUids' in incoming()) ||

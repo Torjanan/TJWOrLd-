@@ -113,6 +113,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -623,6 +624,13 @@ fun InboxScreen(
                                                             else -> conv.lastMessageText.ifBlank { "Tap to start chatting" }
                                                         },
                                                         style = MaterialTheme.typography.bodySmall,
+                                                        // Deleted preview naram italic —
+                                                        // asal message se alag nazar aye.
+                                                        fontStyle = if (!otherTyping && conv.lastMessageText == "Message deleted") {
+                                                            FontStyle.Italic
+                                                        } else {
+                                                            FontStyle.Normal
+                                                        },
                                                         fontWeight = if (otherTyping || unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
                                                         color = if (otherTyping) MaterialTheme.colorScheme.primary else if (unreadCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,

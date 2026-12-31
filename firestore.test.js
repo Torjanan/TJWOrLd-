@@ -2986,8 +2986,14 @@ test("Audit conversation: lastMessage sender/time lock, typing still works", asy
     lastMessageText: "hi", lastMessageSenderId: BOB_UID,
     lastMessageAt: new Date(Date.now() - 3600_000), updatedAt: serverTs(),
   }));
-  // Bob as himself at server time succeeds (real send flow).
-  await assertSucceeds(ref(bobDb).update({
+  // Bob as himself at server time but with NO real message in the
+  // batch fails — preview spoofing lock (lastMessageId must name a
+  // message created/deleted in this same batch).
+  await assertFails(ref(bobDb).update({
+    lastMessageText: "salam", lastMessageSenderId: BOB_UID,
+    lastMessageId: "msg_ghost", lastMessageAt: serverTs(), updatedAt: serverTs(),
+  }));
+  await assertFails(ref(bobDb).update({
     lastMessageText: "salam", lastMessageSenderId: BOB_UID,
     lastMessageAt: serverTs(), updatedAt: serverTs(),
   }));
@@ -3258,6 +3264,7 @@ test("Message batch: notification rides send batch; delete-for-everyone clears i
   });
   sendBatch.update(convRef, {
     lastMessageText: "salam", lastMessageSenderId: BOB_UID,
+    lastMessageId: "msg_batch_1",
     typingUids: FieldValue.arrayRemove(BOB_UID),
     lastMessageAt: serverTs(), updatedAt: serverTs(),
   });
@@ -3280,6 +3287,7 @@ test("Message batch: notification rides send batch; delete-for-everyone clears i
   delBatch.delete(notifRef);
   delBatch.update(convRef, {
     lastMessageText: "Message deleted", lastMessageSenderId: BOB_UID,
+    lastMessageId: "msg_batch_1",
     lastMessageAt: serverTs(), updatedAt: serverTs(),
   });
   await assertSucceeds(delBatch.commit());

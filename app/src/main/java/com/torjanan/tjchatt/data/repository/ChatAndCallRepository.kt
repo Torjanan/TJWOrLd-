@@ -206,8 +206,11 @@ class ChatAndCallRepository(
      * Delete a group the signed-in user is now ALONE in. Rules only
      * allow the conversation delete when participantUids == [uid]
      * (creator or not); with 2+ members nobody can delete it.
-     * Messages are cleared first in best-effort batches — a cleanup
-     * failure never blocks the conversation delete itself.
+     * Orphan-message lock: the conversation is deleted ONLY after
+     * message cleanup is confirmed complete (an empty page). Any
+     * cleanup failure stops here with an error and leaves the
+     * conversation in place, so ex-members can never keep reading
+     * leftover messages by direct path after the group is gone.
      */
     suspend fun deleteGroup(conversation: Conversation): Result<Unit> {
         val path = "conversations/${conversation.id}"
@@ -218,27 +221,26 @@ class ChatAndCallRepository(
                 "Group tabhi delete hoga jab aap akelay member hon."
             }
             val convRef = db.collection("conversations").document(conversation.id)
-            // Best-effort message cleanup, one page per batch.
-            var rounds = 0
-            while (rounds < 25) {
-                rounds++
-                val page = try {
-                    convRef.collection("messages").limit(400).get().await()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    break
-                }
+            // Message cleanup must finish before the conversation
+            // goes: keep paging until an empty page confirms zero
+            // messages remain. No round cap (a huge group still
+            // clears), but every round must make progress — a page
+            // that does not shrink means we are stuck, so stop with
+            // an error instead of deleting around leftovers.
+            var previousFirstId: String? = null
+            while (true) {
+                val page = convRef.collection("messages").limit(400).get().await()
                 if (page.isEmpty) break
-                try {
-                    val batch = db.batch()
-                    page.documents.forEach { batch.delete(it.reference) }
-                    batch.commit().await()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    break
+                // Same first message again = last delete made no
+                // progress; stop instead of looping or deleting
+                // the conversation around leftover messages.
+                check(page.documents.first().id != previousFirstId) {
+                    "Messages saaf nahi ho sake — group delete nahi hua, dobara koshish karein."
                 }
+                previousFirstId = page.documents.first().id
+                val batch = db.batch()
+                page.documents.forEach { batch.delete(it.reference) }
+                batch.commit().await()
             }
             convRef.delete().await()
             Result.success(Unit)
@@ -279,6 +281,7 @@ class ChatAndCallRepository(
                             "createdBy" to uid,
                             "lastMessageText" to if (isSelf) "Personal cloud notes & voice memos" else "Start chatting on TJ CHATT",
                             "lastMessageSenderId" to uid,
+                            "lastMessageId" to "",
                             "typingUids" to emptyList<String>(),
                             "lastMessageAt" to FieldValue.serverTimestamp(),
                             "createdAt" to FieldValue.serverTimestamp(),
@@ -339,6 +342,7 @@ class ChatAndCallRepository(
                     "createdBy" to uid,
                     "lastMessageText" to "Group created",
                     "lastMessageSenderId" to uid,
+                    "lastMessageId" to "",
                     "typingUids" to emptyList<String>(),
                     "lastMessageAt" to FieldValue.serverTimestamp(),
                     "createdAt" to FieldValue.serverTimestamp(),
@@ -552,6 +556,7 @@ class ChatAndCallRepository(
                 mapOf(
                     "lastMessageText" to preview,
                     "lastMessageSenderId" to uid,
+                    "lastMessageId" to msgId,
                     "typingUids" to FieldValue.arrayRemove(uid),
                     "lastMessageAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -844,6 +849,7 @@ class ChatAndCallRepository(
             ) {
                 convUpdates["lastMessageText"] = "Message deleted"
                 convUpdates["lastMessageSenderId"] = uid
+                convUpdates["lastMessageId"] = messageId
                 convUpdates["lastMessageAt"] = FieldValue.serverTimestamp()
             }
             // A deleted message must not stay pinned for everyone.

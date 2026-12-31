@@ -317,6 +317,9 @@ data class Conversation(
     val createdBy: String = "",
     val lastMessageText: String = "",
     val lastMessageSenderId: String = "",
+    // Id of the real message the preview came from; rules only let
+    // the preview change in the same batch that creates/deletes it.
+    val lastMessageId: String = "",
     val typingUids: List<String> = emptyList(),
     // Pinned chat message: only the id is stored (never a text copy,
     // so rules can verify the real message and deletion clears it).

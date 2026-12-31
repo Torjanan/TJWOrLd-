@@ -429,9 +429,10 @@ internal fun GroupInfoDialog(
             text = {
                 Text(
                     if (isSoleMember) {
-                        "Aap is group ke akelay member hain. Delete karne se " +
-                            "group aur is ke messages hamesha ke liye khatam ho " +
-                            "jayenge. Ye wapas nahi aayega."
+                        "Aap is group ke akelay member hain. Pehle saare " +
+                            "messages saaf honge, phir group delete hoga — " +
+                            "safai adhoori rahi to group delete nahi hoga aur " +
+                            "error ayega. Ye wapas nahi aayega."
                     } else {
                         "Group chhorne ke baad naye messages nahi milenge. " +
                             "Dobara join karne ke liye kisi member ko add karna hoga."

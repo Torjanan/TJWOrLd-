@@ -42,3 +42,14 @@ node_modules/
 *.log
 firestore-debug.log
 ui-debug.log
+
+# Private keys / credential files / backup archives: kabhi public
+# repo mein nahi (galti se git add . ho jaye to bhi ruk jayein)
+*.pem
+*.key
+*.p12
+*.pfx
+credentials*.json
+token*.json
+*.zip
+*.tar.gz

@@ -1,0 +1,59 @@
+# Dependency security updates ki khabar khud aye — weekly, grouped.
+# Auto-merge bilkul nahi: har PR CI green + Agent 1 ki nazar ke
+# baad hi merge hoga. Version/package is se khud nahi badlega.
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      gradle-dependencies:
+        patterns:
+          - "*"
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      npm-root:
+        patterns:
+          - "*"
+  - package-ecosystem: "npm"
+    directory: "/backend/turn-token-service"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      npm-worker:
+        patterns:
+          - "*"
+  - package-ecosystem: "npm"
+    directory: "/backend/fcm-functions"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      npm-fcm:
+        patterns:
+          - "*"
+  - package-ecosystem: "npm"
+    directory: "/backend/worker-feedback"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      npm-feedback:
+        patterns:
+          - "*"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    groups:
+      github-actions:
+        patterns:
+          - "*"
