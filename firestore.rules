@@ -834,7 +834,7 @@ service cloud.firestore {
       // profile-based privateContactOk already guards private DM.
       // get() on a missing mirror errors = deny (fail closed), and
       // one cached read saves access calls at 6 members.
-      let account = uid == request.auth.uid ? null : get(accountPath).data;
+      let account = get(accountPath).data;
       return uid == request.auth.uid ||
              (!account.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
