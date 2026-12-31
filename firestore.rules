@@ -2700,60 +2700,56 @@ service cloud.firestore {
       );
       allow list: if isSignedIn() && request.auth.uid in existing().participantUids;
 
+      // Split group/DM create allows: one combined clause blew the
+      // 1000-expression cap on ordinary group creates. Group first so
+      // a legit group never evaluates the DM clause.
       allow create: if isSignedIn() && isValidId(conversationId) &&
+                       incoming().groupChat == true &&
+                       incoming().participantUids.size() <= 6 &&
+                       !conversationId.matches('^dm_.*') &&
+                       conversationCreateContactOk(incoming().participantUids, true) &&
                        incoming().createdBy == request.auth.uid &&
                        incoming().createdAt == request.time &&
-                       // Group size capped at the block-checked slots so
-                       // no participant can hide past the checks.
-                       incoming().participantUids.size() <=
-                         (incoming().groupChat == true ? 6 : 2) &&
-                       // DM id is bound to the sorted participant pair;
-                       // nobody can squat another pair's dm_ id, and a
-                       // group may not use the dm_ prefix.
-                       (incoming().groupChat == true
-                         ? !conversationId.matches('^dm_.*')
-                         : ((incoming().participantUids.size() == 2 &&
-                             incoming().participantUids[0] < incoming().participantUids[1] &&
-                             conversationId == 'dm_' + incoming().participantUids[0] + '_' + incoming().participantUids[1]) ||
-                            // Saved Messages self-DM: dm_uid_uid, one member.
-                            (incoming().participantUids.size() == 1 &&
-                             incoming().participantUids[0] == request.auth.uid &&
-                             conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid))) &&
                        request.auth.uid in incoming().participantUids &&
-                       // No isValidConversation here: title/text/time
-                       // are rechecked below and the duplicate pass
-                       // blew the 1000-expression budget with the
-                       // rate marker. Update path keeps the validator.
                        noDuplicateUids(incoming().participantUids) &&
                        incoming().get('typingUids', []).size() == 0 &&
                        rateMarkerAfterOk('conversation', conversationId) &&
-                       // Key-count bound instead of hasOnly list
-                       // (expression budget); pinned/preview fields
-                       // are pinned empty below, junk keys cannot
-                       // grant anything.
                        incoming().keys().size() <= 13 &&
                        incoming().get('lastMessageId', '') == '' &&
                        incoming().get('pinnedMessageId', '') == '' &&
                        incoming().get('pinnedBy', '') == '' &&
-                       // S4: creator cannot pull in someone who blocked the
-                       // creator, nor someone the creator blocked (index
-                       // limits in conversationCreateBlockOk).
-                       conversationCreateContactOk(incoming().participantUids, incoming().groupChat == true) &&
-                       // DM private lock reads the PROFILE too: the
-                       // account-mirror check above misses a private
-                       // user whose mirror is stale/missing (legacy).
-                       // Group create keeps the mirror-only path (six
-                       // profile reads would break the service-call cap).
-                       (incoming().groupChat == true ||
-                        privateContactOk(
-                          incoming().participantUids[0] == request.auth.uid
-                            ? incoming().participantUids[incoming().participantUids.size() - 1]
-                            : incoming().participantUids[0])) &&
-                       // lastMessage* can only ever name the writer, at
-                       // write time (no forged sender / backdated bump).
                        incoming().lastMessageSenderId == request.auth.uid &&
-                       (!('lastMessageAt' in incoming()) ||
-                        incoming().lastMessageAt == request.time) &&
+                       incoming().get('lastMessageAt', request.time) == request.time &&
+                       incoming().title.size() <= 80 &&
+                       incoming().lastMessageText.size() <= 500 &&
+                       incoming().updatedAt == request.time;
+
+      allow create: if isSignedIn() && isValidId(conversationId) &&
+                       incoming().groupChat != true &&
+                       incoming().participantUids.size() <= 2 &&
+                       ((incoming().participantUids.size() == 2 &&
+                         incoming().participantUids[0] < incoming().participantUids[1] &&
+                         conversationId == 'dm_' + incoming().participantUids[0] + '_' + incoming().participantUids[1]) ||
+                        (incoming().participantUids.size() == 1 &&
+                         incoming().participantUids[0] == request.auth.uid &&
+                         conversationId == 'dm_' + request.auth.uid + '_' + request.auth.uid)) &&
+                       conversationCreateContactOk(incoming().participantUids, false) &&
+                       privateContactOk(
+                         incoming().participantUids[0] == request.auth.uid
+                           ? incoming().participantUids[incoming().participantUids.size() - 1]
+                           : incoming().participantUids[0]) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       request.auth.uid in incoming().participantUids &&
+                       noDuplicateUids(incoming().participantUids) &&
+                       incoming().get('typingUids', []).size() == 0 &&
+                       rateMarkerAfterOk('conversation', conversationId) &&
+                       incoming().keys().size() <= 13 &&
+                       incoming().get('lastMessageId', '') == '' &&
+                       incoming().get('pinnedMessageId', '') == '' &&
+                       incoming().get('pinnedBy', '') == '' &&
+                       incoming().lastMessageSenderId == request.auth.uid &&
+                       incoming().get('lastMessageAt', request.time) == request.time &&
                        incoming().title.size() <= 80 &&
                        incoming().lastMessageText.size() <= 500 &&
                        incoming().updatedAt == request.time;
