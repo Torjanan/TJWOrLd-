@@ -833,11 +833,12 @@ service cloud.firestore {
       // DM (group=false): missing mirror stays allowed because the
       // profile-based privateContactOk already guards private DM.
       // get() on a missing mirror errors = deny (fail closed), and
-      // saves the exists() access call at 6 members.
+      // one cached read saves access calls at 6 members.
+      let account = uid == request.auth.uid ? null : get(accountPath).data;
       return uid == request.auth.uid ||
-             (!get(accountPath).data.get('blockedUserIds', [])
+             (!account.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
-              (get(accountPath).data.get('visibility', 'private') != 'private' ||
+              (account.get('visibility', 'private') != 'private' ||
                isAcceptedFriendOf(uid)));
     }
 
