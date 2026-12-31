@@ -804,12 +804,15 @@ service cloud.firestore {
       // messages and can react/pin/rename. On create every slot runs
       // this, so all member pairs are covered; on add it covers the new
       // member's direction (existing direction is below).
-      return uid == request.auth.uid || !exists(accountPath) ||
-             (!(request.auth.uid in get(accountPath).data.get('blockedUserIds', [])) &&
-              !get(accountPath).data.get('blockedUserIds', [])
-                 .hasAny(uids.removeAll([uid])) &&
-              (get(accountPath).data.get('visibility', 'public') != 'private' ||
-               isAcceptedFriendOf(uid)));
+      return uid == request.auth.uid ||
+             (!exists(accountPath) ? privateContactOk(uid) :
+              (!(request.auth.uid in get(accountPath).data.get('blockedUserIds', [])) &&
+               !get(accountPath).data.get('blockedUserIds', [])
+                  .hasAny(uids.removeAll([uid])) &&
+               (('visibility' in get(accountPath).data)
+                  ? (get(accountPath).data.visibility != 'private' ||
+                     isAcceptedFriendOf(uid))
+                  : privateContactOk(uid))));
     }
 
     function conversationCreateContactOk(uids) {
