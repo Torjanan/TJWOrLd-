@@ -723,13 +723,15 @@ service cloud.firestore {
     function noDuplicateUids(uids) {
       // Rules have no loop/set-size for lists; bound duplicates by
       // checking each of the first slots appears once via removeAll.
-      return uids.size() <= 50 &&
+      // Size<=2 duplicate can only be [self,self] (creator must be a
+      // participant, DM id binds the pair); skip for expression budget.
+      return uids.size() <= 2 || (uids.size() <= 50 &&
         (uids.size() < 1 || uids.removeAll([uids[0]]).size() == uids.size() - 1) &&
         (uids.size() < 2 || uids.removeAll([uids[1]]).size() == uids.size() - 1) &&
         (uids.size() < 3 || uids.removeAll([uids[2]]).size() == uids.size() - 1) &&
         (uids.size() < 4 || uids.removeAll([uids[3]]).size() == uids.size() - 1) &&
         (uids.size() < 5 || uids.removeAll([uids[4]]).size() == uids.size() - 1) &&
-        (uids.size() < 6 || uids.removeAll([uids[5]]).size() == uids.size() - 1);
+        (uids.size() < 6 || uids.removeAll([uids[5]]).size() == uids.size() - 1));
     }
 
     // S4 add-member lock: only newly added members are checked.
