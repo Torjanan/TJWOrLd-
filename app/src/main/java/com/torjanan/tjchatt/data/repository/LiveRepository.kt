@@ -1267,22 +1267,65 @@ class LiveRepository(
     ): Result<Boolean> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         if (uid == targetUserId) return Result.success(false)
-        val followId = "${uid}_${targetUserId}"
+        val followId = "${uid}_$targetUserId"
         val path = "follows/$followId"
         return try {
             val followRef = db.collection("follows").document(followId)
             if (currentlyFollowing) {
                 followRef.delete().await()
             } else {
-                followRef.set(
-                    mapOf(
-                        "followerId" to uid,
-                        "followingId" to targetUserId,
-                        "followerName" to currentUser.displayName.ifBlank { "TJ User" }.take(60),
-                        "followingName" to targetUserName.ifBlank { "TJ Creator" }.take(60),
-                        "createdAt" to FieldValue.serverTimestamp()
+                // Follow rate limit (60/hour marker) + one deterministic
+                // notification, atomically: rules tie the follow create
+                // to the rate marker, and the notification to this exact
+                // follow doc + sender notif_mark. A re-follow after
+                // unfollow finds the old marker and skips the
+                // notification instead of failing or spamming again.
+                // Blocked either way: rules refuse the follow itself,
+                // so a blocked user is never notified.
+                val senderName = currentUser.displayName.ifBlank { "TJ User" }.take(60)
+                val notifId = "n_follow_$followId"
+                db.runTransaction { tx ->
+                    val markExists = tx.get(
+                        db.collection("users").document(uid)
+                            .collection("notif_marks")
+                            .document(NotificationMark.markId(targetUserId, notifId))
+                    ).exists()
+                    RateLimitMarker.addToTransaction(
+                        db, tx, uid, RateLimitMarker.BUCKET_FOLLOW, followId
                     )
-                ).await()
+                    tx.set(
+                        followRef,
+                        mapOf(
+                            "followerId" to uid,
+                            "followingId" to targetUserId,
+                            "followerName" to senderName,
+                            "followingName" to targetUserName.ifBlank { "TJ Creator" }.take(60),
+                            "createdAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    if (!markExists) {
+                        NotificationMark.addToTransaction(
+                            db, tx, uid, targetUserId, notifId, "follow", followId
+                        )
+                        tx.set(
+                            db.collection("users").document(targetUserId)
+                                .collection("notifications").document(notifId),
+                            mapOf(
+                                "recipientId" to targetUserId,
+                                "senderId" to uid,
+                                "senderName" to senderName,
+                                "type" to "follow",
+                                "title" to "New Follower",
+                                "body" to "$senderName started following you".take(240),
+                                "targetId" to uid,
+                                "eventId" to followId,
+                                "read" to false,
+                                "createdAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                    }
+                    null
+                }.await()
             }
             // No stored following counter is written; counts are derived, never stored on the profile.
             Result.success(!currentlyFollowing)

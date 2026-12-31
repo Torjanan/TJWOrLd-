@@ -29,8 +29,30 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 private const val TAG = "Auth"
+
+/**
+ * Google ID-token nonce lock: every sign-in attempt (auto, button,
+ * account-delete reauth) mints a fresh random raw nonce. Google gets
+ * only its SHA-256 hash via setNonce, Firebase gets the raw nonce, so
+ * a leaked ID token cannot be replayed in a later attempt (the token
+ * is bound to this one attempt's nonce).
+ */
+internal object GoogleNonce {
+    fun newRawNonce(): String {
+        val bytes = ByteArray(32)
+        SecureRandom().nextBytes(bytes)
+        return bytes.joinToString("") { "%02x".format(it) }
+    }
+
+    fun hashedNonce(rawNonce: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(rawNonce.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+}
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
@@ -69,10 +91,12 @@ fun attemptAutoSignIn(
         onUnauthenticated()
         return
     }
+    val rawNonce = GoogleNonce.newRawNonce()
     val googleIdOption = GetGoogleIdOption.Builder()
         .setFilterByAuthorizedAccounts(true)
         .setServerClientId(clientId)
         .setAutoSelectEnabled(true)
+        .setNonce(GoogleNonce.hashedNonce(rawNonce))
         .build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(googleIdOption)
@@ -83,7 +107,7 @@ fun attemptAutoSignIn(
             val cred = credentialManager.getCredential(activityContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, rawNonce)).await()
                 onAuthSuccess()
             } else {
                 onUnauthenticated()
@@ -113,7 +137,10 @@ fun onGoogleSignInClicked(
         onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
         return
     }
-    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+    val rawNonce = GoogleNonce.newRawNonce()
+    val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId)
+        .setNonce(GoogleNonce.hashedNonce(rawNonce))
+        .build()
     val request = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
@@ -123,7 +150,7 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activityContext, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, rawNonce)).await()
                 onAuthSuccess()
             } else {
                 onAuthError("Unexpected credential type received.")
@@ -197,7 +224,10 @@ suspend fun reauthenticateWithGoogle(
         )
     }
     return try {
-        val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
+        val rawNonce = GoogleNonce.newRawNonce()
+        val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId)
+            .setNonce(GoogleNonce.hashedNonce(rawNonce))
+            .build()
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(signInOption)
             .build()
@@ -207,7 +237,7 @@ suspend fun reauthenticateWithGoogle(
             return Result.failure(IllegalStateException("Google account verify nahi hua."))
         }
         val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-        currentUser.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
+        currentUser.reauthenticate(GoogleAuthProvider.getCredential(token, rawNonce)).await()
         if (Firebase.auth.currentUser?.uid != uidBefore) {
             Result.failure(
                 IllegalStateException(

@@ -1143,12 +1143,31 @@ class SocialRepository(
                 updates["avatarBase64"] = ""
             }
             val profileRef = db.collection("public_profiles").document(uid)
-            val oldHandle = try {
-                profileRef.get().await().getString("handle")
+            val oldProfile = try {
+                profileRef.get().await()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
+            }
+            val oldHandle = oldProfile?.getString("handle")
+            // Fake-official lock, changed identity only: an existing
+            // owner's unchanged name/handle (Abdul included) is never
+            // rejected, but a new official/support/admin pose is.
+            if (displayName.trim() != oldProfile?.getString("displayName") &&
+                ProfileSearchKeys.isReservedDisplayName(displayName)
+            ) {
+                throw IllegalArgumentException(
+                    "Ye naam official/support jaisa hai, ye nahi rakh sakte. Apna asal naam likho."
+                )
+            }
+            if (ProfileSearchKeys.handleLower(formattedHandle) !=
+                oldHandle?.let { ProfileSearchKeys.handleLower(it) } &&
+                ProfileSearchKeys.isReservedHandle(formattedHandle)
+            ) {
+                throw IllegalArgumentException(
+                    "Ye handle official/support ke liye reserved hai. Dusra handle chuno."
+                )
             }
             try {
                 writeProfileWithHandleClaim(uid, formattedHandle, oldHandle) { tx ->

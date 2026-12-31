@@ -1691,7 +1691,9 @@ test("Follows: directed follow creation, id binding, query filtering, and owner-
     })
   );
 
-  // Valid follow succeeds (identity names must match real profiles)
+  // Valid follow succeeds only with the 60/hour rate marker and the
+  // deterministic follow notification + notif_mark in one batch,
+  // exactly as the app writes it. Bare follow create fails.
   const followDoc = {
     followerId: BOB_UID,
     followingId: ALICE_UID,
@@ -1699,9 +1701,28 @@ test("Follows: directed follow creation, id binding, query filtering, and owner-
     followingName: "Alice Khan",
     createdAt: serverTs(),
   };
-  await assertSucceeds(
+  await assertFails(
     bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).set(followDoc)
   );
+  const followBatch = bobDb.batch();
+  followBatch.set(
+    bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`), followDoc
+  );
+  await addRateMarker(followBatch, bobDb, BOB_UID, "follow", `${BOB_UID}_${ALICE_UID}`);
+  const followNotif = {
+    recipientId: ALICE_UID, senderId: BOB_UID, senderName: "Bob",
+    type: "follow", title: "New Follower",
+    body: "Bob started following you",
+    targetId: BOB_UID, eventId: `${BOB_UID}_${ALICE_UID}`,
+    read: false, createdAt: serverTs(),
+  };
+  const followNotifId = addNotifMark(followBatch, bobDb, followNotif);
+  followBatch.set(
+    bobDb.collection("users").doc(ALICE_UID)
+      .collection("notifications").doc(followNotifId),
+    followNotif
+  );
+  await assertSucceeds(followBatch.commit());
 
   // Queries scoped to follower or following succeed; unrelated user fails
   await assertSucceeds(bobDb.collection("follows").where("followerId", "==", BOB_UID).get());
@@ -1710,10 +1731,67 @@ test("Follows: directed follow creation, id binding, query filtering, and owner-
   // Follower unfollows; after re-following, the followed user may also
   // remove the follower (rules allow either party to delete).
   await assertSucceeds(bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).delete());
-  await assertSucceeds(
-    bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).set(followDoc)
-  );
+  // Re-follow: rate marker moves again, notification marker already
+  // exists so no second notification is written (anti-spam).
+  await assertSucceeds(ratedSet(
+    bobDb, BOB_UID, "follow", `${BOB_UID}_${ALICE_UID}`,
+    bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`), followDoc
+  ));
   await assertSucceeds(aliceDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`).delete());
+});
+
+test("Fake official identity and blocked follow notification locks", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  // Renaming to a fake official display name / tick fails.
+  await assertFails(charlieDb.collection("public_profiles").doc(CHARLIE_UID).update({
+    displayName: "TJ CHATT Official \u2713",
+    nameLower: "tj chatt official \u2713",
+    updatedAt: serverTs(),
+  }));
+  // Claiming a reserved variant handle fails even with profile rename.
+  const claimBatch = charlieDb.batch();
+  claimBatch.set(charlieDb.collection("handles").doc("@tj_chatt1"), {
+    uid: CHARLIE_UID, handle: "@tj_chatt1", createdAt: serverTs(),
+  });
+  claimBatch.update(charlieDb.collection("public_profiles").doc(CHARLIE_UID), {
+    handle: "@tj_chatt1", handleLower: "@tj_chatt1", updatedAt: serverTs(),
+  });
+  await assertFails(claimBatch.commit());
+  // Unchanged identity update (bio only) still succeeds.
+  await assertSucceeds(charlieDb.collection("public_profiles").doc(CHARLIE_UID).update({
+    bio: "hello", updatedAt: serverTs(),
+  }));
+
+  // Alice blocks Bob: Bob's follow + notification batch fails whole.
+  await seedDoc("users/" + ALICE_UID + "/private", "account", {
+    userId: ALICE_UID, darkMode: false, notificationsEnabled: true,
+    language: "en", blockedUserIds: [BOB_UID], visibility: "public",
+    createdAt: new Date(), updatedAt: new Date(),
+  });
+  const blockedBatch = bobDb.batch();
+  blockedBatch.set(bobDb.collection("follows").doc(`${BOB_UID}_${ALICE_UID}`), {
+    followerId: BOB_UID, followingId: ALICE_UID,
+    followerName: "Bob", followingName: "Alice Khan",
+    createdAt: serverTs(),
+  });
+  await addRateMarker(blockedBatch, bobDb, BOB_UID, "follow", `${BOB_UID}_${ALICE_UID}`);
+  const blockedNotif = {
+    recipientId: ALICE_UID, senderId: BOB_UID, senderName: "Bob",
+    type: "follow", title: "New Follower",
+    body: "Bob started following you",
+    targetId: BOB_UID, eventId: `${BOB_UID}_${ALICE_UID}`,
+    read: false, createdAt: serverTs(),
+  };
+  const blockedNotifId = addNotifMark(blockedBatch, bobDb, blockedNotif);
+  blockedBatch.set(
+    bobDb.collection("users").doc(ALICE_UID)
+      .collection("notifications").doc(blockedNotifId),
+    blockedNotif
+  );
+  await assertFails(blockedBatch.commit());
 });
 
 test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moderation, notifications, reports, and terminal lock", async () => {

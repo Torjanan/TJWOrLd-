@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+import com.torjanan.tjchatt.data.model.ProfileSearchKeys
 
 import android.content.Context
 import android.content.Intent
@@ -1141,6 +1142,24 @@ internal fun EditProfileDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                // Premium live guard: reserved official/support identity
+                // is explained before Save, not after a server rejection.
+                // Unchanged existing identity is never flagged.
+                val reservedIdentity =
+                    (name.trim() != initialName.trim() &&
+                        ProfileSearchKeys.isReservedDisplayName(name)) ||
+                        (handle.trim().lowercase() != initialHandle.trim().lowercase() &&
+                            ProfileSearchKeys.isReservedHandle(handle))
+                if (reservedIdentity) {
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                    Text(
+                        text = "Ye naam/handle official ya support jaisa hai, " +
+                            "ye nahi rakh sakte. Apna asal naam chuno. 🌸",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CallDeclineRed
+                    )
+                }
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = bio,
                     onValueChange = { bio = it },
@@ -1188,7 +1207,7 @@ internal fun EditProfileDialog(
                                 }
                             }
                         },
-                        enabled = name.isNotBlank() && handle.isNotBlank() && !isUploadingAvatar,
+                        enabled = name.isNotBlank() && handle.isNotBlank() && !isUploadingAvatar && !reservedIdentity,
                         loading = isUploadingAvatar
                     ) {
                         Text(if (isUploadingAvatar) "Uploading photo..." else "Save")

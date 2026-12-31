@@ -576,6 +576,49 @@ object ProfileSearchKeys {
 
     fun isValidHandleLower(value: String): Boolean = handleLowerPattern.matches(value)
 
+    /**
+     * Fake-official lock: identity keys are normalized (lowercase,
+     * leetspeak folded, separators/digits stripped) before matching,
+     * so @tj_chatt1, @TJ.Official, "TJ CHATT Official \u2713" and
+     * friends cannot pose as TJ CHATT / support / admin. Firestore
+     * rules mirror this on create and on identity change only, so an
+     * existing owner's unchanged name/handle is never broken.
+     */
+    private fun identityKey(raw: String): String =
+        raw.lowercase()
+            .replace('0', 'o').replace('1', 'i').replace('3', 'e')
+            .replace('4', 'a').replace('5', 's').replace('7', 't')
+            .filter { it.isLetter() }
+
+    private val reservedIdentityKeys = setOf(
+        "admin", "support", "official", "moderator", "system", "help",
+        "helpdesk", "verified", "staff", "team", "tjchatt", "tjchat",
+        "tjapp", "tjworld", "torjanan", "tjteam", "tjstaff",
+        "tjofficial", "tjsupport", "tjadmin", "tjhelp", "tjhelpdesk",
+        "officialtj", "supporttj", "admintj", "tjchatofficial",
+        "officialtjchat", "tjchatsupport", "supporttjchat",
+        "tjchatadmin", "admintjchat", "officialsupport",
+        "supportofficial", "officialteam", "supportteam", "adminteam",
+        "helpdeskteam", "verifiedofficial", "officialverified"
+    )
+
+    private fun isReservedKey(key: String): Boolean {
+        if (key in reservedIdentityKeys) return true
+        val authority = listOf(
+            "official", "support", "admin", "helpdesk", "moderator", "verified"
+        )
+        val brand = listOf("tjchatt", "tjchat", "torjanan")
+        return brand.any { key.contains(it) } &&
+            authority.any { key.contains(it) }
+    }
+
+    fun isReservedHandle(handle: String): Boolean =
+        isReservedKey(identityKey(handle.removePrefix("@")))
+
+    fun isReservedDisplayName(displayName: String): Boolean =
+        displayName.any { it in "\u2713\u2714\u2611\u2705" } ||
+            isReservedKey(identityKey(displayName))
+
     fun nameLower(displayName: String): String = displayName.trim().lowercase()
 
     /** Prefix range start for a handle search typed with or without '@'. */

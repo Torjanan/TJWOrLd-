@@ -439,6 +439,8 @@ service cloud.firestore {
          data.body == data.senderName + ' sent you a friend request') ||
         (data.type == 'friend_accepted' &&
          data.body == data.senderName + ' accepted your friend request') ||
+        (data.type == 'follow' &&
+         data.body == data.senderName + ' started following you') ||
         (data.type == 'live_cohost' &&
          data.body == data.senderName + ' accepted your guest request') ||
         (data.type == 'live_started' && data.body.size() >= 1 && data.body.size() <= 100);
@@ -859,6 +861,7 @@ service cloud.firestore {
              bucket == 'comment' ? 120 :
              bucket == 'call' ? 60 :
              bucket == 'friend' ? 60 :
+             bucket == 'follow' ? 60 :
              bucket == 'guest' ? 30 :
              bucket == 'conversation' ? 30 :
              bucket == 'live' ? 5 : 600;
@@ -938,6 +941,24 @@ service cloud.firestore {
     }
 
     // --- Validation Helpers ---
+
+    // Fake-official lock: normalized variants (separators, trailing
+    // digits, leetspeak, tick marks) of TJ CHATT / official / support /
+    // admin identities cannot be newly claimed. Applied on profile and
+    // handle CREATE and only when identity CHANGES on update, so an
+    // existing owner's unchanged name/handle is never broken.
+    function fakeOfficialHandle(handleLower) {
+      return handleLower.matches('@(tj[._-]?chatt?|tj[._-]?app|tj[._-]?world|torjanan|admin|[a4]dm[i1]n|support|supp[o0]rt|official|[o0]ff[i1]c[i1][a4][l1]|moderator|m[o0]der[a4]t[o0]r|system|help|helpdesk|verified|staff|team)[0-9]*') ||
+             handleLower.matches('@(tj[._-]?chatt?[._-]?(official|support|admin|helpdesk|moderator|verified|staff|team)|(official|support|admin|helpdesk|moderator|verified)[._-]?tj[._-]?chatt?|tj[._-]?(official|support|admin|helpdesk|moderator|verified|staff|team)|(official|support|admin|helpdesk|moderator|verified)[._-]?tj|official[._-]?support|support[._-]?official|official[._-]?team|support[._-]?team)[0-9]*');
+    }
+
+    function fakeOfficialName(displayName) {
+      let name = displayName.lower();
+      return name.matches('.*[✓✔☑✅].*') ||
+             name.matches('(tj[ ]?chatt?|torjanan|admin|support|official|moderator|system|helpdesk|verified)([ ]?(official|support|admin|helpdesk|moderator|verified|team|staff))?[0-9]*') ||
+             name.matches('.*(tj[ ]?chatt|torjanan).*(official|support|admin|helpdesk|moderator|verified).*') ||
+             name.matches('.*(official|support|admin|helpdesk|moderator|verified).*(tj[ ]?chatt|torjanan).*');
+    }
 
     function isValidPublicProfile(data) {
       return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
@@ -1181,7 +1202,7 @@ service cloud.firestore {
       return data.recipientId is string && data.recipientId.size() >= 1 && data.recipientId.size() <= 128 &&
              data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
              data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
-             data.type in ['friend_request', 'friend_accepted', 'like', 'comment', 'video_like', 'video_comment', 'reel_like', 'reel_comment', 'message', 'call', 'live_started', 'live_cohost'] &&
+             data.type in ['friend_request', 'friend_accepted', 'follow', 'like', 'comment', 'video_like', 'video_comment', 'reel_like', 'reel_comment', 'message', 'call', 'live_started', 'live_cohost'] &&
              data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
              data.body is string && data.body.size() >= 1 && data.body.size() <= 240 &&
              (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
@@ -1794,11 +1815,13 @@ service cloud.firestore {
 
       allow create: if isSignedIn() &&
                        handleLower.matches('^@[a-z0-9_.\\-]{1,31}$') &&
-                       !(handleLower in ['@admin', '@support', '@tjchatt', '@tj_chatt', '@official', '@moderator', '@system', '@help']) &&
+                       !fakeOfficialHandle(handleLower) &&
                        incoming().uid == request.auth.uid &&
                        incoming().handle is string &&
                        incoming().handle.lower() == handleLower &&
                        incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$') &&
+                       !fakeOfficialHandle(incoming().handleLower) &&
+                       !fakeOfficialName(incoming().displayName) &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['uid', 'handle', 'createdAt']) &&
                        incoming().keys().hasOnly(['uid', 'handle', 'createdAt']) &&
@@ -1874,6 +1897,10 @@ service cloud.firestore {
                        isValidPublicProfile(incoming()) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['handle']) ||
                         incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$')) &&
+                       (!incoming().diff(existing()).affectedKeys().hasAny(['displayName']) ||
+                        !fakeOfficialName(incoming().displayName)) &&
+                       (!incoming().diff(existing()).affectedKeys().hasAny(['handle', 'handleLower']) ||
+                        !fakeOfficialHandle(incoming().handleLower)) &&
                        // Changing handle/handleLower requires owning the
                        // claim for the new handle after this write.
                        (!incoming().diff(existing()).affectedKeys().hasAny(['handle', 'handleLower']) ||
@@ -1930,13 +1957,13 @@ service cloud.firestore {
     // decreases in-window, never deletable.
     match /users/{userId}/rate_limits/{bucket} {
       allow get: if isSignedIn() && request.auth.uid == userId &&
-                    bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest', 'conversation', 'live'];
+                    bucket in ['content', 'comment', 'message', 'call', 'friend', 'follow', 'guest', 'conversation', 'live'];
       // Owner may list own markers so account delete can enumerate
       // them; delete below stays purge-only, so no reset while alive.
       allow list: if isSignedIn() && request.auth.uid == userId;
 
       allow create: if isSignedIn() && request.auth.uid == userId &&
-                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest', 'conversation', 'live'] &&
+                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'follow', 'guest', 'conversation', 'live'] &&
                        incoming().userId == request.auth.uid &&
                        incoming().count == 1 &&
                        incoming().lastId is string &&
@@ -1948,13 +1975,13 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']);
 
       allow update: if isSignedIn() && request.auth.uid == userId &&
-                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'guest', 'conversation', 'live'] &&
+                       bucket in ['content', 'comment', 'message', 'call', 'friend', 'follow', 'guest', 'conversation', 'live'] &&
                        incoming().userId == existing().userId &&
                        incoming().lastId is string &&
                        incoming().lastId.size() >= 1 &&
                        incoming().lastId.size() <= 128 &&
                        (incoming().lastId != existing().lastId ||
-                        bucket in ['guest', 'friend', 'conversation']) &&
+                        bucket in ['guest', 'friend', 'follow', 'conversation']) &&
                        incoming().updatedAt == request.time &&
                        incoming().keys().hasAll(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
@@ -2181,6 +2208,7 @@ service cloud.firestore {
                         (incoming().type == 'reel_comment' && incoming().title == 'New Reel Comment') ||
                         (incoming().type == 'friend_request' && incoming().title == 'Friend Request') ||
                         (incoming().type == 'friend_accepted' && incoming().title == 'Request Accepted') ||
+                        (incoming().type == 'follow' && incoming().title == 'New Follower') ||
                         (incoming().type == 'message' && incoming().title == 'New Message') ||
                         (incoming().type == 'call' && incoming().title in ['Incoming Voice Call', 'Incoming Video Call']) ||
                         (incoming().type == 'live_started' && incoming().title == incoming().senderName + ' is LIVE now') ||
@@ -2235,6 +2263,13 @@ service cloud.firestore {
                           get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.requesterId == incoming().recipientId &&
                           get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.recipientId == incoming().senderId &&
                           get(/databases/$(database)/documents/friendships/$(incoming().eventId)).data.status == 'accepted') ||
+                         (incoming().type == 'follow' && incoming().targetId == incoming().senderId &&
+                          incoming().eventId == incoming().senderId + '_' + incoming().recipientId &&
+                          existsAfter(/databases/$(database)/documents/follows/$(incoming().eventId)) &&
+                          getAfter(/databases/$(database)/documents/follows/$(incoming().eventId)).data.followerId == incoming().senderId &&
+                          getAfter(/databases/$(database)/documents/follows/$(incoming().eventId)).data.followingId == incoming().recipientId &&
+                          notBlockedBy(incoming().senderId, incoming().recipientId) &&
+                          notBlockedBy(incoming().recipientId, incoming().senderId)) ||
                          (incoming().type == 'live_started' &&
                           exists(/databases/$(database)/documents/live_streams/$(incoming().targetId)) &&
                           liveStartedNotificationOk(incoming())) ||
@@ -2948,6 +2983,8 @@ service cloud.firestore {
                          : false) &&
                        exists(/databases/$(database)/documents/public_profiles/$(incoming().followingId)) &&
                        visibilityOf(get(/databases/$(database)/documents/public_profiles/$(incoming().followingId)).data) != 'private' &&
+                       notBlockedBy(request.auth.uid, incoming().followingId) &&
+                       rateMarkerAfterOk('follow', followId) &&
                        ownIdentityMatches(incoming().followerName, '', '') &&
                        profileIdentityMatches(incoming().followingId, incoming().followingName, '', '') &&
                        isValidFollow(incoming());

@@ -120,7 +120,7 @@ fun NotificationsScreen(
     val filteredList = remember(allList, filterTab) {
         when (filterTab) {
             1 -> allList.filter { !it.read }
-            2 -> allList.filter { it.type in setOf("call", "message", "friend_request", "friend_accepted", "live_started", "live_cohost") }
+            2 -> allList.filter { it.type in setOf("call", "message", "friend_request", "friend_accepted", "follow", "live_started", "live_cohost") }
             else -> allList
         }
     }
@@ -218,6 +218,7 @@ fun NotificationsScreen(
                                     val (icon, tint) = when (notif.type) {
                                         "friend_request" -> Icons.Filled.PersonAdd to FriendsIndigo
                                         "friend_accepted" -> Icons.Filled.CheckCircle to EmeraldPrimary
+                                        "follow" -> Icons.Filled.PersonAdd to CoralWarm
                                         "like", "video_like", "reel_like" -> Icons.Filled.Favorite to YellowHeartGold
                                         "comment", "video_comment", "reel_comment" -> Icons.Filled.ChatBubble to SkyCyan
                                         "call" -> Icons.Filled.Call to AquaTeal

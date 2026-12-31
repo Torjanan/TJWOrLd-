@@ -937,7 +937,7 @@ private fun AuthenticatedTjShell(
             "friend_request" -> {
                 navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
             }
-            "friend_accepted" -> {
+            "friend_accepted", "follow" -> {
                 if (link.targetId.isNotBlank()) {
                     navigateToAuthorProfile(link.targetId)
                 } else {
@@ -1023,7 +1023,7 @@ private fun AuthenticatedTjShell(
         mainViewModel.markNotificationRead(notif)
         when (notif.type) {
             "friend_request" -> navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
-            "friend_accepted" -> if (notif.targetId.isNotBlank()) {
+            "friend_accepted", "follow" -> if (notif.targetId.isNotBlank()) {
                 navigateToAuthorProfile(notif.targetId)
             } else {
                 navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }

@@ -26,6 +26,7 @@ object RateLimitMarker {
     const val BUCKET_GUEST = "guest"
     const val BUCKET_CONVERSATION = "conversation"
     const val BUCKET_LIVE = "live"
+    const val BUCKET_FOLLOW = "follow"
     private const val WINDOW_MS = 60L * 60L * 1000L
 
     suspend fun addToBatch(
