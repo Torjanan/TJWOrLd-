@@ -803,16 +803,18 @@ service cloud.firestore {
       // DM keeps the old path (profile privateContactOk covers it).
       // Profile-read fallback was tried and blew the 1000-expression
       // cap on ordinary group creates, hence fail-closed mirror.
+      let accountData = uid == request.auth.uid || !exists(accountPath)
+        ? {} : get(accountPath).data;
+      let blocked = accountData.get('blockedUserIds', []);
       return uid == request.auth.uid ||
              (!exists(accountPath) && !requireAccount) ||
-             (!(request.auth.uid in get(accountPath).data.get('blockedUserIds', [])) &&
+             (!(request.auth.uid in blocked) &&
               // Pairwise check is redundant at size<=2 (member-blocked-
               // creator above covers the only pair); skipping it keeps
               // ordinary creates under the expression cap.
               (uids.size() <= 2 ||
-               !get(accountPath).data.get('blockedUserIds', [])
-                 .hasAny(uids.removeAll([uid]))) &&
-              (get(accountPath).data.get('visibility', 'public') != 'private' ||
+               !blocked.hasAny(uids.removeAll([uid]))) &&
+              (accountData.get('visibility', 'public') != 'private' ||
                isAcceptedFriendOf(uid)));
     }
 
