@@ -22,7 +22,7 @@ service cloud.firestore {
       // claim must be verified. No-claim legacy/test tokens pass.
       let provider = request.auth.token.get('firebase', {})
                        .get('sign_in_provider', '');
-      return (provider == '' || provider in ['google.com', 'password']) &&
+      return (provider == '' || provider in ['google.com', 'password', 'custom']) &&
              (!('email' in request.auth.token) ||
               request.auth.token.get('email_verified', false) == true);
     }
