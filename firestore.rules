@@ -3300,7 +3300,7 @@ service cloud.firestore {
         // actually live (and the viewer is not kicked; the host is exempt
         // from the kick check on their own stream), so presence cannot be
         // forged into an ended or nonexistent stream.
-        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(streamId) && isValidId(viewerId) &&
+        allow create: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
                                  viewerId == request.auth.uid &&
                                  incoming().userId == request.auth.uid &&
                                  incoming().streamId == streamId &&
@@ -3340,7 +3340,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && request.auth.uid == markUid;
         allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
           (accountPurging() && get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid));
-        allow create: if isSignedIn() && isVerifiedWriter() && request.auth.uid == markUid &&
+        allow create: if isSignedIn() && request.auth.uid == markUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().count is int &&
                          incoming().count >= 1 && incoming().count <= 25 &&
