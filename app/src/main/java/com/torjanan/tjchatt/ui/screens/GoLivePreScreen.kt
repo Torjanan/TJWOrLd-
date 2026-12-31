@@ -321,7 +321,7 @@ fun GoLivePreScreen(
                                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                                     )
                                     Text(
-                                        text = "Cover",
+                                        text = strings.liveCover,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White.copy(alpha = 0.85f)
                                     )
@@ -379,7 +379,7 @@ fun GoLivePreScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (allowShare) "Share / download allowed" else "Don't share",
+                        text = if (allowShare) strings.shareDownloadAllowed else strings.dontShareLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.85f),
                         maxLines = 1
@@ -413,7 +413,7 @@ fun GoLivePreScreen(
                         )
                     }
                     Text(
-                        text = if (showMoreOptions) "Hide" else "More options",
+                        text = if (showMoreOptions) strings.hideLabel else strings.moreOptions,
                         style = MaterialTheme.typography.labelMedium,
                         color = LiveRose,
                         fontWeight = FontWeight.SemiBold
@@ -448,7 +448,7 @@ fun GoLivePreScreen(
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
-                            text = "Beauty & Filters",
+                            text = strings.beautyFilters,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -506,7 +506,7 @@ fun GoLivePreScreen(
                             )
                         }
                         Text(
-                            text = if (showModerationAdvanced) "Hide" else "Configure",
+                            text = if (showModerationAdvanced) strings.hideLabel else strings.configureLabel,
                             style = MaterialTheme.typography.labelMedium,
                             color = LiveRose,
                             fontWeight = FontWeight.SemiBold
@@ -525,7 +525,7 @@ fun GoLivePreScreen(
                                     selected = slowModeSeconds == sec,
                                     onClick = { slowModeSeconds = sec }
                                 ) {
-                                    Text(if (sec == 0) "No slow" else "${sec}s")
+                                    Text(if (sec == 0) strings.noSlow else "${sec}s")
                                 }
                             }
                         }
@@ -535,7 +535,7 @@ fun GoLivePreScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Auto-block banned words",
+                                text = strings.autoBlockWords,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color.White
                             )

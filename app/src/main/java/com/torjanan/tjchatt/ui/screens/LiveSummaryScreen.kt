@@ -171,14 +171,14 @@ fun LiveSummaryScreen(
                                 ) {
                                     SummaryStatTile(
                                         icon = Icons.Default.Timer,
-                                        label = "Duration",
+                                        label = strings.durationLabel,
                                         value = LiveModerationUtils.formatLiveDuration(durationMs),
                                         tint = NeonCyan,
                                         modifier = Modifier.weight(1f)
                                     )
                                     SummaryStatTile(
                                         icon = Icons.Default.Visibility,
-                                        label = "Peak Viewers",
+                                        label = strings.peakViewers,
                                         value = LiveModerationUtils.formatCompactCount(stream.peakViewerCount),
                                         tint = LiveCrimson,
                                         modifier = Modifier.weight(1f)
@@ -190,14 +190,14 @@ fun LiveSummaryScreen(
                                 ) {
                                     SummaryStatTile(
                                         icon = Icons.Default.Favorite,
-                                        label = "Likes",
+                                        label = strings.totalLikes,
                                         value = LiveModerationUtils.formatCompactCount(stream.likesCount),
                                         tint = GlassPink,
                                         modifier = Modifier.weight(1f)
                                     )
                                     SummaryStatTile(
                                         icon = Icons.Default.CardGiftcard,
-                                        label = "Gifts / Score",
+                                        label = strings.giftsScore,
                                         value = "${stream.giftsCount} (${LiveModerationUtils.formatCompactCount(stream.giftsCoins)})",
                                         tint = LiveGold,
                                         modifier = Modifier.weight(1f)
@@ -213,7 +213,7 @@ fun LiveSummaryScreen(
                                     verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
                                     Text(
-                                        text = "Save & Share Replay",
+                                        text = strings.saveShareReplay,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -248,7 +248,7 @@ fun LiveSummaryScreen(
                                             )
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                             Text(
-                                                text = if (alreadySaved) "Replay Shared to Feed" else "Save & Share Replay to Feed",
+                                                text = if (alreadySaved) strings.replayShared else strings.saveShareReplay,
                                                 fontWeight = FontWeight.Bold
                                             )
                                         }

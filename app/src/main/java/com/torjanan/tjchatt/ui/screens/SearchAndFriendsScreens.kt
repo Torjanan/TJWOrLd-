@@ -385,15 +385,15 @@ fun SearchScreen(
                                             EmptyStateCard(
                                                 icon = Icons.Filled.PersonAdd,
                                                 title = if (otherCount == 0) {
-                                                    "No other members registered yet"
+                                                    strings.noOtherMembers
                                                 } else {
-                                                    "No matching users for \"$query\""
+                                                    strings.noMatchingUsers.format(query)
                                                 },
                                                 description = if (otherCount == 0) {
                                                     "Your profile (${myProfile?.handle ?: "@tj_user"}) is live. " +
                                                         "Invite a friend or sign in with another Google account on a second device, then tap Refresh."
                                                 } else {
-                                                    "Try another name, @handle, or tap Refresh to fetch newly joined members."
+                                                    strings.tryAnotherName
                                                 }
                                             )
                                             Row(
@@ -446,8 +446,8 @@ fun SearchScreen(
                                 item {
                                     EmptyStateCard(
                                         icon = Icons.Filled.Search,
-                                        title = "No matching posts",
-                                        description = "Try searching another keyword."
+                                        title = strings.noMatchingPosts,
+                                        description = strings.tryAnotherKeyword
                                     )
                                 }
                             } else {
@@ -482,8 +482,8 @@ fun SearchScreen(
                                 item {
                                     EmptyStateCard(
                                         icon = Icons.Filled.Videocam,
-                                        title = "No matching videos",
-                                        description = "Try searching another caption, creator, or keyword."
+                                        title = strings.noMatchingVideos,
+                                        description = strings.tryAnotherCaption
                                     )
                                 }
                             } else {
@@ -528,8 +528,8 @@ fun SearchScreen(
                                 item {
                                     EmptyStateCard(
                                         icon = Icons.Filled.Search,
-                                        title = "No matching reels",
-                                        description = "Koi public reel is lafz se nahi mili. Doosra lafz try karo."
+                                        title = strings.noMatchingReels,
+                                        description = strings.tryAnotherKeyword
                                     )
                                 }
                             } else {
@@ -579,8 +579,8 @@ fun SearchScreen(
                                 item {
                                     EmptyStateCard(
                                         icon = Icons.Filled.Group,
-                                        title = "No matching groups",
-                                        description = "Create a group chat from the Chats tab."
+                                        title = strings.noMatchingGroups,
+                                        description = strings.createGroupFromChats
                                     )
                                 }
                             } else {
@@ -611,7 +611,7 @@ fun SearchScreen(
                                             Column {
                                                 Text(group.title, style = MaterialTheme.typography.titleSmall)
                                                 Text(
-                                                    "${group.participantUids.size} members",
+                                                    strings.membersCount.format(group.participantUids.size),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -988,8 +988,8 @@ fun FriendsScreen(
                                 item {
                                     EmptyStateCard(
                                         icon = Icons.Filled.PersonAdd,
-                                        title = if (filterQuery.isBlank()) "No friends added yet" else "No matching friends",
-                                        description = "Check Suggestions or tap Find Anyone to connect with TJ CHATT members."
+                                        title = if (filterQuery.isBlank()) strings.noFriendsYet else strings.noMatchingFriends,
+                                        description = strings.friendsHint
                                     )
                                     Row(
                                         modifier = Modifier

@@ -129,7 +129,7 @@ fun NotificationsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerNotifications,
-            subtitle = "Likes • Comments • Follows • Friends • Calls",
+            subtitle = strings.notifSubtitle,
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.NOTIFICATIONS,
@@ -157,9 +157,9 @@ fun NotificationsScreen(
         ) {
             TjSegmentedTabs(
                 tabs = listOf(
-                    "All",
-                    "Unread (${allList.count { !it.read }})",
-                    "Social & Calls"
+                    strings.allLabel,
+                    strings.unreadLabel.format(allList.count { !it.read }),
+                    strings.socialCalls
                 ),
                 selectedIndex = filterTab,
                 onSelectTab = { filterTab = it },
@@ -187,10 +187,10 @@ fun NotificationsScreen(
                     is UiState.Error -> {
                         EmptyStateCard(
                             icon = Icons.Filled.NotificationsNone,
-                            title = "Could not load notifications",
+                            title = strings.notifLoadError,
                             description = notificationsState.message,
                             accentColor = SunsetOrange,
-                            actionLabel = "Retry",
+                            actionLabel = strings.retrySync,
                             onAction = onRetry
                         )
                     }
@@ -198,14 +198,14 @@ fun NotificationsScreen(
                         if (filteredList.isEmpty()) {
                             EmptyStateCard(
                                 icon = Icons.Filled.NotificationsNone,
-                                title = if (filterTab == 1) "No unread alerts" else "All caught up!",
+                                title = if (filterTab == 1) strings.noUnread else strings.allCaughtUp,
                                 description = if (filterTab == 1) {
                                     "Sab parh liya hai. Purani notifications dekhne ke liye All kholo."
                                 } else {
                                     "Follows, friend requests, likes, comments, messages, and calls appear here. 🌸"
                                 },
                                 accentColor = SunsetOrange,
-                                actionLabel = if (filterTab == 1) "Show all" else null,
+                                actionLabel = if (filterTab == 1) strings.showAll else null,
                                 onAction = { filterTab = 0 }
                             )
                         } else {
