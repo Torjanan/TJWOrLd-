@@ -2415,9 +2415,9 @@ test("Stories: viewer marker tie, author excluded, expired delete", async (t) =>
   );
   authorBatch.update(aliceDb.collection("stories").doc("story_fresh"), { viewersCount: 2 });
   await assertFails(authorBatch.commit());
-  // Anyone signed-in may delete the expired story, not the fresh one.
+  // Expired story bhi sirf author delete karega (viewers orphan band).
   await assertFails(bobDb.collection("stories").doc("story_fresh").delete());
-  await assertSucceeds(bobDb.collection("stories").doc("story_old").delete());
+  await assertFails(bobDb.collection("stories").doc("story_old").delete());
 });
 
 test("Post counters: share/comment/per-heart ties", async (t) => {
