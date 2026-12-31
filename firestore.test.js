@@ -135,6 +135,13 @@ async function seedProfiles(uids = [ALICE_UID, BOB_UID, CHARLIE_UID, DAVE_UID]) 
         createdAt: new Date(),
         updatedAt: new Date(),
       });
+      // Real app creates the private/account mirror with the profile.
+      await db.collection("users").doc(uid).collection("private")
+        .doc("account").set({
+          userId: uid, darkMode: false, notificationsEnabled: true,
+          language: "English", blockedUserIds: [], visibility: "public",
+          createdAt: new Date(), updatedAt: new Date(),
+        });
     }
   });
 }
