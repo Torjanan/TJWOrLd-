@@ -70,12 +70,12 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 import com.torjanan.tjchatt.ui.components.UserAvatar
-import com.torjanan.tjchatt.ui.theme.CosmicPink
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.EmeraldBright
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
-import com.torjanan.tjchatt.ui.theme.NeonCyan
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.SkyCyan
+import com.torjanan.tjchatt.ui.theme.RoseSoft
+import com.torjanan.tjchatt.ui.theme.GoldWarm
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseVoid
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
@@ -159,7 +159,7 @@ fun CitizensScreen(
                     border = BorderStroke(
                         width = 1.2.dp,
                         brush = Brush.linearGradient(
-                            listOf(SkyCyan.copy(alpha = 0.6f), RoyalPurple.copy(alpha = 0.6f), CosmicPink.copy(alpha = 0.5f))
+                            listOf(GoldSoft.copy(alpha = 0.6f), RoseDeep.copy(alpha = 0.6f), RosePrimary.copy(alpha = 0.5f))
                         )
                     ),
                     colors = CardDefaults.cardColors(containerColor = UniverseVoid)
@@ -219,7 +219,7 @@ fun CitizensScreen(
                         ) {
                             Surface(
                                 color = Color.Black.copy(alpha = 0.45f),
-                                border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.45f)),
+                                border = BorderStroke(1.dp, GoldSoft.copy(alpha = 0.45f)),
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Row(
@@ -229,7 +229,7 @@ fun CitizensScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Explore,
                                         contentDescription = null,
-                                        tint = SkyCyan,
+                                        tint = GoldSoft,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -280,7 +280,7 @@ fun CitizensScreen(
                                 Text(
                                     text = "${citizens.size + 1} Citizens • ${citizens.count { it.isReallyOnline() }} Online Now",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = SkyCyan
+                                    color = GoldSoft
                                 )
                             }
                         }
@@ -395,8 +395,8 @@ private fun DigitalUniverseSceneCanvas(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    SkyCyan.copy(alpha = 0.16f),
-                    RoyalPurple.copy(alpha = 0.10f),
+                    GoldSoft.copy(alpha = 0.16f),
+                    RoseDeep.copy(alpha = 0.10f),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy * 0.85f),
@@ -410,7 +410,7 @@ private fun DigitalUniverseSceneCanvas(
         stars.forEachIndexed { idx, (sx, sy) ->
             val twinkle = if (isLiteMode) 0.55f else (0.28f + 0.52f * ((sin(rad + idx).toFloat() + 1f) / 2f))
             drawCircle(
-                color = if (idx % 3 == 0) SkyCyan.copy(alpha = twinkle) else Color.White.copy(alpha = twinkle),
+                color = if (idx % 3 == 0) GoldSoft.copy(alpha = twinkle) else Color.White.copy(alpha = twinkle),
                 radius = if (idx % 4 == 0) 2.6f else 1.5f,
                 center = Offset(w * sx + tiltX * 0.35f, h * sy + tiltY * 0.25f)
             )
@@ -419,7 +419,7 @@ private fun DigitalUniverseSceneCanvas(
         // Translucent holographic orbital rings over the 3D floating city
         rotate(degrees = if (isLiteMode) -10f else (-10f + sin(rad).toFloat() * 4f), pivot = Offset(cx, cy)) {
             drawOval(
-                brush = Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.72f), RoyalPurple.copy(alpha = 0.72f), CosmicPink.copy(alpha = 0.72f))),
+                brush = Brush.linearGradient(listOf(GoldWarm.copy(alpha = 0.72f), RoseDeep.copy(alpha = 0.72f), RosePrimary.copy(alpha = 0.72f))),
                 topLeft = Offset(cx - w * 0.42f, cy - h * 0.22f),
                 size = Size(w * 0.84f, h * 0.44f),
                 style = Stroke(width = 2.0f)
@@ -427,7 +427,7 @@ private fun DigitalUniverseSceneCanvas(
         }
         rotate(degrees = 14f, pivot = Offset(cx, cy)) {
             drawOval(
-                brush = Brush.linearGradient(listOf(EmeraldNeon.copy(alpha = 0.58f), SkyCyan.copy(alpha = 0.58f))),
+                brush = Brush.linearGradient(listOf(RoseSoft.copy(alpha = 0.58f), GoldSoft.copy(alpha = 0.58f))),
                 topLeft = Offset(cx - w * 0.34f, cy - h * 0.15f),
                 size = Size(w * 0.68f, h * 0.30f),
                 style = Stroke(width = 1.5f)

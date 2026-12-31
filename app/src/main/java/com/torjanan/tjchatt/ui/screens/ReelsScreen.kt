@@ -26,12 +26,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -41,8 +41,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -171,10 +169,10 @@ import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.EmeraldDark
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.GoldenAmber
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
@@ -671,11 +669,12 @@ fun ReelsScreen(
                         Surface(
                             onClick = { zoomToFill = !zoomToFill },
                             color = Color.Black.copy(alpha = 0.62f),
+                            border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.75f)),
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                            modifier = Modifier.testTag("reels_fit_toggle_button")
+                            modifier = Modifier.height(48.dp).testTag("reels_fit_toggle_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -1179,7 +1178,7 @@ private fun ReelPagerPage(
                 onClick = onToggleMute
             )
 
-            // More options menu (Aspect Fit/Fill, Delete if owner, Block creator)
+            // More options menu (Fit/Fill top pill par hai, duplicate nahi; Delete/Block yahan)
             Box {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
@@ -1227,16 +1226,6 @@ private fun ReelPagerPage(
                             )
                         }
                     }
-                    DropdownMenuItem(
-                        text = { Text(if (zoomToFill) "Fit to Screen" else "Fill Screen") },
-                        leadingIcon = {
-                            Icon(Icons.Filled.AspectRatio, contentDescription = null)
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onToggleResizeMode()
-                        }
-                    )
                     if (isOwnReel && onChangePrivacy != null) {
                         DropdownMenuItem(
                             text = { Text(strings.privacyChange) },
