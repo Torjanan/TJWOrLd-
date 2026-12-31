@@ -401,7 +401,16 @@ async function fetchWithTimeout(fetchFn, url, options = {}, timeoutMs = UPSTREAM
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetchFn(url, { ...options, signal: controller.signal });
+    // Redirect lock: upstream host code mein fixed hain, koi asal
+    // route redirect par nahi chalta. Manual mode mein 307/308
+    // jawab res.ok=false ban kar fail-closed hoga aur secret wali
+    // body (OAuth assertion, Cloudinary signature, FCM token,
+    // AI prompt) ajnabi host ko replay nahi hogi.
+    return await fetchFn(url, {
+      ...options,
+      redirect: "manual",
+      signal: controller.signal,
+    });
   } finally {
     clearTimeout(timer);
   }
@@ -6064,6 +6073,7 @@ export {
   createJwksResolver,
   readJsonBodySafe,
   fetchCloudflareTurnIceServers,
+  fetchWithTimeout,
   isCloudinaryConfigured,
   signCloudinaryParams,
   verifyFirebaseIdToken,

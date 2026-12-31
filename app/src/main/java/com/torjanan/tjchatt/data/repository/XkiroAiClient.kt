@@ -29,6 +29,11 @@ class XkiroAiClient(
 ) {
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // Redirect lock: 307/308 par body (prompt/feedback/
+            // signed upload) ajnabi host ko replay na ho; 3xx
+            // fail-closed hai, asal route redirect par nahi chalta.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(70, TimeUnit.SECONDS)
             .callTimeout(75, TimeUnit.SECONDS)
@@ -156,6 +161,11 @@ class XkiroAiClient(
 
     private val imageHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // Redirect lock: 307/308 par body (prompt/feedback/
+            // signed upload) ajnabi host ko replay na ho; 3xx
+            // fail-closed hai, asal route redirect par nahi chalta.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(150, TimeUnit.SECONDS)
             .callTimeout(160, TimeUnit.SECONDS)

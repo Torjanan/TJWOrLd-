@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.torjanan.tjchatt.core.BlockedVisibilityLogic
 import com.torjanan.tjchatt.core.ImageUtils
 import com.torjanan.tjchatt.core.LegacyMediaAction
 import com.torjanan.tjchatt.core.RecordedAudioNote
@@ -2703,13 +2704,23 @@ class MainViewModel(
 
     @Volatile private var hideOnlineStatusCached = false
 
+    // Hide-online leak lock: offline ek dafa likh diya to heartbeat
+    // dobara profile updatedAt NAHI badalta, warna doosra banda har
+    // 2 minute ki write se app khulne/band honay ka waqt track kar
+    // sakta tha jab ke screen par offline dikhta tha.
+    @Volatile private var presenceOfflineWrittenForUid: String? = null
+
     fun setHideOnlineStatus(enabled: Boolean) {
         hideOnlineStatusCached = enabled
         viewModelScope.launch {
             preferencesManager.setHideOnlineStatus(currentUserId, enabled)
             // Apply immediately: hiding goes offline now; unhiding
             // comes back online without waiting for next heartbeat.
-            socialRepository.updateOnlineStatus(!enabled)
+            val result = socialRepository.updateOnlineStatus(!enabled)
+            if (result.isSuccess) {
+                presenceOfflineWrittenForUid =
+                    if (enabled) currentUserId else null
+            }
         }
     }
 
@@ -2798,13 +2809,49 @@ class MainViewModel(
                 hideOnlineStatusCached
             }
             hideOnlineStatusCached = hide
-            socialRepository.updateOnlineStatus(online && !hide)
+            val serverStatus =
+                (myProfileState.value as? UiState.Success)?.data?.onlineStatus
+            // Hide-online leak lock (BlockedVisibilityLogic): hidden
+            // heartbeat profile updatedAt dobara nahi badalta.
+            when (
+                BlockedVisibilityLogic.presenceWrite(
+                    wantOnline = online,
+                    hideOnline = hide,
+                    serverOnlineStatus = serverStatus,
+                    offlineAlreadyWritten =
+                        presenceOfflineWrittenForUid == currentUserId
+                )
+            ) {
+                BlockedVisibilityLogic.PresenceWrite.SKIP -> {
+                    if (hide && serverStatus != null &&
+                        serverStatus != "online"
+                    ) {
+                        presenceOfflineWrittenForUid = currentUserId
+                    }
+                }
+                BlockedVisibilityLogic.PresenceWrite.WRITE_ONLINE -> {
+                    val result = socialRepository.updateOnlineStatus(true)
+                    if (result.isSuccess) {
+                        presenceOfflineWrittenForUid = null
+                    }
+                }
+                BlockedVisibilityLogic.PresenceWrite.WRITE_OFFLINE -> {
+                    val result = socialRepository.updateOnlineStatus(false)
+                    if (result.isSuccess) {
+                        presenceOfflineWrittenForUid = currentUserId
+                    }
+                }
+            }
         }
     }
 
 
     suspend fun setOfflineBeforeSignOut() {
-        socialRepository.updateOnlineStatus(false)
+        if (presenceOfflineWrittenForUid == currentUserId) return
+        val result = socialRepository.updateOnlineStatus(false)
+        if (result.isSuccess) {
+            presenceOfflineWrittenForUid = currentUserId
+        }
     }
 
     private companion object {

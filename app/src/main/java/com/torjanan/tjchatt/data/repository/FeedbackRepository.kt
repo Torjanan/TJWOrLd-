@@ -167,6 +167,11 @@ class FeedbackRepository(
 ) {
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // Redirect lock: 307/308 par body (prompt/feedback/
+            // signed upload) ajnabi host ko replay na ho; 3xx
+            // fail-closed hai, asal route redirect par nahi chalta.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(12, TimeUnit.SECONDS)

@@ -112,6 +112,11 @@ class LiveWorkerClient(
 ) {
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // Redirect lock: 307/308 par body (prompt/feedback/
+            // signed upload) ajnabi host ko replay na ho; 3xx
+            // fail-closed hai, asal route redirect par nahi chalta.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .writeTimeout(20, TimeUnit.SECONDS)
@@ -122,6 +127,11 @@ class LiveWorkerClient(
     /** Short-timeout client so leaving a room never waits on a dead network. */
     private val closeHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // Redirect lock: 307/308 par body (prompt/feedback/
+            // signed upload) ajnabi host ko replay na ho; 3xx
+            // fail-closed hai, asal route redirect par nahi chalta.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(8, TimeUnit.SECONDS)
             .writeTimeout(8, TimeUnit.SECONDS)

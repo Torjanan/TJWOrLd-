@@ -80,6 +80,11 @@ class CloudinaryUploadClient(
 
     private val signingHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // Redirect lock: 307/308 par body (prompt/feedback/
+            // signed upload) ajnabi host ko replay na ho; 3xx
+            // fail-closed hai, asal route redirect par nahi chalta.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectionPool(sharedConnectionPool)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
@@ -89,6 +94,11 @@ class CloudinaryUploadClient(
 
     private val mediaUploadHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // Redirect lock: 307/308 par body (prompt/feedback/
+            // signed upload) ajnabi host ko replay na ho; 3xx
+            // fail-closed hai, asal route redirect par nahi chalta.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectionPool(sharedConnectionPool)
             .protocols(listOf(Protocol.HTTP_1_1))
             .retryOnConnectionFailure(true)
@@ -1178,6 +1188,11 @@ class PushNotifyClient(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val httpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            // Redirect lock: 307/308 par body (prompt/feedback/
+            // signed upload) ajnabi host ko replay na ho; 3xx
+            // fail-closed hai, asal route redirect par nahi chalta.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(8, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(12, TimeUnit.SECONDS)

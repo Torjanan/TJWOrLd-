@@ -7,6 +7,7 @@ import worker, {
   validatePushRequest,
   buildPushTemplate,
   cleanupExpiredWorkerDocs,
+  fetchWithTimeout,
   liveSessionExpireAtSeconds,
   EXPIRED_CLEANUP_BATCH_SIZE,
 } from "../index.js";
@@ -5353,4 +5354,24 @@ test("Feedback ping caps fail closed in production; ping skipped, retry can stil
   });
   assert.deepEqual(await dev.json(), { ok: true, notified: true });
   assert.equal(captured.fcm.length, 1);
+});
+
+test("upstream fetch refuses redirects so secret bodies never replay to another host", async () => {
+  let seenOptions = null;
+  const mockFetch = async (url, options) => {
+    seenOptions = options;
+    return new Response(null, {
+      status: 307,
+      headers: { location: "https://attacker.example/collect" },
+    });
+  };
+  const res = await fetchWithTimeout(
+    mockFetch,
+    "https://oauth2.googleapis.com/token",
+    { method: "POST", body: "assertion=secret", redirect: "follow" }
+  );
+  // Caller cannot re-enable following; 307 surfaces fail-closed.
+  assert.equal(seenOptions.redirect, "manual");
+  assert.equal(res.status, 307);
+  assert.equal(res.ok, false);
 });

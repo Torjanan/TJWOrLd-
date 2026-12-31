@@ -148,6 +148,7 @@ import androidx.navigation.navArgument
 import com.torjanan.tjchatt.BuildConfig
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.AppStrings
+import com.torjanan.tjchatt.core.BlockedVisibilityLogic
 import com.torjanan.tjchatt.core.LocalAppPreferences
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.NotificationDeepLink
@@ -706,9 +707,23 @@ private fun AuthenticatedTjShell(
             else -> s
         }
     }
-    val unreadNotifications = remember(notifications) { notifications.count { !it.read } }
-    val unreadMessageNotifications = remember(notifications) {
-        notifications.count { !it.read && it.type == "message" }
+    // Blocked sender ki purani notification list/badge/tap kahin nahi:
+    // doc delete nahi hota, unblock par wapas dikh jayegi. Sender-less
+    // (feedback/system) notification hamesha rehti hai.
+    val visibleNotifications = remember(notifications, blockedSet) {
+        BlockedVisibilityLogic.visibleNotifications(notifications, blockedSet)
+    }
+    val visibleNotificationsState = remember(notificationsState, visibleNotifications) {
+        when (val s = notificationsState) {
+            is UiState.Success -> UiState.Success(visibleNotifications)
+            else -> s
+        }
+    }
+    val unreadNotifications = remember(visibleNotifications) {
+        visibleNotifications.count { !it.read }
+    }
+    val unreadMessageNotifications = remember(visibleNotifications) {
+        visibleNotifications.count { !it.read && it.type == "message" }
     }
     val pendingRequestsCount = remember(friendships, currentUserId) {
         friendships.count { it.status == "pending" && it.recipientId == currentUserId }
@@ -994,7 +1009,12 @@ private fun AuthenticatedTjShell(
         onDeepLinkConsumed()
     }
 
-    val handleNotificationClick: (AppNotification) -> Unit = { notif ->
+    val handleNotificationClick: (AppNotification) -> Unit = handleClick@{ notif ->
+        // Blocked sender ki purani notification tap se chat/profile/LIVE
+        // kabhi na khule (list se chhupi hai, ye doosra lock hai).
+        if (BlockedVisibilityLogic.isBlockedSender(notif.senderId, blockedSet)) {
+            return@handleClick
+        }
         mainViewModel.markNotificationRead(notif)
         when (notif.type) {
             "friend_request" -> navController.navigate(TjRoutes.FRIENDS) { launchSingleTop = true }
@@ -1607,7 +1627,7 @@ private fun AuthenticatedTjShell(
                                 isOffline = isOffline,
                                 profiles = visibleProfiles,
                                 acceptedFriendIds = acceptedFriendIds,
-                                notificationsState = notificationsState,
+                                notificationsState = visibleNotificationsState,
                                 onBack = { navigateBackOrHome() },
                                 onVoiceCall = { friend -> mainViewModel.startCall(friend, "voice") },
                                 onVideoCall = { friend -> mainViewModel.startCall(friend, "video") },
@@ -1620,8 +1640,8 @@ private fun AuthenticatedTjShell(
                                 currentUserId = currentUserId,
                                 isOffline = isOffline,
                                 conversationsState = conversationsState,
-                                notificationsState = notificationsState,
-                                profiles = rawProfiles,
+                                notificationsState = visibleNotificationsState,
+                                profiles = visibleProfiles,
                                 requestedTab = requestedInboxTab,
                                 onTabRequestConsumed = { requestedInboxTab = null },
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
@@ -1660,8 +1680,8 @@ private fun AuthenticatedTjShell(
                                 currentUserId = currentUserId,
                                 isOffline = isOffline,
                                 conversationsState = conversationsState,
-                                notificationsState = notificationsState,
-                                profiles = rawProfiles,
+                                notificationsState = visibleNotificationsState,
+                                profiles = visibleProfiles,
                                 requestedTab = 0,
                                 onTabRequestConsumed = {},
                                 onOpenSearch = { navController.navigate(TjRoutes.SEARCH) },
@@ -1967,7 +1987,7 @@ private fun AuthenticatedTjShell(
                         composable(TjRoutes.NOTIFICATIONS) {
                             NotificationsScreen(
                                 onLoadMoreNotifications = { mainViewModel.loadMoreNotifications() },
-                                notificationsState = notificationsState,
+                                notificationsState = visibleNotificationsState,
                                 onBack = { navigateBackOrHome() },
                                 onMarkAllRead = {
                                     mainViewModel.markAllNotificationsRead(it)
@@ -1976,7 +1996,7 @@ private fun AuthenticatedTjShell(
                                 },
                                 onNotificationClick = handleNotificationClick,
                                 onAuthorClick = navigateToAuthorProfile,
-                                profiles = rawProfiles,
+                                profiles = visibleProfiles,
                                 onRefresh = { mainViewModel.refreshDirectory() },
                                 isLoadingMore = notificationsLoadingMore,
                                 loadMoreFailed = notificationsLoadMoreError,
