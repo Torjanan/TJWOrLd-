@@ -2765,7 +2765,7 @@ test("S4 block lock: comments, group create/add, group message", async (t) => {
     .set(conv(BOB_UID, [BOB_UID, ALICE_UID, CHARLIE_UID])));
   await assertFails(aliceDb.collection("conversations").doc("grp_s4_b")
     .set(conv(ALICE_UID, [ALICE_UID, BOB_UID, CHARLIE_UID])));
-  await assertSucceeds(ratedSet(aliceDb, ALICE_UID, "conversation", "grp_s4_ok",
+  console.log("S4TRY ok"); await assertSucceeds(ratedSet(aliceDb, ALICE_UID, "conversation", "grp_s4_ok",
     aliceDb.collection("conversations").doc("grp_s4_ok"),
     conv(ALICE_UID, [ALICE_UID, CHARLIE_UID])));
   // DM create with a blocker also fails now (deterministic sorted-pair
@@ -2800,13 +2800,13 @@ test("S4 block lock: comments, group create/add, group message", async (t) => {
   await assertFails(ratedSet(daveDb, DAVE_UID, "conversation", "grp_s4_pair",
     daveDb.collection("conversations").doc("grp_s4_pair"),
     conv(DAVE_UID, [DAVE_UID, ALICE_UID, BOB_UID])));
-  await assertSucceeds(ratedSet(daveDb, DAVE_UID, "conversation", "grp_s4_pair2",
+  console.log("S4TRY pair2"); await assertSucceeds(ratedSet(daveDb, DAVE_UID, "conversation", "grp_s4_pair2",
     daveDb.collection("conversations").doc("grp_s4_pair2"),
     conv(DAVE_UID, [DAVE_UID, ALICE_UID])));
   // Existing member alice blocked the new member bob.
   await assertFails(daveDb.collection("conversations").doc("grp_s4_pair2")
     .update({ participantUids: [DAVE_UID, ALICE_UID, BOB_UID], updatedAt: serverTs() }));
-  await assertSucceeds(ratedSet(daveDb, DAVE_UID, "conversation", "grp_s4_pair3",
+  console.log("S4TRY pair3"); await assertSucceeds(ratedSet(daveDb, DAVE_UID, "conversation", "grp_s4_pair3",
     daveDb.collection("conversations").doc("grp_s4_pair3"),
     conv(DAVE_UID, [DAVE_UID, CHARLIE_UID])));
   // New member bob blocked the existing member charlie.
