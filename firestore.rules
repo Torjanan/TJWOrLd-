@@ -892,10 +892,10 @@ service cloud.firestore {
     function rateMarkerAfterOk(bucket, docId) {
       let markerPath = /databases/$(database)/documents/users/$(request.auth.uid)/rate_limits/$(bucket);
       let marker = getAfter(markerPath).data;
-      return existsAfter(markerPath) &&
-             marker.userId == request.auth.uid &&
+      // getAfter errors (deny) when marker missing; no existsAfter
+      // needed. Expression budget on conversation create.
+      return marker.userId == request.auth.uid &&
              marker.lastId == docId &&
-             marker.count is int &&
              marker.count >= 1 &&
              marker.count <= rateLimitFor(bucket) &&
              marker.windowStart > request.time - duration.value(1, 'h') &&
