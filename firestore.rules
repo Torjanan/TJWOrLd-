@@ -801,8 +801,15 @@ service cloud.firestore {
         ? get(accountPath).data.get('blockedUserIds', []) : [];
       let mirrorVis = accountExists
         ? get(accountPath).data.get('visibility', 'public') : 'public';
+      // Mirror-less fallback is profile-visibility only (no friendship
+      // read): a private mirror-less account cannot be group-added by
+      // anyone until their app recreates the mirror; public joins.
+      // Cheaper than privateContactOk, which blew the expression cap.
+      let profilePath = /databases/$(database)/documents/public_profiles/$(uid);
       return uid == request.auth.uid ||
-             (!accountExists && privateContactOk(uid)) ||
+             (!accountExists &&
+              (!exists(profilePath) ||
+               get(profilePath).data.get('visibility', 'public') != 'private')) ||
              (accountExists &&
               !(request.auth.uid in blocked) &&
               !blocked.hasAny(uids.removeAll([uid])) &&
