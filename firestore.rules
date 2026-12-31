@@ -2757,7 +2757,8 @@ service cloud.firestore {
                        incoming().createdBy == existing().createdBy &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().groupChat == existing().groupChat &&
-                       incoming().title.size() <= 80 && (
+                       incoming().title.size() <= 80 &&
+                       incoming().lastMessageText.size() <= 500 && (
                          // No isValidConversation on update: every
                          // branch restricts affectedKeys, createdBy/
                          // createdAt/groupChat are pinned above, and
