@@ -2673,7 +2673,7 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
           recent;
         return {
           allowed,
-          dedupeKey: allowed ? `friend_request:${id}:${eventAt || "pending"}` : null,
+          dedupeKey: allowed ? `friend_request:${id}` : null, // waqt nahi: delete+recreate spam band, claim 30 din expire
           clientDedupKey: `n_friend_request_${[senderUid, recipientUid].sort().join("_")}`,
           eventId: [senderUid, recipientUid].sort().join("_"),
         };
@@ -2685,7 +2685,7 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
         recent;
       return {
         allowed,
-        dedupeKey: allowed ? `friend_accepted:${id}:${eventAt || "accepted"}` : null,
+        dedupeKey: allowed ? `friend_accepted:${id}` : null,
         clientDedupKey: `n_friend_accepted_${[senderUid, recipientUid].sort().join("_")}`,
         eventId: [senderUid, recipientUid].sort().join("_"),
       };
@@ -2702,9 +2702,8 @@ async function verifyPushEvent(ctx, req, senderUid, nowSeconds) {
         isRecentEvent(doc.createdAt, nowSeconds, PUSH_RELATIONSHIP_EVENT_MAX_AGE_SECONDS));
     return {
       allowed,
-      dedupeKey: allowed
-        ? `follow:${senderUid}:${recipientUid}:${doc.createdAt || "follow"}`
-        : null,
+      // createdAt key mein nahi: unfollow+refollow par dobara push spam band.
+      dedupeKey: allowed ? `follow:${senderUid}:${recipientUid}` : null,
       clientDedupKey: `evt_follow_${senderUid}_${recipientUid}`,
       eventId: `${senderUid}_${recipientUid}`,
     };

@@ -877,13 +877,14 @@ fun SettingsScreen(
     if (showAboutDialog) {
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
-            title = { Text("TJ CHATT by TOR JANAN") },
+            title = { Text("🌸 TJ CHATT by TOR JANAN", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
                     "Connect • Chat • Share\n\n" +
-                        "• Offline-first persistent Firestore cache queues messages and posts even without internet.\n" +
-                        "• Real-time multi-device sync for chats, group conversations, voice notes, calls, newsfeed, and stories.\n" +
-                        "• Built-in TJ AI Assistant powered by Gemini."
+                        "• Creamy-rose VVIP design, asan istemal, har screen premium.\n" +
+                        "• Chat, group, voice note, call, LIVE, reels aur stories ek hi jagah.\n" +
+                        "• TJ AI assistant app ke andar, privacy aur safety locks ke sath.\n" +
+                        "• Internet band ho to message queue mein mehfooz, wapas ane par khud jata hai."
                 )
             },
             confirmButton = {

@@ -67,8 +67,8 @@ object ReportLogic {
     const val MAX_PER_DAY = 20
     const val MAX_DETAILS_CHARS = 500
 
-    val TARGET_TYPES = listOf("post", "video", "reel", "story", "comment", "user")
-    val PARENT_TYPES = listOf("post", "video", "reel")
+    val TARGET_TYPES = listOf("post", "video", "reel", "story", "comment", "user", "message", "live_comment")
+    val PARENT_TYPES = listOf("post", "video", "reel", "conversation", "live")
     val REASONS = listOf("scam", "abuse", "fraud", "other")
 
     fun reasonLabel(reason: String): String = when (reason) {
@@ -85,6 +85,8 @@ object ReportLogic {
         "story" -> "Story"
         "comment" -> "Comment"
         "user" -> "User"
+        "message" -> "Message"
+        "live_comment" -> "LIVE comment"
         else -> "Content"
     }
 
@@ -106,7 +108,7 @@ object ReportLogic {
         target.targetId.isBlank() || target.targetId.length > 80 -> "Ye report nahi ja sakti."
         target.reportedUserId.isBlank() -> "Ye report nahi ja sakti."
         target.reportedUserId == reporterUid -> "Apni hi cheez report nahi hoti."
-        target.targetType == "comment" &&
+        target.targetType in listOf("comment", "message", "live_comment") &&
             (target.parentType !in PARENT_TYPES || target.parentId.isBlank()) ->
             "Ye report nahi ja sakti."
         reportId(target.targetType, target.targetId, reporterUid).length > 128 ->

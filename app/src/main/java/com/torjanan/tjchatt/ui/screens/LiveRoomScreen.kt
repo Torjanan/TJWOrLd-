@@ -999,6 +999,16 @@ fun LiveRoomScreen(
                                             selectedCommentForHostAction = null
                                         }
                                     ) { Text(strings.mute) }
+                                    com.torjanan.tjchatt.ui.components.ReportIconButton(
+                                        com.torjanan.tjchatt.data.repository.ReportTarget(
+                                            targetType = "live_comment",
+                                            targetId = comment.id,
+                                            parentType = "live",
+                                            parentId = stream.id,
+                                            reportedUserId = comment.authorId,
+                                            label = comment.authorName
+                                        )
+                                    )
                                     TjGlassButton(tone = TjGlassTone.DANGER, compact = true,
                                         onClick = {
                                             onKickViewer(stream, comment.authorId, comment.authorName)

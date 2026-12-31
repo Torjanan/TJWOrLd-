@@ -163,17 +163,19 @@ service cloud.firestore {
     // any content, even private content it cannot see.
     function reportContentOk(path) {
       let parent = get(path).data;
+      // Block report ko nahi rokta: harasser block kar ke report se
+      // bach nahi sakta. Visibility phir bhi lazmi hai.
       return incoming().reportedUserId == parent.authorId &&
-             canViewDoc(parent, parent.authorId) &&
-             notBlockedBy(parent.authorId, request.auth.uid);
+             (canViewDoc(parent, parent.authorId) ||
+              visibilityOf(parent) == 'public');
     }
 
     function reportCommentOk(parentPath) {
       let parent = get(parentPath).data;
       let comment = get(/databases/$(database)/documents/$(incoming().parentType + 's')/$(incoming().parentId)/comments/$(incoming().targetId)).data;
       return incoming().reportedUserId == comment.authorId &&
-             canViewDoc(parent, parent.authorId) &&
-             notBlockedBy(comment.authorId, request.auth.uid);
+             (canViewDoc(parent, parent.authorId) ||
+              visibilityOf(parent) == 'public');
     }
 
     function contentReportTargetOk() {
@@ -203,12 +205,21 @@ service cloud.firestore {
          exists(/databases/$(database)/documents/reels/$(d.parentId)) &&
          exists(/databases/$(database)/documents/reels/$(d.parentId)/comments/$(d.targetId)) &&
          reportCommentOk(/databases/$(database)/documents/reels/$(d.parentId))) ||
+        (d.targetType == 'message' && d.parentType == 'conversation' &&
+         exists(/databases/$(database)/documents/conversations/$(d.parentId)) &&
+         exists(/databases/$(database)/documents/conversations/$(d.parentId)/messages/$(d.targetId)) &&
+         request.auth.uid in get(/databases/$(database)/documents/conversations/$(d.parentId)).data.participantUids &&
+         incoming().reportedUserId == get(/databases/$(database)/documents/conversations/$(d.parentId)/messages/$(d.targetId)).data.senderId) ||
+        (d.targetType == 'live_comment' && d.parentType == 'live' &&
+         exists(/databases/$(database)/documents/live_streams/$(d.parentId)) &&
+         exists(/databases/$(database)/documents/live_streams/$(d.parentId)/comments/$(d.targetId)) &&
+         incoming().reportedUserId == get(/databases/$(database)/documents/live_streams/$(d.parentId)/comments/$(d.targetId)).data.authorId &&
+         canViewParentOk(/databases/$(database)/documents/live_streams/$(d.parentId))) ||
         (d.targetType == 'user' && d.parentType == '' && d.parentId == '' &&
          d.targetId == d.reportedUserId &&
-         exists(/databases/$(database)/documents/public_profiles/$(d.reportedUserId)) &&
-         (visibilityOf(get(/databases/$(database)/documents/public_profiles/$(d.reportedUserId)).data) == 'public' ||
-          (visibilityOf(get(/databases/$(database)/documents/public_profiles/$(d.reportedUserId)).data) == 'friends' &&
-           isAcceptedFriendOf(d.reportedUserId))));
+         // Private/blocked user bhi report ho sakta hai: report sirf
+         // admin ko jati hai, koi private maloomat reporter ko nahi milti.
+         exists(/databases/$(database)/documents/public_profiles/$(d.reportedUserId)));
     }
 
     function parentNotBlocked(path) {
@@ -2958,9 +2969,20 @@ service cloud.firestore {
                           callStatusTransitionOk(existing(), incoming())) ||
                          (request.auth.uid == existing().callerId &&
                           (existing().status == 'accepted' || callRingingFresh(existing())) &&
+                          // SDP flood lock: pehla offer foran, badla hua
+                          // offer kam-az-kam 5 second baad (renegotiate
+                          // client cap 10s hai, ye server had hai).
+                          (existing().get('offerSdp', '') == '' ||
+                           incoming().offerSdp == existing().offerSdp ||
+                           existing().updatedAt < request.time - duration.value(5, 's')) &&
+                          incoming().updatedAt == request.time &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['offerSdp', 'updatedAt'])) ||
                          (request.auth.uid == existing().calleeId &&
                           ((existing().status == 'accepted' &&
+                            (existing().get('answerSdp', '') == '' ||
+                             incoming().answerSdp == existing().answerSdp ||
+                             existing().updatedAt < request.time - duration.value(5, 's')) &&
+                            incoming().updatedAt == request.time &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'updatedAt'])) ||
                            (incoming().diff(existing()).affectedKeys().hasOnly(['answerSdp', 'status', 'updatedAt']) &&
                             callStatusTransitionOk(existing(), incoming()))))
@@ -3200,6 +3222,9 @@ service cloud.firestore {
                            (request.auth.uid == existing().hostId &&
                             (incoming().status == existing().status ||
                              incoming().status in ['accepted', 'declined', 'removed']) &&
+                            (existing().get('offerSdp', '') == '' ||
+                             incoming().get('offerSdp', '') == existing().get('offerSdp', '') ||
+                             existing().updatedAt < request.time - duration.value(5, 's')) &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'micMuted', 'offerSdp', 'updatedAt'])) ||
                            (request.auth.uid == existing().requesterId &&
                             !(request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.kickedUserIds) &&
@@ -3213,6 +3238,9 @@ service cloud.firestore {
                               existing().status == 'pending') ||
                              (incoming().status == 'pending' &&
                               existing().updatedAt < request.time - duration.value(10, 'm'))) &&
+                            (existing().get('answerSdp', '') == '' ||
+                             incoming().get('answerSdp', '') == existing().get('answerSdp', '') ||
+                             existing().updatedAt < request.time - duration.value(5, 's')) &&
                             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'micMuted', 'answerSdp', 'updatedAt']))
                          );
 
@@ -3531,7 +3559,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['reporterId', 'targetType', 'targetId', 'parentType', 'parentId', 'reportedUserId', 'reason', 'details', 'status', 'day', 'createdAt', 'updatedAt']) &&
                        incoming().reporterId == request.auth.uid &&
                        incoming().reportedUserId != request.auth.uid &&
-                       incoming().targetType in ['post', 'video', 'reel', 'story', 'comment', 'user'] &&
+                       incoming().targetType in ['post', 'video', 'reel', 'story', 'comment', 'user', 'message', 'live_comment'] &&
                        incoming().targetId is string &&
                        incoming().targetId.size() >= 1 && incoming().targetId.size() <= 80 &&
                        incoming().parentType is string && incoming().parentType.size() <= 16 &&

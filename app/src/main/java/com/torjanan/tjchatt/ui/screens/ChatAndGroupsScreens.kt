@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -2017,6 +2018,41 @@ fun ChatDetailScreen(
                         Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = "Reply", tint = ElectricBlue)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(strings.reply, style = MaterialTheme.typography.titleSmall)
+                    }
+                    if (msg.senderId != currentUserId && effectiveConversationId.isNotBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
+                                .clickable {
+                                    com.torjanan.tjchatt.ui.components.ReportLauncher.request(
+                                        com.torjanan.tjchatt.data.repository.ReportTarget(
+                                            targetType = "message",
+                                            targetId = msg.id,
+                                            parentType = "conversation",
+                                            parentId = effectiveConversationId,
+                                            reportedUserId = msg.senderId,
+                                            label = msg.senderName
+                                        )
+                                    )
+                                    actionTargetMessage = null
+                                }
+                                .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm)
+                                .testTag("report_message_option"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                Icons.Filled.Flag,
+                                contentDescription = null,
+                                tint = com.torjanan.tjchatt.ui.components.TjReportOrange
+                            )
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
+                            Text(
+                                strings.report,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = com.torjanan.tjchatt.ui.components.TjReportOrange
+                            )
+                        }
                     }
                     // Download: only media this chat already shows the
                     // user (photo / chat video / voice note). The same
