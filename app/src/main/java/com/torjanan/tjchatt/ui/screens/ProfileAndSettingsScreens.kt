@@ -1099,9 +1099,29 @@ internal fun EditProfileDialog(
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
+        Card(
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            )
+        ) {
             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
+                // VVIP branding: signature rose-gold accent + TJ line.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(TjPremiumTokens.RadiusPill))
+                        .background(TjPremiumTokens.roseGoldBrush)
+                )
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Text("Edit Profile", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "TJ CHATT 🌸 apni pehchan, apna style",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 TjGlassButton(tone = TjGlassTone.NEUTRAL,
                     onClick = {
@@ -1128,6 +1148,8 @@ internal fun EditProfileDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Display Name") },
+                    supportingText = { Text("${name.trim().length}/60") },
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
@@ -1137,6 +1159,8 @@ internal fun EditProfileDialog(
                     value = handle,
                     onValueChange = { handle = it },
                     label = { Text("Handle (@username)") },
+                    supportingText = { Text("${handle.trim().length}/32") },
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
@@ -1164,6 +1188,8 @@ internal fun EditProfileDialog(
                     value = bio,
                     onValueChange = { bio = it },
                     label = { Text("Bio") },
+                    supportingText = { Text("${bio.trim().length}/220") },
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     maxLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )

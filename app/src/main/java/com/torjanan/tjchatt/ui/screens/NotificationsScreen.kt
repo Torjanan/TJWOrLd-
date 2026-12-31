@@ -5,6 +5,7 @@ import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -128,7 +129,7 @@ fun NotificationsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerNotifications,
-            subtitle = "Likes • Comments • Friends • Calls",
+            subtitle = "Likes • Comments • Follows • Friends • Calls",
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.NOTIFICATIONS,
@@ -201,7 +202,7 @@ fun NotificationsScreen(
                                 description = if (filterTab == 1) {
                                     "Sab parh liya hai. Purani notifications dekhne ke liye All kholo."
                                 } else {
-                                    "Friend requests, likes, comments, messages, and calls appear here."
+                                    "Follows, friend requests, likes, comments, messages, and calls appear here. 🌸"
                                 },
                                 accentColor = SunsetOrange,
                                 actionLabel = if (filterTab == 1) "Show all" else null,
@@ -256,6 +257,7 @@ fun NotificationsScreen(
                                                     .size(46.dp)
                                                     .clip(CircleShape)
                                                     .background(tint.copy(alpha = 0.16f))
+                                                    .border(1.dp, tint.copy(alpha = 0.35f), CircleShape)
                                                     .clickable(enabled = notif.senderId.isNotBlank()) {
                                                         onAuthorClick(notif.senderId)
                                                     }
