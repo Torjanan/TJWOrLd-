@@ -782,7 +782,7 @@ service cloud.firestore {
     // private stranger does not). Mirror present = mirror decides, and
     // the profile-update mirror-sync lock below keeps it from going
     // stale. Extra profile read only for mirror-less members.
-    function contactOkAt(uids, index) {
+    function contactOkAt(uids, index, requireAccount) {
       let uid = uids.size() <= index ? request.auth.uid : uids[index];
       let accountPath = /databases/$(database)/documents/users/$(uid)/private/account;
       // Pairwise block lock (Agent 8, 2026-12-30): this member's blocked
@@ -793,14 +793,16 @@ service cloud.firestore {
       // messages and can react/pin/rename. On create every slot runs
       // this, so all member pairs are covered; on add it covers the new
       // member's direction (existing direction is below).
-      // Mirror-less fallback: profile visibility decides (private
-      // mirror-less account cannot be group-added; missing profile
-      // errors to deny). One get, no exists/friendship read, to stay
-      // under the 1000-expression cap on 6-member creates.
+      // Private-group stranger lock: group create/add requires the
+      // member's private/account mirror (requireAccount). Mirror-less
+      // used to read as public, so a private legacy account could be
+      // group-added by a stranger; now it fails closed until that
+      // member's app recreates/syncs the mirror on profile load.
+      // DM keeps the old path (profile privateContactOk covers it).
+      // Profile-read fallback was tried and blew the 1000-expression
+      // cap on ordinary group creates, hence fail-closed mirror.
       return uid == request.auth.uid ||
-             (!exists(accountPath) &&
-              get(/databases/$(database)/documents/public_profiles/$(uid))
-                .data.get('visibility', 'public') != 'private') ||
+             (!exists(accountPath) && !requireAccount) ||
              (!(request.auth.uid in get(accountPath).data.get('blockedUserIds', [])) &&
               !get(accountPath).data.get('blockedUserIds', [])
                  .hasAny(uids.removeAll([uid])) &&
@@ -808,17 +810,17 @@ service cloud.firestore {
                isAcceptedFriendOf(uid)));
     }
 
-    function conversationCreateContactOk(uids) {
+    function conversationCreateContactOk(uids, groupChat) {
       return !blockedUserIdsOf(request.auth.uid)
                .hasAny(uids.removeAll([request.auth.uid])) &&
              // Slots past the member count are skipped entirely
              // (expression budget; empty slot has nobody to check).
-             contactOkAt(uids, 0) &&
-             (uids.size() <= 1 || contactOkAt(uids, 1)) &&
-             (uids.size() <= 2 || contactOkAt(uids, 2)) &&
-             (uids.size() <= 3 || contactOkAt(uids, 3)) &&
-             (uids.size() <= 4 || contactOkAt(uids, 4)) &&
-             (uids.size() <= 5 || contactOkAt(uids, 5));
+             contactOkAt(uids, 0, groupChat) &&
+             (uids.size() <= 1 || contactOkAt(uids, 1, groupChat)) &&
+             (uids.size() <= 2 || contactOkAt(uids, 2, groupChat)) &&
+             (uids.size() <= 3 || contactOkAt(uids, 3, groupChat)) &&
+             (uids.size() <= 4 || contactOkAt(uids, 4, groupChat)) &&
+             (uids.size() <= 5 || contactOkAt(uids, 5, groupChat));
     }
 
     function addedMemberPrivateOkAt(uids, existingUids, fromEnd) {
@@ -841,7 +843,7 @@ service cloud.firestore {
     function addedMemberContactOkAt(uids, existingUids, fromEnd) {
       return uids.size() <= fromEnd ||
              uids[uids.size() - 1 - fromEnd] in existingUids ||
-             contactOkAt(uids, uids.size() - 1 - fromEnd);
+             contactOkAt(uids, uids.size() - 1 - fromEnd, true);
     }
 
     // Existing-member direction of the pairwise block lock: an existing
@@ -1943,7 +1945,7 @@ service cloud.firestore {
                        // read a stale public mirror for a now-private
                        // account (stranger group-add window). No mirror
                        // doc at all is allowed here; group adds then
-                       // fall back to the profile privacy check.
+                       // fail closed until the app recreates it.
                        (!incoming().diff(existing()).affectedKeys().hasAny(['visibility']) ||
                         !existsAfter(/databases/$(database)/documents/users/$(userId)/private/account) ||
                         getAfter(/databases/$(database)/documents/users/$(userId)/private/account).data.get('visibility', 'public') == incoming().get('visibility', 'public')) &&
@@ -2729,7 +2731,7 @@ service cloud.firestore {
                        // S4: creator cannot pull in someone who blocked the
                        // creator, nor someone the creator blocked (index
                        // limits in conversationCreateBlockOk).
-                       conversationCreateContactOk(incoming().participantUids) &&
+                       conversationCreateContactOk(incoming().participantUids, incoming().groupChat == true) &&
                        // DM private lock reads the PROFILE too: the
                        // account-mirror check above misses a private
                        // user whose mirror is stale/missing (legacy).
