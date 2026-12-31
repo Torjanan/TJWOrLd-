@@ -585,7 +585,7 @@ object ProfileSearchKeys {
      * existing owner's unchanged name/handle is never broken.
      */
     private fun identityKey(raw: String): String =
-        raw.lowercase()
+        raw.lowercase().trimEnd { it.isDigit() }
             .replace('0', 'o').replace('1', 'i').replace('3', 'e')
             .replace('4', 'a').replace('5', 's').replace('7', 't')
             .filter { it.isLetter() }

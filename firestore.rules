@@ -1820,8 +1820,8 @@ service cloud.firestore {
                        incoming().handle is string &&
                        incoming().handle.lower() == handleLower &&
                        incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$') &&
-                       !fakeOfficialHandle(incoming().handleLower) &&
-                       !fakeOfficialName(incoming().displayName) &&
+                       !fakeOfficialHandle(incoming().get('handleLower', '')) &&
+                       !fakeOfficialName(incoming().get('displayName', '')) &&
                        incoming().createdAt == request.time &&
                        incoming().keys().hasAll(['uid', 'handle', 'createdAt']) &&
                        incoming().keys().hasOnly(['uid', 'handle', 'createdAt']) &&
@@ -1898,9 +1898,9 @@ service cloud.firestore {
                        (!incoming().diff(existing()).affectedKeys().hasAny(['handle']) ||
                         incoming().handle.matches('^@[a-zA-Z0-9_.\\-]{1,31}$')) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['displayName']) ||
-                        !fakeOfficialName(incoming().displayName)) &&
+                        !fakeOfficialName(incoming().get('displayName', ''))) &&
                        (!incoming().diff(existing()).affectedKeys().hasAny(['handle', 'handleLower']) ||
-                        !fakeOfficialHandle(incoming().handleLower)) &&
+                        !fakeOfficialHandle(incoming().get('handleLower', ''))) &&
                        // Changing handle/handleLower requires owning the
                        // claim for the new handle after this write.
                        (!incoming().diff(existing()).affectedKeys().hasAny(['handle', 'handleLower']) ||
