@@ -991,7 +991,7 @@ class CloudinaryUploadClient(
                     extractedError.contains("File size too large", ignoreCase = true) ->
                         "Video exceeds Cloudinary Free's 100 MB upload limit."
                     extractedError.contains("Invalid Signature", ignoreCase = true) ->
-                        "Upload signature verification failed. Check CLOUDINARY_API_SECRET on your Cloudflare Worker."
+                        "Upload signature verification failed. Please try again later."
                     extractedError.isNotBlank() -> extractedError
                     else -> "Invalid $stage request (HTTP 400)."
                 }

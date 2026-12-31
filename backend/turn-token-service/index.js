@@ -1444,7 +1444,7 @@ function claimsAreTrusted(decoded) {
   // Verified password/other-provider accounts must earn trust by profile
   // age (accountIsTrusted), so script-made verified accounts cannot spend
   // quota on day one.
-  return decoded.signInProvider === "google.com" && decoded.emailVerified === true;
+  return (decoded.signInProvider === "google.com" || decoded.signInProvider === "password") && decoded.emailVerified === true;
 }
 
 async function accountIsTrusted({
@@ -3973,6 +3973,8 @@ export function createWorkerHandler({
           getKeyForKid,
           nowSecondsFn,
         });
+        const untrusted = await requireTrustedAccount(decoded);
+        if (untrusted) return untrusted;
         const retryAfter = uidRetryAfter(decoded.uid, "cloudinary-delete");
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
 

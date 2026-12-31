@@ -17,8 +17,14 @@ service cloud.firestore {
     // Google tokens carry email_verified=true; tokens with no email
     // claim (legacy/test) pass so old Google APKs never break.
     function isVerifiedWriter() {
-      return !('email' in request.auth.token) ||
-             request.auth.token.get('email_verified', false) == true;
+      // Provider lock: if a provider claim exists it must be Google or
+      // password (anonymous/phone tokens never write), and any email
+      // claim must be verified. No-claim legacy/test tokens pass.
+      let provider = request.auth.token.get('firebase', {})
+                       .get('sign_in_provider', '');
+      return (provider == '' || provider in ['google.com', 'password']) &&
+             (!('email' in request.auth.token) ||
+              request.auth.token.get('email_verified', false) == true);
     }
 
     function isValidId(id) {
@@ -1932,6 +1938,7 @@ service cloud.firestore {
       allow list: if isSignedIn() && visibilityOf(existing()) == 'public';
 
       allow create: if isSignedIn() && isValidId(userId) &&
+                       (isVerifiedWriter() || incoming().get('visibility', 'public') == 'private') &&
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
                        incoming().verifiedBadge == false &&
@@ -2463,7 +2470,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && request.auth.uid == shareUid;
         allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
           get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid);
-        allow create: if isSignedIn() && request.auth.uid == shareUid &&
+        allow create: if isSignedIn() && isVerifiedWriter() && request.auth.uid == shareUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['userId', 'createdAt']) &&
@@ -2543,7 +2550,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && request.auth.uid == shareUid;
         allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
           get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid);
-        allow create: if isSignedIn() && request.auth.uid == shareUid &&
+        allow create: if isSignedIn() && isVerifiedWriter() && request.auth.uid == shareUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['userId', 'createdAt']) &&
@@ -2623,7 +2630,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && request.auth.uid == shareUid;
         allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
           get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid);
-        allow create: if isSignedIn() && request.auth.uid == shareUid &&
+        allow create: if isSignedIn() && isVerifiedWriter() && request.auth.uid == shareUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['userId', 'createdAt']) &&
@@ -2687,7 +2694,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && request.auth.uid == viewerUid;
         allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
           get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid);
-        allow create: if isSignedIn() && request.auth.uid == viewerUid &&
+        allow create: if isSignedIn() && isVerifiedWriter() && request.auth.uid == viewerUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().createdAt == request.time &&
                          incoming().keys().hasAll(['userId', 'createdAt']) &&
@@ -3297,7 +3304,7 @@ service cloud.firestore {
         // actually live (and the viewer is not kicked; the host is exempt
         // from the kick check on their own stream), so presence cannot be
         // forged into an ended or nonexistent stream.
-        allow create: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
+        allow create: if isSignedIn() && isVerifiedWriter() && isValidId(streamId) && isValidId(viewerId) &&
                                  viewerId == request.auth.uid &&
                                  incoming().userId == request.auth.uid &&
                                  incoming().streamId == streamId &&
@@ -3337,7 +3344,7 @@ service cloud.firestore {
         allow get: if isSignedIn() && request.auth.uid == markUid;
         allow list: if isSignedIn() && (existing().userId == request.auth.uid ||
           (accountPurging() && get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid));
-        allow create: if isSignedIn() && request.auth.uid == markUid &&
+        allow create: if isSignedIn() && isVerifiedWriter() && request.auth.uid == markUid &&
                          incoming().userId == request.auth.uid &&
                          incoming().count is int &&
                          incoming().count >= 1 && incoming().count <= 25 &&

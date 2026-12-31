@@ -362,7 +362,7 @@ class SocialRepository(
                             "handleLower" to ProfileSearchKeys.handleLower(candidate),
                             "nameLower" to ProfileSearchKeys.nameLower(defaults.displayName),
                             "bio" to defaults.bio,
-                            "visibility" to "public",
+                            "visibility" to if (user.isEmailVerified) "public" else "private",
                             "verifiedBadge" to false,
                             "onlineStatus" to "online",
                             // No stored profile counters: friends count comes

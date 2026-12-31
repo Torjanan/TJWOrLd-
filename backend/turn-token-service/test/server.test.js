@@ -2436,11 +2436,11 @@ test("S10 fresh unverified/anonymous accounts cannot spend AI, upload or TURN qu
     claimsAreTrusted({ emailVerified: true, signInProvider: "google.com" }),
     true
   );
-  // Verified password account no longer passes on claims alone: only
-  // google.com + verified, otherwise profile age must earn trust.
+  // Verified password account passes on claims (email login feature);
+  // unverified/anonymous still earn trust by profile age.
   assert.equal(
     claimsAreTrusted({ emailVerified: true, signInProvider: "password" }),
-    false
+    true
   );
   assert.equal(
     claimsAreTrusted({ emailVerified: false, signInProvider: "google.com" }),
