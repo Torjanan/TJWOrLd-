@@ -396,7 +396,7 @@ internal fun ChatMessageBubble(
                                         isPlayingAudio -> Icons.Filled.Pause
                                         else -> Icons.Filled.PlayArrow
                                     },
-                                    contentDescription = if (isPlayingAudio) "Pause voice note" else "Play voice note",
+                                    contentDescription = if (isPlayingAudio) strings.pauseVoiceNote else strings.playVoiceNote,
                                     tint = if (isMine) Color.White else EmeraldPrimary,
                                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
@@ -404,7 +404,7 @@ internal fun ChatMessageBubble(
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (isPlayingAudio) "Playing voice note..." else "Voice Message",
+                                    text = if (isPlayingAudio) strings.playingVoiceNote else strings.voiceMessageLabel,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface
                                 )

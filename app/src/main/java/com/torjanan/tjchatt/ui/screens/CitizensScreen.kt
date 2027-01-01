@@ -142,7 +142,7 @@ fun CitizensScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.tabExplore,
-            subtitle = "${citizens.size} Citizens • Profile tap karo",
+            subtitle = strings.citizensTapProfile.format(citizens.size),
             section = TjUniverseSection.EXPLORE
         )
         LazyColumn(
@@ -234,7 +234,7 @@ fun CitizensScreen(
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
-                                        text = if (isLiteMode) "2D Eco View" else "3D Interactive • Drag to Orbit",
+                                        text = if (isLiteMode) strings.citizensEcoView else strings.citizens3dDrag,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White
                                     )
@@ -253,7 +253,7 @@ fun CitizensScreen(
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Text(
-                                    text = if (isLiteMode) "Eco 2D" else "3D ON",
+                                    text = if (isLiteMode) strings.citizensEco2d else strings.citizens3dOn,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -347,7 +347,7 @@ fun CitizensScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (profile.isReallyOnline()) "Online Now" else profile.handle,
+                                    text = if (profile.isReallyOnline()) strings.onlineNow else profile.handle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (profile.isReallyOnline()) EmeraldBright else accent,
                                     maxLines = 1,

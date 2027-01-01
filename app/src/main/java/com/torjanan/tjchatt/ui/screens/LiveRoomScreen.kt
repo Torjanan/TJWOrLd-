@@ -494,7 +494,7 @@ fun LiveRoomScreen(
                                             modifier = Modifier.testTag("live_follow_button")
                                         ) {
                                             Text(
-                                                text = if (isFollowing) "Following" else "Follow",
+                                                text = if (isFollowing) strings.followingLabel else strings.followLabel,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
@@ -556,7 +556,7 @@ fun LiveRoomScreen(
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Default.Close,
-                                            contentDescription = if (isHost) "End LIVE" else "Leave LIVE",
+                                            contentDescription = if (isHost) strings.endLiveLabel else strings.leaveLiveLabel,
                                             tint = Color.White,
                                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                                         )
@@ -775,7 +775,7 @@ fun LiveRoomScreen(
                             ) {
                                 LiveActionPill(
                                     icon = if (stream.cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                                    label = if (stream.cameraEnabled) "Cam" else "Cam Off",
+                                    label = if (stream.cameraEnabled) strings.camLabel else strings.camOffLabel,
                                     active = stream.cameraEnabled,
                                     onClick = {
                                         rtcManager?.setCameraEnabled(!stream.cameraEnabled)

@@ -872,7 +872,7 @@ fun UserAvatar(
                 avatarSource.kind == com.torjanan.tjchatt.core.ImageSourceKind.URL -> {
                     AsyncImage(
                         model = avatarSource.value,
-                        contentDescription = "$displayName avatar",
+                        contentDescription = LocalAppStrings.current.avatarOfDesc.format(displayName),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -880,7 +880,7 @@ fun UserAvatar(
                 decodedBitmap != null -> {
                     Image(
                         bitmap = decodedBitmap,
-                        contentDescription = "$displayName avatar",
+                        contentDescription = LocalAppStrings.current.avatarOfDesc.format(displayName),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )

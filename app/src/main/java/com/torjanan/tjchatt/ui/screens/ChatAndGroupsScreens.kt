@@ -269,7 +269,7 @@ fun InboxScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             EmeraldHeaderBar(
                 title = strings.tabInbox,
-                subtitle = if (selectedTab == 2) "Voice & video calls" else "Chats & Groups",
+                subtitle = if (selectedTab == 2) strings.voiceVideoCallsSubtitle else strings.chatsGroupsSubtitle,
                 showLogo = true,
                 section = activeSection,
                 actions = {
@@ -1373,8 +1373,8 @@ fun ChatDetailScreen(
                     if (displayedMessages.isEmpty() && pendingVoiceDurations.isEmpty()) {
                         EmptyStateCard(
                             icon = Icons.AutoMirrored.Filled.Chat,
-                            title = if (messageSearchQuery.isNotBlank()) "No matching messages" else if (isSavedMessages) strings.savedMessages else "Say hello!",
-                            description = if (messageSearchQuery.isNotBlank()) "Try another keyword." else "Messages, photos, videos, and voice notes sync across devices in real time.",
+                            title = if (messageSearchQuery.isNotBlank()) strings.noMatchingMessages else if (isSavedMessages) strings.savedMessages else strings.sayHelloLabel,
+                            description = if (messageSearchQuery.isNotBlank()) strings.tryAnotherKeyword else strings.messagesSyncDesc,
                             accentColor = RosePrimary,
                             modifier = Modifier.align(Alignment.Center)
                         )

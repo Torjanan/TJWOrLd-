@@ -1000,7 +1000,7 @@ internal fun StoryViewerDialog(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (userPaused) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (userPaused) "Paused" else "Playing",
+                                contentDescription = if (userPaused) strings.pausedLabel else strings.playingLabel,
                                 tint = Color.White,
                                 modifier = Modifier.size(34.dp)
                             )
@@ -1102,7 +1102,7 @@ internal fun StoryViewerDialog(
                             } else {
                                 Icons.AutoMirrored.Filled.VolumeUp
                             },
-                            contentDescription = if (isMuted) "Unmute story" else "Mute story",
+                            contentDescription = if (isMuted) strings.unmuteStoryLabel else strings.muteStoryLabel,
                             tint = LocalContentColor.current
                         )
                     }

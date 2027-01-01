@@ -419,7 +419,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     ) {
                         Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
                             Text(
-                                text = "${item.coins} coins • ${item.pkr} PKR • Txn ${item.txnId}",
+                                text = strings.adminRechargeCoinsTxn.format(item.coins, item.pkr, item.txnId),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold
                             )

@@ -344,7 +344,7 @@ fun VideoFeedCard(
                 )
                 if (isLong) {
                     Text(
-                        text = if (descriptionExpanded) "Show less" else "Show more",
+                        text = if (descriptionExpanded) strings.showLessLabel else strings.showMoreLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = EmeraldPrimary,
                         modifier = Modifier
@@ -564,7 +564,7 @@ fun VideoFeedCard(
                         ) {
                             Icon(
                                 imageVector = if (isFavourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription = if (isFavourite) "Remove from Favourites" else "Add to Favourites",
+                                contentDescription = if (isFavourite) strings.removeFavourites else strings.addFavourites,
                                 tint = YellowHeartGold,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
@@ -1349,7 +1349,7 @@ fun UploadVideoDialog(
                         ) {
                             Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                            Text(if (customThumbnailUri == null) "Custom Thumbnail" else "Change Thumbnail")
+                            Text(if (customThumbnailUri == null) strings.customThumbnailLabel else strings.changeThumbnailLabel)
                         }
                         if (customThumbnailUri != null) {
                             TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
@@ -1471,7 +1471,7 @@ fun UploadVideoDialog(
                             enabled = canSubmit,
                             modifier = Modifier.testTag("publish_video_button")
                         ) {
-                            Text(if (uploadState is VideoUploadState.Error) "Retry Upload" else "Upload")
+                            Text(if (uploadState is VideoUploadState.Error) strings.retryUploadLabel else strings.upload)
                         }
                     }
                 }

@@ -588,7 +588,7 @@ fun AuthScreen(
 
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text(
-                        text = "— ya —",
+                        text = strings.authOrDivider,
                         color = BrandBrown,
                         style = MaterialTheme.typography.bodySmall
                     )

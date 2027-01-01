@@ -854,7 +854,7 @@ fun FriendsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerFriends,
-            subtitle = "$onlineFriendsCount online • Find & Connect",
+            subtitle = strings.friendsOnlineFindConnect.format(onlineFriendsCount),
             showBack = showBack,
             showLogo = true,
             onBack = onBack,
