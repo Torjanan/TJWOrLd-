@@ -2141,7 +2141,7 @@ service cloud.firestore {
       // client write can never mint coins.
       allow create: if isAdminEmail() && walletId == 'main' &&
                        incoming().userId == userId &&
-                       incoming().balance in [100, 500, 1000] &&
+                       incoming().balance in [10, 50, 100, 550, 1200] &&
                        incoming().lastGiftCommentId == '' &&
                        incoming().lastGiftStreamId == '' &&
                        incoming().lastRechargeRequestId is string &&
@@ -2153,7 +2153,7 @@ service cloud.firestore {
       allow update: if isAdminEmail() && walletId == 'main' &&
                        incoming().userId == existing().userId &&
                        incoming().balance is int &&
-                       incoming().balance - existing().balance in [100, 500, 1000] &&
+                       incoming().balance - existing().balance in [10, 50, 100, 550, 1200] &&
                        incoming().lastGiftCommentId == existing().lastGiftCommentId &&
                        incoming().lastGiftStreamId == existing().lastGiftStreamId &&
                        incoming().lastRechargeRequestId is string &&
@@ -3579,9 +3579,11 @@ service cloud.firestore {
                        incoming().keys().hasAll(['userId', 'coins', 'pkr', 'txnId', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'coins', 'pkr', 'txnId', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().userId == request.auth.uid &&
-                       ((incoming().coins == 100 && incoming().pkr == 100) ||
-                        (incoming().coins == 500 && incoming().pkr == 500) ||
-                        (incoming().coins == 1000 && incoming().pkr == 1000)) &&
+                       ((incoming().coins == 10 && incoming().pkr == 10) ||
+                        (incoming().coins == 50 && incoming().pkr == 50) ||
+                        (incoming().coins == 100 && incoming().pkr == 100) ||
+                        (incoming().coins == 550 && incoming().pkr == 500) ||
+                        (incoming().coins == 1200 && incoming().pkr == 1000)) &&
                        incoming().txnId is string &&
                        incoming().txnId.size() >= 6 && incoming().txnId.size() <= 64 &&
                        incoming().status == 'pending' &&

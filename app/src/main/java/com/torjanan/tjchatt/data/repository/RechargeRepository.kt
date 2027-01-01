@@ -29,8 +29,8 @@ object SadaPayRechargeConfig {
     const val RECEIVING_DETAIL = ""
     const val RECEIVING_NAME = ""
 
-    /** Default packs: 100 coins = 100 PKR (Abdul can change later). */
-    val PACKS = listOf(100 to 100, 500 to 500, 1000 to 1000)
+    /** Default packs: chhota sasta pack pehle (10 coins = 10 PKR), bare pack par asal bonus coins (550/500, 1200/1000), nakli discount nahi. Abdul can change later. */
+    val PACKS = listOf(10 to 10, 50 to 50, 100 to 100, 550 to 500, 1200 to 1000)
 
     fun isConfigured(): Boolean = RECEIVING_DETAIL.isNotBlank()
 }
@@ -100,6 +100,25 @@ class RechargeRepository(private val db: FirebaseFirestore) {
                 )
             )
         }
+    }
+
+    suspend fun loadMyRequests(): List<RechargeRequest> {
+        val uid = auth.currentUser?.uid ?: return emptyList()
+        val snap = db.collection("recharge_requests")
+            .whereEqualTo("userId", uid)
+            .limit(20)
+            .get().await()
+        return snap.documents.map { doc ->
+            RechargeRequest(
+                id = doc.id,
+                userId = doc.getString("userId") ?: "",
+                coins = doc.getLong("coins") ?: 0L,
+                pkr = doc.getLong("pkr") ?: 0L,
+                txnId = doc.getString("txnId") ?: "",
+                status = doc.getString("status") ?: "pending",
+                createdAt = doc.getTimestamp("createdAt")
+            )
+        }.sortedByDescending { it.createdAt?.seconds ?: 0L }
     }
 
     suspend fun loadPendingAdmin(): List<RechargeRequest> {

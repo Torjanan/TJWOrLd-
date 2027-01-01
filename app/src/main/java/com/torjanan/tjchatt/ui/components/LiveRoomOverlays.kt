@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.repository.RechargeRepository
+import com.torjanan.tjchatt.data.repository.RechargeRequest
 import com.torjanan.tjchatt.data.repository.SadaPayRechargeConfig
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
@@ -307,6 +308,16 @@ fun LiveGiftPickerSheet(
             var txnText by remember { mutableStateOf("") }
             var rechargeStatus by remember { mutableStateOf<String?>(null) }
             var rechargeSending by remember { mutableStateOf(false) }
+            var rechargeHistory by remember { mutableStateOf<List<RechargeRequest>>(emptyList()) }
+            LaunchedEffect(Unit) {
+                runCatching {
+                    RechargeRepository(
+                        FirebaseFirestore.getInstance(
+                            rechargeContext.getString(R.string.firestore_database_id)
+                        )
+                    ).loadMyRequests()
+                }.onSuccess { rechargeHistory = it }
+            }
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             Text(
                 text = "🌸 Coins Recharge — SadaPay",
@@ -315,7 +326,7 @@ fun LiveGiftPickerSheet(
             )
             if (!SadaPayRechargeConfig.isConfigured()) {
                 Text(
-                    text = "Recharge jald aa raha hai. 100 coins = 100 PKR pack tayyar hai, SadaPay receiving detail lagte hi yahan dikhegi. Gift sirf appreciation hai, cash ka promise nahi.",
+                    text = "Recharge jald aa raha hai. 10 coins = 10 PKR se chhota pack tayyar hai, bare pack par bonus coins bhi, SadaPay receiving detail lagte hi yahan dikhegi. Gift sirf appreciation hai, cash ka promise nahi.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -335,7 +346,7 @@ fun LiveGiftPickerSheet(
                             modifier = Modifier.testTag("recharge_pack_${pack.first}")
                         ) {
                             Text(
-                                text = "${pack.first} coins • ${pack.second} PKR",
+                                text = if (pack.first > pack.second) "${pack.first} coins • ${pack.second} PKR 🌸 bonus" else "${pack.first} coins • ${pack.second} PKR",
                                 modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
@@ -388,6 +399,21 @@ fun LiveGiftPickerSheet(
                 rechargeStatus?.let { msg ->
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(text = msg, style = MaterialTheme.typography.bodySmall, color = LiveGold)
+                }
+            }
+            if (rechargeHistory.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                Text(
+                    text = "Recharge History",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+                rechargeHistory.take(5).forEach { item ->
+                    Text(
+                        text = "🌸 ${item.coins} coins • ${item.pkr} PKR • ${item.status}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
