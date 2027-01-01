@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import com.torjanan.tjchatt.core.LocalAppStrings
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -199,10 +200,11 @@ object TjOptionColors {
  */
 @Composable
 fun TjLengthCounter(current: Int, max: Int, modifier: Modifier = Modifier) {
+    val strings = LocalAppStrings.current
     val over = current > max
     val near = !over && max > 0 && current >= (max * 9) / 10
     Text(
-        text = "🌸 $current/$max" + if (over) " — had se zyada, chhota karo" else "",
+        text = "🌸 $current/$max" + if (over) strings.tooLongShorten else "",
         style = MaterialTheme.typography.labelSmall,
         color = when {
             over -> LiveCrimson
@@ -216,7 +218,7 @@ fun TjLengthCounter(current: Int, max: Int, modifier: Modifier = Modifier) {
                 else RoseSoft.copy(alpha = 0.35f)
             )
             .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
-            .semantics { contentDescription = "Length $current of $max" }
+            .semantics { contentDescription = strings.lengthOf.format(current, max) }
     )
 }
 
@@ -273,9 +275,10 @@ fun TjPremiumLoadingDots(
     modifier: Modifier = Modifier,
     color: Color = RosePrimary
 ) {
+    val strings = LocalAppStrings.current
     val transition = rememberInfiniteTransition(label = "tjDots")
     Row(
-        modifier = modifier.semantics { contentDescription = "Loading" },
+        modifier = modifier.semantics { contentDescription = strings.loadingLabel },
         horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -311,12 +314,13 @@ fun TjPremiumSkeletonRows(
 ) {
     // One shimmer implementation for the whole app (TjGlassEffects):
     // skeleton rows reuse it instead of a second copy drifting apart.
+    val strings = LocalAppStrings.current
     val brush = rememberShimmerBrush()
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-            .semantics { contentDescription = "Loading" },
+            .semantics { contentDescription = strings.loadingLabel },
         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
     ) {
         repeat(rows.coerceIn(1, 8)) {
@@ -417,6 +421,7 @@ fun TjPremiumGoalBar(
     milestones: List<Long> = listOf(100L, 500L, 1000L, 5000L, 10000L, 20000L),
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val safeCurrent = current.coerceAtLeast(0L)
     val goal = milestones.firstOrNull { safeCurrent < it } ?: milestones.last()
     val previous = milestones.lastOrNull { safeCurrent >= it } ?: 0L
@@ -434,7 +439,7 @@ fun TjPremiumGoalBar(
             .background(Color.Black.copy(alpha = 0.54f))
             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
             .semantics {
-                contentDescription = "Gift score $safeCurrent, next goal $goal"
+                contentDescription = strings.giftScoreDesc.format(safeCurrent, goal)
             },
         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
     ) {

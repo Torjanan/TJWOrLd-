@@ -272,7 +272,7 @@ fun SearchScreen(
             )
         }
         try {
-            context.startActivity(Intent.createChooser(shareIntent, "Invite friend to TJ CHATT"))
+            context.startActivity(Intent.createChooser(shareIntent, strings.inviteFriendTitle))
         } catch (_: Throwable) {
         }
     }
@@ -280,7 +280,7 @@ fun SearchScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerSearch,
-            subtitle = "Find People • Posts • Videos • Reels • Groups",
+            subtitle = strings.searchSubtitle,
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.EXPLORE,
@@ -288,7 +288,7 @@ fun SearchScreen(
                 TjGlassIconButton(onClick = onRefreshDirectory) {
                     Icon(
                         imageVector = Icons.Filled.Refresh,
-                        contentDescription = "Sync directory",
+                        contentDescription = strings.syncDirectory,
                         tint = LocalContentColor.current
                     )
                 }
@@ -309,7 +309,7 @@ fun SearchScreen(
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                            Icon(Icons.Filled.Close, contentDescription = strings.clearSearch)
                         }
                     }
                 },
@@ -363,7 +363,7 @@ fun SearchScreen(
                                     item {
                                         EmptyStateCard(
                                             icon = Icons.Filled.Search,
-                                            title = "Could not load directory",
+                                            title = strings.directoryLoadError,
                                             description = profilesState.message
                                         )
                                         TjGlassButton(tone = TjGlassTone.PRIMARY,
@@ -725,7 +725,7 @@ fun SearchScreen(
     fullScreenPhoto?.let { (bmp, owner, canDownload) ->
         FullScreenPhotoDialog(
             bitmap = bmp,
-            title = "Photo by $owner",
+            title = strings.photoBy.format(owner),
             canDownload = canDownload,
             onDismiss = { fullScreenPhoto = null }
         )
@@ -846,7 +846,7 @@ fun FriendsScreen(
             )
         }
         try {
-            context.startActivity(Intent.createChooser(shareIntent, "Invite friend to TJ CHATT"))
+            context.startActivity(Intent.createChooser(shareIntent, strings.inviteFriendTitle))
         } catch (_: Throwable) {
         }
     }
@@ -898,7 +898,7 @@ fun FriendsScreen(
                     trailingIcon = {
                         if (filterQuery.isNotEmpty()) {
                             IconButton(onClick = { filterQuery = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Clear")
+                                Icon(Icons.Filled.Close, contentDescription = strings.clearLabel)
                             }
                         }
                     },
@@ -976,7 +976,7 @@ fun FriendsScreen(
                         item {
                             EmptyStateCard(
                                 icon = Icons.Filled.PersonAdd,
-                                title = "Friends load nahi hue",
+                                title = strings.friendsLoadError,
                                 description = friendsError,
                                 actionLabel = "Retry",
                                 onAction = onRetry
@@ -1044,7 +1044,7 @@ fun FriendsScreen(
                                 item {
                                     EmptyStateCard(
                                         icon = Icons.Filled.PersonAdd,
-                                        title = "No pending requests",
+                                        title = strings.noPendingRequests,
                                         description = "Incoming and sent friend requests appear here. Naye dost dhoondhne ke liye neeche tap karo.",
                                         actionLabel = "Find people",
                                         onAction = { selectedTab = 2 }
@@ -1101,13 +1101,13 @@ fun FriendsScreen(
                                                     onClick = { onAcceptRequest(req) },
                                                     contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd)
                                                 ) {
-                                                    Icon(Icons.Filled.Check, contentDescription = "Accept", modifier = Modifier.size(TjPremiumTokens.IconSm))
+                                                    Icon(Icons.Filled.Check, contentDescription = strings.acceptLabel, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                                     Text(strings.accept)
                                                 }
                                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                                 TjGlassIconButton(onClick = { onRemoveFriendship(req.id) }) {
-                                                    Icon(Icons.Filled.Close, contentDescription = "Decline")
+                                                    Icon(Icons.Filled.Close, contentDescription = strings.declineLabel)
                                                 }
                                             }
                                         }
@@ -1174,7 +1174,7 @@ fun FriendsScreen(
                                 item {
                                     EmptyStateCard(
                                         icon = Icons.Filled.PersonAdd,
-                                        title = "No new suggestions right now",
+                                        title = strings.noSuggestions,
                                         description = "Your handle is ${myProfile?.handle ?: "@tj_user"}. Invite friends or sign in on a second device with another Google account to chat and call live!"
                                     )
                                     Row(

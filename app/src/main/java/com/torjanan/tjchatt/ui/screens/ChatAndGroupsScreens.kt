@@ -497,7 +497,7 @@ fun InboxScreen(
                                             isSavedMessages -> strings.savedMessages
                                             conv.groupChat -> conv.title.ifBlank { "Group Chat" }
                                             partner != null -> partner.displayName
-                                            else -> "TJ Friend"
+                                            else -> strings.tjFriend
                                         }
                                         val isDark = MaterialTheme.colorScheme.background.red < 0.2f
                                         Card(
@@ -624,7 +624,7 @@ fun InboxScreen(
                                                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                                                     Text(
                                                         text = when {
-                                                            otherTyping -> "typing..."
+                                                            otherTyping -> strings.typingLabel
                                                             conv.groupChat -> "${conv.participantUids.size} members • ${conv.lastMessageText}"
                                                             else -> conv.lastMessageText.ifBlank { "Tap to start chatting" }
                                                         },
@@ -1045,18 +1045,18 @@ fun ChatDetailScreen(
     val otherTyping = conversation?.typingUids?.any { it != currentUserId } == true
 
     val title = when {
-        conversation == null -> "Chat"
+        conversation == null -> strings.chatTitle
         isSavedMessages -> strings.savedMessages
-        conversation.groupChat -> conversation.title.ifBlank { "Group Chat" }
+        conversation.groupChat -> conversation.title.ifBlank { strings.groupChatLabel }
         partner != null -> partner.displayName
         else -> "TJ Friend"
     }
     val subtitle = when {
         otherTyping -> "typing..."
-        isSavedMessages -> "Cloud notes & voice memos"
-        conversation?.groupChat == true -> "${conversation.participantUids.size} members • Tap for members"
-        partner?.isReallyOnline() == true -> "Online"
-        else -> "Offline"
+        isSavedMessages -> strings.cloudNotes
+        conversation?.groupChat == true -> strings.membersTapHint.format(conversation.participantUids.size)
+        partner?.isReallyOnline() == true -> strings.onlineLabel
+        else -> strings.offlineLabel
     }
 
     Column(
@@ -1087,7 +1087,7 @@ fun ChatDetailScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back",
+                            contentDescription = strings.backLabel,
                             tint = Color.White,
                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )

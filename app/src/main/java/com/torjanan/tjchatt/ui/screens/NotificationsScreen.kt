@@ -138,7 +138,7 @@ fun NotificationsScreen(
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { onMarkAllRead(allList) }) {
                         Icon(
                             imageVector = Icons.Filled.DoneAll,
-                            contentDescription = "Mark all as read",
+                            contentDescription = strings.markAllReadDesc,
                             tint = CoralWarm,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )

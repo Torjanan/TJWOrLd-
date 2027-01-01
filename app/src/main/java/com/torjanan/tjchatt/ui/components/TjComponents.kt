@@ -484,7 +484,7 @@ fun EmeraldHeaderBar(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = LocalAppStrings.current.backLabel,
                         tint = LocalContentColor.current,
                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                     )
@@ -916,7 +916,7 @@ fun UserAvatar(
         if (showVerifiedBadge) {
             Icon(
                 imageVector = Icons.Filled.CheckCircle,
-                contentDescription = "Verified",
+                contentDescription = LocalAppStrings.current.verifiedLabel,
                 tint = RosePrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -1827,7 +1827,7 @@ fun SharePostDialog(
                             val partner = partnerId?.let { profileById[it] }
                             val name = when {
                                 isSelf -> "Saved Messages"
-                                conv.groupChat -> conv.title.ifBlank { "Group Chat" }
+                                conv.groupChat -> conv.title.ifBlank { LocalAppStrings.current.groupChatLabel }
                                 partner != null -> partner.displayName
                                 else -> "TJ Chat"
                             }
