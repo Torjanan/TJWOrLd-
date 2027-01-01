@@ -140,6 +140,7 @@ fun LiveGiftCelebrationBanner(
     banner: FloatingGiftBanner?,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     AnimatedVisibility(
         visible = banner != null,
         enter = slideInHorizontally { -it } + fadeIn(),
@@ -190,7 +191,7 @@ fun LiveGiftCelebrationBanner(
                                 color = LiveGold
                             )
                             Text(
-                                text = "Sent ${banner.gift.name} • ${banner.gift.coins} coins gift score",
+                                text = strings.giftSentScore.format(banner.gift.name, banner.gift.coins),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White
                             )
@@ -209,6 +210,7 @@ fun LiveGiftPickerSheet(
     onDismiss: () -> Unit,
     onSendGift: (LiveGiftOption) -> Unit
 ) {
+    val strings = LocalAppStrings.current
     var selectedTier by remember { mutableStateOf<LiveGiftTier?>(null) }
     val gifts = DEFAULT_LIVE_GIFTS.filter { selectedTier == null || it.tier == selectedTier }
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -218,28 +220,28 @@ fun LiveGiftPickerSheet(
                 .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceMd)
         ) {
             Text(
-                text = "TJ Gulab Bagh Gifts",
+                text = strings.giftPickerTitle,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
             Text(
-                text = "Balance: $walletBalance coins  •  Gift sirf appreciation hai, cash ka promise nahi",
+                text = strings.giftBalanceNote.format(walletBalance),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 listOf<Pair<String, LiveGiftTier?>>(
-                    "All" to null,
-                    "Small" to LiveGiftTier.SMALL,
-                    "Big" to LiveGiftTier.BIG,
-                    "Legendary" to LiveGiftTier.LEGENDARY
+                    strings.allLabel to null,
+                    strings.giftTierSmall to LiveGiftTier.SMALL,
+                    strings.giftTierBig to LiveGiftTier.BIG,
+                    strings.giftTierLegendary to LiveGiftTier.LEGENDARY
                 ).forEach { (label, tier) ->
                     Surface(
                         onClick = { selectedTier = tier },
                         shape = RoundedCornerShape(50),
                         color = if (selectedTier == tier) LiveGold else MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.testTag("gift_tier_$label")
+                        modifier = Modifier.testTag("gift_tier_${tier?.name ?: "ALL"}")
                     ) {
                         Text(
                             text = label,
@@ -291,7 +293,7 @@ fun LiveGiftPickerSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                text = "${gift.coins} coins",
+                                text = strings.coinsCount.format(gift.coins),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = LiveGold,
                                 fontWeight = FontWeight.SemiBold
@@ -302,7 +304,6 @@ fun LiveGiftPickerSheet(
             }
             // SadaPay recharge (manual verify): pay, submit txn id,
             // coins only after admin sees the real payment.
-            val strings = LocalAppStrings.current
             val rechargeContext = LocalContext.current
             val rechargeScope = rememberCoroutineScope()
             var selectedPack by remember { mutableStateOf(SadaPayRechargeConfig.PACKS.first()) }
@@ -348,7 +349,7 @@ fun LiveGiftPickerSheet(
                             modifier = Modifier.testTag("recharge_pack_${pack.first}")
                         ) {
                             Text(
-                                text = if (pack.first > pack.second) "${pack.first} coins • ${pack.second} PKR 🌸 ${strings.rechargeBonus}" else "${pack.first} coins • ${pack.second} PKR",
+                                text = if (pack.first > pack.second) "${strings.coinsCount.format(pack.first)} • ${pack.second} PKR 🌸 ${strings.rechargeBonus}" else "${strings.coinsCount.format(pack.first)} • ${pack.second} PKR",
                                 modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
@@ -420,7 +421,7 @@ fun LiveGiftPickerSheet(
                 )
                 rechargeHistory.take(5).forEach { item ->
                     Text(
-                        text = "🌸 ${item.coins} coins • ${item.pkr} PKR • ${item.status}",
+                        text = "🌸 ${strings.coinsCount.format(item.coins)} • ${item.pkr} PKR • ${item.status}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -500,7 +501,7 @@ fun LiveGuestsAndViewersSheet(
                                             contentDescription = null
                                         )
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                        Text(if (myRequest.micMuted) "Unmute Mic" else "Mute Mic")
+                                        Text(if (myRequest.micMuted) strings.unmuteMicLabel else strings.muteMicLabel)
                                     }
                                     TjGlassButton(tone = TjGlassTone.DANGER,
                                         onClick = onLeaveCoHost,
@@ -517,7 +518,7 @@ fun LiveGuestsAndViewersSheet(
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = "Request sent — waiting for ${stream.hostName} to accept you as a co-host.",
+                                        text = strings.coHostRequestWaiting.format(stream.hostName),
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
                                     )
@@ -540,7 +541,7 @@ fun LiveGuestsAndViewersSheet(
 
                     if (isHost && pendingRequests.isNotEmpty()) {
                         Text(
-                            text = "Join Requests",
+                            text = strings.joinRequestsLabel,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -570,13 +571,13 @@ fun LiveGuestsAndViewersSheet(
                                     onClick = { onRespondGuest(req, true) },
                                     modifier = Modifier.testTag("accept_guest_${req.requesterId}")
                                 ) {
-                                    Icon(Icons.Default.Check, contentDescription = "Accept guest", tint = CallAcceptGreen)
+                                    Icon(Icons.Default.Check, contentDescription = strings.acceptGuestLabel, tint = CallAcceptGreen)
                                 }
                                 TjGlassIconButton(
                                     onClick = { onRespondGuest(req, false) },
                                     modifier = Modifier.testTag("decline_guest_${req.requesterId}")
                                 ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Decline guest", tint = LiveCrimson)
+                                    Icon(Icons.Default.Close, contentDescription = strings.declineGuestLabel, tint = LiveCrimson)
                                 }
                             }
                         }
@@ -584,7 +585,7 @@ fun LiveGuestsAndViewersSheet(
 
                     if (acceptedGuests.isNotEmpty()) {
                         Text(
-                            text = "On Stage Guests (${acceptedGuests.size}/6)",
+                            text = strings.onStageGuestsLabel.format(acceptedGuests.size),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -608,7 +609,7 @@ fun LiveGuestsAndViewersSheet(
                                     Column {
                                         Text(guest.requesterName, fontWeight = FontWeight.SemiBold)
                                         Text(
-                                            text = if (guest.micMuted) "Mic muted" else "Mic live",
+                                            text = if (guest.micMuted) strings.micMutedLabel else strings.micLiveLabel,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -618,21 +619,21 @@ fun LiveGuestsAndViewersSheet(
                                     TjGlassIconButton(onClick = { onToggleMyGuestMic(guest) }) {
                                         Icon(
                                             if (guest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                                            contentDescription = "Toggle guest mic"
+                                            contentDescription = strings.toggleGuestMicLabel
                                         )
                                     }
                                     TjGlassIconButton(
                                         onClick = { onRemoveGuest(guest.requesterId) },
                                         modifier = Modifier.testTag("remove_guest_${guest.requesterId}")
                                     ) {
-                                        Icon(Icons.Default.PersonRemove, contentDescription = "Remove guest", tint = LiveCrimson)
+                                        Icon(Icons.Default.PersonRemove, contentDescription = strings.removeGuestLabel, tint = LiveCrimson)
                                     }
                                 }
                             }
                         }
                     } else if (pendingRequests.isEmpty()) {
                         Text(
-                            text = "No co-host guests on stage yet.",
+                            text = strings.noGuestsYetLabel,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -647,7 +648,7 @@ fun LiveGuestsAndViewersSheet(
                     if (viewers.isEmpty()) {
                         item {
                             Text(
-                                text = "Waiting for viewers to join...",
+                                text = strings.waitingViewersLabel,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -674,7 +675,7 @@ fun LiveGuestsAndViewersSheet(
                                 Column {
                                     Text(viewer.displayName, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        text = if (isMuted) "${viewer.handle} • Muted" else viewer.handle,
+                                        text = if (isMuted) "${viewer.handle} • ${strings.mutedLabel}" else viewer.handle,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -687,7 +688,7 @@ fun LiveGuestsAndViewersSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.VolumeOff,
-                                        contentDescription = if (isMuted) "Unmute viewer" else "Mute viewer",
+                                        contentDescription = if (isMuted) strings.unmuteViewerLabel else strings.muteViewerLabel,
                                         tint = if (isMuted) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
@@ -697,7 +698,7 @@ fun LiveGuestsAndViewersSheet(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.PersonRemove,
-                                        contentDescription = "Remove viewer",
+                                        contentDescription = strings.removeViewerLabel,
                                         tint = LiveCrimson
                                     )
                                 }
@@ -733,7 +734,7 @@ fun LiveModerationSheet(
                 Icon(Icons.Default.Shield, contentDescription = null, tint = LiveCrimson)
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 Text(
-                    text = "Room Moderation",
+                    text = strings.roomModerationLabel,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -747,7 +748,7 @@ fun LiveModerationSheet(
                         selected = slowMode == sec,
                         onClick = { slowMode = sec }
                     ) {
-                        Text(if (sec == 0) "Off" else "${sec}s")
+                        Text(if (sec == 0) strings.offLabel else "${sec}s")
                     }
                 }
             }
@@ -795,8 +796,13 @@ fun LiveReportAndBlockDialog(
     onToggleBlockHost: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val reasons = listOf("Spam or scam", "Harassment", "Inappropriate content", "Impersonation")
-    var selectedReason by remember { mutableStateOf(reasons.first()) }
+    val reasons = listOf(
+        "Spam or scam" to strings.reportReasonSpam,
+        "Harassment" to strings.reportReasonHarassment,
+        "Inappropriate content" to strings.reportReasonInappropriate,
+        "Impersonation" to strings.reportReasonImpersonation
+    )
+    var selectedReason by remember { mutableStateOf(reasons.first().first) }
     var details by remember { mutableStateOf("") }
 
     AlertDialog(
@@ -804,7 +810,7 @@ fun LiveReportAndBlockDialog(
         title = { Text(strings.reportOrBlockName.replace("%s", hostName), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
-                reasons.forEach { reason ->
+                reasons.forEach { (reason, reasonLabel) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -816,7 +822,7 @@ fun LiveReportAndBlockDialog(
                             selected = selectedReason == reason,
                             onClick = { selectedReason = reason }
                         )
-                        Text(reason, style = MaterialTheme.typography.bodyMedium)
+                        Text(reasonLabel, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 OutlinedTextField(
@@ -834,7 +840,7 @@ fun LiveReportAndBlockDialog(
                 ) {
                     Icon(Icons.Default.Block, contentDescription = null, tint = LiveCrimson)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Text(if (isBlocked) "Unblock $hostName" else "Block $hostName", color = LiveCrimson)
+                    Text(if (isBlocked) strings.unblockHostLabel.format(hostName) else strings.blockHostLabel.format(hostName), color = LiveCrimson)
                 }
             }
         },
@@ -867,9 +873,9 @@ fun EndLiveConfirmationDialog(
         text = {
             Text(
                 if (viewerCount > 0L) {
-                    "You currently have ${LiveModerationUtils.formatCompactCount(viewerCount)} viewers watching. Ending now will wrap up your stream and show your broadcast summary."
+                    strings.endLiveViewersBody.format(LiveModerationUtils.formatCompactCount(viewerCount))
                 } else {
-                    "Wrap up your broadcast now and view your LIVE summary?"
+                    strings.endLiveBody
                 }
             )
         },
