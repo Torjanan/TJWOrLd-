@@ -192,17 +192,17 @@ fun AiAssistantScreen(
 
     val suggestionChips: List<Pair<String, () -> Unit>> = when {
         attachedDoc != null -> listOf(
-            "Summary banao" to { onSendPrompt("Is document ki short summary banao.", false) },
-            "Key points" to { onSendPrompt("Is document ke top 5 key points batao.", false) },
-            "Dates & numbers" to { onSendPrompt("Is file mein jo important dates aur numbers hain, woh batao.", false) },
-            "Data nikalo" to { onExtractDocData() }
+            strings.aiMakeSummary to { onSendPrompt("Is document ki short summary banao.", false) },
+            strings.aiKeyPoints to { onSendPrompt("Is document ke top 5 key points batao.", false) },
+            strings.aiDatesNumbers to { onSendPrompt("Is file mein jo important dates aur numbers hain, woh batao.", false) },
+            strings.aiExtractData to { onExtractDocData() }
         )
         messages.size <= 2 -> listOf(
             strings.makeImage to { imageModeNext = true },
-            "Post likho" to { onSendPrompt("Mere liye ek achi si social post likho.", false) },
-            "Translate karo" to { onSendPrompt("'Hello my friend, how are you?' ko Urdu aur Pashto mein translate karo.", false) },
-            "Code likho" to { onSendPrompt("Ek simple Kotlin function likho jo list ke numbers ka sum nikale, samjha kar.", false) },
-            "Ideas do" to { onSendPrompt("Aaj ke liye 3 creative post ideas do.", false) }
+            strings.aiWritePost to { onSendPrompt("Mere liye ek achi si social post likho.", false) },
+            strings.aiTranslate to { onSendPrompt("'Hello my friend, how are you?' ko Urdu aur Pashto mein translate karo.", false) },
+            strings.aiWriteCode to { onSendPrompt("Ek simple Kotlin function likho jo list ke numbers ka sum nikale, samjha kar.", false) },
+            strings.aiGiveIdeas to { onSendPrompt("Aaj ke liye 3 creative post ideas do.", false) }
         )
         else -> emptyList()
     }
@@ -214,7 +214,7 @@ fun AiAssistantScreen(
     ) {
         EmeraldHeaderBar(
             title = "TJ AI",
-            subtitle = "Ek hi chat — sab kaam yahin",
+            subtitle = strings.aiOneChatSubtitle,
             showBack = true,
             showLogo = true,
             section = TjUniverseSection.AI,
@@ -236,7 +236,7 @@ fun AiAssistantScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.GraphicEq,
-                        contentDescription = "Live Voice",
+                        contentDescription = strings.liveVoiceLabel,
                         tint = LocalContentColor.current
                     )
                 }
@@ -372,7 +372,7 @@ fun AiAssistantScreen(
                                     ) {
                                         Icon(
                                             Icons.Filled.Close,
-                                            contentDescription = "File hatao",
+                                            contentDescription = strings.removeFile,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                     }
@@ -407,7 +407,7 @@ fun AiAssistantScreen(
                                     ) {
                                         Icon(
                                             Icons.Filled.Close,
-                                            contentDescription = "Image mode band karo",
+                                            contentDescription = strings.turnOffImageMode,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                     }
@@ -426,7 +426,7 @@ fun AiAssistantScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
-                                contentDescription = "Attach",
+                                contentDescription = strings.attachLabel,
                                 tint = RoseDeep
                             )
                         }
@@ -467,9 +467,9 @@ fun AiAssistantScreen(
                         placeholder = {
                             Text(
                                 when {
-                                    imageModeNext -> "Kaisi image banaun? Describe karo..."
-                                    attachedDoc != null -> "File ke baare mein poochho..."
-                                    else -> "TJ AI se kuch bhi poochho..."
+                                    imageModeNext -> strings.aiImagePromptHint
+                                    attachedDoc != null -> strings.aiFileQuestionHint
+                                    else -> strings.aiAskAnythingHint
                                 }
                             )
                         },
@@ -501,7 +501,7 @@ fun AiAssistantScreen(
                                 .onFailure {
                                     Toast.makeText(
                                         context,
-                                        "Voice input is phone par available nahi hai",
+                                        strings.voiceInputUnavailable,
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -511,7 +511,7 @@ fun AiAssistantScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Mic,
-                            contentDescription = "Voice input",
+                            contentDescription = strings.voiceInputLabel,
                             tint = RoseDeep
                         )
                     }
@@ -549,7 +549,7 @@ fun AiAssistantScreen(
                         ) {
                             Icon(
                                 imageVector = if (isGenerating) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
-                                contentDescription = if (isGenerating) "Stop" else "Send",
+                                contentDescription = if (isGenerating) strings.stopLabel else strings.sendLabel,
                                 tint = if (isGenerating || canSend) LocalContentColor.current
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -682,7 +682,7 @@ private fun AiChatBubble(
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
-                            text = (uiState as? AiUiState.Generating)?.statusText ?: "Thinking...",
+                            text = (uiState as? AiUiState.Generating)?.statusText ?: strings.aiThinking,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -691,7 +691,7 @@ private fun AiChatBubble(
                     if (!msg.imageUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = msg.imageUrl,
-                            contentDescription = "TJ AI generated image",
+                            contentDescription = strings.aiGeneratedImage,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -742,13 +742,13 @@ private fun AiChatBubble(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.ContentCopy,
-                                        contentDescription = "Copy",
+                                        contentDescription = strings.copyLabel,
                                         tint = RoseDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                     Text(
-                                        text = "Copy",
+                                        text = strings.copyLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = RoseDeep
                                     )
@@ -763,7 +763,7 @@ private fun AiChatBubble(
                                             putExtra(Intent.EXTRA_TEXT, msg.imageUrl)
                                         }
                                         context.startActivity(
-                                            Intent.createChooser(shareIntent, "Share TJ AI image")
+                                            Intent.createChooser(shareIntent, strings.shareAiImage)
                                         )
                                     },
                                     shape = RoundedCornerShape(50),
@@ -775,13 +775,13 @@ private fun AiChatBubble(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Share,
-                                            contentDescription = "Share image",
+                                            contentDescription = strings.shareImageLabel,
                                             tint = RoseDeep,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
-                                            text = "Share",
+                                            text = strings.shareLabel,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = RoseDeep
                                         )
@@ -831,7 +831,7 @@ internal fun AiErrorBanner(
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Dismiss error",
+                        contentDescription = strings.dismissError,
                         tint = MaterialTheme.colorScheme.error
                     )
                 }
