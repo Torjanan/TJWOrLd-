@@ -3563,12 +3563,48 @@ service cloud.firestore {
                         isFeedbackAdmin());
     }
 
-    // SadaPay coin recharge requests (manual verify). User creates a
-    // pending request for a fixed pack (100 coins = 100 PKR default);
-    // deterministic id from the transaction id hash means one payment
-    // can never be claimed twice. Only the admin flips status, and
-    // approval must credit the wallet in the same batch (wallet rules
-    // above). No cash promise: coins are appreciation only.
+    // SadaPay coin recharge requests (manual verify). Server lock:
+    // normalized txnId + permanent recharge_txn_marks/{txnId} marker in
+    // the same batch, so one payment can never be claimed twice even
+    // by a modified client using a different request id. Daily cap
+    // 5/day via recharge_limits. Payer name required for admin match.
+    // No cash promise: coins are appreciation only.
+    match /recharge_limits/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId;
+      allow list: if false;
+      allow create, update: if isSignedIn() && isVerifiedWriter() &&
+                             request.auth.uid == userId &&
+                             incoming().keys().hasAll(['userId', 'day', 'count', 'lastRequestId', 'updatedAt']) &&
+                             incoming().keys().hasOnly(['userId', 'day', 'count', 'lastRequestId', 'updatedAt']) &&
+                             incoming().userId == request.auth.uid &&
+                             incoming().day == feedbackToday() &&
+                             incoming().count is int &&
+                             incoming().count >= 1 && incoming().count <= 5 &&
+                             incoming().lastRequestId is string &&
+                             incoming().updatedAt == request.time &&
+                             (resource == null
+                               ? incoming().count == 1
+                               : (existing().day == feedbackToday()
+                                   ? incoming().count == existing().count + 1
+                                   : incoming().count == 1)) &&
+                             getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().lastRequestId)).data.userId == request.auth.uid;
+      allow delete: if false;
+    }
+
+    match /recharge_txn_marks/{txnId} {
+      allow get: if isAdminEmail();
+      allow list: if false;
+      allow create: if isSignedIn() && isVerifiedWriter() &&
+                       txnId.matches('^[A-Z0-9][A-Z0-9-]{5,63}$') &&
+                       incoming().keys().hasAll(['userId', 'requestId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'requestId', 'createdAt']) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().createdAt == request.time &&
+                       getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().requestId)).data.txnId == txnId &&
+                       getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().requestId)).data.userId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
     match /recharge_requests/{requestId} {
       allow get: if isSignedIn() && isValidId(requestId) &&
                     (existing().userId == request.auth.uid || isAdminEmail());
@@ -3576,8 +3612,8 @@ service cloud.firestore {
                      (existing().userId == request.auth.uid || isAdminEmail());
 
       allow create: if isSignedIn() && isVerifiedWriter() && isValidId(requestId) &&
-                       incoming().keys().hasAll(['userId', 'coins', 'pkr', 'txnId', 'status', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'coins', 'pkr', 'txnId', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasAll(['userId', 'coins', 'pkr', 'txnId', 'payerName', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'coins', 'pkr', 'txnId', 'payerName', 'status', 'createdAt', 'updatedAt']) &&
                        incoming().userId == request.auth.uid &&
                        ((incoming().coins == 10 && incoming().pkr == 10) ||
                         (incoming().coins == 50 && incoming().pkr == 50) ||
@@ -3585,10 +3621,18 @@ service cloud.firestore {
                         (incoming().coins == 550 && incoming().pkr == 500) ||
                         (incoming().coins == 1200 && incoming().pkr == 1000)) &&
                        incoming().txnId is string &&
-                       incoming().txnId.size() >= 6 && incoming().txnId.size() <= 64 &&
+                       incoming().txnId.matches('^[A-Z0-9][A-Z0-9-]{5,63}$') &&
+                       incoming().payerName is string &&
+                       incoming().payerName.size() >= 2 && incoming().payerName.size() <= 80 &&
                        incoming().status == 'pending' &&
                        incoming().createdAt == request.time &&
-                       incoming().updatedAt == request.time;
+                       incoming().updatedAt == request.time &&
+                       getAfter(/databases/$(database)/documents/recharge_txn_marks/$(incoming().txnId)).data.userId == request.auth.uid &&
+                       getAfter(/databases/$(database)/documents/recharge_txn_marks/$(incoming().txnId)).data.requestId == requestId &&
+                       getAfter(/databases/$(database)/documents/recharge_limits/$(request.auth.uid)).data.day == feedbackToday() &&
+                       getAfter(/databases/$(database)/documents/recharge_limits/$(request.auth.uid)).data.count <= 5 &&
+                       getAfter(/databases/$(database)/documents/recharge_limits/$(request.auth.uid)).data.lastRequestId == requestId &&
+                       getAfter(/databases/$(database)/documents/recharge_limits/$(request.auth.uid)).data.updatedAt == request.time;
 
       allow update: if isAdminEmail() && isValidId(requestId) &&
                        existing().status == 'pending' &&

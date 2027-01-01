@@ -306,6 +306,7 @@ fun LiveGiftPickerSheet(
             val rechargeScope = rememberCoroutineScope()
             var selectedPack by remember { mutableStateOf(SadaPayRechargeConfig.PACKS.first()) }
             var txnText by remember { mutableStateOf("") }
+            var payerNameText by remember { mutableStateOf("") }
             var rechargeStatus by remember { mutableStateOf<String?>(null) }
             var rechargeSending by remember { mutableStateOf(false) }
             var rechargeHistory by remember { mutableStateOf<List<RechargeRequest>>(emptyList()) }
@@ -357,6 +358,14 @@ fun LiveGiftPickerSheet(
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
+                    value = payerNameText,
+                    onValueChange = { payerNameText = it.take(80) },
+                    label = { Text("Payment karne wale ka naam (SadaPay wala)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("recharge_payer")
+                )
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                OutlinedTextField(
                     value = txnText,
                     onValueChange = { txnText = it.take(64) },
                     label = { Text("SadaPay Transaction ID") },
@@ -374,10 +383,10 @@ fun LiveGiftPickerSheet(
                                         rechargeContext.getString(R.string.firestore_database_id)
                                     )
                                 )
-                                repo.submitRequest(selectedPack.first, selectedPack.second, txnText)
+                                repo.submitRequest(selectedPack.first, selectedPack.second, txnText, payerNameText)
                                     .onSuccess {
                                         rechargeStatus = "Request bhej di hai. Payment check honay par coins mil jayenge."
-                                        txnText = ""
+                                        txnText = ""; payerNameText = ""
                                     }
                                     .onFailure { rechargeStatus = it.message }
                                 rechargeSending = false

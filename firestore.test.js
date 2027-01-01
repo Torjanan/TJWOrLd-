@@ -5209,21 +5209,46 @@ test("Content delete: deleting flag band karta hai, comments/shares orphan nahi"
   await assertSucceeds(postRef.delete());
 });
 
-test("SadaPay recharge: manual verify, admin approve hi coins deta hai", async () => {
+test("SadaPay recharge: txn duplicate server lock, roz had, payer naam, admin approve hi coins", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
     email: "alice@example.com", email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com", email_verified: true,
   }).firestore();
   const adminDb = testEnv.authenticatedContext("admin_1", {
     email: "bazygrbazigar@gmail.com", email_verified: true,
   }).firestore();
-  const req = {
-    userId: ALICE_UID, coins: 100, pkr: 100, txnId: "TXN123456",
-    status: "pending", createdAt: serverTs(), updatedAt: serverTs(),
-  };
-  // Ghalat pack / khud approve / khud coin credit sab fail.
-  await assertFails(aliceDb.collection("recharge_requests").doc("rc_bad")
-    .set({ ...req, coins: 10000, pkr: 100 }));
-  await assertSucceeds(aliceDb.collection("recharge_requests").doc("rc_test1").set(req));
+  const today = new Date().toISOString().slice(0, 10);
+  let aliceCount = 0;
+  async function submit(db, uid, id, txnId, count, extra = {}) {
+    const batch = db.batch();
+    batch.set(db.collection("recharge_txn_marks").doc(txnId),
+      { userId: uid, requestId: id, createdAt: serverTs() });
+    batch.set(db.collection("recharge_requests").doc(id), {
+      userId: uid, coins: 100, pkr: 100, txnId, payerName: "Alice Payer",
+      status: "pending", createdAt: serverTs(), updatedAt: serverTs(), ...extra,
+    });
+    batch.set(db.collection("recharge_limits").doc(uid), {
+      userId: uid, day: today, count, lastRequestId: id, updatedAt: serverTs(),
+    });
+    return batch.commit();
+  }
+  // Ghalat pack, chhoti-bari/spaces txn, payer naam baghair: sab fail.
+  await assertFails(submit(aliceDb, ALICE_UID, "rc_bad", "TXNBAD001", 1, { coins: 10000 }));
+  await assertFails(submit(aliceDb, ALICE_UID, "rc_bad2", "txn lower 1", 1));
+  await assertFails(submit(aliceDb, ALICE_UID, "rc_bad3", "TXNNOPAYER1", 1, { payerName: "" }));
+  // Asal pehli request pass.
+  aliceCount = 1;
+  await assertSucceeds(submit(aliceDb, ALICE_UID, "rc_test1", "TXN123456", aliceCount));
+  // Wohi txn doosri doc id / doosra user: marker lock se fail.
+  await assertFails(submit(aliceDb, ALICE_UID, "rc_aaa", "TXN123456", 2));
+  await assertFails(submit(bobDb, BOB_UID, "rc_bbb", "TXN123456", 1));
+  // Marker delete/update kabhi nahi.
+  await assertFails(aliceDb.collection("recharge_txn_marks").doc("TXN123456").delete());
+  await assertFails(adminDb.collection("recharge_txn_marks").doc("TXN123456")
+    .update({ userId: BOB_UID }));
+  // Khud approve / khud coin credit fail.
   await assertFails(aliceDb.collection("recharge_requests").doc("rc_test1")
     .update({ status: "approved", updatedAt: serverTs() }));
   const wallet = aliceDb.collection("users").doc(ALICE_UID)
@@ -5233,7 +5258,7 @@ test("SadaPay recharge: manual verify, admin approve hi coins deta hai", async (
     lastGiftStreamId: "", lastRechargeRequestId: "rc_test1",
     updatedAt: serverTs(),
   }));
-  // Admin approve baghair wallet credit fail; batch ke sath pass.
+  // Admin approve baghair wallet credit fail; batch ke sath pass, ek dafa.
   await assertFails(adminDb.collection("recharge_requests").doc("rc_test1")
     .update({ status: "approved", updatedAt: serverTs() }));
   const batch = adminDb.batch();
@@ -5246,7 +5271,12 @@ test("SadaPay recharge: manual verify, admin approve hi coins deta hai", async (
       updatedAt: serverTs(),
     });
   await assertSucceeds(batch.commit());
-  // Dobara approve nahi hoga.
   await assertFails(adminDb.collection("recharge_requests").doc("rc_test1")
     .update({ status: "approved", updatedAt: serverTs() }));
+  // Roz had 5: baqi 4 pass, 6th fail.
+  for (let i = 2; i <= 5; i++) {
+    await assertSucceeds(submit(aliceDb, ALICE_UID, "rc_day" + i, "TXNDAY000" + i, i));
+  }
+  await assertFails(submit(aliceDb, ALICE_UID, "rc_day6", "TXNDAY0006", 6));
 });
+

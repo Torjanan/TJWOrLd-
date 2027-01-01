@@ -403,7 +403,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Pehle SadaPay app mein asal payment check karo, phir Approve. Screenshot par kabhi nahi.",
+                    text = "Pehle SadaPay app mein asal payment aur payer naam milao, phir Approve. Screenshot par kabhi nahi.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -424,7 +424,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "User ${item.userId}",
+                                text = "Payer: ${item.payerName} • User ${item.userId}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

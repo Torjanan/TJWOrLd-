@@ -8,6 +8,8 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
+import java.time.LocalDate
+import java.time.ZoneOffset
 
 /**
  * SadaPay coin recharge (manual verify).
@@ -41,6 +43,7 @@ data class RechargeRequest(
     val coins: Long = 0L,
     val pkr: Long = 0L,
     val txnId: String = "",
+    val payerName: String = "",
     val status: String = "pending",
     val createdAt: Timestamp? = null
 )
@@ -68,7 +71,7 @@ object RechargeLogic {
 class RechargeRepository(private val db: FirebaseFirestore) {
     private val auth get() = Firebase.auth
 
-    suspend fun submitRequest(coins: Int, pkr: Int, txnRaw: String): Result<Unit> {
+    suspend fun submitRequest(coins: Int, pkr: Int, txnRaw: String, payerNameRaw: String): Result<Unit> {
         val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Pehle login karo."))
         RechargeLogic.validateTxn(txnRaw)?.let {
@@ -78,27 +81,41 @@ class RechargeRepository(private val db: FirebaseFirestore) {
             return Result.failure(IllegalStateException("Ye pack mojood nahi hai."))
         }
         val txn = RechargeLogic.normalizeTxn(txnRaw)
+        val payerName = payerNameRaw.trim().take(80)
+        if (payerName.length < 2) {
+            return Result.failure(IllegalStateException("Payment karne wale ka naam likho jo SadaPay par hai."))
+        }
+        val requestId = RechargeLogic.requestId(txn)
+        val today = LocalDate.now(ZoneOffset.UTC).toString()
         return try {
-            db.collection("recharge_requests")
-                .document(RechargeLogic.requestId(txn))
-                .set(
-                    mapOf(
-                        "userId" to uid,
-                        "coins" to coins.toLong(),
-                        "pkr" to pkr.toLong(),
-                        "txnId" to txn,
-                        "status" to "pending",
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            db.runTransaction { tx ->
+                val limitRef = db.collection("recharge_limits").document(uid)
+                val limitSnap = tx.get(limitRef)
+                val oldCount = if (limitSnap.exists() && limitSnap.getString("day") == today) {
+                    (limitSnap.getLong("count") ?: 0L).toInt()
+                } else 0
+                if (oldCount >= 5) throw IllegalStateException("Aaj ki recharge had khatam hai, kal dobara try karo.")
+                // Marker doc id is the normalized txn itself: server rules
+                // make it permanent, so one payment claims coins once.
+                tx.set(db.collection("recharge_txn_marks").document(txn), mapOf(
+                    "userId" to uid, "requestId" to requestId,
+                    "createdAt" to FieldValue.serverTimestamp()))
+                tx.set(db.collection("recharge_requests").document(requestId), mapOf(
+                    "userId" to uid, "coins" to coins.toLong(), "pkr" to pkr.toLong(),
+                    "txnId" to txn, "payerName" to payerName, "status" to "pending",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()))
+                tx.set(limitRef, mapOf(
+                    "userId" to uid, "day" to today, "count" to (oldCount + 1).toLong(),
+                    "lastRequestId" to requestId,
+                    "updatedAt" to FieldValue.serverTimestamp()))
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: Exception) {
-            Result.failure(
-                IllegalStateException(
-                    "Request nahi gayi. Ye transaction ID pehle istemal ho chuki ho sakti hai."
-                )
-            )
+            Result.failure(IllegalStateException(
+                e.message?.takeIf { it.contains("had") }
+                    ?: "Request nahi gayi. Ye transaction ID pehle istemal ho chuki ho sakti hai."))
         }
     }
 
@@ -115,6 +132,7 @@ class RechargeRepository(private val db: FirebaseFirestore) {
                 coins = doc.getLong("coins") ?: 0L,
                 pkr = doc.getLong("pkr") ?: 0L,
                 txnId = doc.getString("txnId") ?: "",
+                payerName = doc.getString("payerName") ?: "",
                 status = doc.getString("status") ?: "pending",
                 createdAt = doc.getTimestamp("createdAt")
             )
@@ -134,6 +152,7 @@ class RechargeRepository(private val db: FirebaseFirestore) {
                 coins = doc.getLong("coins") ?: 0L,
                 pkr = doc.getLong("pkr") ?: 0L,
                 txnId = doc.getString("txnId") ?: "",
+                payerName = doc.getString("payerName") ?: "",
                 status = doc.getString("status") ?: "pending",
                 createdAt = doc.getTimestamp("createdAt")
             )
