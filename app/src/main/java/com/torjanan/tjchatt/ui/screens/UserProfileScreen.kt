@@ -363,7 +363,7 @@ fun UserProfileScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(94.dp)
+                                    .size(78.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surface)
                                     // Blocked user: profile photo is not

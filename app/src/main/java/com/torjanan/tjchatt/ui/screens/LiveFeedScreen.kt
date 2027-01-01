@@ -400,7 +400,7 @@ private fun FeaturedLiveCard(
         border = BorderStroke(1.2.dp, Brush.horizontalGradient(listOf(RoyalSapphireDeep, TjGold, RoyalSapphire))),
         modifier = Modifier
             .fillMaxWidth()
-            .height(232.dp)
+            .height(180.dp)
             .testTag("featured_live_card_${stream.id}")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

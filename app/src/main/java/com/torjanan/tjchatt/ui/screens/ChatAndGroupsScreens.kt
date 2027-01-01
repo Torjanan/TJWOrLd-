@@ -334,10 +334,10 @@ fun InboxScreen(
                     .fillMaxWidth()
                     .widthIn(max = 700.dp)
                     .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                     .testTag("inbox_summary_panel")
             ) {
-                Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)) {
+                Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)) {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         TjSummaryStat(
                             value = allConversations.size.toString(),
@@ -519,7 +519,7 @@ fun InboxScreen(
                                     start = 12.dp,
                                     end = 12.dp,
                                     top = 8.dp,
-                                    bottom = 88.dp
+                                    bottom = 68.dp
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
@@ -530,12 +530,12 @@ fun InboxScreen(
                                             onClick = { onOpenSavedMessages() }
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(48.dp)
+                                                        .size(40.dp)
                                                         .clip(CircleShape)
                                                         .background(
                                                             Brush.linearGradient(listOf(AquaMintDeep, RoyalSapphireDeep))
@@ -789,13 +789,13 @@ fun InboxScreen(
                 border = BorderStroke(1.2.dp, TjGold.copy(alpha = 0.85f)),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = TjPremiumTokens.ScreenPadding, bottom = 18.dp)
+                    .padding(end = TjPremiumTokens.SpaceMd, bottom = 10.dp)
                     .clickable { showNewChatDialog = true }
                     .testTag("new_chat_fab")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ChatBubble,
@@ -808,7 +808,8 @@ fun InboxScreen(
                         text = strings.newChatLabel,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
                     )
                 }
             }

@@ -99,26 +99,26 @@ object TjPremiumTokens {
     val SpaceXs: Dp = 4.dp
     val SpaceSm: Dp = 8.dp
     val SpaceMd: Dp = 12.dp
-    val ScreenPadding: Dp = 16.dp
+    val ScreenPadding: Dp = 12.dp
     val SpaceLg: Dp = 20.dp
     val SpaceXl: Dp = 24.dp
     val RadiusSm: Dp = 12.dp
     val RadiusMd: Dp = 20.dp
-    val RadiusLg: Dp = 28.dp
+    val RadiusLg: Dp = 20.dp
     val RadiusPill: Dp = 50.dp
     val IconSm: Dp = 17.dp
     val IconMd: Dp = 20.dp
     val IconLg: Dp = 24.dp
     val AvatarSm: Dp = 32.dp
     val AvatarMd: Dp = 44.dp
-    val AvatarLg: Dp = 56.dp
-    val AvatarXl: Dp = 88.dp
+    val AvatarLg: Dp = 48.dp
+    val AvatarXl: Dp = 72.dp
     val TouchTarget: Dp = 48.dp
-    val ButtonHeight: Dp = 48.dp
+    val ButtonHeight: Dp = 44.dp
     val ChipHeight: Dp = 32.dp
     // Selected/segmented chips keep a real touch target even though the
     // visible pill stays small and premium (easy use, Abdul VVIP order).
-    val ChipTouchHeight: Dp = 44.dp
+    val ChipTouchHeight: Dp = 40.dp
     // Brand/type stops outside Material typography (splash, badges):
     // one named scale instead of scattered fontSize literals.
     val TypeBrandEyebrow: TextUnit = 12.sp
@@ -129,8 +129,8 @@ object TjPremiumTokens {
     val TypeButtonLabel: TextUnit = 15.5.sp
     val TypeStatusLabel: TextUnit = 15.sp
     val TypeBadge: TextUnit = 11.sp
-    val RailButton: Dp = 46.dp
-    val HeaderIconButton: Dp = 40.dp
+    val RailButton: Dp = 42.dp
+    val HeaderIconButton: Dp = 38.dp
     const val MotionFastMs: Int = 160
     const val MotionMediumMs: Int = 280
     const val ShimmerMs: Int = 1300

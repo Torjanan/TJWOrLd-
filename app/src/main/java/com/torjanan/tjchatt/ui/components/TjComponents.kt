@@ -503,7 +503,7 @@ fun TjSegmentedTabs(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm),
+            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
         shape = RoundedCornerShape(50),
         color = if (isDark) UniverseGlassDark.copy(alpha = 0.65f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
         border = BorderStroke(

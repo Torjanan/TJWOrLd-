@@ -64,21 +64,21 @@ fun TjSectionHeader(
             .fillMaxWidth()
             .padding(
                 horizontal = TjPremiumTokens.ScreenPadding,
-                vertical = TjPremiumTokens.SpaceSm
+                vertical = TjPremiumTokens.SpaceXs
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
                 .width(4.dp)
-                .height(22.dp)
+                .height(16.dp)
                 .clip(RoundedCornerShape(50))
                 .background(Brush.verticalGradient(listOf(RosePrimary, TjGold)))
         )
         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = if (darkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
@@ -150,12 +150,12 @@ fun TjQuickActionTile(
         modifier = modifier
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
             .clickable { onClick() }
-            .padding(vertical = TjPremiumTokens.SpaceSm)
+            .padding(vertical = TjPremiumTokens.SpaceXs, horizontal = 2.dp)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
         Box(
             modifier = Modifier
-                .size(52.dp)
+                .size(40.dp)
                 .shadow(8.dp, CircleShape)
                 .clip(CircleShape)
                 .background(
@@ -169,15 +169,16 @@ fun TjQuickActionTile(
                 imageVector = icon,
                 contentDescription = label,
                 tint = Color.White,
-                modifier = Modifier.size(TjPremiumTokens.IconLg)
+                modifier = Modifier.size(TjPremiumTokens.IconMd)
             )
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -228,11 +229,11 @@ fun TjSummaryStat(
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.padding(vertical = TjPremiumTokens.SpaceSm)
+        modifier = modifier.padding(vertical = TjPremiumTokens.SpaceXs, horizontal = 2.dp)
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = accent,
             maxLines = 1
@@ -241,7 +242,8 @@ fun TjSummaryStat(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -302,7 +304,7 @@ fun TjStatBand(
                     Box(
                         modifier = Modifier
                             .width(1.dp)
-                            .height(36.dp)
+                            .height(28.dp)
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
@@ -337,8 +339,8 @@ fun TjDockPanel(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(TjPremiumTokens.SpaceMd),
-            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                .padding(TjPremiumTokens.SpaceSm),
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
         ) {
             content()
         }

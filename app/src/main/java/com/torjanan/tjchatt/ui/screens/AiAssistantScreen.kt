@@ -279,7 +279,7 @@ fun AiAssistantScreen(
                 state = listState,
                 modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
                 item(key = "tj_ai_orb_hero") {
                     // Batch 2 structure: orb ab glass hero dock mein,
@@ -292,7 +292,7 @@ fun AiAssistantScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(118.dp)
+                                .size(64.dp)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.radialGradient(
@@ -305,7 +305,7 @@ fun AiAssistantScreen(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            TjAiOrb(size = 84.dp)
+                            TjAiOrb(size = 46.dp)
                         }
                     }
                     }
@@ -356,7 +356,7 @@ fun AiAssistantScreen(
                     else listOf(PearlLavender.copy(alpha = 0.65f), TjGold.copy(alpha = 0.5f))
                 )
             ),
-            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(

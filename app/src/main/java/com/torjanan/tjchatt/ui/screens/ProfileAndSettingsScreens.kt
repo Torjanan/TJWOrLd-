@@ -342,7 +342,7 @@ fun ProfileScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(94.dp)
+                                        .size(78.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surface)
                                         .clickable(

@@ -160,7 +160,7 @@ fun TjWordmark(
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (showMark) {
-            TjTopMark(size = 42.dp)
+            TjTopMark(size = 32.dp)
             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
         }
         Column {
@@ -170,8 +170,8 @@ fun TjWordmark(
                     brush = TjGoldBrush,
                     fontFamily = TjBrandFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 21.sp,
-                    letterSpacing = 2.2.sp
+                    fontSize = 17.sp,
+                    letterSpacing = 1.4.sp
                 ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -196,7 +196,7 @@ fun TjWordmark(
  */
 @Composable
 fun TjAiOrb(
-    size: Dp = 54.dp,
+    size: Dp = 46.dp,
     modifier: Modifier = Modifier,
     contentDescription: String? = null
 ) {
@@ -342,7 +342,7 @@ fun TjGlassTopBar(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
+                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (showBack) {
@@ -366,13 +366,13 @@ fun TjGlassTopBar(
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (showLogo) {
-                            TjTopMark(size = if (showBack) 34.dp else 40.dp)
+                            TjTopMark(size = if (showBack) 28.dp else 32.dp)
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         }
                         Column {
                             Text(
                                 text = title,
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = if (dark) CreamySoft else family.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -445,7 +445,7 @@ fun TjOrbDock(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.ScreenPadding),
+            .padding(horizontal = TjPremiumTokens.SpaceMd),
         contentAlignment = Alignment.TopCenter
     ) {
         Surface(
@@ -460,12 +460,12 @@ fun TjOrbDock(
             shadowElevation = 18.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp)
+                .padding(top = 8.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(66.dp)
+                    .height(54.dp)
                     .padding(horizontal = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -483,8 +483,8 @@ fun TjOrbDock(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(58.dp)
-                .shadow(16.dp, CircleShape)
+                .size(48.dp)
+                .shadow(12.dp, CircleShape)
                 .clip(CircleShape)
                 .background(
                     Brush.radialGradient(
@@ -503,16 +503,16 @@ fun TjOrbDock(
                         brush = TjGoldBrush,
                         fontFamily = TjBrandFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 17.sp,
+                        fontSize = 14.sp,
                         letterSpacing = 0.5.sp,
-                        lineHeight = 18.sp
+                        lineHeight = 15.sp
                     )
                 )
                 Icon(
                     imageVector = Icons.Filled.Add,
                     contentDescription = null,
                     tint = TjGoldDeep,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(12.dp)
                 )
             }
         }
@@ -527,7 +527,7 @@ private fun TjOrbDockButton(item: TjOrbDockItem, modifier: Modifier = Modifier) 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(58.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
             .then(
                 if (item.selected) {
@@ -544,7 +544,7 @@ private fun TjOrbDockButton(item: TjOrbDockItem, modifier: Modifier = Modifier) 
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(if (item.selected) 34.dp else 31.dp)
+                    .size(if (item.selected) 28.dp else 26.dp)
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(

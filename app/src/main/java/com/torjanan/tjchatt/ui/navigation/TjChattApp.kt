@@ -1308,7 +1308,7 @@ private fun AuthenticatedTjShell(
                             modifier = Modifier
                                 .padding(
                                     end = 2.dp,
-                                    bottom = if (aboveNewChat) 72.dp else 6.dp
+                                    bottom = if (aboveNewChat) 58.dp else 2.dp
                                 )
                                 .clickable {
                                     navController.navigate(TjRoutes.AI) {
@@ -1317,7 +1317,7 @@ private fun AuthenticatedTjShell(
                                 }
                                 .testTag("tj_ai_floating")
                         ) {
-                            TjAiOrb(size = 54.dp, contentDescription = strings.openTjAi)
+                            TjAiOrb(size = 46.dp, contentDescription = strings.openTjAi)
                         }
                     }
                 },
@@ -1358,7 +1358,7 @@ private fun AuthenticatedTjShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .padding(bottom = TjPremiumTokens.SpaceSm)
+                                .padding(bottom = TjPremiumTokens.SpaceXs)
                         ) {
                             TjOrbDock(
                                 leftItems = dockItems.take(2),

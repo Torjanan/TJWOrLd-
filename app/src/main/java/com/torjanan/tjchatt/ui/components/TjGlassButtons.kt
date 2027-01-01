@@ -233,7 +233,7 @@ fun TjGlassIconButton(
     modifier: Modifier = Modifier,
     tone: TjGlassTone = TjGlassTone.NEUTRAL,
     enabled: Boolean = true,
-    size: Dp = 48.dp,
+    size: Dp = 44.dp,
     shape: Shape = CircleShape
 ) {
     val source = remember { MutableInteractionSource() }
@@ -293,7 +293,7 @@ fun TjGlassIconButton(
     modifier: Modifier = Modifier,
     tone: TjGlassTone = TjGlassTone.NEUTRAL,
     enabled: Boolean = true,
-    size: Dp = 48.dp,
+    size: Dp = 44.dp,
     shape: Shape = CircleShape,
     contentDescription: String? = null,
     content: @Composable () -> Unit

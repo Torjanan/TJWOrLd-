@@ -179,7 +179,7 @@ fun CitizensScreen(
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp),
+            contentPadding = PaddingValues(bottom = 68.dp),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
             horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
         ) {
@@ -200,7 +200,7 @@ fun CitizensScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(264.dp)
+                            .height(132.dp)
                             .pointerInput(Unit) {
                                 detectDragGestures { change, dragAmount ->
                                     change.consume()
@@ -245,7 +245,7 @@ fun CitizensScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceMd)
+                                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
                                 .align(Alignment.TopCenter),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -299,10 +299,10 @@ fun CitizensScreen(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .padding(TjPremiumTokens.SpaceMd)
+                                .padding(TjPremiumTokens.SpaceSm)
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                             ) {
                                 Text(
                                     text = strings.splashDigitalUniverse,
@@ -380,7 +380,7 @@ fun CitizensScreen(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
-                                        .width(72.dp)
+                                        .width(60.dp)
                                         .clickable { onOpenProfile(profile.userId) }
                                         .testTag("citizen_online_${profile.userId}")
                                 ) {
@@ -424,14 +424,14 @@ fun CitizensScreen(
                                 .testTag("citizen_featured_${featuredCitizen.userId}")
                         ) {
                             Row(
-                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 UserAvatar(
                                     displayName = featuredCitizen.displayName,
                                     avatarUrl = featuredCitizen.avatarUrl,
                                     avatarBase64 = featuredCitizen.avatarBase64,
-                                    size = TjPremiumTokens.AvatarXl,
+                                    size = TjPremiumTokens.AvatarLg,
                                     isOnline = featuredCitizen.isReallyOnline(),
                                     showVerifiedBadge = featuredCitizen.verifiedBadge
                                 )
@@ -439,7 +439,7 @@ fun CitizensScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = featuredCitizen.displayName.ifBlank { strings.tjUserFallback },
-                                        style = MaterialTheme.typography.titleLarge,
+                                        style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = SunsetCoralInk,
                                         maxLines = 1,

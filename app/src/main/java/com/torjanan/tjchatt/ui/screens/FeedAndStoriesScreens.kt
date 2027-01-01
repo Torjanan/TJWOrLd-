@@ -498,7 +498,7 @@ UiState.Success(fresh)
                 LazyColumn(
                     state = feedListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 88.dp)
+                    contentPadding = PaddingValues(bottom = 68.dp)
                 ) {
                     // NAYA STRUCTURE Batch 1: hero panel sab se upar —
                     // profile pehchan + 4 quick tiles (LIVE/Reels/Story/
@@ -516,8 +516,8 @@ UiState.Success(fresh)
                                 .testTag("home_hero_panel")
                         ) {
                             Column(
-                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
-                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
+                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
@@ -530,7 +530,7 @@ UiState.Success(fresh)
                                             displayName = activeDisplayName,
                                             avatarUrl = myProfile?.avatarUrl.orEmpty(),
                                             avatarBase64 = myProfile?.avatarBase64.orEmpty(),
-                                            size = TjPremiumTokens.AvatarLg,
+                                            size = TjPremiumTokens.AvatarMd,
                                             isOnline = true
                                         )
                                     }
@@ -538,7 +538,7 @@ UiState.Success(fresh)
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = activeDisplayName,
-                                            style = MaterialTheme.typography.titleLarge,
+                                            style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -652,8 +652,8 @@ UiState.Success(fresh)
                                 .testTag("quick_create_post_card")
                         ) {
                             Column(
-                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
-                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
+                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     UserAvatar(
@@ -679,7 +679,7 @@ UiState.Success(fresh)
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.padding(
                                                 horizontal = TjPremiumTokens.ScreenPadding,
-                                                vertical = TjPremiumTokens.SpaceMd
+                                                vertical = TjPremiumTokens.SpaceSm
                                             )
                                         )
                                     }
@@ -1361,7 +1361,7 @@ private fun StoriesStrip(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(72.dp)
+                    .width(60.dp)
                     .tjStoryTrayBubble()
                     .clickable { onAddStoryClick() }
                     .padding(vertical = TjPremiumTokens.SpaceXs)
@@ -1419,7 +1419,7 @@ private fun StoriesStrip(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(72.dp)
+                    .width(60.dp)
                     .tjStoryTrayBubble()
                     .clickable { onWatchLive(stream.id) }
                     .padding(vertical = TjPremiumTokens.SpaceXs)
@@ -1474,7 +1474,7 @@ private fun StoriesStrip(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(72.dp)
+                    .width(60.dp)
                     .tjStoryTrayBubble()
                     .clickable { onStoryClick(story) }
                     .padding(vertical = TjPremiumTokens.SpaceXs)

@@ -285,11 +285,11 @@ internal fun AiLiveWorkspace(
                 // Glowing Live Audio Orb
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(106.dp)
+                    modifier = Modifier.size(76.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(98.dp)
+                            .size(70.dp)
                             .graphicsLayer {
                                 scaleX = pulseScale
                                 scaleY = pulseScale
@@ -324,7 +324,7 @@ internal fun AiLiveWorkspace(
                         border = BorderStroke(1.5.dp, if (liveActive) PearlLavender else RoseDeep),
                         shadowElevation = 10.dp,
                         modifier = Modifier
-                            .size(72.dp)
+                            .size(56.dp)
                             .minimumInteractiveComponentSize()
                             .testTag("ai_live_orb_button")
                     ) {

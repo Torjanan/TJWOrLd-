@@ -593,11 +593,11 @@ fun ReelsScreen(
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                 .testTag("reels_top_glass_bar")
         ) {
         Box(
-            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -611,7 +611,7 @@ fun ReelsScreen(
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(CreamySoft.copy(alpha = 0.88f))
                             .testTag("reels_back_button")
@@ -625,7 +625,7 @@ fun ReelsScreen(
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = strings.openReels,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
@@ -658,10 +658,10 @@ fun ReelsScreen(
                             color = CreamySoft.copy(alpha = 0.88f),
                             border = BorderStroke(1.dp, TjGold.copy(alpha = 0.85f)),
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                            modifier = Modifier.height(48.dp).testTag("reels_fit_toggle_button")
+                            modifier = Modifier.height(40.dp).testTag("reels_fit_toggle_button")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd),
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -1080,16 +1080,16 @@ private fun ReelPagerPage(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .statusBarsPadding()
-                .padding(top = 74.dp, end = TjPremiumTokens.SpaceSm, bottom = TjPremiumTokens.SpaceLg)
+                .padding(top = 60.dp, end = TjPremiumTokens.SpaceXs, bottom = TjPremiumTokens.SpaceSm)
                 .testTag("reel_rail_glass_panel")
         ) {
         Column(
             modifier = Modifier
-                .width(66.dp)
-                .padding(vertical = TjPremiumTokens.SpaceSm)
+                .width(56.dp)
+                .padding(vertical = TjPremiumTokens.SpaceXs)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 6.dp)
         ) {
             // Creator avatar button
             Box(
@@ -1108,7 +1108,7 @@ private fun ReelPagerPage(
                         displayName = resolvedName,
                         avatarUrl = resolvedAvatarUrl,
                         avatarBase64 = resolvedAvatarBase64,
-                        size = TjPremiumTokens.AvatarMd,
+                        size = TjPremiumTokens.AvatarSm,
                         isOnline = isOnline
                     )
                 }
@@ -1186,7 +1186,7 @@ private fun ReelPagerPage(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(40.dp)
                             .clickable { menuExpanded = true }
                             .testTag("reel_more_button_${reel.id}"),
                         contentAlignment = Alignment.Center
@@ -1195,14 +1195,15 @@ private fun ReelPagerPage(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = strings.moreReelOptions,
                             tint = TjGold,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                     Text(
                         text = strings.moreLabel,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
+                        maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(TjGold.copy(alpha = 0.45f))
@@ -1312,7 +1313,7 @@ private fun ReelPagerPage(
             // Spinning vinyl music disc indicator
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(32.dp)
                     .rotate(if (isActivelyPlaying) discRotation else 0f)
                     .clip(CircleShape)
                     .background(
@@ -1339,7 +1340,7 @@ private fun ReelPagerPage(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(240.dp)
+                .height(150.dp)
                 .background(
                     Brush.verticalGradient(
                         listOf(Color.Transparent, TjSceneFF1A0812.copy(alpha = 0.72f))
@@ -1361,12 +1362,12 @@ private fun ReelPagerPage(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .widthIn(max = 520.dp)
-                .padding(start = TjPremiumTokens.SpaceMd, end = 92.dp, bottom = TjPremiumTokens.SpaceLg)
+                .padding(start = TjPremiumTokens.SpaceSm, end = 68.dp, bottom = TjPremiumTokens.SpaceSm)
                 .testTag("reel_info_glass_card")
         ) {
         Column(
-            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
-            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+            modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
         ) {
             // Creator name, verified badge, and handle
             Row(
@@ -1377,7 +1378,7 @@ private fun ReelPagerPage(
             ) {
                 Text(
                     text = resolvedName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     maxLines = 1,
@@ -1407,7 +1408,7 @@ private fun ReelPagerPage(
             if (reel.caption.isNotBlank()) {
                 Text(
                     text = reel.caption,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = Color.White,
                     maxLines = if (captionExpanded) 5 else 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1424,7 +1425,7 @@ private fun ReelPagerPage(
                 modifier = Modifier.testTag("reel_music_badge_${reel.id}")
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -1469,7 +1470,7 @@ private fun ReelRailActionButton(
         // circle, bold white glyph, readable on any video frame.
         Box(
             modifier = Modifier
-                .size(48.dp)
+                .size(40.dp)
                 .then(
                     if (bareIcon) Modifier else Modifier
                         .clip(CircleShape)
@@ -1495,14 +1496,16 @@ private fun ReelRailActionButton(
                 imageVector = icon,
                 contentDescription = contentDescription,
                 tint = iconTint,
-                modifier = iconModifier.size(if (bareIcon) 32.dp else TjPremiumTokens.IconMd)
+                modifier = iconModifier.size(if (bareIcon) 26.dp else TjPremiumTokens.IconMd)
             )
         }
         Text(
             text = countText,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = Color.White,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(iconTint.copy(alpha = 0.78f))
