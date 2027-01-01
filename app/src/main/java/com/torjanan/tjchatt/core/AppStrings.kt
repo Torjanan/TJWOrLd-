@@ -963,6 +963,13 @@ data class AppStrings(
     var incomingCallTitle: String = "Incoming Call"
     var tapToAnswerTj: String = "Tap to answer on TJ CHATT"
     var tjFriendFallback: String = "TJ Friend"
+    var notifBodySentMessage: String = "%s sent you a message"
+    var callLogVideoCall: String = "📹 Video Call"
+    var callLogVoiceCall: String = "📞 Voice Call"
+    var callLogMissed: String = "Missed"
+    var callLogDeclined: String = "Declined"
+    var callLogCancelled: String = "Cancelled"
+    var replySendFailedToast: String = "Couldn't send reply. Open TJ CHATT to try again."
     var screenShareChannel: String = "Call Screen Sharing"
     var screenShareChannelDesc: String = "Shown while you are sharing your screen during a TJ CHATT call."
     var screenShareNotifTitle: String = "TJ CHATT Screen Sharing"
@@ -2149,6 +2156,13 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         incomingCallTitle = "آنے والی کال"
         tapToAnswerTj = "TJ CHATT پر جواب دینے کے لیے تھپتھپائیں"
         tjFriendFallback = "TJ دوست"
+        notifBodySentMessage = "%s نے آپ کو پیغام بھیجا"
+        callLogVideoCall = "📹 ویڈیو کال"
+        callLogVoiceCall = "📞 وائس کال"
+        callLogMissed = "مسڈ"
+        callLogDeclined = "مسترد"
+        callLogCancelled = "منسوخ"
+        replySendFailedToast = "جواب نہیں بھیجا جا سکا۔ دوبارہ کوشش کے لیے TJ CHATT کھولیں۔"
         screenShareChannel = "کال اسکرین شیئرنگ"
         screenShareChannelDesc = "TJ CHATT کال کے دوران اسکرین شیئر کرتے وقت دکھائی دیتا ہے۔"
         screenShareNotifTitle = "TJ CHATT اسکرین شیئرنگ"
@@ -3333,6 +3347,13 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         incomingCallTitle = "راتلونکی زنګ"
         tapToAnswerTj = "په TJ CHATT ځواب ورکولو لپاره ټک وکړئ"
         tjFriendFallback = "TJ ملګری"
+        notifBodySentMessage = "%s تاسو ته پیغام واستاوه"
+        callLogVideoCall = "📹 ویډیو اړیکه"
+        callLogVoiceCall = "📞 غږیزه اړیکه"
+        callLogMissed = "له لاسه وتې"
+        callLogDeclined = "رد شوه"
+        callLogCancelled = "لغوه شوه"
+        replySendFailedToast = "ځواب ونه لېږل شو. د بیا هڅې لپاره TJ CHATT پرانیزئ."
         screenShareChannel = "د زنګ سکرین شریکول"
         screenShareChannelDesc = "د TJ CHATT زنګ پر مهال سکرین شریکولو کې ښودل کېږي۔"
         screenShareNotifTitle = "TJ CHATT سکرین شریکول"
@@ -4517,6 +4538,13 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         incomingCallTitle = "مكالمة واردة"
         tapToAnswerTj = "اضغط للرد على TJ CHATT"
         tjFriendFallback = "صديق TJ"
+        notifBodySentMessage = "أرسل لك %s رسالة"
+        callLogVideoCall = "📹 مكالمة فيديو"
+        callLogVoiceCall = "📞 مكالمة صوتية"
+        callLogMissed = "فائتة"
+        callLogDeclined = "مرفوضة"
+        callLogCancelled = "ملغاة"
+        replySendFailedToast = "تعذر إرسال الرد. افتح TJ CHATT للمحاولة مرة أخرى."
         screenShareChannel = "مشاركة شاشة المكالمة"
         screenShareChannelDesc = "يظهر أثناء مشاركة شاشتك خلال مكالمة TJ CHATT."
         screenShareNotifTitle = "مشاركة شاشة TJ CHATT"
@@ -5701,6 +5729,13 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         incomingCallTitle = "Llamada entrante"
         tapToAnswerTj = "Toca para responder en TJ CHATT"
         tjFriendFallback = "Amigo TJ"
+        notifBodySentMessage = "%s te envió un mensaje"
+        callLogVideoCall = "📹 Videollamada"
+        callLogVoiceCall = "📞 Llamada de voz"
+        callLogMissed = "Perdida"
+        callLogDeclined = "Rechazada"
+        callLogCancelled = "Cancelada"
+        replySendFailedToast = "No se pudo enviar la respuesta. Abre TJ CHATT para intentarlo de nuevo."
         screenShareChannel = "Compartir pantalla de llamada"
         screenShareChannelDesc = "Se muestra mientras compartes tu pantalla durante una llamada de TJ CHATT."
         screenShareNotifTitle = "Compartir pantalla de TJ CHATT"
@@ -5946,4 +5981,20 @@ fun stringsForContext(context: android.content.Context): AppStrings {
         "English"
     }
     return stringsForLanguage(lang)
+}
+
+/** Stored call-log text is a fixed English code ("📹 Video Call • Missed",
+ *  "📞 Voice Call • 01:05"); render it in the reader's language. Unknown
+ *  text passes through unchanged. */
+fun localizedCallLogText(raw: String, strings: AppStrings): String {
+    val match = Regex("""^(?:📹 Video Call|📞 Voice Call) • (Missed|Declined|Cancelled|\d{2}:\d{2})$""")
+        .matchEntire(raw.trim()) ?: return raw
+    val label = if (raw.trimStart().startsWith("📹")) strings.callLogVideoCall else strings.callLogVoiceCall
+    val detail = when (match.groupValues[1]) {
+        "Missed" -> strings.callLogMissed
+        "Declined" -> strings.callLogDeclined
+        "Cancelled" -> strings.callLogCancelled
+        else -> match.groupValues[1]
+    }
+    return "$label • $detail"
 }

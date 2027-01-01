@@ -101,11 +101,11 @@ class TjMessageActionReceiver : BroadcastReceiver() {
                     )
                 } else if (action == ACTION_REPLY) {
                     // Keep the notification so the user can retry in-app.
-                    toast(appContext, "Couldn't send reply. Open TJ CHATT to try again.")
+                    toast(appContext, stringsForContext(appContext).replySendFailedToast)
                 }
             } catch (_: Throwable) {
                 if (action == ACTION_REPLY) {
-                    toast(appContext, "Couldn't send reply. Open TJ CHATT to try again.")
+                    toast(appContext, stringsForContext(appContext).replySendFailedToast)
                 }
             } finally {
                 pendingResult.finish()

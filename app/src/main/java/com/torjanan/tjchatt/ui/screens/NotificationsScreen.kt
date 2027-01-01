@@ -268,7 +268,7 @@ fun NotificationsScreen(
                                     }
                                     // Receiver-language title/body by type; stored
                                     // English text is only a fallback for unknown types.
-                                    val sender = notif.senderName.ifBlank { "TJ User" }
+                                    val sender = notif.senderName.ifBlank { strings.tjUserFallback }
                                     val displayTitle = when (notif.type) {
                                         "like" -> strings.notifTitleLike
                                         "comment" -> strings.notifTitleComment
@@ -301,6 +301,7 @@ fun NotificationsScreen(
                                         "follow" -> strings.notifBodyStartedFollowing.format(sender)
                                         "live_cohost" -> strings.notifBodyAcceptedGuest.format(sender)
                                         "call" -> strings.notifBodyCallingYou.format(sender)
+                                        "message" -> strings.notifBodySentMessage.format(sender)
                                         else -> notif.body
                                     }
                                     TjGlassBubbleCard(

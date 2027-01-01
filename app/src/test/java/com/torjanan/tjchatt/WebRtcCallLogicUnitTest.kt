@@ -220,6 +220,30 @@ class WebRtcCallLogicUnitTest {
         )
     }
 
+    @Test
+    fun localizedCallLogText_rendersReaderLanguageAndPassesUnknownThrough() {
+        val urdu = com.torjanan.tjchatt.core.stringsForLanguage("Urdu")
+        assertEquals(
+            "📹 ویڈیو کال • مسڈ",
+            com.torjanan.tjchatt.core.localizedCallLogText("📹 Video Call • Missed", urdu)
+        )
+        assertEquals(
+            "📞 وائس کال • 01:05",
+            com.torjanan.tjchatt.core.localizedCallLogText("📞 Voice Call • 01:05", urdu)
+        )
+        assertEquals(
+            "hello",
+            com.torjanan.tjchatt.core.localizedCallLogText("hello", urdu)
+        )
+        // New notification/call-log strings exist in all five languages.
+        for (lang in listOf("English", "Urdu", "Pashto", "Arabic", "Spanish")) {
+            val strings = com.torjanan.tjchatt.core.stringsForLanguage(lang)
+            assertTrue(strings.notifBodySentMessage.contains("%s"))
+            assertTrue(strings.replySendFailedToast.isNotBlank())
+            assertTrue(strings.callLogMissed.isNotBlank())
+        }
+    }
+
     private fun Triple<Int, Int, Int>.heightExceeds(maxHeight: Int): Boolean = second > maxHeight
 
     private fun acceptRemote(

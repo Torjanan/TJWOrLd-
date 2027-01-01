@@ -87,6 +87,7 @@ object TjNotificationHelper {
     private const val NOTIFICATION_ACCENT_COLOR = 0xFF0A6836.toInt()
     private const val MAX_DEDUP_KEYS = 300
     private const val MAX_LINES_PER_THREAD = 5
+    private val ENGLISH_CALL_TITLES = setOf("Incoming Video Call", "Incoming Voice Call", "Incoming Call")
     private const val MAX_SOCIAL_LINES = 5
     private const val MAX_AVATAR_BYTES = 512 * 1024
     private const val PREFS_NAME = "tj_notification_state"
@@ -592,10 +593,18 @@ object TjNotificationHelper {
         )
         if (notif.type == "message") {
             val sender = notif.senderName.ifBlank { stringsForContext(context).tjFriendFallback }
-            // Stored body is "<sender>: <preview>"; the preview alone goes
-            // into MessagingStyle so the sender name is not doubled.
-            val preview = notif.body.removePrefix("$sender: ").trim()
-                .ifBlank { stringsForContext(context).sentYouMessage }
+            // Stored body is the fixed English code "<sender> sent you a
+            // message" (older docs: "<sender>: <preview>"). Render the
+            // code in the receiver's language; a real preview passes as-is.
+            val rawPreview = notif.body.removePrefix("$sender: ").trim()
+            val preview = if (rawPreview.isBlank() ||
+                rawPreview == "$sender sent you a message" ||
+                rawPreview == "sent you a message"
+            ) {
+                stringsForContext(context).sentYouMessage
+            } else {
+                rawPreview
+            }
             showAlertNotification(
                 context = context,
                 type = "message",
@@ -726,7 +735,7 @@ object TjNotificationHelper {
             if (isGroup) thread.isGroup = true
             if (recipientId.isNotBlank()) thread.recipientId = recipientId
             if (senderId.isNotBlank()) thread.senderId = senderId
-            thread.senderName = senderName.ifBlank { "TJ Friend" }
+            thread.senderName = senderName.ifBlank { stringsForContext(context).tjFriendFallback }
             if (senderAvatarUrl.isNotBlank()) thread.avatarUrl = senderAvatarUrl
             thread.unreadCount += 1
             thread.lines.add(ChatLine(thread.senderName, preview.take(500), sentAtMs))
@@ -1311,8 +1320,30 @@ object TjNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val strings = stringsForContext(context)
         val displayCaller = callerName.ifBlank {
-            body.substringBefore(" is calling").ifBlank { title.ifBlank { stringsForContext(context).tjFriendFallback } }
+            body.substringBefore(" is calling").ifBlank {
+                if (title in ENGLISH_CALL_TITLES) strings.tjFriendFallback
+                else title.ifBlank { strings.tjFriendFallback }
+            }
+        }
+        // FCM/stored call text arrives as fixed English; render it in the
+        // receiver's language. Unknown custom text passes through.
+        val displayTitle = when {
+            title.isBlank() || title in ENGLISH_CALL_TITLES ->
+                if (isVideoCall || title == "Incoming Video Call") {
+                    strings.incomingVideoCall
+                } else {
+                    strings.incomingVoiceCall
+                }
+            else -> title
+        }
+        val displayBody = when {
+            body.isBlank() -> strings.tapToAnswerTj
+            body == "$displayCaller is calling you" ||
+                body == "$displayCaller is calling you on TJ CHATT" ->
+                strings.callingYouOnTj.format(displayCaller)
+            else -> body
         }
         val callerPerson = Person.Builder()
             .setName(displayCaller)
@@ -1324,8 +1355,8 @@ object TjNotificationHelper {
         val builder = NotificationCompat.Builder(context, CHANNEL_CALLS)
             .setSmallIcon(R.drawable.ic_tj_notification)
             .setColor(NOTIFICATION_ACCENT_COLOR)
-            .setContentTitle(title.ifBlank { stringsForContext(context).incomingCallTitle })
-            .setContentText(body.ifBlank { stringsForContext(context).tapToAnswerTj })
+            .setContentTitle(displayTitle)
+            .setContentText(displayBody)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

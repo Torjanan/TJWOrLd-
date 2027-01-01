@@ -121,6 +121,7 @@ import com.torjanan.tjchatt.core.AudioNotePlayer
 import com.torjanan.tjchatt.core.AudioNoteRecorder
 import com.torjanan.tjchatt.core.RecordedAudioNote
 import com.torjanan.tjchatt.core.AppStrings
+import com.torjanan.tjchatt.core.localizedCallLogText
 import com.torjanan.tjchatt.core.ChatVideoPayload
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
@@ -191,6 +192,8 @@ import com.torjanan.tjchatt.ui.theme.RoseDeep
  * receiver ko us ki apni zuban mein dikhao, asal message text waisa hi.
  */
 private fun localizedChatPreview(raw: String, strings: AppStrings): String {
+    val callLog = localizedCallLogText(raw, strings)
+    if (callLog != raw) return callLog
     val voice = Regex("""^🎤 Voice Note \((\d+)s\)$""").matchEntire(raw)
     if (voice != null) {
         return strings.voiceNotePreview.format(voice.groupValues[1].toLongOrNull() ?: 0L)

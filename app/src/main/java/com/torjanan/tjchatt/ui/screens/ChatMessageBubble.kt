@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.torjanan.tjchatt.core.ChatVideoPayload
 import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.core.localizedCallLogText
 import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.ChatMessage
@@ -340,7 +341,7 @@ internal fun ChatMessageBubble(
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
-                                text = message.text,
+                                text = localizedCallLogText(message.text, strings),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface
                             )
