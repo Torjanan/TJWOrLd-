@@ -5475,3 +5475,21 @@ test("LIVE declared bitrate: b=AS/b=TIAS parse, cap reject, budget weight", asyn
     }), env);
   assert.equal(normal.status, 200);
 });
+
+test("Rate Limiting binding burst rok: AI/push 429, binding na ho to purana rasta", async () => {
+  const handler = createWorkerHandler({
+    verifyToken: async () => ({ uid: "burst-user", emailVerified: true, signInProvider: "google.com" }),
+    fetchFn: async () => { throw new Error("upstream nahi jana chahiye"); },
+  });
+  const blocked = { limit: async () => ({ success: false }) };
+  const ai = await handler(new Request("https://worker.example/ai/chat", {
+    method: "POST", headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+    body: JSON.stringify({ messages: [{ role: "user", content: "Salam" }] }),
+  }), { AI_RATE_LIMITER: blocked });
+  assert.equal(ai.status, 429);
+  const push = await handler(new Request("https://worker.example/push/send", {
+    method: "POST", headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  }), { PUSH_RATE_LIMITER: blocked });
+  assert.equal(push.status, 429);
+});

@@ -449,6 +449,23 @@ function checkRateLimit(store, key, limit, nowMs) {
   return 0;
 }
 
+
+// Cloudflare Rate Limiting binding (Abdul haan 2027-01-01): per-user burst
+// rok mehngi downstream cheez (TJ AI/push/LIVE/TURN) se pehle. Approximate
+// hai, har location count alag; rozana caps waisay hi hain. Binding na ho
+// ya error de to in-memory limit phir bhi hai, app band nahi karte.
+async function bindingRateLimited(env, bindingName, key) {
+  const limiter = env?.[bindingName];
+  if (!limiter || typeof limiter.limit !== "function") return false;
+  try {
+    const { success } = await limiter.limit({ key });
+    return success === false;
+  } catch (err) {
+    console.warn(`Rate limit binding ${bindingName} unavailable: ${err?.message || err}`);
+    return false;
+  }
+}
+
 // Paisay/quota route ka durable counter na mile to 503 generic:
 // memory-only cap isolate badalte hi reset ho jata hai, is liye
 // kharcha wala route band karna hi safe hai (fail-closed).
@@ -3366,6 +3383,7 @@ export function createWorkerHandler({
         const decoded = await authenticateRequest(request, env, { verifyToken, getKeyForKid, nowSecondsFn });
         const retryAfter = uidRetryAfter(decoded.uid, "turn");
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+        if (await bindingRateLimited(env, "TURN_RATE_LIMITER", `turn:${decoded.uid}`)) return rateLimitedResponse(60);
 
         // S10: fresh/unverified accounts get no TURN credentials at all
         // (the client falls back to STUN-only), and even trusted accounts
@@ -4176,6 +4194,7 @@ export function createWorkerHandler({
           Date.now()
         );
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+        if (await bindingRateLimited(env, "AI_RATE_LIMITER", `ai:${decoded.uid}`)) return rateLimitedResponse(60);
 
         // S10: fresh/unverified accounts cannot spend AI quota.
         const untrusted = await requireTrustedAccount(decoded);
@@ -4315,6 +4334,7 @@ export function createWorkerHandler({
           Date.now()
         );
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+        if (await bindingRateLimited(env, "AI_RATE_LIMITER", `ai-image:${decoded.uid}`)) return rateLimitedResponse(60);
 
         // S10: fresh/unverified accounts cannot spend AI image quota.
         const untrusted = await requireTrustedAccount(decoded);
@@ -4435,6 +4455,7 @@ export function createWorkerHandler({
         });
         const retryAfter = checkRateLimit(uidRateLimits, `ai-gemini:${decoded.uid}`, 30, Date.now());
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+        if (await bindingRateLimited(env, "AI_RATE_LIMITER", `ai-gemini:${decoded.uid}`)) return rateLimitedResponse(60);
         const untrusted = await requireTrustedAccount(decoded);
         if (untrusted) return untrusted;
         const body = await readJsonBodySafe(request, MAX_AI_JSON_BODY_BYTES);
@@ -4704,6 +4725,7 @@ export function createWorkerHandler({
           Date.now()
         );
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+        if (await bindingRateLimited(env, "PUSH_RATE_LIMITER", `push:${decoded.uid}`)) return rateLimitedResponse(60);
 
         const body = await readJsonBodySafe(request);
         const req = validatePushRequest(body, decoded.uid);
@@ -5112,6 +5134,8 @@ export function createWorkerHandler({
         });
         const retryAfter = uidRetryAfter(decoded.uid, "live");
         if (retryAfter > 0) return rateLimitedResponse(retryAfter);
+        if ((path === "/live/session" || path === "/live/publish" || path === "/live/subscribe") &&
+            await bindingRateLimited(env, "LIVE_RATE_LIMITER", `live:${decoded.uid}`)) return rateLimitedResponse(60);
 
         // S10: fresh/unverified accounts cannot spend SFU egress quota.
         const untrusted = await requireTrustedAccount(decoded);
