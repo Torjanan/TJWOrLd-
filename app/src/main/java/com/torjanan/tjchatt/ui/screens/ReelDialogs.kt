@@ -247,7 +247,7 @@ internal fun ReelCommentsBottomSheet(
                     )
                 }
                 TjGlassIconButton(onClick = onDismiss) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close comments")
+                    Icon(Icons.Filled.Close, contentDescription = strings.closeCommentsDesc)
                 }
             }
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -359,7 +359,7 @@ internal fun ReelCommentsBottomSheet(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Delete,
-                                                    contentDescription = "Delete comment",
+                                                    contentDescription = strings.deleteCommentAction,
                                                     tint = CallDeclineRed,
                                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                                 )
@@ -416,7 +416,7 @@ internal fun ReelCommentsBottomSheet(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Post comment",
+                        contentDescription = strings.postCommentDesc,
                         tint = EmeraldPrimary
                     )
                 }
@@ -532,7 +532,7 @@ internal fun ShareReelDialog(
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
-                                        contentDescription = "Send Reel",
+                                        contentDescription = strings.sendReelDesc,
                                         tint = EmeraldPrimary,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
@@ -660,7 +660,7 @@ internal fun UploadReelDialog(
                         onClick = onDismiss,
                         enabled = !inFlight
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close Reel creator")
+                        Icon(Icons.Filled.Close, contentDescription = strings.closeReelCreatorDesc)
                     }
                 }
 
@@ -688,7 +688,7 @@ internal fun UploadReelDialog(
                         if (thumbBitmap != null) {
                             Image(
                                 bitmap = thumbBitmap,
-                                contentDescription = "Selected Reel preview",
+                                contentDescription = strings.selectedReelPreviewDesc,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxWidth()

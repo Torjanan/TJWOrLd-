@@ -261,7 +261,7 @@ internal fun CreatePostDialog(
                     Box(modifier = Modifier.fillMaxWidth()) {
                         AsyncImage(
                             model = uri,
-                            contentDescription = "Selected post photo",
+                            contentDescription = strings.selectedPostPhotoDesc,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -277,7 +277,7 @@ internal fun CreatePostDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Remove photo",
+                                contentDescription = strings.removePhotoDesc,
                                 tint = Color.White
                             )
                         }
@@ -318,7 +318,7 @@ internal fun CreatePostDialog(
                             )
                         }
                     ) {
-                        Icon(Icons.Filled.Image, contentDescription = "Pick photo")
+                        Icon(Icons.Filled.Image, contentDescription = strings.pickPhotoDesc)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(strings.photo)
                     }
@@ -465,7 +465,7 @@ internal fun CreateStoryDialog(
                         onClick = onDismiss,
                         enabled = !inFlight
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close story dialog")
+                        Icon(Icons.Filled.Close, contentDescription = strings.closeStoryDialogDesc)
                     }
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -513,7 +513,7 @@ internal fun CreateStoryDialog(
                     Box(modifier = Modifier.fillMaxWidth()) {
                         AsyncImage(
                             model = uri,
-                            contentDescription = "Story photo preview",
+                            contentDescription = strings.storyPhotoPreviewDesc,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -530,7 +530,7 @@ internal fun CreateStoryDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Remove photo",
+                                contentDescription = strings.removePhotoDesc,
                                 tint = Color.White
                             )
                         }
@@ -560,7 +560,7 @@ internal fun CreateStoryDialog(
                                 if (thumbBitmap != null) {
                                     Image(
                                         bitmap = thumbBitmap,
-                                        contentDescription = "Selected Story video preview",
+                                        contentDescription = strings.selectedStoryVideoPreviewDesc,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -604,7 +604,7 @@ internal fun CreateStoryDialog(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Close,
-                                        contentDescription = "Remove video",
+                                        contentDescription = strings.removeVideoDesc,
                                         tint = Color.White
                                     )
                                 }
@@ -674,7 +674,7 @@ internal fun CreateStoryDialog(
                             .weight(1f)
                             .testTag("story_pick_photo_button")
                     ) {
-                        Icon(Icons.Filled.Image, contentDescription = "Pick story photo", modifier = Modifier.size(TjPremiumTokens.IconSm))
+                        Icon(Icons.Filled.Image, contentDescription = strings.pickStoryPhotoDesc, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(strings.photo)
                     }
@@ -689,7 +689,7 @@ internal fun CreateStoryDialog(
                             .weight(1f)
                             .testTag("story_pick_video_button")
                     ) {
-                        Icon(Icons.Filled.Videocam, contentDescription = "Pick story video", modifier = Modifier.size(TjPremiumTokens.IconSm))
+                        Icon(Icons.Filled.Videocam, contentDescription = strings.pickStoryVideoDesc, modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(strings.video)
                     }
@@ -976,7 +976,7 @@ internal fun StoryViewerDialog(
                 if (!hasRenderedFirstFrame && story.thumbnailUrl.isNotBlank()) {
                     AsyncImage(
                         model = story.thumbnailUrl,
-                        contentDescription = "Story video thumbnail",
+                        contentDescription = strings.storyVideoThumbnailDesc,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
                     )
@@ -1017,7 +1017,7 @@ internal fun StoryViewerDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ErrorOutline,
-                            contentDescription = "Playback error",
+                            contentDescription = strings.playbackError,
                             tint = CallDeclineRed,
                             modifier = Modifier.size(36.dp)
                         )
@@ -1046,7 +1046,7 @@ internal fun StoryViewerDialog(
                 TjPhotoImage(
                     photoUrl = story.photoUrl,
                     photoBase64 = story.photoBase64,
-                    contentDescription = "Story image",
+                    contentDescription = strings.storyImageDesc,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
@@ -1140,7 +1140,7 @@ internal fun StoryViewerDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Download,
-                            contentDescription = "Download story",
+                            contentDescription = strings.downloadStoryDesc,
                             tint = Color.White
                         )
                     }
@@ -1149,7 +1149,7 @@ internal fun StoryViewerDialog(
                     TjGlassIconButton(onClick = { showPrivacyDialog = true }) {
                         Icon(
                             imageVector = Icons.Filled.Lock,
-                            contentDescription = "Privacy badlo",
+                            contentDescription = strings.changePrivacyDesc,
                             tint = LocalContentColor.current
                         )
                     }
@@ -1168,7 +1168,7 @@ internal fun StoryViewerDialog(
                     TjGlassIconButton(onClick = { showDeleteConfirm = true }) {
                         Icon(
                             imageVector = Icons.Filled.Delete,
-                            contentDescription = "Delete story",
+                            contentDescription = strings.deleteStoryDesc,
                             tint = LocalContentColor.current
                         )
                     }
@@ -1176,7 +1176,7 @@ internal fun StoryViewerDialog(
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close story",
+                        contentDescription = strings.closeStoryDesc,
                         tint = LocalContentColor.current
                     )
                 }
@@ -1209,7 +1209,7 @@ internal fun StoryViewerDialog(
                 if (isOwner) Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Filled.Visibility,
-                        contentDescription = "Viewers",
+                        contentDescription = strings.viewersDesc,
                         tint = EmeraldNeon,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
