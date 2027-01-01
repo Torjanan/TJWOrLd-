@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.ui.theme.CallDeclineRedOnLight
@@ -100,6 +101,7 @@ fun TjUploadProgressCard(
     retryTestTag: String? = null,
     progressTestTag: String? = null
 ) {
+    val strings = LocalAppStrings.current
     val isError = state is VideoUploadState.Error
     if (state !is VideoUploadState.Preparing &&
         state !is VideoUploadState.Uploading &&
@@ -109,9 +111,9 @@ fun TjUploadProgressCard(
     }
     val percent = (state as? VideoUploadState.Uploading)?.let { tjUploadPercent(it.progress) }
     val stage = when (state) {
-        is VideoUploadState.Preparing -> "Getting it ready…"
+        is VideoUploadState.Preparing -> strings.uploadPreparing
         is VideoUploadState.Uploading -> tjUploadEasyStage(state.stageLabel, title)
-        is VideoUploadState.Error -> "Upload nahi hua — internet check karke Retry dabao."
+        is VideoUploadState.Error -> strings.uploadFailStage
         else -> title
     }
     val bytesLabel = (state as? VideoUploadState.Uploading)
@@ -166,7 +168,7 @@ fun TjUploadProgressCard(
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isError) "Upload failed" else title,
+                        text = if (isError) strings.uploadFailedTitle else title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = UploadInk
@@ -230,7 +232,7 @@ fun TjUploadProgressCard(
                 }
                 is VideoUploadState.Error -> {
                     Text(
-                        text = state.message.ifBlank { "Something went wrong. Please try again." },
+                        text = state.message.ifBlank { strings.uploadGenericFail },
                         style = MaterialTheme.typography.bodyMedium,
                         color = CallDeclineRedOnLight
                     )
@@ -246,13 +248,13 @@ fun TjUploadProgressCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = bytesLabel.ifBlank { "Please wait…" },
+                        text = bytesLabel.ifBlank { strings.pleaseWait },
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = UploadInk
                     )
                     Text(
-                        text = "TJ CHATT open rakho",
+                        text = strings.keepAppOpen,
                         style = MaterialTheme.typography.labelSmall,
                         color = UploadInkSoft
                     )
@@ -276,7 +278,7 @@ fun TjUploadProgressCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isError) "Band karo" else "Cancel upload",
+                        text = if (isError) strings.close else strings.cancelUpload,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = RoseDeep
@@ -304,7 +306,7 @@ fun TjUploadProgressCard(
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
-                                text = "Retry",
+                                text = strings.retry,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White

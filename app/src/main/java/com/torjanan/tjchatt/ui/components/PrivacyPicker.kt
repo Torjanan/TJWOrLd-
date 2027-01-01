@@ -43,11 +43,12 @@ fun VisibilityPicker(
     visibility: String,
     onVisibilityChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Who can see this?"
+    label: String? = null
 ) {
+    val strings = LocalAppStrings.current
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = label,
+            text = label ?: strings.whoCanSee,
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurface
         )
@@ -57,21 +58,21 @@ fun VisibilityPicker(
             horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             VisibilityChip(
-                text = "Public",
+                text = strings.visPublic,
                 icon = Icons.Filled.Public,
                 selected = visibility == ContentVisibility.PUBLIC,
                 testTag = "visibility_public",
                 modifier = Modifier.weight(1f)
             ) { onVisibilityChange(ContentVisibility.PUBLIC) }
             VisibilityChip(
-                text = "Friends",
+                text = strings.visFriends,
                 icon = Icons.Filled.People,
                 selected = visibility == ContentVisibility.FRIENDS,
                 testTag = "visibility_friends",
                 modifier = Modifier.weight(1f)
             ) { onVisibilityChange(ContentVisibility.FRIENDS) }
             VisibilityChip(
-                text = "Private",
+                text = strings.visPrivate,
                 icon = Icons.Filled.Lock,
                 selected = visibility == ContentVisibility.PRIVATE,
                 testTag = "visibility_private",
@@ -81,10 +82,10 @@ fun VisibilityPicker(
         Text(
             text = when (ContentVisibility.normalize(visibility)) {
                 ContentVisibility.FRIENDS ->
-                    "Sirf tumhare accepted friends dekh sakenge."
+                    strings.visFriendsNote
                 ContentVisibility.PRIVATE ->
-                    "Sirf tum dekh sakoge. Koi aur nahi."
-                else -> "Sab TJ CHATT users dekh sakenge."
+                    strings.visPrivateNote
+                else -> strings.visPublicNote
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -128,6 +129,7 @@ fun AllowShareToggle(
     onAllowShareChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -140,15 +142,15 @@ fun AllowShareToggle(
         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Share karne do",
+                text = strings.allowShareLabel,
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = if (allowShare) {
-                    "Log share, forward aur download kar sakenge."
+                    strings.allowShareOnNote
                 } else {
-                    "Don't share: share / forward / download band rahega."
+                    strings.allowShareOffNote
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant

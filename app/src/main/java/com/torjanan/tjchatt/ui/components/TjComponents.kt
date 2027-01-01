@@ -831,7 +831,7 @@ fun HeartReactionButton(
                 }
             }
             Text(
-                text = "Apna phool chuno",
+                text = LocalAppStrings.current.pickFlower,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
@@ -1039,20 +1039,20 @@ fun HdQualityToggleChip(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Hd,
-                    contentDescription = if (hdEnabled) "HD quality enabled" else "Standard quality",
+                    contentDescription = if (hdEnabled) LocalAppStrings.current.hdOn else LocalAppStrings.current.hdStandard,
                     tint = if (hdEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                 )
             }
             Column {
                 Text(
-                    text = if (hdEnabled) "HD Quality • ON" else "Standard Quality",
+                    text = if (hdEnabled) LocalAppStrings.current.hdOn else LocalAppStrings.current.hdStandard,
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (hdEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
                 val subtitle = buildString {
-                    append(if (hdEnabled) "High clarity upload" else "Faster upload")
+                    append(if (hdEnabled) LocalAppStrings.current.hdHighClarity else LocalAppStrings.current.hdFaster)
                     if (!detailText.isNullOrBlank()) {
                         append(" • ")
                         append(detailText)
@@ -1297,7 +1297,7 @@ fun PostCard(
                     TjGlassIconButton(onClick = onSaveClick) {
                         Icon(
                             imageVector = if (isSaved) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                            contentDescription = if (isSaved) "Remove from Favourites" else "Add to Favourites",
+                            contentDescription = if (isSaved) strings.removeFav else strings.addFav,
                             tint = YellowHeartGold
                         )
                     }
@@ -1313,7 +1313,7 @@ fun PostCard(
                         TjGlassIconButton(onClick = { menuExpanded = true }) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
-                                contentDescription = "Post options",
+                                contentDescription = strings.postOptions,
                                 tint = TjOptionColors.More
                             )
                         }
@@ -1322,7 +1322,7 @@ fun PostCard(
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             if (hasDownloadablePhoto) {
-                                TjDownloadMenuItem(label = "Download Photo") {
+                                TjDownloadMenuItem(label = strings.downloadPhoto) {
                                     menuExpanded = false
                                     downloadMedia(
                                         TjDownloadRequest(
@@ -1339,7 +1339,7 @@ fun PostCard(
                             }
                             if (onSaveClick != null) {
                                 DropdownMenuItem(
-                                    text = { Text(if (isSaved) "Remove from Favourites" else "Add to Favourites") },
+                                    text = { Text(if (isSaved) strings.removeFav else strings.addFav) },
                                     onClick = {
                                         menuExpanded = false
                                         onSaveClick()
@@ -1399,7 +1399,7 @@ fun PostCard(
                 TjPhotoImage(
                     photoUrl = post.photoUrl,
                     photoBase64 = post.photoBase64,
-                    contentDescription = "Post photo by $resolvedName",
+                    contentDescription = strings.postPhotoBy.format(resolvedName),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1455,7 +1455,7 @@ fun PostCard(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
-                            contentDescription = "Comment on post",
+                            contentDescription = strings.commentOnPost,
                             tint = TjOptionColors.Comment,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
@@ -1483,13 +1483,13 @@ fun PostCard(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Share,
-                            contentDescription = "Share post",
+                            contentDescription = strings.shareLabel,
                             tint = TjOptionColors.Share,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
-                            text = if (post.sharesCount > 0) "${post.sharesCount}" else "Share",
+                            text = if (post.sharesCount > 0) "${post.sharesCount}" else strings.shareLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1505,7 +1505,7 @@ fun PostCard(
             photoUrl = post.photoUrl,
             photoBase64 = post.photoBase64,
             canDownload = canDownloadMedia && (isOwnPost || post.allowShare),
-            title = "Photo by $resolvedName",
+            title = strings.photoBy.format(resolvedName),
             sourceCollection = "posts",
             sourceId = post.id,
             sourceOwnerId = post.authorId,
@@ -1516,7 +1516,7 @@ fun PostCard(
     if (showFullScreenBitmapPhoto && photoBitmap != null) {
         FullScreenPhotoDialog(
             bitmap = photoBitmap,
-            title = "Photo by $resolvedName",
+            title = strings.photoBy.format(resolvedName),
             downloadUrl = post.photoUrl,
             downloadBase64 = post.photoBase64,
             canDownload = canDownloadMedia && (isOwnPost || post.allowShare),
@@ -1678,7 +1678,7 @@ fun FullScreenPhotoDialog(
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close photo",
+                        contentDescription = LocalAppStrings.current.closePhoto,
                         tint = LocalContentColor.current
                     )
                 }
@@ -1753,7 +1753,7 @@ fun FullScreenPhotoUrlDialog(
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close photo",
+                        contentDescription = LocalAppStrings.current.closePhoto,
                         tint = LocalContentColor.current
                     )
                 }
@@ -1801,17 +1801,17 @@ fun SharePostDialog(
                             type = "text/plain"
                             putExtra(
                                 Intent.EXTRA_TEXT,
-                                "${post.authorName} on TJ CHATT:\n${post.content.ifBlank { "Shared a photo on TJ CHATT" }}"
+                                "${post.authorName} on TJ CHATT:\n${post.content.ifBlank { strings.sharedPhotoText }}"
                             )
                         }
                         onExternalShareDone()
-                        launchExternalShare(shareIntent, "Share via")
+                        launchExternalShare(shareIntent, strings.shareVia)
                         onDismiss()
                     },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share outside app")
+                    Icon(Icons.Outlined.Share, contentDescription = strings.shareOutside)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(strings.shareAnotherApp)
                 }
@@ -1962,7 +1962,7 @@ fun PaginationFooter(
             TjPremiumLoadingDots()
             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
             Text(
-                text = "Loading more...",
+                text = strings.loadingMore,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1976,7 +1976,7 @@ fun PaginationFooter(
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             Text(
-                text = "Could not load more. Check your connection.",
+                text = strings.loadMoreFail,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center

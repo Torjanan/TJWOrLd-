@@ -102,7 +102,7 @@ fun ReportIconButton(target: ReportTarget) {
     ) {
         Icon(
             imageVector = Icons.Filled.Flag,
-            contentDescription = "Report",
+            contentDescription = LocalAppStrings.current.report,
             tint = TjReportOrange,
             modifier = Modifier.size(TjPremiumTokens.IconSm)
         )
@@ -121,9 +121,9 @@ fun ReportHost(reportRepository: ReportRepository) {
 
     val typeLabel = ReportLogic.targetLabel(target.targetType)
     val title = if (target.label.isNotBlank()) {
-        "$typeLabel report karo — ${target.label}"
+        strings.reportTargetTitle.format(typeLabel, target.label)
     } else {
-        "$typeLabel report karo"
+        strings.reportTargetTitlePlain.format(typeLabel)
     }
 
     AlertDialog(
@@ -151,8 +151,7 @@ fun ReportHost(reportRepository: ReportRepository) {
                     )
                 } else {
                     Text(
-                        text = "Wajah chuno. Report sirf admin ko jayegi, " +
-                            "jis ko report kiya use pata nahi chalega.",
+                        text = strings.reportPickReason,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -236,15 +235,15 @@ fun ReportHost(reportRepository: ReportRepository) {
                         scope.launch {
                             resultMessage = try {
                                 reportRepository.submitReport(target, reason, details)
-                                "Report bhej di gayi hai. Admin dekh kar action lega. Shukriya!"
+                                strings.reportSent
                             } catch (e: AlreadyReportedException) {
-                                e.message ?: "Tum ye pehle hi report kar chuke ho."
+                                strings.reportAlready
                             } catch (e: ReportLimitException) {
-                                e.message ?: "Aaj ki reports ho gayi hain."
+                                strings.reportLimit
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
-                                "Report nahi gayi. Internet check karke dobara try karo."
+                                strings.reportFail
                             }
                             sending = false
                         }
