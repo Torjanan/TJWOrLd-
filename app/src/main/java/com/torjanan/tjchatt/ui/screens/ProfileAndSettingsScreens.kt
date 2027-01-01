@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -109,6 +110,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.key
+import com.torjanan.tjchatt.ui.components.tjCoralGridTile
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import com.torjanan.tjchatt.ui.theme.SunsetCoral
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
+import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.LocalAppPreferences
 import com.torjanan.tjchatt.core.AppStrings
@@ -277,7 +288,11 @@ fun ProfileScreen(
         profile?.avatarBase64.orEmpty()
     )
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(tjCreamyBackdrop(TjScreenColours.Profile))
+    ) {
         EmeraldHeaderBar(
             title = strings.headerProfile,
             subtitle = strings.profileSubtitle,
@@ -326,12 +341,12 @@ fun ProfileScreen(
                         border = BorderStroke(
                             0.95.dp,
                             Brush.verticalGradient(
-                                if (isDark) listOf(SpecularWhiteHigh, SkyCyan.copy(alpha = 0.28f), SpecularWhiteLow)
-                                else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                                if (isDark) listOf(SpecularWhiteHigh, SunsetCoral.copy(alpha = 0.45f), TjGold.copy(alpha = 0.30f), SpecularWhiteLow)
+                                else listOf(SunsetCoral.copy(alpha = 0.65f), TjGold.copy(alpha = 0.45f), SunsetCoralSoft)
                             )
                         ),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
+                            containerColor = if (isDark) UniverseGlassDark else SunsetCoralSoft.copy(alpha = 0.55f)
                         )
                     ) {
                         Box(modifier = Modifier.fillMaxWidth()) {
@@ -353,7 +368,7 @@ fun ProfileScreen(
                                             Brush.verticalGradient(
                                                 colors = listOf(
                                                     Color.Black.copy(alpha = 0.14f),
-                                                    (if (isDark) TjSceneFF0E1428 else MaterialTheme.colorScheme.surface).copy(alpha = 0.85f)
+                                                    (if (isDark) TjSceneFF0E1428 else SunsetCoralSoft).copy(alpha = 0.88f)
                                                 )
                                             )
                                         )
@@ -387,7 +402,7 @@ fun ProfileScreen(
                                         ringColors = if (activeLiveStream != null) {
                                             listOf(LiveCrimson, LiveRose, GoldenAmber)
                                         } else {
-                                            listOf(EmeraldPrimary, SkyCyan, RoyalPurple)
+                                            listOf(SunsetCoral, TjGold, SunsetCoralDeep)
                                         }
                                     )
                                 }
@@ -525,7 +540,7 @@ fun ProfileScreen(
                             }
                             selectedTab = idx
                         },
-                        activeColor = ProfileIndigo,
+                        activeColor = SunsetCoralDeep,
                         testTags = listOf(
                             "profile_tab_videos", "profile_tab_reels",
                             "profile_tab_reposts", "profile_tab_photos",
@@ -554,7 +569,7 @@ fun ProfileScreen(
                                     icon = Icons.Filled.Person,
                                     title = strings.noPostsYet,
                                     description = strings.ownPostsAppearHere,
-                                    accentColor = ProfileIndigo
+                                    accentColor = SunsetCoralDeep
                                 )
                             }
                         } else {
@@ -576,7 +591,8 @@ fun ProfileScreen(
                                     onDeleteClick = { onDeletePost(post.id) },
                                     onChangePrivacy = onChangePrivacy,
                                     onAuthorClick = { onAuthorClick(post.authorId) },
-                                    onPhotoClick = { bmp, canDownload -> fullScreenPhotoSource = null; fullScreenPhoto = Triple(bmp, displayName, canDownload) }
+                                    onPhotoClick = { bmp, canDownload -> fullScreenPhotoSource = null; fullScreenPhoto = Triple(bmp, displayName, canDownload) },
+                                    colour = TjScreenColours.Post
                                 )
                             }
                         }
@@ -588,12 +604,19 @@ fun ProfileScreen(
                                     icon = Icons.Filled.Movie,
                                     title = strings.noReelsYet,
                                     description = strings.ownReelsAppearHere,
-                                    accentColor = CosmicPink
+                                    accentColor = SunsetCoralDeep
                                 )
                             }
                         } else {
-                            itemsIndexed(tabReels, key = { _, reel -> "pr_${reel.id.ifBlank { "r" }}" }) { _, reel ->
-                                ProfileReelCard(reel = reel, onOpenReels = { onOpenReel(reel.id) })
+                            items(tabReels.chunked(2), key = { row -> "pr_row_" + row.first().id }) { rowReels ->
+                                Row(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm)) {
+                                    rowReels.forEach { reel ->
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            ProfileReelCard(reel = reel, onOpenReels = { onOpenReel(reel.id) })
+                                        }
+                                    }
+                                    if (rowReels.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -604,33 +627,47 @@ fun ProfileScreen(
                                     icon = Icons.Filled.Photo,
                                     title = strings.noPhotosYet,
                                     description = strings.ownPhotosAppearHere,
-                                    accentColor = ProfileIndigo
+                                    accentColor = SunsetCoralDeep
                                 )
                             }
                         } else {
-                            itemsIndexed(photoPosts, key = { _, post -> "${post.id.ifBlank { "pp" }}" }) { _, post ->
-                                val bmp = rememberBase64Bitmap(post.photoUrl, post.photoBase64)
-                                TjPhotoImage(
-                                    photoUrl = post.photoUrl,
-                                    photoBase64 = post.photoBase64,
-                                    contentDescription = strings.sharedPhotoDesc,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-                                        .height(210.dp)
-                                        .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
-                                        .clickable {
-                                            val canDownloadPhoto =
-                                                post.authorId == currentUserId || post.allowShare
-                                            fullScreenPhotoSource = post.id to post.authorId
-                                            if (post.photoUrl.isNotBlank()) {
-                                                fullScreenPhotoUrl = post.photoUrl to canDownloadPhoto
-                                            } else if (bmp != null) {
-                                                fullScreenPhoto = Triple(bmp, displayName, canDownloadPhoto)
-                                            }
+                            items(photoPosts.chunked(3), key = { row -> "pp_row_" + row.first().id }) { rowPosts ->
+                                // Design 15 grid: 3-col sunset coral photo tiles.
+                                Row(
+                                    modifier = Modifier.padding(
+                                        horizontal = TjPremiumTokens.SpaceMd,
+                                        vertical = TjPremiumTokens.SpaceXs
+                                    ),
+                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+                                ) {
+                                    rowPosts.forEach { post ->
+                                        key(post.id) {
+                                            val bmp = rememberBase64Bitmap(post.photoUrl, post.photoBase64)
+                                            TjPhotoImage(
+                                                photoUrl = post.photoUrl,
+                                                photoBase64 = post.photoBase64,
+                                                contentDescription = strings.sharedPhotoDesc,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .aspectRatio(1f)
+                                                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+                                                    .tjCoralGridTile()
+                                                    .clickable {
+                                                        val canDownloadPhoto = post.authorId == currentUserId || post.allowShare
+                                                        fullScreenPhotoSource = post.id to post.authorId
+                                                        if (post.photoUrl.isNotBlank()) {
+                                                            fullScreenPhotoUrl = post.photoUrl to canDownloadPhoto
+                                                        } else if (bmp != null) {
+                                                            fullScreenPhoto =
+                                                                Triple(bmp, displayName, canDownloadPhoto)
+                                                        }
+                                                    }
+                                            )
                                         }
-                                )
+                                    }
+                                    repeat(3 - rowPosts.size) { Spacer(modifier = Modifier.weight(1f)) }
+                                }
                             }
                         }
                     }
@@ -641,7 +678,7 @@ fun ProfileScreen(
                                     icon = Icons.Filled.Videocam,
                                     title = strings.noVideosYet,
                                     description = strings.ownVideosAppearHere,
-                                    accentColor = ProfileIndigo
+                                    accentColor = SunsetCoralDeep
                                 )
                             }
                         } else {
@@ -741,7 +778,8 @@ fun ProfileScreen(
                                     onDeleteClick = { onDeletePost(post.id) },
                                     onChangePrivacy = onChangePrivacy,
                                     onAuthorClick = { onAuthorClick(post.authorId) },
-                                    onPhotoClick = { bmp, canDownload -> fullScreenPhotoSource = null; fullScreenPhoto = Triple(bmp, post.authorName, canDownload) }
+                                    onPhotoClick = { bmp, canDownload -> fullScreenPhotoSource = null; fullScreenPhoto = Triple(bmp, post.authorName, canDownload) },
+                                    colour = TjScreenColours.Post
                                 )
                             }
                         }
@@ -914,44 +952,50 @@ fun ProfileScreen(
 @Composable
 internal fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
     val strings = LocalAppStrings.current
+    // Design 15 grid tile: sunset coral glass, gold kinari.
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+            .padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
+            .tjCoralGridTile()
             .clickable { onOpenReels() },
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-        border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        colors = CardDefaults.cardColors(
+            containerColor = SunsetCoralSoft.copy(alpha = 0.65f)
+        )
     ) {
-        Row(
-            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Column(modifier = Modifier.padding(TjPremiumTokens.SpaceSm)) {
             Box(
                 modifier = Modifier
-                    .size(46.dp)
+                    .fillMaxWidth()
+                    .aspectRatio(1.15f)
                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                    .background(Brush.linearGradient(listOf(RoyalPurple, CosmicPink))),
+                    .background(
+                        Brush.linearGradient(
+                            listOf(SunsetCoral, SunsetCoralDeep, TjGold)
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Filled.Movie, contentDescription = null, tint = YellowHeartGold)
+                Icon(Icons.Filled.Movie, contentDescription = null, tint = Color.White)
             }
-            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = reel.caption.ifBlank { strings.tjChattReelFallback },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-                Text(
-                    text = "🌸 ${reel.likesCount} • 💬 ${reel.commentsCount} • 🔁 ${reel.sharesCount}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
+            Text(
+                text = reel.caption.ifBlank { strings.tjChattReelFallback },
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = SunsetCoralInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "🌸 ${reel.likesCount} • 💬 ${reel.commentsCount} • 🔁 ${reel.sharesCount}",
+                style = MaterialTheme.typography.labelSmall,
+                color = SunsetCoralDeep,
+                maxLines = 1
+            )
             TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onOpenReels) {
-                Text(strings.watch, color = CosmicPink)
+                Text(strings.watch, color = SunsetCoralDeep)
             }
         }
     }
@@ -985,7 +1029,7 @@ internal fun LazyListScope.profileRepostItems(
                 icon = Icons.Filled.Repeat,
                 title = nothingSharedTitle,
                 description = strings.mostSharedEmptyDesc.format(ownerName),
-                accentColor = CosmicPink
+                accentColor = SunsetCoralDeep
             )
         }
     } else {
@@ -1005,9 +1049,9 @@ internal fun LazyListScope.profileRepostItems(
                         }
                     ),
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                border = BorderStroke(1.dp, CosmicPink.copy(alpha = 0.35f)),
+                border = BorderStroke(1.dp, SunsetCoral.copy(alpha = 0.55f)),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = SunsetCoralSoft.copy(alpha = 0.55f)
                 )
             ) {
                 Row(
@@ -1018,7 +1062,7 @@ internal fun LazyListScope.profileRepostItems(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                            .background(Brush.linearGradient(listOf(RoyalPurple, CosmicPink))),
+                            .background(Brush.linearGradient(listOf(SunsetCoral, SunsetCoralDeep))),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -1028,7 +1072,7 @@ internal fun LazyListScope.profileRepostItems(
                                 ProfileContentLogic.RepostKind.POST -> Icons.Filled.Repeat
                             },
                             contentDescription = null,
-                            tint = YellowHeartGold
+                            tint = Color.White
                         )
                     }
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
@@ -1061,21 +1105,26 @@ internal fun ProfileStatColumn(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-        color = if (isDark) TjScene90101730 else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        color = if (isDark) TjScene90101730 else SunsetCoralSoft.copy(alpha = 0.75f),
         border = BorderStroke(
             0.85.dp,
-            if (isDark) SpecularWhiteLow else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+            if (isDark) SunsetCoral.copy(alpha = 0.45f) else SunsetCoral.copy(alpha = 0.55f)
         )
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm)
         ) {
-            Text(text = value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (isDark) SunsetCoralSoft else SunsetCoralInk
+            )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (isDark) SunsetCoralSoft.copy(alpha = 0.8f) else SunsetCoralDeep
             )
         }
     }
@@ -1121,7 +1170,7 @@ internal fun EditProfileDialog(
                         .fillMaxWidth()
                         .height(4.dp)
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusPill))
-                        .background(TjPremiumTokens.roseGoldBrush)
+                        .background(Brush.horizontalGradient(listOf(SunsetCoral, SunsetCoralDeep)))
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Text(strings.editProfileLabel, style = MaterialTheme.typography.titleLarge)

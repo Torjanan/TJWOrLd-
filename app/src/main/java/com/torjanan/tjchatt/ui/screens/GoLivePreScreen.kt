@@ -169,7 +169,8 @@ fun GoLivePreScreen(
         if (uri != null) coverUri = uri
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    // Design 13: camera full-screen, creamy bunyad, sapphire top.
+    Box(modifier = Modifier.fillMaxSize().then(tjLiveCreamyBackdrop())) {
         CameraXPreviewBox(
             hasCameraPermission = hasCameraPerm,
             cameraEnabled = cameraEnabled,
@@ -184,6 +185,7 @@ fun GoLivePreScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .tjSapphireTopScrim()
                 .statusBarsPadding()
                 .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -192,7 +194,7 @@ fun GoLivePreScreen(
             Surface(
                 onClick = onClose,
                 shape = CircleShape,
-                color = Color.Black.copy(alpha = 0.52f),
+                color = RoyalSapphireInk.copy(alpha = 0.62f),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
                 modifier = Modifier
                     .size(48.dp)
@@ -252,12 +254,12 @@ fun GoLivePreScreen(
                         .fillMaxWidth()
                         .height(TjPremiumTokens.SpaceXs)
                         .background(
-                            Brush.horizontalGradient(listOf(LiveRose, LiveGold, LiveCrimson)),
+                            Brush.horizontalGradient(listOf(RoyalSapphireDeep, TjGold, RoyalSapphire)),
                             RoundedCornerShape(TjPremiumTokens.RadiusPill)
                         )
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Sensors, contentDescription = null, tint = LiveRose, modifier = Modifier.size(TjPremiumTokens.IconMd))
+                    Icon(Icons.Default.Sensors, contentDescription = null, tint = RoyalSapphireSoft, modifier = Modifier.size(TjPremiumTokens.IconMd))
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = strings.liveStudioTitle,
@@ -604,7 +606,7 @@ fun GoLivePreScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Brush.horizontalGradient(listOf(LiveCrimson, LiveRose))),
+                            .background(Brush.horizontalGradient(listOf(RoyalSapphireDeep, RoyalSapphire))),
                         contentAlignment = Alignment.Center
                     ) {
                         if (isStarting) {
@@ -643,8 +645,8 @@ private fun StudioCircleToggle(
     Surface(
         onClick = onClick,
         shape = CircleShape,
-        color = if (active) Color.Black.copy(alpha = 0.52f) else LiveCrimson.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+        color = if (active) RoyalSapphireInk.copy(alpha = 0.62f) else LiveCrimson.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)),
         modifier = Modifier
             .size(48.dp)
             .testTag(testTag)

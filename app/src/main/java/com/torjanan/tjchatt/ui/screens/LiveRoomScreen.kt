@@ -301,7 +301,7 @@ fun LiveRoomScreen(
     BackHandler { handleBackOrClose() }
 
     val spawnHeart: () -> Unit = {
-        val tints = listOf(LiveCrimson, LiveRose, CosmicPink, LiveGold, NeonCyan)
+        val tints = listOf(LiveCrimson, RosePrimary, TjGold, RoyalSapphireSoft)
         hearts.add(
             FloatingHeartParticle(
                 id = System.nanoTime(),
@@ -312,18 +312,19 @@ fun LiveRoomScreen(
         if (hearts.size > 18) hearts.removeAt(0)
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+    // Design 13: full-screen video, creamy bunyad, sapphire top.
+    Box(modifier = Modifier.fillMaxSize().then(tjLiveCreamyBackdrop())) {
         when (streamState) {
             is UiState.Loading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = LiveCrimson)
+                    CircularProgressIndicator(color = RoyalSapphireDeep)
                 }
             }
             is UiState.Error -> {
                 Box(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceXl), contentAlignment = Alignment.Center) {
                     Text(
                         text = streamState.message,
-                        color = Color.White,
+                        color = RoyalSapphireInk,
                         style = MaterialTheme.typography.bodyLarge
                     )
                 }
@@ -331,7 +332,7 @@ fun LiveRoomScreen(
             is UiState.Success -> {
                 if (stream == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(strings.liveRoomNotFound, color = Color.White)
+                        Text(strings.liveRoomNotFound, color = RoyalSapphireInk)
                     }
                 } else {
                     val activeFilter = LiveFilterPreset.fromId(stream.filterPreset)
@@ -422,8 +423,8 @@ fun LiveRoomScreen(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        Color.Black.copy(alpha = 0.45f),
-                                        Color.Transparent,
+                                        RoyalSapphireDeep.copy(alpha = 0.55f),
+                                        RoyalSapphire.copy(alpha = 0.18f),
                                         Color.Transparent,
                                         Color.Black.copy(alpha = 0.78f)
                                     )
@@ -435,6 +436,7 @@ fun LiveRoomScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .tjSapphireTopScrim()
                             .statusBarsPadding()
                             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
@@ -447,8 +449,8 @@ fun LiveRoomScreen(
                             // Host Pill + Follow
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color.Black.copy(alpha = 0.52f),
-                                border = BorderStroke(1.dp, LiveRose.copy(alpha = 0.65f)),
+                                color = RoyalSapphireInk.copy(alpha = 0.62f),
+                                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.75f)),
                                 modifier = Modifier.weight(1f, fill = false)
                             ) {
                                 Row(
@@ -490,7 +492,7 @@ fun LiveRoomScreen(
                                         Surface(
                                             onClick = { onToggleFollow(currentUser, stream.hostId, stream.hostName) },
                                             shape = RoundedCornerShape(50),
-                                            color = if (isFollowing) Color.White.copy(alpha = 0.18f) else LiveCrimson,
+                                            color = if (isFollowing) Color.White.copy(alpha = 0.18f) else RoyalSapphireDeep,
                                             modifier = Modifier.testTag("live_follow_button")
                                         ) {
                                             Text(
@@ -522,7 +524,7 @@ fun LiveRoomScreen(
                                         showGuestsSheet = true
                                     },
                                     shape = RoundedCornerShape(50),
-                                    color = Color.Black.copy(alpha = 0.54f),
+                                    color = RoyalSapphireInk.copy(alpha = 0.62f),
                                     modifier = Modifier.testTag("live_viewers_pill")
                                 ) {
                                     Row(
@@ -548,7 +550,7 @@ fun LiveRoomScreen(
                                 Surface(
                                     onClick = handleBackOrClose,
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.56f),
+                                    color = RoyalSapphireInk.copy(alpha = 0.62f),
                                     modifier = Modifier
                                         .size(TjPremiumTokens.HeaderIconButton)
                                         .testTag("live_close_button")
@@ -574,8 +576,8 @@ fun LiveRoomScreen(
                         if (stream.pinnedCommentText.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                color = Color.Black.copy(alpha = 0.62f),
-                                border = BorderStroke(1.dp, LiveGold.copy(alpha = 0.65f)),
+                                color = RoyalSapphireInk.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.75f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -615,8 +617,8 @@ fun LiveRoomScreen(
                                 items(acceptedGuests, key = { it.requesterId }) { guest ->
                                     Surface(
                                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                        color = Color.Black.copy(alpha = 0.65f),
-                                        border = BorderStroke(1.dp, LiveGold.copy(alpha = 0.7f))
+                                        color = RoyalSapphireInk.copy(alpha = 0.72f),
+                                        border = BorderStroke(1.dp, TjGold.copy(alpha = 0.75f))
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
@@ -665,8 +667,8 @@ fun LiveRoomScreen(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = Color.Black.copy(alpha = 0.62f),
-                                border = BorderStroke(0.8.dp, LiveGold.copy(alpha = 0.55f)),
+                                color = RoyalSapphireInk.copy(alpha = 0.72f),
+                                border = BorderStroke(0.8.dp, TjGold.copy(alpha = 0.65f)),
                                 modifier = Modifier.testTag("live_host_video_status")
                             ) {
                                 Text(
@@ -705,7 +707,7 @@ fun LiveRoomScreen(
                                     Surface(
                                         onClick = { onUpdateHostMedia(stream.id, null, null, preset) },
                                         shape = RoundedCornerShape(50),
-                                        color = if (selected) LiveGold else Color.Black.copy(alpha = 0.6f)
+                                        color = if (selected) TjGold else RoyalSapphireInk.copy(alpha = 0.72f)
                                     ) {
                                         Text(
                                             text = preset.label,
@@ -729,9 +731,9 @@ fun LiveRoomScreen(
                         ) {
                             items(comments, key = { it.id }) { item ->
                                 val bgColor = when (item.commentType) {
-                                    "gift" -> Brush.horizontalGradient(listOf(RoyalPurple.copy(alpha = 0.78f), LiveCrimson.copy(alpha = 0.72f)))
-                                    "system" -> Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.72f), Color.Black.copy(alpha = 0.60f)))
-                                    else -> Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.68f), Color.Black.copy(alpha = 0.55f)))
+                                    "gift" -> Brush.horizontalGradient(listOf(RoseDeep.copy(alpha = 0.85f), RosePrimary.copy(alpha = 0.78f)))
+                                    "system" -> Brush.horizontalGradient(listOf(RoyalSapphireDeep.copy(alpha = 0.80f), RoyalSapphireInk.copy(alpha = 0.72f)))
+                                    else -> Brush.horizontalGradient(listOf(RoyalSapphireInk.copy(alpha = 0.72f), RoyalSapphireDeep.copy(alpha = 0.55f)))
                                 }
                                 Box(
                                     modifier = Modifier
@@ -868,10 +870,10 @@ fun LiveRoomScreen(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
-                                    focusedContainerColor = Color.Black.copy(alpha = 0.68f),
-                                    unfocusedContainerColor = Color.Black.copy(alpha = 0.68f),
-                                    focusedBorderColor = LiveRose,
-                                    unfocusedBorderColor = Color.White.copy(alpha = 0.24f)
+                                    focusedContainerColor = RoyalSapphireInk.copy(alpha = 0.72f),
+                                    unfocusedContainerColor = RoyalSapphireInk.copy(alpha = 0.62f),
+                                    focusedBorderColor = TjGold,
+                                    unfocusedBorderColor = RoyalSapphireSoft.copy(alpha = 0.45f)
                                 ),
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
@@ -886,7 +888,7 @@ fun LiveRoomScreen(
                                     showGuestsSheet = true
                                 },
                                 shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.56f),
+                                color = RoyalSapphireInk.copy(alpha = 0.62f),
                                 modifier = Modifier
                                     .size(TjPremiumTokens.RailButton)
                                     .testTag("live_cohost_button")
@@ -909,7 +911,8 @@ fun LiveRoomScreen(
                             Surface(
                                 onClick = { onRefreshGiftWallet(); showGiftSheet = true },
                                 shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.56f),
+                                color = RoseDeep.copy(alpha = 0.88f),
+                                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.8f)),
                                 modifier = Modifier
                                     .size(TjPremiumTokens.RailButton)
                                     .testTag("live_gift_button")
@@ -934,7 +937,7 @@ fun LiveRoomScreen(
                                     context.startActivity(Intent.createChooser(shareIntent, strings.shareLiveRoom))
                                 },
                                 shape = CircleShape,
-                                color = Color.Black.copy(alpha = 0.56f),
+                                color = RoyalSapphireInk.copy(alpha = 0.62f),
                                 modifier = Modifier
                                     .size(TjPremiumTokens.RailButton)
                                     .testTag("live_share_button")
@@ -949,7 +952,7 @@ fun LiveRoomScreen(
                                 Surface(
                                     onClick = { showReportDialog = true },
                                     shape = CircleShape,
-                                    color = Color.Black.copy(alpha = 0.56f),
+                                    color = RoyalSapphireInk.copy(alpha = 0.62f),
                                     modifier = Modifier
                                         .size(TjPremiumTokens.RailButton)
                                         .testTag("live_report_button")
@@ -1108,8 +1111,8 @@ private fun LiveActionPill(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = if (active) Color.Black.copy(alpha = 0.54f) else LiveCrimson.copy(alpha = 0.85f),
-        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.24f)),
+        color = if (active) RoyalSapphireInk.copy(alpha = 0.72f) else LiveCrimson.copy(alpha = 0.85f),
+        border = BorderStroke(0.8.dp, TjGold.copy(alpha = 0.55f)),
         modifier = Modifier.testTag(testTag)
     ) {
         Row(

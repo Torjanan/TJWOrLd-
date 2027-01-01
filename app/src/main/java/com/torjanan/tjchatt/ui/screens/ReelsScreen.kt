@@ -140,6 +140,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import com.torjanan.tjchatt.ui.components.tjCreamyOrbFrame
+import com.torjanan.tjchatt.ui.theme.Creamy
+import com.torjanan.tjchatt.ui.theme.CreamyDeep
+import com.torjanan.tjchatt.ui.theme.CreamyInk
+import com.torjanan.tjchatt.ui.theme.CreamySoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
@@ -469,16 +477,17 @@ fun ReelsScreen(
         }
     }
 
+    // Reels 4: creamy frame orb — bahar creamy bunyad.
     Box(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .background(Color.Black)
+            .then(tjCreamyBackdrop(TjScreenColours.Reels))
     ) {
         when (reelsState) {
             is UiState.Loading -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = EmeraldNeon)
+                    CircularProgressIndicator(color = TjGold)
                 }
             }
 
@@ -626,13 +635,13 @@ fun ReelsScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.55f))
+                            .background(CreamySoft.copy(alpha = 0.88f))
                             .testTag("reels_back_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = strings.backFromReels,
-                            tint = Color.White
+                            tint = CreamyInk
                         )
                     }
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -668,8 +677,8 @@ fun ReelsScreen(
                     if (reels.isNotEmpty()) {
                         Surface(
                             onClick = { zoomToFill = !zoomToFill },
-                            color = Color.Black.copy(alpha = 0.62f),
-                            border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.75f)),
+                            color = CreamySoft.copy(alpha = 0.88f),
+                            border = BorderStroke(1.dp, TjGold.copy(alpha = 0.85f)),
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             modifier = Modifier.height(48.dp).testTag("reels_fit_toggle_button")
                         ) {
@@ -680,7 +689,7 @@ fun ReelsScreen(
                                 Icon(
                                     imageVector = Icons.Filled.AspectRatio,
                                     contentDescription = if (zoomToFill) strings.fitVideoScreen else strings.fillVideoScreen,
-                                    tint = if (zoomToFill) YellowHeartGold else EmeraldNeon,
+                                    tint = if (zoomToFill) TjGold else CreamyInk,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -688,7 +697,7 @@ fun ReelsScreen(
                                     text = if (zoomToFill) strings.fillLabel else strings.fitLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color.White
+                                    color = CreamyInk
                                 )
                             }
                         }
@@ -706,17 +715,18 @@ fun ReelsScreen(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
-                                .background(Brush.horizontalGradient(listOf(RoyalPurple, CosmicPink)))
+                                .background(Brush.horizontalGradient(listOf(CreamySoft, TjGold)))
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = null,
+                                tint = CreamyInk,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text(strings.createLabel, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                            Text(strings.createLabel, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, color = CreamyInk)
                         }
                     }
                 }
@@ -906,6 +916,7 @@ private fun ReelPagerPage(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
+            .tjCreamyOrbFrame()
             .clipToBounds()
             .background(Color.Black)
             .pointerInput(reel.id) {
@@ -991,7 +1002,7 @@ private fun ReelPagerPage(
         // Buffering spinner
         if (isBuffering) {
             CircularProgressIndicator(
-                color = CosmicPink,
+                color = CreamySoft,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(44.dp)
@@ -1098,7 +1109,7 @@ private fun ReelPagerPage(
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .border(2.5.dp, Brush.linearGradient(listOf(GoldenAmber, GlassPink, GlassViolet)), CircleShape)
+                        .border(2.5.dp, Brush.linearGradient(listOf(CreamySoft, TjGold, RosePrimary)), CircleShape)
                         .padding(TjPremiumTokens.SpaceXs)
                 ) {
                     UserAvatar(
@@ -1457,12 +1468,13 @@ private fun ReelRailActionButton(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    TjSceneFFFFF3E4.copy(alpha = 0.30f),
-                                    TjSceneFF2A1020.copy(alpha = 0.55f)
+                                    CreamySoft.copy(alpha = 0.94f),
+                                    Creamy.copy(alpha = 0.88f),
+                                    CreamyDeep.copy(alpha = 0.85f)
                                 )
                             )
                         )
-                        .border(1.dp, TjSceneFFFFD9C9.copy(alpha = 0.65f), CircleShape)
+                        .border(1.2.dp, TjGold.copy(alpha = 0.85f), CircleShape)
                 )
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1485,7 +1497,7 @@ private fun ReelRailActionButton(
             color = Color.White,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(iconTint.copy(alpha = 0.45f))
+                .background(iconTint.copy(alpha = 0.78f))
                 .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
         )
     }
@@ -1514,13 +1526,13 @@ private fun ReelsEmptyOrErrorState(
                 modifier = Modifier
                     .size(72.dp)
                     .clip(CircleShape)
-                    .background(EmeraldPrimary.copy(alpha = 0.22f)),
+                    .background(CreamySoft.copy(alpha = 0.9f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = EmeraldNeon,
+                    tint = TjGold,
                     modifier = Modifier.size(36.dp)
                 )
             }
@@ -1528,12 +1540,12 @@ private fun ReelsEmptyOrErrorState(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = CreamyInk
             )
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.78f)
+                color = CreamyInk.copy(alpha = 0.78f)
             )
             if (!actionLabel.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))

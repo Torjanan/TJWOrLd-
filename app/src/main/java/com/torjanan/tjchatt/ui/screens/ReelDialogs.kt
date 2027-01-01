@@ -140,6 +140,12 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
+import com.torjanan.tjchatt.ui.components.TjSapphireSheetTop
+import com.torjanan.tjchatt.ui.components.TjThreadRail
+import com.torjanan.tjchatt.ui.components.tjPearlSheetColor
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
@@ -213,9 +219,11 @@ internal fun ReelCommentsBottomSheet(
         if (comments.isNotEmpty()) commentsListState.animateScrollToItem(comments.lastIndex)
     }
 
+    // Comments mix 4+1: pearl glass sheet + sapphire top, threaded.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = tjPearlSheetColor()
     ) {
         Column(
             modifier = Modifier
@@ -227,31 +235,25 @@ internal fun ReelCommentsBottomSheet(
                 .imePadding()
                 .navigationBarsPadding()
         ) {
+            TjSapphireSheetTop(title = strings.reelCommentsLabel.format(reel.commentsCount))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = strings.reelCommentsLabel.format(reel.commentsCount),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = reel.caption,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = reel.caption,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = PearlLavenderInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(Icons.Filled.Close, contentDescription = strings.closeCommentsDesc)
                 }
             }
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-            HorizontalDivider()
 
             Box(
                 modifier = Modifier
@@ -261,7 +263,7 @@ internal fun ReelCommentsBottomSheet(
                 when (commentsState) {
                     is UiState.Loading -> {
                         CircularProgressIndicator(
-                            color = EmeraldPrimary,
+                            color = RoyalSapphireDeep,
                             modifier = Modifier.align(Alignment.Center)
                         )
                     }
@@ -298,6 +300,7 @@ internal fun ReelCommentsBottomSheet(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.Top
                                     ) {
+                                        TjThreadRail()
                                         Box(
                                             modifier = Modifier.clickable { onAuthorClick(cmt.authorId) }
                                         ) {
@@ -310,7 +313,7 @@ internal fun ReelCommentsBottomSheet(
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                         Surface(
                                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
+                                            color = PearlLavenderSoft.copy(alpha = 0.75f),
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceSm)) {
@@ -417,7 +420,7 @@ internal fun ReelCommentsBottomSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = strings.postCommentDesc,
-                        tint = EmeraldPrimary
+                        tint = RoyalSapphireDeep
                     )
                 }
             }
@@ -704,7 +707,7 @@ internal fun UploadReelDialog(
                             )
                         }
                         if (isInspecting) {
-                            CircularProgressIndicator(color = EmeraldPrimary, modifier = Modifier.size(TjPremiumTokens.IconMd))
+                            CircularProgressIndicator(color = RoyalSapphireDeep, modifier = Modifier.size(TjPremiumTokens.IconMd))
                             Text(strings.inspectingVideo, style = MaterialTheme.typography.bodySmall)
                         } else if (inspectedMetadata != null) {
                             val meta = inspectedMetadata

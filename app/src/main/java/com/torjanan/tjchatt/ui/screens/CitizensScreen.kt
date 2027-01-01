@@ -23,8 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
@@ -61,6 +59,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import com.torjanan.tjchatt.ui.components.tjCoralGridTile
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import com.torjanan.tjchatt.ui.theme.SunsetCoral
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
+import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.model.PublicProfile
@@ -89,10 +99,9 @@ import com.torjanan.tjchatt.ui.theme.TjSceneFFF472B6
 import com.torjanan.tjchatt.ui.theme.TjSceneFFFB923C
 import com.torjanan.tjchatt.ui.theme.TjSceneFFFBBF24
 
+// Design 15/9: har citizen tile ek hi rang family — Sunset Coral.
 private val CitizenCardColours = listOf(
-    OptionShare, OptionSearch, AquaTeal,
-    EmeraldBright, TjSceneFFFBBF24, TjSceneFFFB923C,
-    TjSceneFF34D399, TjSceneFFF472B6
+    SunsetCoral, SunsetCoralDeep, TjGold, SunsetCoral
 )
 
 /**
@@ -139,18 +148,25 @@ fun CitizensScreen(
             )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(tjCreamyBackdrop(TjScreenColours.Citizens))
+    ) {
         EmeraldHeaderBar(
             title = strings.tabExplore,
             subtitle = strings.citizensTapProfile.format(citizens.size),
             section = TjUniverseSection.EXPLORE
         )
-        LazyColumn(
+        // Design 15 grid: citizens 2-column sunset coral tiles.
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
+            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
         ) {
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -159,10 +175,10 @@ fun CitizensScreen(
                     border = BorderStroke(
                         width = 1.2.dp,
                         brush = Brush.linearGradient(
-                            listOf(GoldSoft.copy(alpha = 0.6f), RoseDeep.copy(alpha = 0.6f), RosePrimary.copy(alpha = 0.5f))
+                            listOf(SunsetCoral.copy(alpha = 0.75f), TjGold.copy(alpha = 0.65f), SunsetCoralSoft)
                         )
                     ),
-                    colors = CardDefaults.cardColors(containerColor = UniverseVoid)
+                    colors = CardDefaults.cardColors(containerColor = SunsetCoralSoft)
                 ) {
                     Box(
                         modifier = Modifier
@@ -195,9 +211,9 @@ fun CitizensScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
-                                            UniverseVoid.copy(alpha = 0.42f),
+                                            SunsetCoralDeep.copy(alpha = 0.35f),
                                             Color.Transparent,
-                                            UniverseVoid.copy(alpha = 0.80f)
+                                            SunsetCoralInk.copy(alpha = 0.78f)
                                         )
                                     )
                                 )
@@ -287,7 +303,7 @@ fun CitizensScreen(
                     }
                 }
             }
-            item {
+            item(span = { GridItemSpan(maxLineSpan) }) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -302,7 +318,7 @@ fun CitizensScreen(
                 )
             }
             if (citizens.isEmpty()) {
-                item {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     EmptyStateCard(
                         icon = Icons.Filled.People,
                         title = strings.noCitizensYet,
@@ -310,24 +326,25 @@ fun CitizensScreen(
                     )
                 }
             } else {
-                itemsIndexed(citizens, key = { _, profile -> profile.userId }) { index, profile ->
+                gridItemsIndexed(citizens, key = { _, profile -> profile.userId }) { index, profile ->
                     val accent = CitizenCardColours[index % CitizenCardColours.size]
                     Surface(
                         onClick = { onOpenProfile(profile.userId) },
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+                        color = SunsetCoralSoft.copy(alpha = 0.65f),
+                        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.65f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = TjPremiumTokens.SpaceMd)
+                            .padding(horizontal = TjPremiumTokens.SpaceXs)
+                            .tjCoralGridTile()
                             .testTag("citizen_${profile.userId}")
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.padding(
                                 horizontal = TjPremiumTokens.SpaceSm,
-                                vertical = TjPremiumTokens.SpaceXs
+                                vertical = TjPremiumTokens.SpaceSm
                             ),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             UserAvatar(
                                 displayName = profile.displayName,
@@ -337,23 +354,22 @@ fun CitizensScreen(
                                 isOnline = profile.isReallyOnline(),
                                 showVerifiedBadge = profile.verifiedBadge
                             )
-                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = profile.displayName.ifBlank { strings.tjUserFallback },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = if (profile.isReallyOnline()) strings.onlineNow else profile.handle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (profile.isReallyOnline()) EmeraldBright else accent,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
+                            Text(
+                                text = profile.displayName.ifBlank { strings.tjUserFallback },
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = SunsetCoralInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (profile.isReallyOnline()) strings.onlineNow else profile.handle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (profile.isReallyOnline()) SunsetCoralDeep else accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             Icon(
                                 Icons.Filled.ChevronRight,
                                 contentDescription = null,
@@ -396,7 +412,7 @@ private fun DigitalUniverseSceneCanvas(
             brush = Brush.radialGradient(
                 colors = listOf(
                     GoldSoft.copy(alpha = 0.16f),
-                    RoseDeep.copy(alpha = 0.10f),
+                    SunsetCoral.copy(alpha = 0.12f),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy * 0.85f),
@@ -419,7 +435,7 @@ private fun DigitalUniverseSceneCanvas(
         // Translucent holographic orbital rings over the 3D floating city
         rotate(degrees = if (isLiteMode) -10f else (-10f + sin(rad).toFloat() * 4f), pivot = Offset(cx, cy)) {
             drawOval(
-                brush = Brush.linearGradient(listOf(GoldWarm.copy(alpha = 0.72f), RoseDeep.copy(alpha = 0.72f), RosePrimary.copy(alpha = 0.72f))),
+                brush = Brush.linearGradient(listOf(TjGold.copy(alpha = 0.72f), SunsetCoralDeep.copy(alpha = 0.72f), SunsetCoral.copy(alpha = 0.72f))),
                 topLeft = Offset(cx - w * 0.42f, cy - h * 0.22f),
                 size = Size(w * 0.84f, h * 0.44f),
                 style = Stroke(width = 2.0f)
@@ -427,7 +443,7 @@ private fun DigitalUniverseSceneCanvas(
         }
         rotate(degrees = 14f, pivot = Offset(cx, cy)) {
             drawOval(
-                brush = Brush.linearGradient(listOf(RoseSoft.copy(alpha = 0.58f), GoldSoft.copy(alpha = 0.58f))),
+                brush = Brush.linearGradient(listOf(SunsetCoralSoft.copy(alpha = 0.65f), GoldSoft.copy(alpha = 0.58f))),
                 topLeft = Offset(cx - w * 0.34f, cy - h * 0.15f),
                 size = Size(w * 0.68f, h * 0.30f),
                 style = Stroke(width = 1.5f)

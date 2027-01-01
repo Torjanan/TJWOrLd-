@@ -53,14 +53,20 @@ import androidx.compose.ui.unit.sp
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.ui.theme.AquaMint
 import com.torjanan.tjchatt.ui.theme.AquaMintSoft
+import com.torjanan.tjchatt.ui.theme.Creamy
 import com.torjanan.tjchatt.ui.theme.CreamySoft
 import com.torjanan.tjchatt.ui.theme.PearlLavender
 import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
 import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.RoyalSapphire
 import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireInk
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireSoft
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
+import com.torjanan.tjchatt.ui.theme.SunsetCoral
 import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
 import com.torjanan.tjchatt.ui.theme.TjBrandFontFamily
 import com.torjanan.tjchatt.ui.theme.TjColourFamily
 import com.torjanan.tjchatt.ui.theme.TjDarkRoyalBottom
@@ -801,3 +807,154 @@ val TjSapphireTop: TjScreenColour = TjScreenColour.ROYAL_SAPPHIRE
 
 /** Deep sapphire — top bar actions ki writing/icon ke liye. */
 val TjSapphireDeep: Color = RoyalSapphireDeep
+
+/**
+ * BATCH 3 (2027-01-01) shared shaklein — Profile/Post/Citizens
+ * (Design 15 grid, Sunset Coral), LIVE (Design 13, sapphire top,
+ * creamy bg), Reels (Reels 4 creamy frame orb), Comments (mix 4+1:
+ * pearl glass sheet + sapphire top, threaded). Sirf shakl/rang;
+ * caller ke features/testTags/locks waisay hi rehte hain.
+ */
+
+/** Design 15 grid tile kinari: sunset coral + gold, gol konay. */
+fun Modifier.tjCoralGridTile(): Modifier = this.border(
+    width = 1.2.dp,
+    brush = Brush.linearGradient(
+        listOf(SunsetCoral.copy(alpha = 0.75f), TjGold.copy(alpha = 0.65f), SunsetCoralSoft)
+    ),
+    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd)
+)
+
+/** LIVE creamy bunyad (Design 1) sapphire chamak ke saath; video
+ *  full-screen is ke upar chalta hai, khaali jagah creamy dikhti hai. */
+@Composable
+fun tjLiveCreamyBackdrop(): Modifier {
+    val dark = MaterialTheme.colorScheme.isDark
+    return Modifier.background(
+        Brush.verticalGradient(
+            if (dark) {
+                listOf(TjDarkRoyalTop, TjDarkRoyalMid, TjDarkRoyalBottom)
+            } else {
+                listOf(RoyalSapphireSoft, Creamy, CreamySoft)
+            }
+        )
+    )
+}
+
+/** LIVE / comments ka sapphire top (Design 10): gehra sapphire
+ *  upar se naram hota hua, gold kinari line neeche wali shakl
+ *  [TjSapphireSheetTop] mein hai. */
+fun Modifier.tjSapphireTopScrim(): Modifier = this.background(
+    Brush.verticalGradient(
+        listOf(
+            RoyalSapphireDeep.copy(alpha = 0.88f),
+            RoyalSapphire.copy(alpha = 0.45f),
+            Color.Transparent
+        )
+    )
+)
+
+/** Reels 4 creamy frame: video ke gird creamy + gold gol frame. */
+fun Modifier.tjCreamyOrbFrame(): Modifier = this
+    .padding(6.dp)
+    .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
+    .border(
+        width = 2.dp,
+        brush = Brush.linearGradient(
+            listOf(CreamySoft, TjGold.copy(alpha = 0.85f), Creamy, TjGoldSoft)
+        ),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+    )
+
+/** Comments mix 4+1: pearl glass sheet ka container rang. */
+@Composable
+fun tjPearlSheetColor(): Color =
+    if (MaterialTheme.colorScheme.isDark) UniverseGlassDark
+    else PearlLavenderSoft.copy(alpha = 0.92f)
+
+/**
+ * Comments mix 4+1 ka sapphire top: gehra sapphire patti, safed
+ * serif title, gold kinari line — pearl glass sheet ke upar.
+ */
+@Composable
+fun TjSapphireSheetTop(
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(RoyalSapphireInk, RoyalSapphireDeep, RoyalSapphire)
+                )
+            )
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = TjPremiumTokens.SpaceMd,
+                vertical = TjPremiumTokens.SpaceSm
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TjTopMark(size = 30.dp)
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, TjGold, Color.Transparent)
+                    )
+                )
+        )
+    }
+}
+
+/**
+ * Threaded comments ki rail (mix 4+1): sapphire nuqta + pearl
+ * lakeer avatar ke saath, taake har comment ek dhagay mein bandha
+ * lage. Sirf sajawat hai — tap/avatar ka kaam caller ka hi hai.
+ */
+@Composable
+fun TjThreadRail(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.width(14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(listOf(RoyalSapphireSoft, RoyalSapphireDeep))
+                )
+                .border(1.dp, TjGold.copy(alpha = 0.7f), CircleShape)
+        )
+        Box(
+            modifier = Modifier
+                .width(2.dp)
+                .height(44.dp)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            RoyalSapphire.copy(alpha = 0.65f),
+                            PearlLavender.copy(alpha = 0.35f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+    }
+}

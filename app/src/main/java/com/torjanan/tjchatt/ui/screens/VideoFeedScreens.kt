@@ -1234,7 +1234,7 @@ fun UploadVideoDialog(
                         CircularProgressIndicator(
                             modifier = Modifier.size(TjPremiumTokens.IconSm),
                             strokeWidth = 2.dp,
-                            color = EmeraldPrimary
+                            color = RoyalSapphireDeep
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
@@ -1505,9 +1505,11 @@ fun VideoCommentsBottomSheet(
     LaunchedEffect(comments.lastOrNull()?.id) {
         if (comments.isNotEmpty()) commentsListState.animateScrollToItem(comments.lastIndex)
     }
+    // Comments mix 4+1: pearl glass sheet + sapphire top, threaded.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = tjPearlSheetColor()
     ) {
         Column(
             modifier = Modifier
@@ -1517,14 +1519,8 @@ fun VideoCommentsBottomSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm)
         ) {
-            Text(
-                text = strings.commentsOn.format(video.caption),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            TjSapphireSheetTop(title = strings.commentsOn.format(video.caption))
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-            HorizontalDivider()
 
             Box(
                 modifier = Modifier
@@ -1535,7 +1531,7 @@ fun VideoCommentsBottomSheet(
                     is UiState.Loading -> {
                         CircularProgressIndicator(
                             modifier = Modifier.align(Alignment.Center),
-                            color = EmeraldPrimary
+                            color = RoyalSapphireDeep
                         )
                     }
                     is UiState.Error -> {
@@ -1567,6 +1563,7 @@ fun VideoCommentsBottomSheet(
                                             .padding(vertical = TjPremiumTokens.SpaceSm),
                                         verticalAlignment = Alignment.Top
                                     ) {
+                                        TjThreadRail()
                                         Box(
                                             modifier = Modifier
                                                 .clip(androidx.compose.foundation.shape.CircleShape)
@@ -1580,11 +1577,18 @@ fun VideoCommentsBottomSheet(
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+                                                .background(PearlLavenderSoft.copy(alpha = 0.75f))
+                                                .padding(TjPremiumTokens.SpaceSm)
+                                        ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     text = cmt.authorName,
                                                     style = MaterialTheme.typography.titleSmall,
+                                                    color = PearlLavenderInk,
                                                     modifier = Modifier.clickable {
                                                         onAuthorClick(cmt.authorId)
                                                     }

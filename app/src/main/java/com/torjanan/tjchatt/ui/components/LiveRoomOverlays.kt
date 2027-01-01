@@ -61,6 +61,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.torjanan.tjchatt.ui.theme.CreamySoft
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RosePrimary
+import com.torjanan.tjchatt.ui.theme.RoseSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.repository.RechargeRepository
 import com.torjanan.tjchatt.data.repository.RechargeRequest
@@ -177,7 +182,7 @@ fun LiveGiftCelebrationBanner(
                 ) {
                     Row(
                         modifier = Modifier
-                            .background(Brush.horizontalGradient(listOf(RoyalPurple.copy(alpha = 0.92f), LiveCrimson.copy(alpha = 0.92f))))
+                            .background(Brush.horizontalGradient(listOf(RoseDeep.copy(alpha = 0.94f), RosePrimary.copy(alpha = 0.90f))))
                             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -213,7 +218,9 @@ fun LiveGiftPickerSheet(
     val strings = LocalAppStrings.current
     var selectedTier by remember { mutableStateOf<LiveGiftTier?>(null) }
     val gifts = DEFAULT_LIVE_GIFTS.filter { selectedTier == null || it.tier == selectedTier }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    // Gulab Bagh gift panel: creamy sheet, rose/gold tiles.
+    // Appreciation only — koi cash wada nahi, text/locks wohi.
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = CreamySoft) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -240,7 +247,7 @@ fun LiveGiftPickerSheet(
                     Surface(
                         onClick = { selectedTier = tier },
                         shape = RoundedCornerShape(50),
-                        color = if (selectedTier == tier) LiveGold else MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (selectedTier == tier) RoseDeep else RoseSoft.copy(alpha = 0.55f),
                         modifier = Modifier.testTag("gift_tier_${tier?.name ?: "ALL"}")
                     ) {
                         Text(
@@ -248,7 +255,7 @@ fun LiveGiftPickerSheet(
                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (selectedTier == tier) Color.Black else MaterialTheme.colorScheme.onSurface
+                            color = if (selectedTier == tier) Color.White else RoseDeep
                         )
                     }
                 }
@@ -270,8 +277,8 @@ fun LiveGiftPickerSheet(
                             }
                         },
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (affordable) 0.65f else 0.3f),
-                        border = BorderStroke(1.dp, LiveGold.copy(alpha = if (gift.tier == LiveGiftTier.LEGENDARY) 0.9f else 0.35f)),
+                        color = RoseSoft.copy(alpha = if (affordable) 0.55f else 0.25f),
+                        border = BorderStroke(1.dp, TjGold.copy(alpha = if (gift.tier == LiveGiftTier.LEGENDARY) 0.95f else 0.5f)),
                         modifier = Modifier
                             .testTag("gift_option_${gift.id}")
                             .alpha(if (affordable) 1f else 0.55f)
@@ -295,7 +302,7 @@ fun LiveGiftPickerSheet(
                             Text(
                                 text = strings.coinsCount.format(gift.coins),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = LiveGold,
+                                color = RoseDeep,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -345,7 +352,7 @@ fun LiveGiftPickerSheet(
                         Surface(
                             onClick = { selectedPack = pack },
                             shape = RoundedCornerShape(50),
-                            color = if (selectedPack == pack) LiveGold else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (selectedPack == pack) RoseDeep else RoseSoft.copy(alpha = 0.55f),
                             modifier = Modifier.testTag("recharge_pack_${pack.first}")
                         ) {
                             Text(
@@ -353,7 +360,7 @@ fun LiveGiftPickerSheet(
                                 modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selectedPack == pack) Color.Black else MaterialTheme.colorScheme.onSurface
+                                color = if (selectedPack == pack) Color.White else RoseDeep
                             )
                         }
                     }
@@ -396,7 +403,7 @@ fun LiveGiftPickerSheet(
                         }
                     },
                     shape = RoundedCornerShape(50),
-                    color = LiveGold,
+                    color = RoseDeep,
                     modifier = Modifier.testTag("recharge_submit")
                 ) {
                     Text(
@@ -404,12 +411,12 @@ fun LiveGiftPickerSheet(
                         modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceSm),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color.Black
+                        color = Color.White
                     )
                 }
                 rechargeStatus?.let { msg ->
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    Text(text = msg, style = MaterialTheme.typography.bodySmall, color = LiveGold)
+                    Text(text = msg, style = MaterialTheme.typography.bodySmall, color = RoseDeep)
                 }
             }
             if (rechargeHistory.isNotEmpty()) {
@@ -459,7 +466,7 @@ fun LiveGuestsAndViewersSheet(
     val acceptedGuests = guestRequests.filter { it.status == "accepted" }
     val myRequest = guestRequests.firstOrNull { it.requesterId == currentUserId }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = CreamySoft) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -723,7 +730,7 @@ fun LiveModerationSheet(
     var filterEnabled by remember(stream.id) { mutableStateOf(stream.bannedWordsEnabled) }
     var bannedRaw by remember(stream.id) { mutableStateOf(stream.bannedWords.joinToString(", ")) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = CreamySoft) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

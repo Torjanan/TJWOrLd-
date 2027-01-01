@@ -142,6 +142,10 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.core.graphics.toColorInt
 import coil.compose.AsyncImage
+import com.torjanan.tjchatt.ui.components.TjSapphireSheetTop
+import com.torjanan.tjchatt.ui.components.TjThreadRail
+import com.torjanan.tjchatt.ui.components.tjPearlSheetColor
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.AudioNotePlayer
 import com.torjanan.tjchatt.core.LocalAppStrings
@@ -1055,9 +1059,11 @@ fun PostCommentsBottomSheet(
     }
     // Full-height sheet + imePadding: input sits directly above the keyboard
     // and the list shrinks instead of hiding underneath it.
+    // Comments mix 4+1: pearl glass sheet + sapphire top, threaded.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = tjPearlSheetColor()
     ) {
         Column(
             modifier = Modifier
@@ -1067,12 +1073,8 @@ fun PostCommentsBottomSheet(
                 .navigationBarsPadding()
                 .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm)
         ) {
-            Text(
-                text = strings.commentsOnPost.format(post.authorName),
-                style = MaterialTheme.typography.titleMedium
-            )
+            TjSapphireSheetTop(title = strings.commentsOnPost.format(post.authorName))
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-            HorizontalDivider()
 
             Box(
                 modifier = Modifier
@@ -1083,7 +1085,7 @@ fun PostCommentsBottomSheet(
                     is UiState.Loading -> {
                         CircularProgressIndicator(
                             modifier = Modifier.align(Alignment.Center),
-                            color = RoyalPurple
+                            color = RoyalSapphireDeep
                         )
                     }
                     is UiState.Error -> {
@@ -1117,6 +1119,7 @@ fun PostCommentsBottomSheet(
                                             .padding(vertical = TjPremiumTokens.SpaceSm),
                                         verticalAlignment = Alignment.Top
                                     ) {
+                                        TjThreadRail()
                                         Box(
                                             modifier = Modifier
                                                 .clip(CircleShape)
@@ -1131,11 +1134,18 @@ fun PostCommentsBottomSheet(
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+                                                .background(PearlLavenderSoft.copy(alpha = 0.75f))
+                                                .padding(TjPremiumTokens.SpaceSm)
+                                        ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     text = cmt.authorName,
                                                     style = MaterialTheme.typography.titleSmall,
+                                                    color = PearlLavenderInk,
                                                     modifier = Modifier
                                                         .clickable { onAuthorClick(cmt.authorId) }
                                                         .testTag("post_comment_author_name")
@@ -1230,7 +1240,7 @@ fun PostCommentsBottomSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = strings.sendCommentDesc,
-                        tint = EmeraldPrimary
+                        tint = RoyalSapphireDeep
                     )
                 }
             }

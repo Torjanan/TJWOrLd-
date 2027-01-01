@@ -107,7 +107,11 @@ fun LiveFeedScreen(
     var searchVisible by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .then(tjCreamyBackdrop(TjScreenColours.Live))
+    ) {
         EmeraldHeaderBar(
             title = strings.tabLive,
             subtitle = strings.liveFeedSubtitle,
@@ -135,7 +139,7 @@ fun LiveFeedScreen(
                 ) {
                     Row(
                         modifier = Modifier
-                            .background(Brush.horizontalGradient(listOf(LiveCrimson, LiveRose)))
+                            .background(Brush.horizontalGradient(listOf(RoyalSapphireDeep, RoyalSapphire)))
                             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -372,7 +376,7 @@ private fun FeaturedLiveCard(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-        border = BorderStroke(1.2.dp, Brush.horizontalGradient(listOf(LiveCrimson, CosmicPink, LiveGold))),
+        border = BorderStroke(1.2.dp, Brush.horizontalGradient(listOf(RoyalSapphireDeep, TjGold, RoyalSapphire))),
         modifier = Modifier
             .fillMaxWidth()
             .height(232.dp)
@@ -553,7 +557,7 @@ private fun LiveGridCard(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(UniverseMidnight, TjSceneFF3E0A2F)))
+                        .background(Brush.verticalGradient(listOf(RoyalSapphireInk, RoyalSapphireDeep)))
                 )
             }
             Box(

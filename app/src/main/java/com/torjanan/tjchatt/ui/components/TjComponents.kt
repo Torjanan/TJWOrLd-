@@ -1119,7 +1119,10 @@ fun PostCard(
     // False where the viewer must not save this media (e.g. blocked author
     // profile); the Download item is then not offered at all.
     canDownloadMedia: Boolean = true,
-    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
+    // Redesign Batch 3: Profile/Post par Sunset Coral (Design 15/9);
+    // null = Home ki maujooda aqua/pearl shakl (Batch 1) waisi hi.
+    colour: TjScreenColour? = null
 ) {
     val strings = LocalAppStrings.current
     val downloadMedia = rememberTjMediaDownloader()
@@ -1141,6 +1144,7 @@ fun PostCard(
     val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
     val isOnline = authorProfile?.isReallyOnline() == true
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val postFamily = colour?.family()
 
     Card(
         modifier = Modifier
@@ -1153,7 +1157,22 @@ fun PostCard(
         border = BorderStroke(
             width = 0.9.dp,
             brush = Brush.verticalGradient(
-                if (isDark) {
+                if (postFamily != null) {
+                    if (isDark) {
+                        listOf(
+                            SpecularWhiteHigh,
+                            postFamily.main.copy(alpha = 0.45f),
+                            TjGold.copy(alpha = 0.30f),
+                            SpecularWhiteLow
+                        )
+                    } else {
+                        listOf(
+                            postFamily.main.copy(alpha = 0.65f),
+                            TjGold.copy(alpha = 0.45f),
+                            postFamily.soft
+                        )
+                    }
+                } else if (isDark) {
                     listOf(
                         SpecularWhiteHigh,
                         AquaMint.copy(alpha = 0.30f),
@@ -1193,6 +1212,8 @@ fun PostCard(
                         isOnline = isOnline,
                         ringColors = if (isAuthorLive) {
                             listOf(LiveCrimson, LiveRose, GoldenAmber)
+                        } else if (postFamily != null) {
+                            listOf(postFamily.main, TjGold, postFamily.deep)
                         } else {
                             listOf(AquaMint, PearlLavender, TjGold)
                         }
@@ -1390,8 +1411,11 @@ fun PostCard(
                 Surface(
                     onClick = onCommentClick,
                     shape = RoundedCornerShape(50),
-                    color = TjOptionColors.Comment.copy(alpha = 0.22f),
-                    border = BorderStroke(1.3.dp, TjOptionColors.Comment.copy(alpha = 0.75f))
+                    color = (postFamily?.soft ?: TjOptionColors.Comment).copy(alpha = 0.55f),
+                    border = BorderStroke(
+                        1.3.dp,
+                        (postFamily?.main ?: TjOptionColors.Comment).copy(alpha = 0.80f)
+                    )
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
@@ -1400,7 +1424,7 @@ fun PostCard(
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
                             contentDescription = strings.commentOnPost,
-                            tint = TjOptionColors.Comment,
+                            tint = postFamily?.deep ?: TjOptionColors.Comment,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))

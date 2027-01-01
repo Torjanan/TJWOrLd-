@@ -96,13 +96,14 @@ fun LiveSummaryScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .then(tjCreamyBackdrop(TjScreenColours.Live))
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
         when (streamState) {
             is UiState.Loading -> {
                 CircularProgressIndicator(
-                    color = LiveCrimson,
+                    color = RoyalSapphireDeep,
                     modifier = Modifier.align(Alignment.Center)
                 )
             }
