@@ -725,7 +725,7 @@ fun LiveGuestsAndViewersSheet(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LiveModerationSheet(
     stream: LiveStream,

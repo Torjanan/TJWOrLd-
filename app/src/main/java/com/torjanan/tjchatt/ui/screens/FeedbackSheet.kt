@@ -78,8 +78,7 @@ import com.torjanan.tjchatt.core.LocalAppStrings
  * FeedbackRepository) and, for Abdul's admin account only, the same
  * sheet lists what users sent.
  */
-@OptIn(ExperimentalMaterial3Api::class)
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FeedbackSheet(onDismiss: () -> Unit) {
     val strings = LocalAppStrings.current

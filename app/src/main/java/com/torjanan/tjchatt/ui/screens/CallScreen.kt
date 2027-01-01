@@ -915,8 +915,7 @@ fun ActiveCallScreen(
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
                     ) {
                         CallToggleCircle(
                             active = isMuted,
