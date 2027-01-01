@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
-import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
 import com.google.firebase.auth.auth
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
@@ -395,6 +397,7 @@ fun SettingsScreen(
 
     if (showDeleteAccountConfirm) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.AccountDelete),
             onDismissRequest = {
                 if (deleteAccountStep == null) showDeleteAccountConfirm = false
             },
@@ -524,6 +527,7 @@ fun SettingsScreen(
 
     if (showLogoutConfirm) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.HelpAbout),
             onDismissRequest = { showLogoutConfirm = false },
             title = { Text(strings.logout) },
             text = { Text(strings.signInAgainBody) },
@@ -546,6 +550,7 @@ fun SettingsScreen(
     if (showLanguageDialog) {
         val languages = listOf("English", "Urdu", "Pashto", "Arabic", "Spanish")
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Language),
             onDismissRequest = { showLanguageDialog = false },
             title = { Text(strings.selectLanguage) },
             text = {
@@ -587,6 +592,7 @@ fun SettingsScreen(
     if (showBlockedDialog) {
         val blockedIds = privateAccount?.blockedUserIds.orEmpty()
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Blocked),
             onDismissRequest = { showBlockedDialog = false },
             title = { Text(strings.blockedUsers) },
             text = {
@@ -620,6 +626,7 @@ fun SettingsScreen(
 
     if (showPrivacyDialog) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Privacy),
             onDismissRequest = { showPrivacyDialog = false },
             title = { Text(strings.privacySecurity) },
             text = {
@@ -641,6 +648,7 @@ Text(strings.accountPrivacyNote)
 
     if (showPolicyDialog) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.TermsPolicy),
             onDismissRequest = { showPolicyDialog = false },
             title = { Text(strings.privacyPolicy) },
             text = {
@@ -676,6 +684,7 @@ Text(strings.accountPrivacyNote)
         val turnConfigured = com.torjanan.tjchatt.call.TurnCredentialProvider.isTurnEndpointConfigured()
         val diag = appCheckDiag
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Diagnostics),
             onDismissRequest = { showDiagnosticsDialog = false },
             title = { Text(strings.diagnosticsTitle) },
             text = {
@@ -780,6 +789,7 @@ Text(strings.accountPrivacyNote)
 
     if (showAboutDialog) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.HelpAbout),
             onDismissRequest = { showAboutDialog = false },
             title = { Text("🌸 TJ CHATT by TOR JANAN", fontWeight = FontWeight.Bold) },
             text = {

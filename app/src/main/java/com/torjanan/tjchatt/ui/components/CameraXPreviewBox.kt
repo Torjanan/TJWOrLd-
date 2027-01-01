@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.components
 
 import android.util.Log
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -29,10 +31,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -47,11 +47,9 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
-import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
-import com.torjanan.tjchatt.ui.theme.NeonCyan
 import com.torjanan.tjchatt.ui.theme.UniverseMidnight
 import com.torjanan.tjchatt.ui.theme.UniverseVoid
 import com.torjanan.tjchatt.ui.theme.TjScene12F97316
@@ -175,7 +173,7 @@ fun LiveFilterOverlay(preset: LiveFilterPreset) {
             colors = listOf(TjScene28FFF3E0, TjScene16F472B6, TjScene38090B1A)
         )
         LiveFilterPreset.NEON_CYBER -> Brush.linearGradient(
-            colors = listOf(NeonCyan.copy(alpha = 0.16f), RosePrimary.copy(alpha = 0.22f), CosmicPink.copy(alpha = 0.14f))
+            colors = listOf(AquaMint.copy(alpha = 0.16f), RosePrimary.copy(alpha = 0.22f), SunsetCoral.copy(alpha = 0.14f)) // Filters: aqua/coral, purana neon nahi
         )
         LiveFilterPreset.WARM_GOLD -> Brush.verticalGradient(
             colors = listOf(LiveGold.copy(alpha = 0.18f), TjScene12F97316, TjScene331E1205)

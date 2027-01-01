@@ -2,15 +2,17 @@ package com.torjanan.tjchatt.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// TJ CHATT premium violet & obsidian palette (single identity, phase-2 redo)
-val EmeraldDeep = Color(0xFF14092E)
-val EmeraldDark = Color(0xFF1E1042)
-val EmeraldPrimary = Color(0xFF7C3AED)
-val EmeraldBright = Color(0xFFA78BFA)
-val EmeraldNeon = Color(0xFFC4B5FD)
-val EmeraldTeal = Color(0xFF6D28D9)
-val EmeraldSoft = Color(0xFFEDE9FE)
-val EmeraldSoftDark = Color(0xFF2A1B52)
+// Legacy token names (call-site compat) — Batch 5 sweep: values ab sirf
+// 6 approved families (pearl/aqua/coral/sapphire/creamy/gold); purana
+// blue/violet kahin render nahi hota. Naya code TjScreenColours use kare.
+val EmeraldDeep = Color(0xFF10275E)
+val EmeraldDark = Color(0xFF1B150E)
+val EmeraldPrimary = Color(0xFF2456C8)
+val EmeraldBright = Color(0xFF5B8DEF)
+val EmeraldNeon = Color(0xFFDCE8FF)
+val EmeraldTeal = Color(0xFF0F766E)
+val EmeraldSoft = Color(0xFFD9F5EC)
+val EmeraldSoftDark = Color(0xFF0B3B36)
 
 // TJ CHATT DIGITAL UNIVERSE — warm plum-brown dark identity (no blue void;
 // creamy light is the default, dark stays soft and warm to match).
@@ -23,21 +25,21 @@ val SpecularWhiteHigh = Color(0x38FFFFFF)
 val SpecularWhiteLow = Color(0x0DFFFFFF)
 
 // Royal Purple & Violet (TJ AI & Reels)
-val VioletDeep = Color(0xFF1B0B38)
-val RoyalPurple = Color(0xFF7C3AED)
-val VioletNeon = Color(0xFFB79CFF)
-val VioletSoft = Color(0xFFEDE9FE)
+val VioletDeep = Color(0xFF332A52)
+val RoyalPurple = Color(0xFF6D5BA8)
+val VioletNeon = Color(0xFFB7A6E3)
+val VioletSoft = Color(0xFFE9E2F7)
 
 // Electric Blue & Neon Cyan (Chats & Universe)
-val ElectricBlueDeep = Color(0xFF120B33)
-val ElectricBlue = Color(0xFF6366F1)
-val NeonCyan = Color(0xFF818CF8)
-val SkyCyan = Color(0xFFA5B4FC)
+val ElectricBlueDeep = Color(0xFF10275E)
+val ElectricBlue = Color(0xFF2456C8)
+val NeonCyan = Color(0xFF5EEAD4)
+val SkyCyan = Color(0xFFDCE8FF)
 
 // Reels (Purple, Pink & Gold)
-val ReelsDeep = Color(0xFF1D0B33)
-val CosmicPink = Color(0xFFC026D3)
-val MagentaGlow = Color(0xFFE879F9)
+val ReelsDeep = Color(0xFF1B150E)
+val CosmicPink = Color(0xFFBE3E2B)
+val MagentaGlow = Color(0xFFFF8A66)
 
 // Yellow Heart & Golden Highlights
 val YellowHeartGold = Color(0xFFFACC15)
@@ -45,20 +47,20 @@ val GoldenAmber = Color(0xFFF59E0B)
 val GoldenDeep = Color(0xFF78350F)
 
 // Calls (Green & Aqua)
-val CallsDeep = Color(0xFF0B1F24)
+val CallsDeep = Color(0xFF10275E)
 val AquaTeal = Color(0xFF2DD4BF)
 val AquaMint = Color(0xFF5EEAD4)
 
 // Notifications (Sunset Orange & Coral)
-val SunsetDeep = Color(0xFF241126)
+val SunsetDeep = Color(0xFF5C2118)
 val SunsetOrange = Color(0xFFF59E0B)
 val CoralWarm = Color(0xFFFB7185)
 
 // Profile & Friends (Blue, Violet, Gold & Indigo)
-val ProfileDeep = Color(0xFF150E33)
-val ProfileIndigo = Color(0xFF7C6CF0)
-val FriendsDeep = Color(0xFF120E30)
-val FriendsIndigo = Color(0xFF818CF8)
+val ProfileDeep = Color(0xFF5C2118)
+val ProfileIndigo = Color(0xFFBE3E2B)
+val FriendsDeep = Color(0xFF5C2118)
+val FriendsIndigo = Color(0xFFFF8A66)
 
 // Creamy premium tones (Abdul, 2026-12-25: more creamy colours, readable
 // writing over glass). Cream surfaces carry dark text at high contrast.
@@ -177,6 +179,50 @@ object TjScreenColours {
     val Settings = TjScreenColour.CREAMY
     val Splash = TjScreenColour.GOLD // Design 2 branding
     val Auth = TjScreenColour.GOLD // Login/Create/Forgot original designs
+    // Batch 5 FINAL inner screens/sheets/dialogs (2027-01-01): har
+    // maujooda inner screen ka EK rang inhi 6 mein se. Jo feature app
+    // mein hai hi nahi (analytics/hashtag/QR/archive/onboarding/close
+    // friends/collections/link preview/scheduled/referral/VIP/
+    // earnings/update checker) yahan nahi hai — woh Abdul ki ijazat
+    // ke baghair nahi bane, docs/design-redesign-batch5.md queue mein.
+    val StoryCreate = TjScreenColour.AQUA_MINT // Story 2 create (picker; camera capture naya feature, queue)
+    val StoryTray = TjScreenColour.AQUA_MINT // Story 3 tray bubbles
+    val StoryViewer = TjScreenColour.ROYAL_SAPPHIRE // Story 4 sapphire frame viewer
+    val Favourites = TjScreenColour.GOLD
+    val Saved = TjScreenColour.GOLD
+    val Feedback = TjScreenColour.PEARL_LAVENDER
+    val AdminInbox = TjScreenColour.PEARL_LAVENDER // feedback admin inbox
+    val GiftsWallet = TjScreenColour.GOLD // Gulab Bagh gifts + wallet balance
+    val CoinPacks = TjScreenColour.GOLD // recharge packs (maujooda sheet)
+    val EditProfile = TjScreenColour.SUNSET_CORAL
+    val Blocked = TjScreenColour.ROYAL_SAPPHIRE
+    val BlockedProfile = TjScreenColour.ROYAL_SAPPHIRE
+    val Language = TjScreenColour.AQUA_MINT
+    val Privacy = TjScreenColour.ROYAL_SAPPHIRE
+    val Report = TjScreenColour.SUNSET_CORAL
+    val AccountDelete = TjScreenColour.SUNSET_CORAL // danger red sirf warning writing
+    val NewChat = TjScreenColour.PEARL_LAVENDER
+    val MediaViewer = TjScreenColour.CREAMY
+    val HelpAbout = TjScreenColour.CREAMY
+    val TermsPolicy = TjScreenColour.CREAMY // maujooda policy/terms dialog
+    val EmailVerification = TjScreenColour.GOLD
+    val Music = TjScreenColour.SUNSET_CORAL // reel upload music fields
+    val Filters = TjScreenColour.AQUA_MINT // LIVE filter presets
+    val Share = TjScreenColour.PEARL_LAVENDER
+    val VoiceNote = TjScreenColour.PEARL_LAVENDER
+    val Document = TjScreenColour.PEARL_LAVENDER // TJ AI document
+    val TjAiImage = TjScreenColour.PEARL_LAVENDER
+    val TjAiLiveVoice = TjScreenColour.PEARL_LAVENDER
+    val Offline = TjScreenColour.ROYAL_SAPPHIRE
+    val Empty = TjScreenColour.CREAMY
+    val Loading = TjScreenColour.CREAMY
+    val Permission = TjScreenColour.ROYAL_SAPPHIRE
+    val PrivateLocked = TjScreenColour.SUNSET_CORAL
+    val FollowRequests = TjScreenColour.SUNSET_CORAL
+    val CoHost = TjScreenColour.ROYAL_SAPPHIRE // LIVE guests/co-host sheet
+    val ScreenShare = TjScreenColour.ROYAL_SAPPHIRE // call screen share
+    val SearchFilters = TjScreenColour.AQUA_MINT
+    val Diagnostics = TjScreenColour.CREAMY // debug-only sheet
 }
 
 // Light Mode Surfaces (creamy editorial glass)
@@ -200,15 +246,15 @@ val DarkOutline = Color(0xFF5C4A2E)
 // these darker variants are for light-mode primary/error and pill gradients.
 // Ratios vs white: Emerald 5.42, Teal 5.47, Cyan 5.36, Pink 6.04, Orange 5.18,
 // Coral 6.29, Amber 5.02, Indigo 6.29, Violet 7.10, DeclineRed 6.47.
-val EmeraldPrimaryOnLight = Color(0xFF6D28D9)
-val EmeraldTealOnLight = Color(0xFF5B21B6)
-val NeonCyanOnLight = Color(0xFF4338CA)
-val CosmicPinkOnLight = Color(0xFFA21CAF)
+val EmeraldPrimaryOnLight = Color(0xFF2456C8)
+val EmeraldTealOnLight = Color(0xFF0F766E)
+val NeonCyanOnLight = Color(0xFF2456C8)
+val CosmicPinkOnLight = Color(0xFFBE3E2B)
 val SunsetOrangeOnLight = Color(0xFFB45309)
 val CoralWarmOnLight = Color(0xFFBE123C)
 val GoldenAmberOnLight = Color(0xFFB45309)
-val FriendsIndigoOnLight = Color(0xFF4F46E5)
-val VioletOnLight = Color(0xFF6D28D9)
+val FriendsIndigoOnLight = Color(0xFFBE3E2B)
+val VioletOnLight = Color(0xFF6D5BA8)
 val CallDeclineRedOnLight = Color(0xFFB91C1C)
 
 // Colourised glass tone stops (one token home for the whole glass family;
@@ -218,12 +264,12 @@ val GlassSuccessLight = Color(0xFF7FCB9B)
 val GlassSuccessDeep = Color(0xFF2E9E6B)
 val GlassGoldLight = Color(0xFFFDE68A)
 val GlassGoldDeep = Color(0xFFB45309)
-val GlassSkyLight = Color(0xFF7DD3FC)
-val GlassSky = Color(0xFF0EA5E9)
-val GlassSkyDeep = Color(0xFF0369A1)
-val GlassVioletLight = Color(0xFFC4B5FD)
-val GlassViolet = Color(0xFF8B5CF6)
-val GlassVioletDeep = Color(0xFF6D28D9)
+val GlassSkyLight = Color(0xFFDCE8FF)
+val GlassSky = Color(0xFF5B8DEF)
+val GlassSkyDeep = Color(0xFF2456C8)
+val GlassVioletLight = Color(0xFFE9E2F7)
+val GlassViolet = Color(0xFFB7A6E3)
+val GlassVioletDeep = Color(0xFF6D5BA8)
 val GlassTealLight = Color(0xFF5EEAD4)
 val GlassTeal = Color(0xFF14B8A6)
 val GlassTealDeep = Color(0xFF0F766E)
@@ -241,21 +287,21 @@ val OptionHome = Color(0xFFEC4899)
 val OptionHomeDeep = Color(0xFFBE185D)
 val OptionChats = Color(0xFF14B8A6)
 val OptionChatsDeep = Color(0xFF0F766E)
-val OptionReels = Color(0xFF8B5CF6)
-val OptionReelsDeep = Color(0xFF6D28D9)
+val OptionReels = Color(0xFFD9A05B)
+val OptionReelsDeep = Color(0xFF9C5A1E)
 val OptionCitizens = Color(0xFFF97316)
 val OptionCitizensDeep = Color(0xFFC2410C)
-val OptionComment = Color(0xFF0EA5E9)
-val OptionCommentDeep = Color(0xFF0369A1)
+val OptionComment = Color(0xFF5B8DEF)
+val OptionCommentDeep = Color(0xFF2456C8)
 val OptionShare = Color(0xFFFF4D8D)
 val OptionFavourite = Color(0xFFF59E0B)
 val OptionFavouriteDeep = Color(0xFFB45309)
 val OptionSound = Color(0xFF2DD4BF)
-val OptionMore = Color(0xFFA78BFA)
-val OptionAi = Color(0xFF7C3AED)
-val OptionAiDeep = Color(0xFF5B21B6)
-val OptionFriends = Color(0xFF6366F1)
-val OptionSearch = Color(0xFF38BDF8)
+val OptionMore = Color(0xFFB7A6E3)
+val OptionAi = Color(0xFF6D5BA8)
+val OptionAiDeep = Color(0xFF332A52)
+val OptionFriends = Color(0xFFFF8A66)
+val OptionSearch = Color(0xFF0F766E)
 val OptionSettings = Color(0xFF64748B)
 val OptionCalls = Color(0xFF22C55E)
 val OptionCallsDeep = Color(0xFF15803D)
@@ -272,7 +318,7 @@ val LiveCrimsonOnLight = Color(0xFFB71C1C) // white text on LIVE pills
 val CallAcceptGreen = Color(0xFF16A34A)
 val CallDeclineRed = Color(0xFFEF4444)
 val WarningAmber = Color(0xFFF59E0B)
-val InfoBlue = Color(0xFF3B82F6)
+val InfoBlue = Color(0xFF2456C8)
 
 /**
  * Per-domain color identity across TJ CHATT DIGITAL UNIVERSE so every major section
@@ -344,30 +390,30 @@ val TjScene0AFFF6E8 = Color(0x0AFFF6E8)
 val TjScene12F97316 = Color(0x12F97316)
 val TjScene14FFF6E8 = Color(0x14FFF6E8)
 val TjScene16F472B6 = Color(0x16F472B6)
-val TjScene181E293B = Color(0x181E293B)
+val TjScene181E293B = Color(0x181B150E)
 val TjScene26FFF3E0 = Color(0x26FFF3E0)
 val TjScene28FFF3E0 = Color(0x28FFF3E0)
-val TjScene3304060E = Color(0x3304060E)
+val TjScene3304060E = Color(0x331B150E)
 val TjScene331E1205 = Color(0x331E1205)
-val TjScene38090B1A = Color(0x38090B1A)
-val TjScene4D04060E = Color(0x4D04060E)
+val TjScene38090B1A = Color(0x38332A52)
+val TjScene4D04060E = Color(0x4D1B150E)
 val TjScene73FFEFDB = Color(0x73FFEFDB)
 val TjScene8CFFF6E8 = Color(0x8CFFF6E8)
-val TjScene90101730 = Color(0x90101730)
+val TjScene90101730 = Color(0x9010275E)
 val TjSceneCC2B1A20 = Color(0xCC2B1A20)
 val TjSceneD9FFF3E0 = Color(0xD9FFF3E0)
 val TjSceneD9FFFBF2 = Color(0xD9FFFBF2)
-val TjSceneDC0B1124 = Color(0xDC0B1124)
+val TjSceneDC0B1124 = Color(0xDC1B150E)
 val TjSceneF2FDE8EC = Color(0xF2FDE8EC)
 val TjSceneF2FFFBF2 = Color(0xF2FFFBF2)
 val TjSceneF52E1D24 = Color(0xF52E1D24)
 val TjSceneF7FFFBF2 = Color(0xF7FFFBF2)
-val TjSceneFF0096C7 = Color(0xFF0096C7)
+val TjSceneFF0096C7 = Color(0xFF0F766E)
 val TjSceneFF03140A = Color(0xFF03140A)
-val TjSceneFF0A2A66 = Color(0xFF0A2A66)
-val TjSceneFF0E1428 = Color(0xFF0E1428)
+val TjSceneFF0A2A66 = Color(0xFF10275E)
+val TjSceneFF0E1428 = Color(0xFF1B150E)
 val TjSceneFF1A0812 = Color(0xFF1A0812)
-val TjSceneFF1A1424 = Color(0xFF1A1424)
+val TjSceneFF1A1424 = Color(0xFF1B150E)
 val TjSceneFF1D071D = Color(0xFF1D071D)
 val TjSceneFF2A1020 = Color(0xFF2A1020)
 val TjSceneFF2C1909 = Color(0xFF2C1909)

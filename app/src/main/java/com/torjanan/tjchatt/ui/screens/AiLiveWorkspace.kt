@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.core.LocalAppStrings
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.Manifest
@@ -53,10 +55,8 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,12 +74,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.core.AppCheckDiagnostic
 import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.data.repository.AiAssistantRepository
-import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.EmeraldBright
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.SkyCyan
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
@@ -210,7 +209,7 @@ internal fun AiLiveWorkspace(
             border = BorderStroke(
                 1.dp,
                 Brush.linearGradient(
-                    if (liveActive) listOf(EmeraldNeon, SkyCyan, RoseDeep)
+                    if (liveActive) listOf(PearlLavender, PearlLavenderSoft, RoseDeep)
                     else listOf(SpecularWhiteHigh, RoseDeep.copy(alpha = 0.45f), SpecularWhiteLow)
                 )
             )
@@ -229,13 +228,13 @@ internal fun AiLiveWorkspace(
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = when {
-                            liveActive -> EmeraldPrimary.copy(alpha = 0.20f)
-                            liveConnecting -> SkyCyan.copy(alpha = 0.18f)
-                            else -> RoyalPurple.copy(alpha = 0.16f)
+                            liveActive -> PearlLavenderDeep.copy(alpha = 0.20f)
+                            liveConnecting -> PearlLavenderSoft.copy(alpha = 0.18f)
+                            else -> PearlLavenderDeep.copy(alpha = 0.16f)
                         },
                         border = BorderStroke(
                             1.dp,
-                            if (liveActive) EmeraldNeon else RoseDeep.copy(alpha = 0.5f)
+                            if (liveActive) PearlLavender else RoseDeep.copy(alpha = 0.5f)
                         )
                     ) {
                         Row(
@@ -248,8 +247,8 @@ internal fun AiLiveWorkspace(
                                     .clip(CircleShape)
                                     .background(
                                         when {
-                                            liveActive -> EmeraldNeon
-                                            liveConnecting -> SkyCyan
+                                            liveActive -> PearlLavender
+                                            liveConnecting -> PearlLavenderSoft
                                             else -> RoseDeep
                                         }
                                     )
@@ -264,7 +263,7 @@ internal fun AiLiveWorkspace(
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (liveActive) EmeraldNeon else MaterialTheme.colorScheme.onSurface
+                                color = if (liveActive) PearlLavender else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -293,8 +292,8 @@ internal fun AiLiveWorkspace(
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
-                                    if (liveActive) listOf(EmeraldNeon.copy(alpha = 0.38f), SkyCyan.copy(alpha = 0.16f), Color.Transparent)
-                                    else listOf(RoseDeep.copy(alpha = 0.28f), RoyalPurple.copy(alpha = 0.10f), Color.Transparent)
+                                    if (liveActive) listOf(PearlLavender.copy(alpha = 0.38f), PearlLavenderSoft.copy(alpha = 0.16f), Color.Transparent)
+                                    else listOf(RoseDeep.copy(alpha = 0.28f), PearlLavenderDeep.copy(alpha = 0.10f), Color.Transparent)
                                 )
                             )
                     )
@@ -316,8 +315,8 @@ internal fun AiLiveWorkspace(
                             }
                         },
                         shape = CircleShape,
-                        color = if (liveActive) EmeraldPrimary else RoyalPurple,
-                        border = BorderStroke(1.5.dp, if (liveActive) EmeraldNeon else RoseDeep),
+                        color = if (liveActive) PearlLavenderDeep else PearlLavenderDeep,
+                        border = BorderStroke(1.5.dp, if (liveActive) PearlLavender else RoseDeep),
                         shadowElevation = 10.dp,
                         modifier = Modifier
                             .size(72.dp)
@@ -368,7 +367,7 @@ internal fun AiLiveWorkspace(
                             onClick = { if (!liveActive && !liveConnecting) onSelectVoice(preset.id) },
                             enabled = !liveActive && !liveConnecting,
                             shape = RoundedCornerShape(50),
-                            color = if (isChosen) RoyalPurple else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                            color = if (isChosen) PearlLavenderDeep else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                             border = BorderStroke(
                                 1.dp,
                                 if (isChosen) RoseDeep else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
@@ -381,7 +380,7 @@ internal fun AiLiveWorkspace(
                                 Icon(
                                     imageVector = Icons.Filled.RecordVoiceOver,
                                     contentDescription = null,
-                                    tint = if (isChosen) Color.White else SkyCyan,
+                                    tint = if (isChosen) Color.White else PearlLavenderSoft,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -523,13 +522,13 @@ private fun LiveTranscriptBubble(
         Surface(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
             color = when {
-                fromUser -> RoyalPurple.copy(alpha = if (isLiveDraft) 0.72f else 0.92f)
+                fromUser -> PearlLavenderDeep.copy(alpha = if (isLiveDraft) 0.72f else 0.92f)
                 isDark -> UniverseGlassDark
                 else -> MaterialTheme.colorScheme.surface
             },
             border = BorderStroke(
                 0.9.dp,
-                if (isLiveDraft) EmeraldBright else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+                if (isLiveDraft) PearlLavender else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
             ),
             modifier = Modifier.widthIn(max = 310.dp)
         ) {
@@ -541,7 +540,7 @@ private fun LiveTranscriptBubble(
                         if (isLiveDraft) strings.tjLiveAiLiveLabel else strings.tjLiveAiLabel
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (fromUser) Color.White.copy(alpha = 0.8f) else EmeraldBright,
+                    color = if (fromUser) Color.White.copy(alpha = 0.8f) else PearlLavender,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

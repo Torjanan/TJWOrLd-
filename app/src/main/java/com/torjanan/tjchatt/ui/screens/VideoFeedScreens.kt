@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
-import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
 import com.torjanan.tjchatt.ui.components.TjSapphireSheetTop
 import com.torjanan.tjchatt.ui.components.TjThreadRail
@@ -142,10 +144,8 @@ import com.torjanan.tjchatt.ui.components.HeartReactionButton
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
-import com.torjanan.tjchatt.ui.theme.EmeraldDark
-import com.torjanan.tjchatt.ui.theme.EmeraldDeep
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
+import com.torjanan.tjchatt.ui.theme.AquaMint
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
 import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.components.TjGlassButton
@@ -354,7 +354,7 @@ fun VideoFeedCard(
                     Text(
                         text = if (descriptionExpanded) strings.showLessLabel else strings.showMoreLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldPrimary,
+                        color = AquaMintDeep,
                         modifier = Modifier
                             .padding(top = 2.dp)
                             .clickable { descriptionExpanded = !descriptionExpanded }
@@ -406,7 +406,7 @@ fun VideoFeedCard(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .background(
-                                    Brush.linearGradient(listOf(EmeraldDeep, EmeraldDark))
+                                    Brush.linearGradient(listOf(AquaMintInk, TjGoldDark))
                                 )
                                 .clickable { onPlayInline() },
                             contentAlignment = Alignment.Center
@@ -414,7 +414,7 @@ fun VideoFeedCard(
                             Icon(
                                 imageVector = Icons.Filled.Videocam,
                                 contentDescription = video.caption,
-                                tint = EmeraldNeon.copy(alpha = 0.35f),
+                                tint = AquaMint.copy(alpha = 0.35f),
                                 modifier = Modifier.size(64.dp)
                             )
                         }
@@ -438,7 +438,7 @@ fun VideoFeedCard(
                     Surface(
                         onClick = onPlayInline,
                         shape = CircleShape,
-                        color = EmeraldPrimary.copy(alpha = 0.9f),
+                        color = AquaMintDeep.copy(alpha = 0.9f),
                         modifier = Modifier
                             .align(Alignment.Center)
                             .size(58.dp)
@@ -628,6 +628,7 @@ fun VideoFeedCard(
 
     if (showDeleteConfirm) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Music),
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(strings.deleteVideoTitle) },
             text = {
@@ -654,6 +655,7 @@ fun VideoFeedCard(
 
     if (showBlockConfirm && onBlockAuthorClick != null) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Music),
             onDismissRequest = { showBlockConfirm = false },
             title = { Text(strings.blockNameQuestion.replace("%s", resolvedName)) },
             text = { Text(strings.blockConfirmBody) },
@@ -754,7 +756,7 @@ fun VideoExoPlayerView(
 
         if (isBuffering && playbackError == null) {
             CircularProgressIndicator(
-                color = EmeraldNeon,
+                color = AquaMint,
                 modifier = Modifier.align(Alignment.Center)
             )
         }
@@ -788,9 +790,9 @@ fun VideoExoPlayerView(
                         exoPlayer.playWhenReady = true
                     }
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = EmeraldNeon)
+                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = AquaMint)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                    Text(strings.retry, color = EmeraldNeon)
+                    Text(strings.retry, color = AquaMint)
                 }
             }
         }
@@ -870,7 +872,7 @@ fun FullScreenVideoPlayerDialog(
                         )
                         Text(
                             text = resolvedHandle,
-                            color = EmeraldNeon,
+                            color = AquaMint,
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1
                         )
@@ -1034,7 +1036,7 @@ fun FullScreenMediaVideoDialog(
                         if (isHd) {
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Surface(
-                                color = EmeraldPrimary,
+                                color = AquaMintDeep,
                                 shape = RoundedCornerShape(TjPremiumTokens.RadiusSm)
                             ) {
                                 Text(
@@ -1285,7 +1287,7 @@ fun UploadVideoDialog(
                             .fillMaxWidth()
                             .height(155.dp)
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
-                            .background(EmeraldDeep)
+                            .background(AquaMintInk)
                     ) {
                         when {
                             customThumbnailUri != null -> {
@@ -1312,7 +1314,7 @@ fun UploadVideoDialog(
                                     Icon(
                                         imageVector = Icons.Filled.Videocam,
                                         contentDescription = strings.videoReady,
-                                        tint = EmeraldNeon,
+                                        tint = AquaMint,
                                         modifier = Modifier.size(44.dp)
                                     )
                                 }
@@ -1339,7 +1341,7 @@ fun UploadVideoDialog(
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = VideoUtils.formatVideoDuration(meta.durationMs),
-                                        color = EmeraldNeon,
+                                        color = AquaMint,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1697,7 +1699,7 @@ fun VideoCommentsBottomSheet(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = strings.sendVideoComment,
-                        tint = EmeraldPrimary
+                        tint = AquaMintDeep
                     )
                 }
             }
@@ -1705,6 +1707,7 @@ fun VideoCommentsBottomSheet(
     }
     deleteCandidateCommentId?.let { commentId ->
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Music),
             onDismissRequest = { deleteCandidateCommentId = null },
             title = { Text(strings.deleteCommentTitle) },
             text = { Text(strings.deleteCommentBody) },
@@ -1804,7 +1807,7 @@ fun ShareVideoDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (conv.groupChat) {
-                                    Icon(Icons.Filled.Group, contentDescription = name, tint = EmeraldPrimary)
+                                    Icon(Icons.Filled.Group, contentDescription = name, tint = AquaMintDeep)
                                 } else {
                                     UserAvatar(
                                         displayName = name,

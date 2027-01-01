@@ -1,6 +1,10 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjLengthCounter
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.components.tjInnerBubbleBorder
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.Manifest
@@ -11,14 +15,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +44,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Forward
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Flag
@@ -58,25 +58,16 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsNone
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
@@ -84,10 +75,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -99,14 +88,11 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
@@ -137,7 +123,6 @@ import com.torjanan.tjchatt.core.RecordedAudioNote
 import com.torjanan.tjchatt.core.AppStrings
 import com.torjanan.tjchatt.core.ChatVideoPayload
 import com.torjanan.tjchatt.core.LocalAppStrings
-import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
@@ -150,11 +135,7 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.SharedContentPreview
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
-import com.torjanan.tjchatt.ui.components.TjPremiumSkeletonRows
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
-import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
-import com.torjanan.tjchatt.ui.components.TjDownloadPill
-import com.torjanan.tjchatt.ui.components.TjDownloadRequest
 import com.torjanan.tjchatt.ui.components.TjUploadProgressCard
 import com.torjanan.tjchatt.ui.components.chatMessageDownloadRequest
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
@@ -163,27 +144,13 @@ import com.torjanan.tjchatt.ui.components.OnlineSyncPill
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
-import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
-import com.torjanan.tjchatt.ui.theme.CoralWarm
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
-import com.torjanan.tjchatt.ui.theme.EmeraldDark
-import com.torjanan.tjchatt.ui.theme.EmeraldDeep
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.EmeraldTeal
-import com.torjanan.tjchatt.ui.theme.InfoBlue
-import com.torjanan.tjchatt.ui.theme.NeonCyan
 import com.torjanan.tjchatt.ui.theme.RosePrimary
-import com.torjanan.tjchatt.ui.theme.RoseSoft
-import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
-import com.torjanan.tjchatt.ui.theme.SunsetOrange
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
-import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
-import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
 import com.torjanan.tjchatt.ui.components.TjGroupMark
 import com.torjanan.tjchatt.ui.components.TjRadialOrbItem
@@ -198,9 +165,7 @@ import com.torjanan.tjchatt.ui.theme.AquaMintDeep
 import com.torjanan.tjchatt.ui.theme.CreamySoft
 import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
 import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
-import com.torjanan.tjchatt.ui.theme.RoyalSapphire
 import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
-import com.torjanan.tjchatt.ui.theme.RoyalSapphireSoft
 import com.torjanan.tjchatt.ui.theme.TjGold
 import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import com.torjanan.tjchatt.ui.theme.TjScreenColour
@@ -211,13 +176,10 @@ import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
-import com.torjanan.tjchatt.ui.components.TjPhotoImage
-import com.torjanan.tjchatt.ui.components.rememberBase64Bitmap
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.ui.theme.TjSceneDC0B1124
-import com.torjanan.tjchatt.ui.theme.TjSceneFF0A2A66
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 
 /**
@@ -738,7 +700,11 @@ fun InboxScreen(
 
     if (showNewChatDialog) {
         Dialog(onDismissRequest = { showNewChatDialog = false }) {
-            Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
+            Card(
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+                colors = CardDefaults.cardColors(containerColor = tjSheetColor(TjScreenColours.NewChat)),
+                modifier = Modifier.tjInnerBubbleBorder(TjScreenColours.NewChat)
+            ) {
                 Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
                     Text(strings.startNewChat, style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -2084,6 +2050,7 @@ fun ChatDetailScreen(
 
     actionTargetMessage?.let { msg ->
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.NewChat),
             onDismissRequest = { actionTargetMessage = null },
             title = { Text(strings.messageOptions) },
             text = {
@@ -2346,6 +2313,7 @@ fun ChatDetailScreen(
 
     deleteCandidateMessage?.let { msg ->
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.NewChat),
             onDismissRequest = { deleteCandidateMessage = null },
             title = { Text(strings.deleteMessageTitle) },
             text = { Text(strings.deleteMessageBody) },

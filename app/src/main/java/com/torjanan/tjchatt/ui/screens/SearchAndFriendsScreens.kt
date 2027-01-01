@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
-import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
@@ -1370,6 +1372,7 @@ private fun FriendCard(
 
     if (showUnfriendConfirm) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.FollowRequests),
             onDismissRequest = { showUnfriendConfirm = false },
             title = { Text(strings.removeNameQuestion.replace("%s", profile.displayName)) },
             text = { Text(strings.removeFriendBody) },
@@ -1391,6 +1394,7 @@ private fun FriendCard(
 
     if (showBlockConfirm) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.FollowRequests),
             onDismissRequest = { showBlockConfirm = false },
             title = { Text(strings.blockNameQuestion.replace("%s", profile.displayName)) },
             text = { Text(strings.blockConfirmBody) },

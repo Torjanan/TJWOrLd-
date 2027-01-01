@@ -1,6 +1,13 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,11 +28,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -38,9 +43,6 @@ import com.torjanan.tjchatt.data.repository.ReportLogic
 import com.torjanan.tjchatt.data.repository.ReportRepository
 import com.torjanan.tjchatt.data.repository.ReportTarget
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
-import com.torjanan.tjchatt.ui.theme.OptionChats
-import com.torjanan.tjchatt.ui.theme.OptionFavourite
-import com.torjanan.tjchatt.ui.theme.OptionReels
 import com.torjanan.tjchatt.ui.theme.ReportOrange
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -127,6 +129,7 @@ fun ReportHost(reportRepository: ReportRepository) {
     }
 
     AlertDialog(
+        containerColor = tjSheetColor(TjScreenColours.Report),
         onDismissRequest = { if (!sending) ReportLauncher.clear() },
         title = {
             Row {
@@ -158,8 +161,8 @@ fun ReportHost(reportRepository: ReportRepository) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     // Two chips per row, each reason its own colour.
                     val reasonColors = listOf(
-                        CallDeclineRed, OptionReels,
-                        OptionFavourite, OptionChats
+                        CallDeclineRed, SunsetCoralDeep,
+                        TjGoldDeep, AquaMintDeep
                     )
                     ReportLogic.REASONS.chunked(2).forEachIndexed { rowIndex, rowReasons ->
                         Row(

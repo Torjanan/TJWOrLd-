@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
-import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
@@ -994,6 +996,7 @@ fun ActiveCallScreen(
 
         if (showScreenShareWarning) {
             AlertDialog(
+                containerColor = tjSheetColor(TjScreenColours.ScreenShare),
                 onDismissRequest = { showScreenShareWarning = false },
                 modifier = Modifier.testTag("screen_share_privacy_warning"),
                 icon = {

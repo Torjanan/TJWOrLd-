@@ -1,7 +1,8 @@
 package com.torjanan.tjchatt.ui.navigation
-import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
@@ -172,7 +173,6 @@ import com.torjanan.tjchatt.ui.screens.SettingsScreen
 import com.torjanan.tjchatt.ui.screens.SplashScreen
 import com.torjanan.tjchatt.ui.screens.UserProfileScreen
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
-import com.torjanan.tjchatt.ui.theme.ProfileIndigo
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.SunsetOrange
@@ -790,6 +790,7 @@ private fun AuthenticatedTjShell(
     if (showNotifRationale) {
         val strings = LocalAppStrings.current
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Permission),
             onDismissRequest = { showNotifRationale = false },
             title = { Text(strings.turnOnNotifications) },
             text = { Text(strings.notifRationaleBody) },
@@ -1280,7 +1281,7 @@ private fun AuthenticatedTjShell(
                         icon = { Icon(Icons.Filled.Person, contentDescription = strings.tabProfile) },
                         label = { Text(strings.tabProfile, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
-                            unselectedIconColor = ProfileIndigo,
+                            unselectedIconColor = SunsetCoralDeep,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.testTag("rail_profile")

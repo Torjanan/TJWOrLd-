@@ -1,6 +1,10 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
 import android.content.Intent
 import android.net.Uri
@@ -36,11 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -222,7 +224,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = tjSheetColor(TjScreenColours.Feedback)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -752,6 +754,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
 
     reportDeleteTarget?.let { target ->
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Feedback),
             onDismissRequest = { reportDeleteTarget = null },
             title = { Text(strings.reportDeleteTitle) },
             text = {
@@ -793,6 +796,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
 
     deleteTarget?.let { target ->
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Feedback),
             onDismissRequest = { if (!deleting) deleteTarget = null },
             title = { Text(strings.feedbackDeleteTitle) },
             text = {

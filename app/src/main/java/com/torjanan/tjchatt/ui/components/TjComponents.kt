@@ -1,6 +1,11 @@
 package com.torjanan.tjchatt.ui.components
 
 import android.content.Intent
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireInk
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -38,7 +43,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
@@ -64,10 +68,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,10 +78,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -110,7 +110,6 @@ import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveRose
-import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.GoldenAmber
 import com.torjanan.tjchatt.ui.theme.OutfitFontFamily
@@ -183,7 +182,7 @@ fun UniverseOrbitalLogo(
                     colors = listOf(
                         RoseSoft.copy(alpha = 0.42f),
                         RosePrimary.copy(alpha = 0.28f),
-                        CosmicPink.copy(alpha = 0.12f),
+                        RosePrimary.copy(alpha = 0.12f),
                         Color.Transparent
                     ),
                     center = center,
@@ -197,7 +196,7 @@ fun UniverseOrbitalLogo(
             rotate(degrees = orbitAngle * 0.6f, pivot = center) {
                 drawOval(
                     brush = Brush.linearGradient(
-                        colors = listOf(RoseSoft, RosePrimary, CosmicPink, YellowHeartGold)
+                        colors = listOf(RoseSoft, RosePrimary, SunsetCoral, YellowHeartGold)
                     ),
                     topLeft = Offset(center.x - radius * 0.94f, center.y - radius * 0.36f),
                     size = Size(radius * 1.88f, radius * 0.72f),
@@ -876,7 +875,7 @@ fun OfflineBanner(isOffline: Boolean) {
     if (!isOffline) return
     val strings = LocalAppStrings.current
     Surface(
-        color = TjSceneFF3A222B, // warm plum banner, white writing both modes
+        color = RoyalSapphireInk, // Offline: sapphire banner, white writing both modes
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1028,7 +1027,7 @@ fun EmptyStateCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(TjPremiumTokens.ScreenPadding),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)),
+        colors = CardDefaults.cardColors(containerColor = tjSheetColor(TjScreenColours.Empty)),
         border = BorderStroke(
             0.9.dp,
             Brush.verticalGradient(listOf(SpecularWhiteHigh, accentColor.copy(alpha = 0.35f), SpecularWhiteLow))
@@ -1508,6 +1507,7 @@ fun PostCard(
 
     if (showDeleteConfirm) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Report),
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(strings.deletePost) },
             text = { Text(strings.deletePostConfirm) },
@@ -1529,6 +1529,7 @@ fun PostCard(
 
     if (showBlockConfirm && onBlockAuthorClick != null) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Blocked),
             onDismissRequest = { showBlockConfirm = false },
             title = { Text(strings.blockNameQuestion.replace("%s", resolvedName)) },
             text = { Text(strings.blockConfirmBody) },
@@ -1579,6 +1580,7 @@ fun FullScreenPhotoDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
+                .border(2.dp, TjGold.copy(alpha = 0.8f), RoundedCornerShape(TjPremiumTokens.RadiusLg)) // Media viewer: creamy/gold frame
                 .padding(TjPremiumTokens.ScreenPadding)
         ) {
             Image(
@@ -1676,6 +1678,7 @@ fun FullScreenPhotoUrlDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black)
+                .border(2.dp, TjGold.copy(alpha = 0.8f), RoundedCornerShape(TjPremiumTokens.RadiusLg)) // Media viewer: creamy/gold frame
                 .padding(TjPremiumTokens.ScreenPadding)
         ) {
             AsyncImage(
@@ -1754,7 +1757,7 @@ fun SharePostDialog(
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = tjSheetColor(TjScreenColours.Share)),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
         ) {
             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {

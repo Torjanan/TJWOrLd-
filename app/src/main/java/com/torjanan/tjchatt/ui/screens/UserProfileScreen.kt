@@ -1,15 +1,11 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -30,101 +26,60 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Photo
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.filled.WifiTethering
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.key
 import com.torjanan.tjchatt.ui.components.tjCoralGridTile
 import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
 import com.torjanan.tjchatt.ui.theme.SunsetCoral
 import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
-import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
 import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
 import com.torjanan.tjchatt.ui.theme.TjGold
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.R
-import com.torjanan.tjchatt.core.LocalAppPreferences
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
-import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.data.model.Conversation
 import com.torjanan.tjchatt.data.model.HeartReaction
 import com.torjanan.tjchatt.data.model.LiveStream
@@ -132,7 +87,6 @@ import com.torjanan.tjchatt.data.model.Friendship
 import com.torjanan.tjchatt.data.model.Post
 import com.torjanan.tjchatt.data.model.ProfileContentLogic
 import com.torjanan.tjchatt.data.model.PostComment
-import com.torjanan.tjchatt.data.model.PrivateAccount
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.ReelItem
 import com.torjanan.tjchatt.data.model.VideoComment
@@ -140,40 +94,24 @@ import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
-import com.torjanan.tjchatt.ui.components.OnlineSyncPill
 import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
-import com.torjanan.tjchatt.ui.components.VisibilityPicker
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveRose
-import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.EmeraldDark
-import com.torjanan.tjchatt.ui.theme.EmeraldDeep
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.EmeraldTeal
 import com.torjanan.tjchatt.ui.theme.GoldenAmber
-import com.torjanan.tjchatt.ui.theme.ProfileIndigo
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
-import com.torjanan.tjchatt.ui.theme.YellowHeartGold
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
 import com.torjanan.tjchatt.ui.components.rememberBase64Bitmap
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
-import com.torjanan.tjchatt.ui.components.tjUploadPhoto
-import com.torjanan.tjchatt.data.repository.PushNotifyClient
-import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.ui.theme.TjSceneFF0E1428
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -646,6 +584,7 @@ fun UserProfileScreen(
             item {
                 if (showBlockConfirm) {
                     AlertDialog(
+                        containerColor = tjSheetColor(TjScreenColours.PrivateLocked),
                         onDismissRequest = { showBlockConfirm = false },
                         title = { Text(strings.blockNameQuestion.replace("%s", profile.displayName)) },
                         text = { Text(strings.blockConfirmBody) },
@@ -666,6 +605,7 @@ fun UserProfileScreen(
                 }
                 if (showRemoveFriendConfirm && friendship != null) {
                     AlertDialog(
+                        containerColor = tjSheetColor(TjScreenColours.PrivateLocked),
                         onDismissRequest = { showRemoveFriendConfirm = false },
                         title = { Text(strings.removeNameQuestion.replace("%s", profile.displayName)) },
                         text = { Text(strings.removeFriendBody) },

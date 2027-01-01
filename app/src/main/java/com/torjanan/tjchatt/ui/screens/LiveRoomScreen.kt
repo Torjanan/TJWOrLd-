@@ -1,6 +1,10 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.tjLiveCreamyBackdrop
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 import com.torjanan.tjchatt.ui.components.tjSapphireTopScrim
 import com.torjanan.tjchatt.ui.theme.RoyalSapphire
 import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
@@ -22,7 +26,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,14 +72,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -115,12 +116,11 @@ import com.torjanan.tjchatt.ui.components.LiveModerationSheet
 import com.torjanan.tjchatt.ui.components.LiveReportAndBlockDialog
 import com.torjanan.tjchatt.ui.components.LiveStageFallbackBackdrop
 import com.torjanan.tjchatt.ui.components.UserAvatar
-import com.torjanan.tjchatt.ui.theme.CosmicPink
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
-import com.torjanan.tjchatt.ui.theme.LiveRose
-import com.torjanan.tjchatt.ui.theme.NeonCyan
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
+import com.torjanan.tjchatt.ui.theme.RoyalSapphire
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
 import com.torjanan.tjchatt.ui.viewmodel.FloatingGiftBanner
 import kotlinx.coroutines.delay
 import kotlin.random.Random
@@ -994,6 +994,7 @@ fun LiveRoomScreen(
                     // Host Comment Quick Actions Sheet (Pin / Mute / Kick)
                     selectedCommentForHostAction?.let { comment ->
                         androidx.compose.material3.AlertDialog(
+                        androidx.compose.material3.    containerColor = tjSheetColor(TjScreenColours.CoHost),
                             onDismissRequest = { selectedCommentForHostAction = null },
                             title = { Text("${comment.authorName} (${comment.authorHandle})") },
                             text = { Text("\"${comment.text}\"") },

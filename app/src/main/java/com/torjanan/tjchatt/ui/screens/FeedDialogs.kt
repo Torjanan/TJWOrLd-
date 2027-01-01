@@ -1,8 +1,10 @@
 package com.torjanan.tjchatt.ui.screens
-import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 
+import com.torjanan.tjchatt.ui.components.tjSapphireViewerFrame
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 import com.torjanan.tjchatt.ui.components.TjLengthCounter
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
@@ -120,12 +122,13 @@ import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireSoft
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireInk
+import com.torjanan.tjchatt.ui.theme.RoyalSapphire
+import com.torjanan.tjchatt.ui.theme.AquaMintInk
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
-import com.torjanan.tjchatt.ui.theme.EmeraldDark
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
-import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
 import com.torjanan.tjchatt.ui.theme.isDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -176,7 +179,7 @@ internal fun CreatePostDialog(
                         text = strings.createPostLabel,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralInk
+                        color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else AquaMintInk
                     )
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
@@ -319,7 +322,9 @@ internal fun CreateStoryDialog(
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val palette = listOf("#0E9F4C", "#073A1E", "#1D4ED8", "#9333EA", "#BE123C")
+    // Story 2 create: background rang bhi 6 approved families se
+    // (aqua deep, sapphire deep, coral deep, pearl deep, gold deep).
+    val palette = listOf("#0F766E", "#2456C8", "#BE3E2B", "#6D5BA8", "#9C5A1E")
     var caption by rememberSaveable { mutableStateOf("") }
     var selectedHex by remember { mutableStateOf(palette.first()) }
     var selectedPhotoUri by remember { mutableStateOf<Uri?>(null) }
@@ -383,7 +388,7 @@ internal fun CreateStoryDialog(
     ) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-            colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
+            colors = CardDefaults.cardColors(containerColor = tjSheetColor(com.torjanan.tjchatt.ui.theme.TjScreenColours.StoryCreate)),
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
@@ -401,7 +406,7 @@ internal fun CreateStoryDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(strings.addStatusStory, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralInk)
+                    Text(strings.addStatusStory, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else AquaMintInk)
                     TjGlassIconButton(
                         onClick = onDismiss,
                         enabled = !inFlight
@@ -441,7 +446,7 @@ internal fun CreateStoryDialog(
                                     .background(color)
                                     .border(
                                         width = if (selectedHex == hex) 3.dp else 1.dp,
-                                        color = if (selectedHex == hex) EmeraldNeon else Color.Gray,
+                                        color = if (selectedHex == hex) TjGoldDeep else Color.Gray,
                                         shape = CircleShape
                                     )
                             )
@@ -512,13 +517,13 @@ internal fun CreateStoryDialog(
                                     Icon(
                                         imageVector = Icons.Filled.VideoLibrary,
                                         contentDescription = null,
-                                        tint = SunsetCoralDeep,
+                                        tint = AquaMintDeep,
                                         modifier = Modifier.size(34.dp)
                                     )
                                 }
                                 if (isInspecting) {
                                     CircularProgressIndicator(
-                                        color = EmeraldPrimary,
+                                        color = AquaMintDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                                     )
                                     Text(strings.inspectingVideo, style = MaterialTheme.typography.bodySmall)
@@ -526,7 +531,7 @@ internal fun CreateStoryDialog(
                                     Text(
                                         text = "${meta.displayName} • ${VideoUtils.formatVideoDuration(meta.durationMs)} • ${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)}",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = SunsetCoralDeep
+                                        color = AquaMintDeep
                                     )
                                 }
                             }
@@ -762,7 +767,7 @@ internal fun StoryViewerDialog(
         try {
             Color(story.backgroundHex.toColorInt())
         } catch (_: Exception) {
-            EmeraldDark
+            RoyalSapphireInk
         }
     }
 
@@ -789,9 +794,14 @@ internal fun StoryViewerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
+        // Story 4: sapphire frame viewer (royal sapphire frame, gold
+        // kinari) — media, tap pause, mute, download, privacy, report,
+        // delete aur close sab maujooda hi.
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(RoyalSapphireInk)
+                .tjSapphireViewerFrame()
                 .background(
                     if (isVideoStory) {
                         Brush.verticalGradient(listOf(Color.Black, Color.Black))
@@ -925,7 +935,7 @@ internal fun StoryViewerDialog(
 
                 if (isBuffering && playbackError == null) {
                     CircularProgressIndicator(
-                        color = EmeraldNeon,
+                        color = RoyalSapphire,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -977,9 +987,9 @@ internal fun StoryViewerDialog(
                                 retryNonce += 1L
                             }
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, tint = EmeraldNeon)
+                            Icon(Icons.Filled.Refresh, contentDescription = null, tint = RoyalSapphireSoft)
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                            Text(strings.retry, color = EmeraldNeon)
+                            Text(strings.retry, color = RoyalSapphireSoft)
                         }
                     }
                 }
@@ -1001,7 +1011,7 @@ internal fun StoryViewerDialog(
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
                     .background(
-                        Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent))
+                        Brush.verticalGradient(listOf(RoyalSapphireInk.copy(alpha = 0.78f), Color.Transparent))
                     )
                     .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceMd),
                 verticalAlignment = Alignment.CenterVertically
@@ -1129,7 +1139,7 @@ internal fun StoryViewerDialog(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .background(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.65f)))
+                        Brush.verticalGradient(listOf(Color.Transparent, RoyalSapphireInk.copy(alpha = 0.78f)))
                     )
                     .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceLg)
             ) {
@@ -1151,7 +1161,7 @@ internal fun StoryViewerDialog(
                     Icon(
                         imageVector = Icons.Filled.Visibility,
                         contentDescription = strings.viewersDesc,
-                        tint = EmeraldNeon,
+                        tint = RoyalSapphireSoft,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -1178,6 +1188,7 @@ internal fun StoryViewerDialog(
 
     if (showDeleteConfirm) {
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.StoryViewer),
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text(strings.deleteStoryTitle) },
             text = { Text(strings.deleteStoryBody) },

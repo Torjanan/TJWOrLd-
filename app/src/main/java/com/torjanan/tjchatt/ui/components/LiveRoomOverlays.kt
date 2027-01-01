@@ -1,6 +1,10 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -17,7 +21,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -29,7 +32,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
@@ -54,14 +56,11 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import com.torjanan.tjchatt.ui.theme.CreamySoft
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.RoseSoft
@@ -82,7 +81,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.data.model.DEFAULT_LIVE_GIFTS
 import com.torjanan.tjchatt.data.model.LiveGiftOption
@@ -94,11 +92,9 @@ import com.torjanan.tjchatt.ui.theme.TjGiftBurstSize
 import com.torjanan.tjchatt.ui.theme.TjGiftEmojiSize
 import com.torjanan.tjchatt.ui.theme.TjGiftPickerEmojiSize
 import com.torjanan.tjchatt.ui.theme.CallAcceptGreen
-import com.torjanan.tjchatt.ui.theme.CosmicPink
+import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
-import com.torjanan.tjchatt.ui.theme.LiveRose
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.viewmodel.FloatingGiftBanner
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -220,7 +216,7 @@ fun LiveGiftPickerSheet(
     val gifts = DEFAULT_LIVE_GIFTS.filter { selectedTier == null || it.tier == selectedTier }
     // Gulab Bagh gift panel: creamy sheet, rose/gold tiles.
     // Appreciation only — koi cash wada nahi, text/locks wohi.
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = CreamySoft) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = tjSheetColor(TjScreenColours.GiftsWallet)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -466,7 +462,7 @@ fun LiveGuestsAndViewersSheet(
     val acceptedGuests = guestRequests.filter { it.status == "accepted" }
     val myRequest = guestRequests.firstOrNull { it.requesterId == currentUserId }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = CreamySoft) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = tjSheetColor(TjScreenColours.CoHost)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -730,7 +726,7 @@ fun LiveModerationSheet(
     var filterEnabled by remember(stream.id) { mutableStateOf(stream.bannedWordsEnabled) }
     var bannedRaw by remember(stream.id) { mutableStateOf(stream.bannedWords.joinToString(", ")) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = CreamySoft) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = tjSheetColor(TjScreenColours.Privacy)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -813,6 +809,7 @@ fun LiveReportAndBlockDialog(
     var details by remember { mutableStateOf("") }
 
     AlertDialog(
+        containerColor = tjSheetColor(TjScreenColours.CoHost),
         onDismissRequest = onDismiss,
         title = { Text(strings.reportOrBlockName.replace("%s", hostName), fontWeight = FontWeight.Bold) },
         text = {
@@ -875,6 +872,7 @@ fun EndLiveConfirmationDialog(
 ) {
     val strings = LocalAppStrings.current
     AlertDialog(
+        containerColor = tjSheetColor(TjScreenColours.CoHost),
         onDismissRequest = onDismiss,
         title = { Text(strings.endLiveTitle, fontWeight = FontWeight.Bold) },
         text = {

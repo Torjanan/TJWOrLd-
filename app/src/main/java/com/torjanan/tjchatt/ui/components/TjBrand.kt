@@ -1140,3 +1140,113 @@ val TjCoralInk: Color = SunsetCoralInk
 /** Aqua deep/ink — search/create option writing. */
 val TjAquaDeep: Color = AquaMintDeep
 val TjAquaInk: Color = AquaMintInk
+
+
+/**
+ * BATCH 5 FINAL (2027-01-01) inner screens/sheets/dialogs shared
+ * shaklein. Har inner screen ka EK rang ([TjScreenColours] map);
+ * creamy bunyad + gold kinari branding har jagah. Sirf shakl/rang —
+ * caller ke features, testTags, locks aur back kaam waisay hi.
+ */
+
+/** Inner sheet/dialog ka container rang: screen ke rang ki naram
+ *  glass tint (gehri writing parhi jati hai), dark mein dark royal. */
+@Composable
+fun tjSheetColor(colour: TjScreenColour): Color =
+    if (MaterialTheme.colorScheme.isDark) UniverseGlassDark
+    else colour.family().soft.copy(alpha = 0.94f)
+
+/** Inner bubble card kinari: screen rang + gold (smaller options). */
+fun Modifier.tjInnerBubbleBorder(colour: TjScreenColour): Modifier = this.border(
+    width = 1.1.dp,
+    brush = Brush.linearGradient(
+        listOf(colour.family().main.copy(alpha = 0.75f), TjGold.copy(alpha = 0.55f), colour.family().soft)
+    ),
+    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+)
+
+/** Inner sheet/dialog ka top: screen rang ki gehri patti, safed
+ *  serif title, gold TJ nishan + gold kinari line. */
+@Composable
+fun TjInnerSheetTop(
+    colour: TjScreenColour,
+    title: String,
+    modifier: Modifier = Modifier
+) {
+    val family = colour.family()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+            .background(
+                Brush.horizontalGradient(listOf(family.ink, family.deep, family.main))
+            )
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = TjPremiumTokens.SpaceMd,
+                vertical = TjPremiumTokens.SpaceSm
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TjTopMark(size = 30.dp)
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, TjGold, Color.Transparent)
+                    )
+                )
+        )
+    }
+}
+
+/** Story 3 tray bubbles: aqua glass bubble, gold kinari — har story
+ *  gol bubble mein (Design 3; Story 1 rejected, istemal nahi). */
+@Composable
+fun Modifier.tjStoryTrayBubble(): Modifier {
+    val dark = MaterialTheme.colorScheme.isDark
+    return this
+        .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
+        .background(
+            Brush.verticalGradient(
+                if (dark) {
+                    listOf(AquaMintDeep.copy(alpha = 0.35f), TjDarkRoyalMid)
+                } else {
+                    listOf(CreamySoft, AquaMintSoft.copy(alpha = 0.75f))
+                }
+            )
+        )
+        .border(
+            width = 1.1.dp,
+            brush = Brush.linearGradient(
+                listOf(AquaMint.copy(alpha = 0.8f), TjGold.copy(alpha = 0.55f), AquaMintSoft)
+            ),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+        )
+}
+
+/** Story 4 sapphire frame viewer: full-screen story ke gird royal
+ *  sapphire frame, gold kinari line andar. Media waisa hi. */
+fun Modifier.tjSapphireViewerFrame(): Modifier = this
+    .padding(6.dp)
+    .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
+    .border(
+        width = 2.5.dp,
+        brush = Brush.linearGradient(
+            listOf(RoyalSapphireInk, RoyalSapphire, TjGold.copy(alpha = 0.85f), RoyalSapphireDeep)
+        ),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+    )

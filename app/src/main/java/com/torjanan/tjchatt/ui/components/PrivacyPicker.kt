@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.components
-import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -251,6 +253,7 @@ fun ChangePrivacyDialog(
         mutableStateOf(initialAllowShare)
     }
     androidx.compose.material3.AlertDialog(
+    androidx.compose.material3.    containerColor = tjSheetColor(TjScreenColours.Privacy),
         onDismissRequest = onDismiss,
         title = { Text(strings.privacyChange) },
         text = {

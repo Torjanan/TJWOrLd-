@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
@@ -39,10 +41,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,10 +58,9 @@ import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.UniverseGlassCard
 import com.torjanan.tjchatt.ui.components.UserAvatar
-import com.torjanan.tjchatt.ui.theme.CallAcceptGreen
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
-import com.torjanan.tjchatt.ui.theme.NeonCyan
+import com.torjanan.tjchatt.ui.theme.RoyalSapphire
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.core.LocalAppStrings
@@ -177,7 +176,7 @@ fun LiveSummaryScreen(
                                         icon = Icons.Default.Timer,
                                         label = strings.durationLabel,
                                         value = LiveModerationUtils.formatLiveDuration(durationMs),
-                                        tint = NeonCyan,
+                                        tint = RoyalSapphire,
                                         modifier = Modifier.weight(1f)
                                     )
                                     SummaryStatTile(

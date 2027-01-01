@@ -11,6 +11,10 @@ import com.torjanan.tjchatt.ui.theme.accent
 import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.ui.theme.family
+import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
+import com.torjanan.tjchatt.ui.theme.RoyalPurple
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -76,5 +80,30 @@ class ThemeDefaultsUnitTest {
         // Home header aqua tint bhi creamy-bright rehta hai (gehri writing).
         val home = TjUniverseSection.HOME.accent(isDark = false)
         assertTrue(home.headerGradient.all { it.luminance() > 0.6f })
+    }
+
+    @Test
+    fun redesignBatch5_innerScreensOneColourAndNoOldBlueViolet() {
+        // Story 2/3 aqua, Story 4 sapphire frame; inner har screen ek rang.
+        assertEquals(TjScreenColour.AQUA_MINT, TjScreenColours.StoryCreate)
+        assertEquals(TjScreenColour.AQUA_MINT, TjScreenColours.StoryTray)
+        assertEquals(TjScreenColour.ROYAL_SAPPHIRE, TjScreenColours.StoryViewer)
+        assertEquals(TjScreenColour.GOLD, TjScreenColours.Favourites)
+        assertEquals(TjScreenColour.GOLD, TjScreenColours.GiftsWallet)
+        assertEquals(TjScreenColour.GOLD, TjScreenColours.CoinPacks)
+        assertEquals(TjScreenColour.PEARL_LAVENDER, TjScreenColours.Feedback)
+        assertEquals(TjScreenColour.PEARL_LAVENDER, TjScreenColours.NewChat)
+        assertEquals(TjScreenColour.SUNSET_CORAL, TjScreenColours.EditProfile)
+        assertEquals(TjScreenColour.SUNSET_CORAL, TjScreenColours.Report)
+        assertEquals(TjScreenColour.ROYAL_SAPPHIRE, TjScreenColours.Blocked)
+        assertEquals(TjScreenColour.ROYAL_SAPPHIRE, TjScreenColours.Privacy)
+        assertEquals(TjScreenColour.AQUA_MINT, TjScreenColours.Language)
+        assertEquals(TjScreenColour.CREAMY, TjScreenColours.MediaViewer)
+        assertEquals(TjScreenColour.CREAMY, TjScreenColours.HelpAbout)
+        assertEquals(TjScreenColour.GOLD, TjScreenColours.EmailVerification)
+        // Legacy token values ab approved families hi hain (purana
+        // blue/violet render nahi hota).
+        assertEquals(RoyalSapphireDeep, EmeraldPrimary)
+        assertEquals(PearlLavenderDeep, RoyalPurple)
     }
 }

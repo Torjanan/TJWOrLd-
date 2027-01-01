@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.theme.RoyalSapphire
 import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
 import com.torjanan.tjchatt.ui.theme.RoyalSapphireInk
@@ -9,11 +11,6 @@ import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,7 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.PlayArrow
@@ -53,10 +49,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,7 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
@@ -82,19 +75,14 @@ import com.torjanan.tjchatt.ui.components.TjPremiumBadgeKind
 import com.torjanan.tjchatt.ui.components.ShimmerFeedSkeletonList
 import com.torjanan.tjchatt.ui.components.UniverseGlassCard
 import com.torjanan.tjchatt.ui.components.UserAvatar
-import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
-import com.torjanan.tjchatt.ui.theme.LiveRose
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
-import com.torjanan.tjchatt.ui.theme.UniverseMidnight
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.theme.TjSceneFF33061F
-import com.torjanan.tjchatt.ui.theme.TjSceneFF3E0A2F
 
 @Composable
 fun LiveFeedScreen(
@@ -402,7 +390,7 @@ private fun FeaturedLiveCard(
                         .fillMaxSize()
                         .background(
                             Brush.linearGradient(
-                                listOf(TjSceneFF33061F, RoyalPurple, RoseDeep.copy(alpha = 0.8f))
+                                listOf(TjSceneFF33061F, RoyalSapphireDeep, RoseDeep.copy(alpha = 0.8f))
                             )
                         )
                 )

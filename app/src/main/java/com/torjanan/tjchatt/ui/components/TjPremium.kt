@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -26,7 +28,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,26 +46,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.torjanan.tjchatt.ui.theme.CreamSoft
 import com.torjanan.tjchatt.ui.theme.LiveCrimson as ThemeLiveCrimson
-import com.torjanan.tjchatt.ui.theme.OptionAi
-import com.torjanan.tjchatt.ui.theme.OptionAiDeep
 import com.torjanan.tjchatt.ui.theme.OptionCalls
 import com.torjanan.tjchatt.ui.theme.OptionCallsDeep
 import com.torjanan.tjchatt.ui.theme.OptionChats
 import com.torjanan.tjchatt.ui.theme.OptionChatsDeep
 import com.torjanan.tjchatt.ui.theme.OptionCitizens
 import com.torjanan.tjchatt.ui.theme.OptionCitizensDeep
-import com.torjanan.tjchatt.ui.theme.OptionComment
-import com.torjanan.tjchatt.ui.theme.OptionCommentDeep
 import com.torjanan.tjchatt.ui.theme.OptionFavourite
 import com.torjanan.tjchatt.ui.theme.OptionFavouriteDeep
-import com.torjanan.tjchatt.ui.theme.OptionFriends
 import com.torjanan.tjchatt.ui.theme.OptionHome
 import com.torjanan.tjchatt.ui.theme.OptionHomeDeep
-import com.torjanan.tjchatt.ui.theme.OptionMore
 import com.torjanan.tjchatt.ui.theme.OptionNotifications
-import com.torjanan.tjchatt.ui.theme.OptionReels
-import com.torjanan.tjchatt.ui.theme.OptionReelsDeep
-import com.torjanan.tjchatt.ui.theme.OptionSearch
 import com.torjanan.tjchatt.ui.theme.OptionSettings
 import com.torjanan.tjchatt.ui.theme.OptionShare
 import com.torjanan.tjchatt.ui.theme.OptionSound
@@ -153,17 +145,17 @@ object TjPremiumTokens {
 object TjOptionColors {
     val Home: Color = OptionHome
     val Chats: Color = OptionChats
-    val Reels: Color = OptionReels
+    val Reels: Color = TjGold
     val Citizens: Color = OptionCitizens
-    val Comment: Color = OptionComment
+    val Comment: Color = RoyalSapphire
     val Share: Color = OptionShare
     val Favourite: Color = OptionFavourite
     val Sound: Color = OptionSound
-    val More: Color = OptionMore
+    val More: Color = PearlLavender
     val Live: Color = ThemeLiveCrimson
-    val Ai: Color = OptionAi
-    val Friends: Color = OptionFriends
-    val Search: Color = OptionSearch
+    val Ai: Color = PearlLavenderDeep
+    val Friends: Color = SunsetCoral
+    val Search: Color = AquaMintDeep
     val Settings: Color = OptionSettings
     val Calls: Color = OptionCalls
     val Notifications: Color = OptionNotifications
@@ -177,8 +169,8 @@ object TjOptionColors {
 
     /** Deep twin of [cycle]: selected chip fill behind white writing. */
     val selectedCycle: List<Color> = listOf(
-        OptionHomeDeep, OptionChatsDeep, OptionReelsDeep, OptionCitizensDeep,
-        OptionCommentDeep, OptionFavouriteDeep, OptionAiDeep, OptionCallsDeep
+        OptionHomeDeep, OptionChatsDeep, TjGoldDeep, OptionCitizensDeep,
+        RoyalSapphireDeep, OptionFavouriteDeep, PearlLavenderInk, OptionCallsDeep
     )
 
     fun selectedForIndex(index: Int): Color =
@@ -273,7 +265,7 @@ fun TjPremiumIconHalo(
 @Composable
 fun TjPremiumLoadingDots(
     modifier: Modifier = Modifier,
-    color: Color = RosePrimary
+    color: Color = TjGoldDeep // Loading: creamy/gold
 ) {
     val strings = LocalAppStrings.current
     val transition = rememberInfiniteTransition(label = "tjDots")

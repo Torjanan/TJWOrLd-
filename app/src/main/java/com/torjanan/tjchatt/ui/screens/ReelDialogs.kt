@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
-import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
@@ -97,7 +99,7 @@ import com.torjanan.tjchatt.ui.components.tjCoralSheetColor
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
 import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
 import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
 import com.torjanan.tjchatt.ui.theme.isDark
@@ -345,6 +347,7 @@ internal fun ReelCommentsBottomSheet(
     }
     deleteCandidateCommentId?.let { commentId ->
         AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Music),
             onDismissRequest = { deleteCandidateCommentId = null },
             title = { Text(strings.deleteCommentTitle) },
             text = { Text(strings.deleteCommentBody) },
@@ -380,6 +383,7 @@ internal fun ShareReelDialog(
 ) {
     val strings = LocalAppStrings.current
     AlertDialog(
+        containerColor = tjSheetColor(TjScreenColours.Music),
         onDismissRequest = onDismiss,
         title = { Text(strings.shareReel) },
         text = {
@@ -439,7 +443,7 @@ internal fun ShareReelDialog(
                                     Icon(
                                         imageVector = Icons.Filled.Group,
                                         contentDescription = null,
-                                        tint = EmeraldPrimary,
+                                        tint = SunsetCoralDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -453,7 +457,7 @@ internal fun ShareReelDialog(
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
                                         contentDescription = strings.sendReelDesc,
-                                        tint = EmeraldPrimary,
+                                        tint = SunsetCoralDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                 }

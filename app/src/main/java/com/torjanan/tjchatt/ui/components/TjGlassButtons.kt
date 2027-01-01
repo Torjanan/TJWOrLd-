@@ -51,17 +51,11 @@ import com.torjanan.tjchatt.ui.theme.GlassOrangeLight
 import com.torjanan.tjchatt.ui.theme.GlassPink
 import com.torjanan.tjchatt.ui.theme.GlassPinkDeep
 import com.torjanan.tjchatt.ui.theme.GlassPinkLight
-import com.torjanan.tjchatt.ui.theme.GlassSky
-import com.torjanan.tjchatt.ui.theme.GlassSkyDeep
-import com.torjanan.tjchatt.ui.theme.GlassSkyLight
 import com.torjanan.tjchatt.ui.theme.GlassSuccessDeep
 import com.torjanan.tjchatt.ui.theme.GlassSuccessLight
 import com.torjanan.tjchatt.ui.theme.GlassTeal
 import com.torjanan.tjchatt.ui.theme.GlassTealDeep
 import com.torjanan.tjchatt.ui.theme.GlassTealLight
-import com.torjanan.tjchatt.ui.theme.GlassViolet
-import com.torjanan.tjchatt.ui.theme.GlassVioletDeep
-import com.torjanan.tjchatt.ui.theme.GlassVioletLight
 import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.GoldWarm
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
@@ -82,8 +76,8 @@ internal fun TjGlassTone.gradient(): List<Color> = when (this) {
     TjGlassTone.DANGER -> listOf(CoralWarm, LiveCrimson)
     TjGlassTone.GOLD -> listOf(GlassGoldLight, YellowHeartGold, GlassGoldDeep)
     TjGlassTone.NEUTRAL -> listOf(GoldWarm, DustyRose)
-    TjGlassTone.SKY -> listOf(GlassSkyLight, GlassSky, GlassSkyDeep)
-    TjGlassTone.VIOLET -> listOf(GlassVioletLight, GlassViolet, GlassVioletDeep)
+    TjGlassTone.SKY -> listOf(RoyalSapphireSoft, RoyalSapphire, RoyalSapphireDeep)
+    TjGlassTone.VIOLET -> listOf(PearlLavenderSoft, PearlLavender, PearlLavenderDeep)
     TjGlassTone.TEAL -> listOf(GlassTealLight, GlassTeal, GlassTealDeep)
     TjGlassTone.ORANGE -> listOf(GlassOrangeLight, GlassOrange, GlassOrangeDeep)
     TjGlassTone.PINK -> listOf(GlassPinkLight, GlassPink, GlassPinkDeep)

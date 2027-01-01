@@ -1,6 +1,9 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.components.tjSheetColor
 
 import android.app.Activity
 import android.content.ClipData
@@ -68,11 +71,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,7 +90,7 @@ import com.torjanan.tjchatt.core.DocumentParserHelper
 import com.torjanan.tjchatt.core.UploadedDocFile
 import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
+import com.torjanan.tjchatt.ui.theme.AquaMint
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
@@ -585,7 +586,8 @@ fun AiAssistantScreen(
                 showLiveSheet = false
                 onStopLive()
             },
-            sheetState = sheetState
+            sheetState = sheetState,
+            containerColor = tjSheetColor(TjScreenColours.TjAiLiveVoice)
         ) {
             Column(modifier = Modifier.heightIn(min = 420.dp, max = 720.dp)) {
                 AiLiveWorkspace(
@@ -890,7 +892,7 @@ internal fun AiErrorBanner(
                         appCheckDiagnostic.statusMessage
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (appCheckDiagnostic.tokenVerified) EmeraldNeon else MaterialTheme.colorScheme.error
+                    color = if (appCheckDiagnostic.tokenVerified) AquaMint else MaterialTheme.colorScheme.error
                 )
             }
 
