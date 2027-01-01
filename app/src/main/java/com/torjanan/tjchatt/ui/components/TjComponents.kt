@@ -1826,7 +1826,7 @@ fun SharePostDialog(
                             val partnerId = conv.participantUids.firstOrNull { it != currentUserId }
                             val partner = partnerId?.let { profileById[it] }
                             val name = when {
-                                isSelf -> "Saved Messages"
+                                isSelf -> strings.savedMessages
                                 conv.groupChat -> conv.title.ifBlank { LocalAppStrings.current.groupChatLabel }
                                 partner != null -> partner.displayName
                                 else -> "TJ Chat"
@@ -1870,17 +1870,19 @@ fun SharePostDialog(
     }
 }
 
+@androidx.compose.runtime.Composable
 fun formatRelativeTime(timestamp: Timestamp?): String {
-    if (timestamp == null) return "Just now"
+    val strings = LocalAppStrings.current
+    if (timestamp == null) return strings.justNowLabel
     val diffMs = (System.currentTimeMillis() - timestamp.toDate().time).coerceAtLeast(0L)
     val minutes = TimeUnit.MILLISECONDS.toMinutes(diffMs)
     val hours = TimeUnit.MILLISECONDS.toHours(diffMs)
     val days = TimeUnit.MILLISECONDS.toDays(diffMs)
     return when {
-        minutes < 1 -> "Just now"
-        minutes < 60 -> "${minutes}m ago"
-        hours < 24 -> "${hours}h ago"
-        else -> "${days}d ago"
+        minutes < 1 -> strings.justNowLabel
+        minutes < 60 -> strings.minutesAgoShort.format(minutes)
+        hours < 24 -> strings.hoursAgoShort.format(hours)
+        else -> strings.daysAgoShort.format(days)
     }
 }
 

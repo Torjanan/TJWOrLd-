@@ -1841,7 +1841,7 @@ fun ChatDetailScreen(
                             onClick = {
                                 val videoUri = pendingVideoUri
                                 val replyPrefix = replyingToMessage?.let { r ->
-                                    val snippet = r.text.ifBlank { "Media attachment" }.take(64).replace("\n", " ")
+                                    val snippet = r.text.ifBlank { strings.mediaAttachmentLabel }.take(64).replace("\n", " ")
                                     "↩ ${r.senderName}: \"$snippet\"\n"
                                 }.orEmpty()
                                 val finalMessageText = if (messageInput.isNotBlank() && replyPrefix.isNotBlank()) {

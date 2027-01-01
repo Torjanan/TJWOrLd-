@@ -351,11 +351,11 @@ fun LiveRoomScreen(
                                 coverUrl = stream.coverUrl,
                                 coverBase64 = stream.coverBase64,
                                 cameraOffReason = when {
-                                    isPausedByCall -> "Camera paused for active call"
+                                    isPausedByCall -> strings.cameraPausedCall
                                     !hasCameraPermission ->
-                                        "Camera permission required for live video"
-                                    !stream.cameraEnabled -> "Camera paused • Audio LIVE"
-                                    else -> "Camera preview aa raha hai…"
+                                        strings.cameraPermissionLive
+                                    !stream.cameraEnabled -> strings.cameraPausedAudioLive
+                                    else -> strings.cameraPreviewComing
                                 }
                             )
                             if (manager != null && stream.cameraEnabled && hasCameraPermission) {
@@ -842,9 +842,9 @@ fun LiveRoomScreen(
                                 placeholder = {
                                     Text(
                                         text = when {
-                                            isMuted -> "Muted by host"
-                                            cooldown > 0 -> "Slow mode (${cooldown}s)..."
-                                            else -> "Say something..."
+                                            isMuted -> strings.mutedByHostLabel
+                                            cooldown > 0 -> strings.slowModeCountdown.format(cooldown)
+                                            else -> strings.saySomethingPlaceholder
                                         },
                                         color = Color.White.copy(alpha = 0.65f),
                                         style = MaterialTheme.typography.bodySmall
@@ -931,7 +931,7 @@ fun LiveRoomScreen(
                                             "Watch ${stream.hostName} LIVE on TJ CHATT: \"${stream.title}\" (Room ID: ${stream.id})"
                                         )
                                     }
-                                    context.startActivity(Intent.createChooser(shareIntent, "Share LIVE Room"))
+                                    context.startActivity(Intent.createChooser(shareIntent, strings.shareLiveRoom))
                                 },
                                 shape = CircleShape,
                                 color = Color.Black.copy(alpha = 0.56f),

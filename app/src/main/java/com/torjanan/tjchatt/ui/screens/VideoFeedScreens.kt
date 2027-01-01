@@ -1224,7 +1224,7 @@ fun UploadVideoDialog(
                     Icon(Icons.Filled.VideoLibrary, contentDescription = null)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
-                        if (selectedVideoUri == null) "Select Video from Gallery" else "Change Selected Video"
+                        if (selectedVideoUri == null) strings.selectVideoGallery else strings.changeSelectedVideo
                     )
                 }
 
@@ -1747,7 +1747,7 @@ fun ShareVideoDialog(
                             putExtra(Intent.EXTRA_TEXT, shareText)
                         }
                         onExternalShareDone()
-                        launchExternalShare(shareIntent, "Share video via")
+                        launchExternalShare(shareIntent, strings.shareVideoVia)
                         onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -1767,8 +1767,8 @@ fun ShareVideoDialog(
                             val partnerId = conv.participantUids.firstOrNull { it != currentUserId }
                             val partner = partnerId?.let { profileById[it] }
                             val name = when {
-                                isSelf -> "Saved Messages"
-                                conv.groupChat -> conv.title.ifBlank { "Group Chat" }
+                                isSelf -> strings.savedMessages
+                                conv.groupChat -> conv.title.ifBlank { strings.groupChatLabel }
                                 partner != null -> partner.displayName
                                 else -> "TJ Chat"
                             }

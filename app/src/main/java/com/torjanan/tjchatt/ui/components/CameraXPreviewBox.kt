@@ -152,10 +152,10 @@ fun CameraXPreviewBox(
                 coverUrl = coverUrl,
                 coverBase64 = coverBase64,
                 cameraOffReason = when {
-                    isPausedByOverlay -> "Camera paused for active call"
-                    !hasCameraPermission -> "Camera permission required for live video"
-                    !cameraEnabled -> "Camera paused • Audio LIVE"
-                    else -> "Camera preview unavailable on this device"
+                    isPausedByOverlay -> LocalAppStrings.current.cameraPausedCall
+                    !hasCameraPermission -> LocalAppStrings.current.cameraPermissionLive
+                    !cameraEnabled -> LocalAppStrings.current.cameraPausedAudioLive
+                    else -> LocalAppStrings.current.cameraPreviewUnavailable
                 }
             )
         }
