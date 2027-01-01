@@ -200,9 +200,9 @@ fun NotificationsScreen(
                                 icon = Icons.Filled.NotificationsNone,
                                 title = if (filterTab == 1) strings.noUnread else strings.allCaughtUp,
                                 description = if (filterTab == 1) {
-                                    "Sab parh liya hai. Purani notifications dekhne ke liye All kholo."
+                                    strings.notifEmptyUnreadDesc
                                 } else {
-                                    "Follows, friend requests, likes, comments, messages, and calls appear here. 🌸"
+                                    strings.notifEmptyAllDesc
                                 },
                                 accentColor = SunsetOrange,
                                 actionLabel = if (filterTab == 1) strings.showAll else null,
@@ -225,6 +225,43 @@ fun NotificationsScreen(
                                         "call" -> Icons.Filled.Call to AquaTeal
                                         "live_started", "live_cohost" -> Icons.Filled.Sensors to LiveCrimson
                                         else -> Icons.Filled.Forum to SunsetOrange
+                                    }
+                                    // Receiver-language title/body by type; stored
+                                    // English text is only a fallback for unknown types.
+                                    val sender = notif.senderName.ifBlank { "TJ User" }
+                                    val displayTitle = when (notif.type) {
+                                        "like" -> strings.notifTitleLike
+                                        "comment" -> strings.notifTitleComment
+                                        "reel_like" -> strings.notifTitleReelLiked
+                                        "reel_comment" -> strings.notifTitleReelComment
+                                        "video_like" -> strings.notifTitleVideoLiked
+                                        "video_comment" -> strings.notifTitleVideoComment
+                                        "friend_request" -> strings.notifTitleFriendRequest
+                                        "friend_accepted" -> strings.notifTitleRequestAccepted
+                                        "follow" -> strings.notifTitleNewFollower
+                                        "live_started" -> strings.notifTitleLiveNow.format(sender)
+                                        "live_cohost" -> strings.notifTitleCoHosting
+                                        "message" -> strings.notifTitleNewMessage
+                                        "call" -> if (notif.title.contains("Video")) {
+                                            strings.incomingVideoCall
+                                        } else {
+                                            strings.incomingVoiceCall
+                                        }
+                                        else -> notif.title
+                                    }
+                                    val displayBody = when (notif.type) {
+                                        "like" -> strings.notifBodyReactedPost.format(sender)
+                                        "comment" -> strings.notifBodyCommentedPost.format(sender)
+                                        "reel_like" -> strings.notifBodyReactedReel.format(sender)
+                                        "reel_comment" -> strings.notifBodyCommentedReel.format(sender)
+                                        "video_like" -> strings.notifBodyReactedVideo.format(sender)
+                                        "video_comment" -> strings.notifBodyCommentedVideo.format(sender)
+                                        "friend_request" -> strings.notifBodySentFriendRequest.format(sender)
+                                        "friend_accepted" -> strings.notifBodyAcceptedFriendRequest.format(sender)
+                                        "follow" -> strings.notifBodyStartedFollowing.format(sender)
+                                        "live_cohost" -> strings.notifBodyAcceptedGuest.format(sender)
+                                        "call" -> strings.notifBodyCallingYou.format(sender)
+                                        else -> notif.body
                                     }
                                     Card(
                                         modifier = Modifier
@@ -275,7 +312,7 @@ fun NotificationsScreen(
                                                 } else {
                                                     Icon(
                                                         imageVector = icon,
-                                                        contentDescription = notif.title,
+                                                        contentDescription = displayTitle,
                                                         tint = tint,
                                                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                                                     )
@@ -299,12 +336,12 @@ fun NotificationsScreen(
                                                     )
                                                 }
                                                 Text(
-                                                    text = notif.title,
+                                                    text = displayTitle,
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = if (!notif.read) FontWeight.Bold else FontWeight.SemiBold
                                                 )
                                                 Text(
-                                                    notif.body,
+                                                    displayBody,
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
