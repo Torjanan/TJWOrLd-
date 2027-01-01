@@ -1,9 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.theme.RoyalSapphire
@@ -31,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.core.LiveModerationUtils
 import com.torjanan.tjchatt.core.LocalAppStrings
@@ -70,7 +69,10 @@ import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
+import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjQuickActionTile
 import com.torjanan.tjchatt.ui.components.TjSectionHeader
+import com.torjanan.tjchatt.ui.components.TjStatBand
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.TjPremiumBadge
 import com.torjanan.tjchatt.ui.components.TjPremiumBadgeKind
@@ -86,7 +88,6 @@ import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.theme.TjSceneFF33061F
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveFeedScreen(
     liveStreamsState: UiState<List<LiveStream>>,
@@ -164,7 +165,7 @@ fun LiveFeedScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = { Text(strings.searchHostsHint) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                maxLines = 2,
+                singleLine = true,
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LiveCrimson,
@@ -177,13 +178,13 @@ fun LiveFeedScreen(
             )
         }
 
-        // Batch3 distill: dohra LIVE header hata, categories seedha.
-        FlowRow(
-            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
-            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+        // Batch 2 structure: categories apne section mein.
+        TjSectionHeader(title = strings.tabLive, accent = LiveCrimson)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm),
+            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
-            LIVE_CATEGORIES.forEach { category ->
+            items(LIVE_CATEGORIES) { category ->
                 val selected = selectedCategory == category
                 TjGlassButton(
                     tone = if (selected) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
@@ -208,12 +209,12 @@ fun LiveFeedScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(TjPremiumTokens.SpaceMd),
+                        .padding(TjPremiumTokens.SpaceXl),
                     contentAlignment = Alignment.Center
                 ) {
                     UniverseGlassCard(cornerRadius = 24.dp) {
                         Column(
-                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                            modifier = Modifier.padding(TjPremiumTokens.SpaceXl),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
@@ -254,7 +255,7 @@ fun LiveFeedScreen(
                     matchesCategory && matchesQuery
                 }
                 val activeStreams = allStreams.filter { it.status == "live" }
-                val endedReplays = allStreams.filter { it.status == "ended" }
+                val endedReplays = allStreams.filter { it.status == "ended" }.take(8)
 
                 if (activeStreams.isEmpty() && endedReplays.isEmpty()) {
                     Box(
@@ -274,7 +275,7 @@ fun LiveFeedScreen(
                                 onClick = onGoLive,
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
-                                    .heightIn(min = 50.dp)
+                                    .height(50.dp)
                                     .testTag("empty_go_live_button")
                             ) {
                                 Icon(Icons.Default.Sensors, contentDescription = null)
@@ -285,11 +286,35 @@ fun LiveFeedScreen(
                     }
                 } else {
                     LazyColumn(
-                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 108.dp),
-                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                     ) {
-                        // Batch3 distill: hero band + dohra Go LIVE tile hata;
-                        // counts section headers mein, cards full jagah.
+                        // Batch 2 structure: upar hero summary band —
+                        // live count, viewers, Go LIVE tile ek jagah.
+                        item(key = "live_hero_band") {
+                            TjDockPanel(accent = LiveCrimson, modifier = Modifier.fillMaxWidth()) {
+                                TjStatBand(
+                                    stats = listOf(
+                                        Triple(activeStreams.size.toString(), strings.liveNow, LiveCrimson),
+                                        Triple(
+                                            activeStreams.sumOf { it.viewerCount }.toString(),
+                                            strings.viewersDesc,
+                                            RoseDeep
+                                        ),
+                                        Triple(endedReplays.size.toString(), strings.recentLiveSummaries, TjGold)
+                                    ),
+                                    accent = LiveCrimson,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                TjQuickActionTile(
+                                    icon = Icons.Default.Sensors,
+                                    label = strings.goLive,
+                                    accent = LiveCrimson,
+                                    onClick = onGoLive,
+                                    modifier = Modifier.fillMaxWidth().testTag("live_hero_go_live_tile")
+                                )
+                            }
+                        }
                         if (activeStreams.isNotEmpty()) {
                             item(key = "live_now_header") {
                                 TjSectionHeader(
@@ -375,7 +400,7 @@ private fun FeaturedLiveCard(
         border = BorderStroke(1.2.dp, Brush.horizontalGradient(listOf(RoyalSapphireDeep, TjGold, RoyalSapphire))),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 180.dp)
+            .height(180.dp)
             .testTag("featured_live_card_${stream.id}")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -483,11 +508,15 @@ private fun FeaturedLiveCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${stream.hostName} • ${stream.hostHandle}",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color.White.copy(alpha = 0.82f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .clickable { onAuthorClick() }
                             .testTag("featured_live_host_name")
@@ -614,6 +643,8 @@ private fun LiveGridCard(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -622,6 +653,8 @@ private fun LiveGridCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -665,11 +698,15 @@ private fun LiveReplaySummaryRow(
                     text = stream.title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = strings.peakLikesLine.format(stream.hostName, LiveModerationUtils.formatCompactCount(stream.peakViewerCount), LiveModerationUtils.formatCompactCount(stream.likesCount)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .clickable { onAuthorClick() }
                         .testTag("live_replay_host_name")

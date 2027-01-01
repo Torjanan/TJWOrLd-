@@ -140,18 +140,15 @@ fun NotificationsScreen(
             section = TjUniverseSection.NOTIFICATIONS,
             actions = {
                 if (allList.any { !it.read }) {
-                    // Batch2: sirf icon orb — lamba label title ko
-                    // daba raha tha; naam semantics mein hai.
-                    com.torjanan.tjchatt.ui.components.TjGlassIconButton(
-                        onClick = { onMarkAllRead(allList) },
-                        tone = TjGlassTone.ORANGE,
-                        contentDescription = strings.markAllRead
-                    ) {
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { onMarkAllRead(allList) }) {
                         Icon(
                             imageVector = Icons.Filled.DoneAll,
                             contentDescription = strings.markAllReadDesc,
-                            tint = SunsetCoralDeep
+                            tint = SunsetCoralDeep,
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
+                        Text(strings.markAllRead, color = LocalContentColor.current)
                     }
                 }
             }
@@ -163,8 +160,34 @@ fun NotificationsScreen(
                 .widthIn(max = 700.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
-            // Batch2 distill: stat band + section header hata —
-            // counts tabs mein hi hain, list ko full jagah.
+            // Batch 3 Notifications: summary stat band -> tabs
+            // -> section header wali accent-bar list.
+            TjStatBand(
+                stats = listOf(
+                    Triple(allList.size.toString(), strings.allLabel, SunsetCoralDeep),
+                    Triple(
+                        allList.count { !it.read }.toString(),
+                        strings.unreadLabel.format(allList.count { !it.read })
+                            .substringBefore("(").trim(),
+                        RoseDeep
+                    ),
+                    Triple(
+                        allList.count {
+                            it.type in setOf(
+                                "call", "message", "friend_request",
+                                "friend_accepted", "follow",
+                                "live_started", "live_cohost"
+                            )
+                        }.toString(),
+                        strings.socialCalls,
+                        TjGoldDeep
+                    )
+                ),
+                accent = SunsetCoralDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+            )
             TjSegmentedTabs(
                 tabs = listOf(
                     strings.allLabel,
@@ -173,12 +196,7 @@ fun NotificationsScreen(
                 ),
                 selectedIndex = filterTab,
                 onSelectTab = { filterTab = it },
-                activeColor = SunsetCoralDeep,
-                colours = listOf(
-                    com.torjanan.tjchatt.ui.theme.TjScreenColour.SUNSET_CORAL,
-                    com.torjanan.tjchatt.ui.theme.TjScreenColour.SUNSET_CORAL,
-                    com.torjanan.tjchatt.ui.theme.TjScreenColour.SUNSET_CORAL
-                )
+                activeColor = SunsetCoralDeep
             )
 
             PullToRefreshBox(
@@ -227,23 +245,27 @@ fun NotificationsScreen(
                             LazyColumn(
                                 state = notificationsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                                contentPadding = PaddingValues(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
+                                item {
+                                    TjSectionHeader(
+                                        title = strings.headerNotifications,
+                                        accent = SunsetCoralDeep,
+                                        count = filteredList.size
+                                    )
+                                }
                                 itemsIndexed(filteredList, key = { _, notif -> "${notif.id.ifBlank { "notif" }}" }) { _, notif ->
-                                    // Batch2: ek rang Sunset Coral — icon
-                                    // shakl se pehchan, rang se nahi.
-                                    val icon = when (notif.type) {
-                                        "friend_request" -> Icons.Filled.PersonAdd
-                                        "friend_accepted" -> Icons.Filled.CheckCircle
-                                        "follow" -> Icons.Filled.PersonAdd
-                                        "like", "video_like", "reel_like" -> Icons.Filled.Favorite
-                                        "comment", "video_comment", "reel_comment" -> Icons.Filled.ChatBubble
-                                        "call" -> Icons.Filled.Call
-                                        "live_started", "live_cohost" -> Icons.Filled.Sensors
-                                        else -> Icons.Filled.Forum
+                                    val (icon, tint) = when (notif.type) {
+                                        "friend_request" -> Icons.Filled.PersonAdd to SunsetCoralDeep
+                                        "friend_accepted" -> Icons.Filled.CheckCircle to AquaMintDeep
+                                        "follow" -> Icons.Filled.PersonAdd to SunsetCoralDeep
+                                        "like", "video_like", "reel_like" -> Icons.Filled.Favorite to RoseDeep
+                                        "comment", "video_comment", "reel_comment" -> Icons.Filled.ChatBubble to PearlLavenderDeep
+                                        "call" -> Icons.Filled.Call to RoyalSapphireDeep
+                                        "live_started", "live_cohost" -> Icons.Filled.Sensors to LiveCrimson
+                                        else -> Icons.Filled.Forum to TjGoldDeep
                                     }
-                                    val tint = SunsetCoralDeep
                                     // Receiver-language title/body by type; stored
                                     // English text is only a fallback for unknown types.
                                     val sender = notif.senderName.ifBlank { "TJ User" }
@@ -286,7 +308,7 @@ fun NotificationsScreen(
                                         onClick = { onNotificationClick(notif) }
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
+                                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             TjAccentBar(
@@ -297,7 +319,7 @@ fun NotificationsScreen(
                                             val senderProfile = profileById[notif.senderId]
                                             Box(
                                                 modifier = Modifier
-                                                    .size(44.dp)
+                                                    .size(48.dp)
                                                     .clip(CircleShape)
                                                     .background(SunsetCoralSoft.copy(alpha = 0.9f))
                                                     .border(1.2.dp, TjGold.copy(alpha = 0.65f), CircleShape)
@@ -338,7 +360,6 @@ fun NotificationsScreen(
                                                             .clickable {
                                                                 onAuthorClick(notif.senderId)
                                                             }
-                                                            .padding(vertical = TjPremiumTokens.SpaceSm)
                                                             .testTag("notification_sender_name")
                                                     )
                                                 }

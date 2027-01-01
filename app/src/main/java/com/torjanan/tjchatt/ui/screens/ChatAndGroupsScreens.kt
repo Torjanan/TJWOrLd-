@@ -1,7 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjLengthCounter
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.components.tjInnerBubbleBorder
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -267,7 +265,7 @@ fun InboxScreen(
             .eachCount()
     }
     val activeSection = if (selectedTab == 2) TjUniverseSection.CALLS else TjUniverseSection.CHATS
-    val activeAccent = PearlLavenderDeep
+    val activeAccent = if (selectedTab == 2) RoyalSapphireDeep else PearlLavenderDeep
     val conversationsListState = rememberLazyListState()
     // Older chats page in near the end of the inbox list. Not while
     // filtering: a short filtered list would chain-load every page.
@@ -301,16 +299,15 @@ fun InboxScreen(
                 subtitle = if (selectedTab == 2) strings.voiceVideoCallsSubtitle else strings.chatsGroupsSubtitle,
                 showLogo = true,
                 section = activeSection,
-                // Mix 1 exact-fix: ek screen ek rang — Pearl Lavender
-                // top bhi, bubbles bhi (sapphire doosra rang tha).
-                colour = TjScreenColour.PEARL_LAVENDER,
+                // Mix 1: sapphire top, pearl bubbles neeche.
+                colour = TjScreenColour.ROYAL_SAPPHIRE,
                 actions = {
                     OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
                     TjGlassIconButton(onClick = onOpenSearch) {
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = strings.headerSearch,
-                            tint = PearlLavenderDeep
+                            tint = RoyalSapphireDeep
                         )
                     }
                     TjGlassIconButton(
@@ -320,17 +317,86 @@ fun InboxScreen(
                         Icon(
                             imageVector = Icons.Filled.GroupAdd,
                             contentDescription = strings.createGroup,
-                            tint = PearlLavenderDeep
+                            tint = RoyalSapphireDeep
                         )
                     }
                 }
             )
 
-            // EXACT-FIX Batch 1: summary+quick panel hata — New Chat
-            // floating pill, Create Group header, Saved list row aur
-            // Calls tab mein pehle se thay; panel chat list ko neeche
-            // dhakel raha tha. Ab header -> tabs -> search -> list
-            // FULL space. (Impeccable distill/layout)
+            // NAYA STRUCTURE Batch 1 (Chats): header ke neeche summary
+            // + quick-action panel, phir tabs, phir search, phir
+            // section-header wali list. Pehle header ke foran baad
+            // tabs/search thay, koi summary/action hissa nahi tha.
+            val allConversations = (conversationsState as? UiState.Success)?.data.orEmpty()
+            TjGlassPanel(
+                accent = RoyalSapphireDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 700.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
+                    .testTag("inbox_summary_panel")
+            ) {
+                Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        TjSummaryStat(
+                            value = allConversations.size.toString(),
+                            label = strings.allChats,
+                            accent = RoyalSapphireDeep,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TjSummaryStat(
+                            value = unreadByConversation.values.sum().toString(),
+                            label = strings.headerNotifications,
+                            accent = RoseDeep,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TjSummaryStat(
+                            value = allConversations.count { it.groupChat }.toString(),
+                            label = strings.groups,
+                            accent = AquaMintDeep,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        TjQuickActionTile(
+                            icon = Icons.Filled.ChatBubble,
+                            label = strings.newChatLabel,
+                            accent = RoseDeep,
+                            onClick = { showNewChatDialog = true },
+                            modifier = Modifier.weight(1f),
+                            testTag = "inbox_quick_new_chat"
+                        )
+                        TjQuickActionTile(
+                            icon = Icons.Filled.GroupAdd,
+                            label = strings.createGroup,
+                            accent = RoyalSapphireDeep,
+                            onClick = { showCreateGroupDialog = true },
+                            modifier = Modifier.weight(1f),
+                            testTag = "inbox_quick_create_group"
+                        )
+                        TjQuickActionTile(
+                            icon = Icons.Filled.Bookmark,
+                            label = strings.savedMessages,
+                            accent = AquaMintDeep,
+                            onClick = onOpenSavedMessages,
+                            modifier = Modifier.weight(1f),
+                            testTag = "inbox_quick_saved"
+                        )
+                        TjQuickActionTile(
+                            icon = Icons.Filled.Call,
+                            label = strings.tabCalls,
+                            accent = PearlLavenderDeep,
+                            onClick = { selectedTab = 2 },
+                            modifier = Modifier.weight(1f),
+                            testTag = "inbox_quick_calls"
+                        )
+                    }
+                }
+            }
 
             Column(
                 modifier = Modifier
@@ -345,8 +411,8 @@ fun InboxScreen(
                     activeColor = activeAccent,
                     colours = listOf(
                         TjScreenColours.Chats,
-                        TjScreenColours.Chats,
-                        TjScreenColours.Chats
+                        TjScreenColour.AQUA_MINT,
+                        TjScreenColour.ROYAL_SAPPHIRE
                     ),
                     testTags = listOf("inbox_tab_messages", "inbox_tab_groups", "inbox_tab_calls")
                 )
@@ -355,14 +421,14 @@ fun InboxScreen(
                     OutlinedTextField(
                         value = chatFilterQuery,
                         onValueChange = { chatFilterQuery = it },
-                        maxLines = 2,
+                        singleLine = true,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Search),
                         placeholder = { Text(strings.searchChats) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = strings.filterChats,
-                                tint = PearlLavenderDeep
+                                tint = RoyalSapphireDeep
                             )
                         },
                         trailingIcon = {
@@ -374,7 +440,7 @@ fun InboxScreen(
                         },
                         shape = RoundedCornerShape(50),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = PearlLavenderDeep,
+                            focusedBorderColor = RoyalSapphireDeep,
                             unfocusedBorderColor = PearlLavenderDeep.copy(alpha = 0.35f),
                             focusedContainerColor = CreamySoft.copy(alpha = 0.9f),
                             unfocusedContainerColor = CreamySoft.copy(alpha = 0.75f)
@@ -453,14 +519,14 @@ fun InboxScreen(
                                     start = 12.dp,
                                     end = 12.dp,
                                     top = 8.dp,
-                                    bottom = 132.dp
+                                    bottom = 68.dp
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
                                 if (selectedTab == 0 && !hasSavedThread) {
                                     item(key = "saved_messages_shortcut") {
                                         TjGlassBubbleCard(
-                                            colour = TjScreenColours.Chats,
+                                            colour = TjScreenColour.AQUA_MINT,
                                             onClick = { onOpenSavedMessages() }
                                         ) {
                                             Row(
@@ -472,7 +538,7 @@ fun InboxScreen(
                                                         .size(40.dp)
                                                         .clip(CircleShape)
                                                         .background(
-                                                            Brush.linearGradient(listOf(PearlLavenderDeep, PearlLavenderDeep.copy(alpha = 0.75f)))
+                                                            Brush.linearGradient(listOf(AquaMintDeep, RoyalSapphireDeep))
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
@@ -496,6 +562,13 @@ fun InboxScreen(
                                     }
                                 }
 
+                                item(key = "inbox_list_section") {
+                                    TjSectionHeader(
+                                        title = if (selectedTab == 1) strings.groups else strings.allChats,
+                                        accent = PearlLavenderDeep,
+                                        count = list.size
+                                    )
+                                }
                                 if (list.isEmpty()) {
                                     item {
                                         EmptyStateCard(
@@ -544,7 +617,7 @@ fun InboxScreen(
                                             // halki), avatar, phir title+time-pill
                                             // aur preview+unread-badge ki do rows.
                                             Row(
-                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Box(
@@ -555,11 +628,11 @@ fun InboxScreen(
                                                         .background(
                                                             Brush.verticalGradient(
                                                                 if (unreadCount > 0) {
-                                                                    listOf(PearlLavenderDeep, TjGold)
+                                                                    listOf(RosePrimary, TjGold)
                                                                 } else {
                                                                     listOf(
                                                                         PearlLavenderDeep.copy(alpha = 0.35f),
-                                                                        PearlLavenderDeep.copy(alpha = 0.18f)
+                                                                        AquaMintDeep.copy(alpha = 0.35f)
                                                                     )
                                                                 }
                                                             )
@@ -573,7 +646,7 @@ fun InboxScreen(
                                                                 .size(50.dp)
                                                                 .clip(CircleShape)
                                                                 .background(
-                                                                    Brush.linearGradient(listOf(PearlLavenderDeep, PearlLavenderDeep.copy(alpha = 0.75f)))
+                                                                    Brush.linearGradient(listOf(AquaMintDeep, RoyalSapphireDeep))
                                                                 ),
                                                             contentAlignment = Alignment.Center
                                                         ) {
@@ -624,10 +697,12 @@ fun InboxScreen(
                                                             } else {
                                                                 FontWeight.SemiBold
                                                             },
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f)
                                                         )
                                                         Surface(
-                                                            color = if (unreadCount > 0) PearlLavenderDeep else PearlLavenderDeep.copy(alpha = 0.14f),
+                                                            color = if (unreadCount > 0) RoseDeep else PearlLavenderDeep.copy(alpha = 0.14f),
                                                             shape = RoundedCornerShape(50)
                                                         ) {
                                                             Text(
@@ -661,11 +736,13 @@ fun InboxScreen(
                                                         },
                                                         fontWeight = if (otherTyping || unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
                                                         color = if (otherTyping) PearlLavenderDeep else if (unreadCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                     if (unreadCount > 0) {
                                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                                         Surface(
-                                                            color = PearlLavenderDeep,
+                                                            color = TjGoldDeep,
                                                             shape = RoundedCornerShape(50),
                                                             modifier = Modifier.testTag("inbox_unread_badge_${conv.id}")
                                                         ) {
@@ -706,7 +783,7 @@ fun InboxScreen(
             // Chatting floating icon (Abdul 2026-12-31 sahi karo): VVIP
             // rose-glass pill, dock ke upar safe margin, tap = New Chat.
             Surface(
-                color = PearlLavenderDeep,
+                color = AquaMintDeep,
                 shape = RoundedCornerShape(50),
                 shadowElevation = 16.dp,
                 border = BorderStroke(1.2.dp, TjGold.copy(alpha = 0.85f)),
@@ -718,7 +795,7 @@ fun InboxScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ChatBubble,
@@ -732,6 +809,7 @@ fun InboxScreen(
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1
                     )
                 }
             }
@@ -739,18 +817,14 @@ fun InboxScreen(
     }
 
     if (showNewChatDialog) {
-        Dialog(
-            onDismissRequest = { showNewChatDialog = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
+        Dialog(onDismissRequest = { showNewChatDialog = false }) {
             Card(
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                 colors = CardDefaults.cardColors(containerColor = tjSheetColor(TjScreenColours.NewChat)),
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(TjPremiumTokens.SpaceSm)
-                    .tjInnerBubbleBorder(TjScreenColours.NewChat)
+                modifier = Modifier.tjInnerBubbleBorder(TjScreenColours.NewChat)
             ) {
-                Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
-                    Text(strings.startNewChat, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
+                    Text(strings.startNewChat, style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
@@ -759,7 +833,7 @@ fun InboxScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.Bookmark, contentDescription = null, tint = PearlLavenderDeep)
+                        Icon(Icons.Filled.Bookmark, contentDescription = null, tint = AquaMintDeep)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(strings.savedMessages)
                     }
@@ -771,7 +845,7 @@ fun InboxScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        LazyColumn(modifier = Modifier.weight(1f)) {
+                        LazyColumn(modifier = Modifier.height(240.dp)) {
                             itemsIndexed(otherUsers, key = { _, user -> "${user.userId.ifBlank { "user" }}" }) { _, user ->
                                 Row(
                                     modifier = Modifier
@@ -791,7 +865,7 @@ fun InboxScreen(
                                         isOnline = user.isReallyOnline()
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                    Column(modifier = Modifier.weight(1f)) {
+                                    Column {
                                         Text(user.displayName, style = MaterialTheme.typography.titleSmall)
                                         Text(
                                             user.handle,
@@ -1122,15 +1196,13 @@ fun ChatDetailScreen(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
-                // Batch2 layout: header chhota, messages ko full jagah;
-                // ek rang Pearl Lavender (+ gold branding kinari).
-                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                 .border(
                     1.2.dp,
                     Brush.linearGradient(
                         listOf(
-                            PearlLavender.copy(alpha = 0.55f),
+                            RosePrimary.copy(alpha = 0.55f),
                             TjGold.copy(alpha = 0.7f),
                             PearlLavender.copy(alpha = 0.5f)
                         )
@@ -1157,7 +1229,7 @@ fun ChatDetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
+                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -1167,7 +1239,7 @@ fun ChatDetailScreen(
                     else CreamySoft.copy(alpha = 0.9f),
                     border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f)),
                     shadowElevation = 5.dp,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -1196,11 +1268,11 @@ fun ChatDetailScreen(
                         isSavedMessages -> {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(42.dp)
                                     .clip(CircleShape)
                                     .background(
                                         Brush.radialGradient(
-                                            listOf(CreamySoft, PearlLavender.copy(alpha = 0.65f))
+                                            listOf(CreamySoft, AquaMint.copy(alpha = 0.65f))
                                         )
                                     )
                                     .border(1.2.dp, TjGold.copy(alpha = 0.7f), CircleShape),
@@ -1209,29 +1281,31 @@ fun ChatDetailScreen(
                                 Icon(
                                     Icons.Filled.Bookmark,
                                     contentDescription = title,
-                                    tint = PearlLavenderDeep
+                                    tint = AquaMintDeep
                                 )
                             }
                         }
                         conversation?.groupChat == true -> {
-                            TjGroupMark(size = 40.dp, contentDescription = title)
+                            TjGroupMark(size = 42.dp, contentDescription = title)
                         }
                         else -> {
                             UserAvatar(
                                 displayName = title,
                                 avatarUrl = partner?.avatarUrl.orEmpty(),
                                 avatarBase64 = partner?.avatarBase64.orEmpty(),
-                                size = 40.dp,
+                                size = TjPremiumTokens.AvatarMd,
                                 isOnline = partner?.isReallyOnline() == true
                             )
                         }
                     }
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleMedium,
                             color = if (chatDark) CreamySoft else PearlLavenderInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = subtitle,
@@ -1243,7 +1317,7 @@ fun ChatDetailScreen(
                             } else {
                                 PearlLavenderDeep
                             },
-                            fontWeight = if (otherTyping) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (otherTyping) FontWeight.Bold else FontWeight.Normal
                         )
                     }
                 }
@@ -1299,7 +1373,7 @@ fun ChatDetailScreen(
                 OutlinedTextField(
                     value = messageSearchQuery,
                     onValueChange = { messageSearchQuery = it },
-                    maxLines = 2,
+                    singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Search),
                     placeholder = { Text(strings.headerSearch, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingIcon = {
@@ -1321,7 +1395,7 @@ fun ChatDetailScreen(
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
+                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                 )
             }
             Box(
@@ -1418,11 +1492,13 @@ fun ChatDetailScreen(
                             } ?: strings.pinnedOldMessage,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(
                         onClick = { onPinMessage("") },
-                        modifier = Modifier.size(44.dp).testTag("unpin_message_button")
+                        modifier = Modifier.size(TjPremiumTokens.IconLg).testTag("unpin_message_button")
                     ) {
                         Icon(
                             Icons.Filled.Close,
@@ -1482,7 +1558,7 @@ fun ChatDetailScreen(
                                 .fillMaxSize()
                                 .widthIn(max = 700.dp)
                                 .align(Alignment.Center),
-                            contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                            contentPadding = PaddingValues(TjPremiumTokens.SpaceMd),
                             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                         ) {
                             // Older messages load at the top.
@@ -1549,7 +1625,7 @@ fun ChatDetailScreen(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { micNotice = null }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = { micNotice = null }, modifier = Modifier.size(TjPremiumTokens.IconLg)) {
                         Icon(Icons.Filled.Close, contentDescription = strings.dismissLabel, modifier = Modifier.size(TjPremiumTokens.IconSm))
                     }
                 }
@@ -1619,6 +1695,8 @@ fun ChatDetailScreen(
                                 text = meta?.displayName?.ifBlank { strings.videoAttachedLabel } ?: strings.videoAttachedLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (isInspectingVideo) {
                                 Text(
@@ -1752,6 +1830,8 @@ fun ChatDetailScreen(
                                 replyTarget.text.ifBlank { strings.attachmentLabel }
                             },
                             style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(
@@ -1780,7 +1860,7 @@ fun ChatDetailScreen(
             shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
         ) {
             Column(
                 modifier = Modifier
@@ -1802,7 +1882,6 @@ fun ChatDetailScreen(
                     ) {
                         Icon(Icons.Filled.Delete, contentDescription = strings.cancelRecording, tint = CallDeclineRed)
                     }
-                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Box(
                         modifier = Modifier
                             .size(10.dp)
@@ -1826,7 +1905,7 @@ fun ChatDetailScreen(
                             }
                         },
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(46.dp)
                             .clip(CircleShape)
                             .background(Brush.linearGradient(listOf(PearlLavenderDeep, PearlLavenderInk)))
                     ) {
@@ -1863,7 +1942,7 @@ fun ChatDetailScreen(
                             TjRadialOrbItem(
                                 label = strings.attachVideo,
                                 icon = Icons.Filled.VideoLibrary,
-                                colour = TjScreenColour.PEARL_LAVENDER,
+                                colour = TjScreenColour.ROYAL_SAPPHIRE,
                                 testTag = "attach_video_button",
                                 enabled = canCompose
                             ) {
@@ -1875,7 +1954,7 @@ fun ChatDetailScreen(
                             TjRadialOrbItem(
                                 label = strings.recordVoiceNote,
                                 icon = Icons.Filled.Mic,
-                                colour = TjScreenColour.PEARL_LAVENDER,
+                                colour = TjScreenColour.SUNSET_CORAL,
                                 testTag = "attach_voice_button",
                                 enabled = canCompose && conversation != null
                             ) {
@@ -1896,14 +1975,14 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
+                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Gold + orb: radial attachment menu kholta/band karta hai.
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(46.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
@@ -1939,7 +2018,7 @@ fun ChatDetailScreen(
                                     conversation == null -> "Loading chat..."
                                     pendingVideoUri != null -> "Add video caption..."
                                     else -> strings.typeMessage
-                                },
+                                }
                             )
                         },
                         maxLines = 4,
@@ -1970,7 +2049,7 @@ fun ChatDetailScreen(
                                 }
                             },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(46.dp)
                                 .clip(CircleShape)
                                 .background(Brush.radialGradient(listOf(CreamySoft, PearlLavenderSoft)))
                                 .border(1.2.dp, TjGold.copy(alpha = 0.7f), CircleShape)
@@ -1978,7 +2057,7 @@ fun ChatDetailScreen(
                             Icon(
                                 imageVector = Icons.Filled.Mic,
                                 contentDescription = strings.recordVoiceNote,
-                                tint = PearlLavenderDeep
+                                tint = SunsetCoralDeep
                             )
                         }
                     } else {
@@ -2063,7 +2142,7 @@ fun ChatDetailScreen(
                                 }
                             },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(46.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (sendReady) {
@@ -2318,26 +2397,24 @@ fun ChatDetailScreen(
 
     forwardCandidateMessage?.let { msg ->
         val profileMap = remember(allProfiles) { allProfiles.associateBy { it.userId } }
-        Dialog(
-            onDismissRequest = { forwardCandidateMessage = null },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-        ) {
+        Dialog(onDismissRequest = { forwardCandidateMessage = null }) {
             Card(
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                 colors = CardDefaults.cardColors(containerColor = CreamySoft),
-                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(TjPremiumTokens.SpaceSm)
+                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f))
             ) {
-                Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
-                    Text(strings.forwardMessageLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
+                    Text(strings.forwardMessageLabel, style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = msg.text.ifBlank { strings.attachmentLabel },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    LazyColumn(modifier = Modifier.weight(1f)) {
+                    LazyColumn(modifier = Modifier.height(240.dp)) {
                         itemsIndexed(allConversations, key = { _, c -> "fwd_${c.id}" }) { _, conv ->
                             val isSaved = !conv.groupChat && conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
                             val pId = conv.participantUids.firstOrNull { it != currentUserId }
@@ -2369,7 +2446,7 @@ fun ChatDetailScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                Text(label, style = MaterialTheme.typography.titleSmall)
                             }
                         }
                     }

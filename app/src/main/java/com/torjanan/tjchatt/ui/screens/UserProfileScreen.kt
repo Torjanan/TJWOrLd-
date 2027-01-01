@@ -1,10 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
-import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
-import com.torjanan.tjchatt.ui.theme.TjScreenColour
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor
@@ -102,6 +98,7 @@ import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjStatBand
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
@@ -182,36 +179,25 @@ fun UserProfileScreen(
     val strings = LocalAppStrings.current
     BackHandler { onBack() }
     if (isBlocked) {
-        // Batch4 distill: duplicate title panel hata, ek rang sapphire,
-        // main locked message + unblock full chaudi, scroll safe.
         Column(modifier = Modifier.fillMaxSize()) {
             EmeraldHeaderBar(
                 title = strings.profileBlockedTitle,
                 subtitle = strings.headerProfile,
                 showBack = true,
                 onBack = onBack,
-                section = TjUniverseSection.PROFILE,
-                colour = TjScreenColour.ROYAL_SAPPHIRE
+                section = TjUniverseSection.PROFILE
             )
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                EmptyStateCard(
-                    icon = Icons.Filled.Lock,
-                    title = strings.profileBlockedTitle,
-                    description = strings.profileBlockedBody,
-                    accentColor = RoyalSapphireDeep
-                )
-                TjGlassButton(
-                    tone = TjGlassTone.SKY,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.ScreenPadding),
-                    onClick = onToggleBlock
-                ) { Text(strings.unblock) }
-            }
+            EmptyStateCard(
+                icon = Icons.Filled.Lock,
+                title = strings.profileBlockedTitle,
+                description = strings.profileBlockedBody,
+                accentColor = SunsetCoralDeep
+            )
+            TjGlassButton(
+                tone = TjGlassTone.PRIMARY,
+                modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding),
+                onClick = onToggleBlock
+            ) { Text(strings.unblock) }
         }
         return
     }
@@ -237,7 +223,7 @@ fun UserProfileScreen(
                 friendship == null && knownAuthorName.isNotBlank() &&
                     knownAuthorHandle.isNotBlank() -> TjGlassButton(
                     tone = TjGlassTone.PRIMARY,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = TjPremiumTokens.ScreenPadding),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding),
                     onClick = {
                         onSendFriendRequest(
                             PublicProfile(
@@ -255,7 +241,7 @@ fun UserProfileScreen(
                 friendship.status == "pending" &&
                     friendship.requesterId != currentUserId -> TjGlassButton(
                     tone = TjGlassTone.PRIMARY,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = TjPremiumTokens.ScreenPadding),
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding),
                     onClick = { onAcceptRequest(friendship) }
                 ) { Text(strings.acceptRequestLabel) }
                 friendship.status == "pending" -> Text(
@@ -331,7 +317,7 @@ fun UserProfileScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(TjPremiumTokens.SpaceSm),
+                        .padding(TjPremiumTokens.SpaceMd),
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     border = BorderStroke(
                         0.95.dp,
@@ -348,7 +334,7 @@ fun UserProfileScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(64.dp)
+                                .height(106.dp)
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.img_profile_nebula_banner),
@@ -372,12 +358,12 @@ fun UserProfileScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 24.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
+                                .padding(top = 42.dp, start = 20.dp, end = 20.dp, bottom = 20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(78.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surface)
                                     // Blocked user: profile photo is not
@@ -394,7 +380,7 @@ fun UserProfileScreen(
                                     displayName = profile.displayName,
                                     avatarUrl = profile.avatarUrl,
                                     avatarBase64 = profile.avatarBase64,
-                                    size = 56.dp,
+                                    size = TjPremiumTokens.AvatarXl,
                                     isOnline = profile.isReallyOnline(),
                                     showVerifiedBadge = profile.verifiedBadge,
                                     ringColors = if (activeLiveStream != null) {
@@ -405,7 +391,7 @@ fun UserProfileScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                            Text(profile.displayName, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                            Text(profile.displayName, style = MaterialTheme.typography.headlineSmall)
                             Text(
                                 text = profile.handle,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -442,8 +428,8 @@ fun UserProfileScreen(
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                            // Batch3 distill: header chhota, grid full.
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
+                            // Batch 2 structure: stats glass band mein.
                             TjStatBand(
                                 stats = listOf(
                                     Triple(ProfileContentLogic.formatCount(profile.friendsCount), strings.tabFriends, SunsetCoralDeep),
@@ -460,15 +446,15 @@ fun UserProfileScreen(
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             TjStatBand(
                                 stats = listOf(
-                                    Triple(ProfileContentLogic.formatCount(userStats.totalLikes), strings.totalLikes, SunsetCoralDeep),
-                                    Triple(ProfileContentLogic.formatCount(userStats.totalShares), strings.totalShares, SunsetCoralDeep),
-                                    Triple(ProfileContentLogic.formatCount(userStats.totalComments), strings.comments, SunsetCoralDeep)
+                                    Triple(ProfileContentLogic.formatCount(userStats.totalLikes), strings.totalLikes, LiveRose),
+                                    Triple(ProfileContentLogic.formatCount(userStats.totalShares), strings.totalShares, LiveRose),
+                                    Triple(ProfileContentLogic.formatCount(userStats.totalComments), strings.comments, LiveRose)
                                 ),
-                                accent = SunsetCoralDeep,
+                                accent = LiveRose,
                                 modifier = Modifier.fillMaxWidth().testTag("user_profile_engagement_stats")
                             )
-                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                            // Batch3: actions dock chhota.
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
+                            // Batch 2 structure: saare actions ek glass dock mein.
                             if (targetUserId != currentUserId) {
                             TjDockPanel(accent = SunsetCoralDeep, modifier = Modifier.fillMaxWidth()) {
                                 Row(
@@ -647,7 +633,11 @@ fun UserProfileScreen(
                         }
                     )
                 }
-                // Batch3 distill: dohra Profile header hata.
+                TjSectionHeader(
+                    title = strings.headerProfile,
+                    accent = SunsetCoralDeep,
+                    count = tabPosts.size + tabReels.size + tabVideos.size
+                )
                 TjSegmentedTabs(
                     tabs = ProfileContentLogic.USER_PROFILE_TABS,
                     selectedIndex = selectedTab,

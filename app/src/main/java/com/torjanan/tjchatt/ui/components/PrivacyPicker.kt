@@ -1,6 +1,5 @@
 package com.torjanan.tjchatt.ui.components
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor
@@ -20,7 +19,6 @@ import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -122,18 +120,17 @@ private fun VisibilityChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        // Batch2: selected coral, baqi neutral — do rang nahi.
         color = when {
             selected -> SunsetCoralDeep
-            dark -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+            dark -> AquaMintSoft.copy(alpha = 0.22f)
+            else -> AquaMintSoft.copy(alpha = 0.85f)
         },
         border = BorderStroke(
             1.1.dp,
-            if (selected) TjGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+            if (selected) TjGold else AquaMint.copy(alpha = 0.8f)
         ),
         shadowElevation = if (selected) 8.dp else 3.dp,
-        modifier = modifier.heightIn(min = 48.dp).testTag(testTag)
+        modifier = modifier.height(48.dp).testTag(testTag)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -143,15 +140,18 @@ private fun VisibilityChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (selected) androidx.compose.ui.graphics.Color.White else AquaMintInk,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
-            // Batch2 harden: lamba label cut nahi, do line wrap.
+            // One line always: "Friends"/"Private" must never wrap mid-word
+            // on narrow phones (Abdul screenshot 2026-12-29).
             Text(
                 text,
+                maxLines = 1,
+                softWrap = false,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (selected) androidx.compose.ui.graphics.Color.White else AquaMintInk
             )
         }
     }
@@ -201,8 +201,8 @@ fun AllowShareToggle(
                 checkedThumbColor = androidx.compose.ui.graphics.Color.White,
                 checkedTrackColor = SunsetCoralDeep,
                 checkedBorderColor = TjGold,
-                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                uncheckedBorderColor = MaterialTheme.colorScheme.outline
+                uncheckedTrackColor = AquaMintSoft,
+                uncheckedBorderColor = AquaMint
             ),
             modifier = Modifier.testTag("allow_share_toggle")
         )
@@ -257,7 +257,7 @@ fun ChangePrivacyDialog(
         onDismissRequest = onDismiss,
         title = { Text(strings.privacyChange) },
         text = {
-            Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+            Column {
                 PrivacyChoiceSection(
                     visibility = visibility,
                     onVisibilityChange = { visibility = it },

@@ -107,6 +107,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -580,16 +581,23 @@ fun ReelsScreen(
         // NAYA STRUCTURE Batch 1 (Reels): upar floating glass bar —
         // pehle poori chaudi gradient patti thi. Back + title + count
         // left group, Fit/Fill + Create right group, ek hi panel mein.
-        // EXACT-FIX Reels 4: poori chaudi glass patti video dhak
-        // rahi thi — ab sirf chhote creamy orb buttons tairte hain,
-        // video FULL screen. (Impeccable distill/layout)
-        Box(
+        Surface(
+            color = Color.Black.copy(alpha = 0.42f),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            border = BorderStroke(
+                1.dp,
+                Brush.linearGradient(listOf(RosePrimary.copy(alpha = 0.6f), TjGold.copy(alpha = 0.7f)))
+            ),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
                 .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                 .testTag("reels_top_glass_bar")
+        ) {
+        Box(
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -603,7 +611,7 @@ fun ReelsScreen(
                     IconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(CreamySoft.copy(alpha = 0.88f))
                             .testTag("reels_back_button")
@@ -620,6 +628,8 @@ fun ReelsScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (reels.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -631,6 +641,7 @@ fun ReelsScreen(
                                 text = "${currentPage + 1} / ${reels.size}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                             )
                         }
@@ -647,7 +658,7 @@ fun ReelsScreen(
                             color = CreamySoft.copy(alpha = 0.88f),
                             border = BorderStroke(1.dp, TjGold.copy(alpha = 0.85f)),
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                            modifier = Modifier.height(44.dp).testTag("reels_fit_toggle_button")
+                            modifier = Modifier.height(40.dp).testTag("reels_fit_toggle_button")
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm),
@@ -693,11 +704,12 @@ fun ReelsScreen(
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text(strings.createLabel, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium, color = CreamyInk)
+                            Text(strings.createLabel, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, color = CreamyInk)
                         }
                     }
                 }
             }
+        }
         }
     }
 
@@ -843,6 +855,7 @@ private fun ReelPagerPage(
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val downloadMedia = rememberTjMediaDownloader()
+    var captionExpanded by remember(reel.id) { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -1056,14 +1069,24 @@ private fun ReelPagerPage(
         // NAYA rail structure: saare actions ek creamy-rose glass
         // panel ke andar (pehle khule mein tairte thay) — avatar upar,
         // phir like/comment/share/favourite/mute/more/disc tartib se.
-        // EXACT-FIX: rail glass panel hata — orb buttons seedha
-        // video par, creamy/gold kinari ke saath (Reels 4).
-        Column(
+        Surface(
+            color = Color.Black.copy(alpha = 0.38f),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            border = BorderStroke(
+                1.dp,
+                Brush.verticalGradient(listOf(RosePrimary.copy(alpha = 0.55f), TjGold.copy(alpha = 0.65f)))
+            ),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = TjPremiumTokens.SpaceXs, bottom = TjPremiumTokens.SpaceSm)
+                .statusBarsPadding()
+                .padding(top = 60.dp, end = TjPremiumTokens.SpaceXs, bottom = TjPremiumTokens.SpaceSm)
                 .testTag("reel_rail_glass_panel")
-                .width(60.dp)
+        ) {
+        Column(
+            modifier = Modifier
+                .width(56.dp)
+                .padding(vertical = TjPremiumTokens.SpaceXs)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 6.dp)
@@ -1163,7 +1186,7 @@ private fun ReelPagerPage(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(40.dp)
                             .clickable { menuExpanded = true }
                             .testTag("reel_more_button_${reel.id}"),
                         contentAlignment = Alignment.Center
@@ -1180,6 +1203,7 @@ private fun ReelPagerPage(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
+                        maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(TjGold.copy(alpha = 0.45f))
@@ -1308,6 +1332,7 @@ private fun ReelPagerPage(
                 )
             }
         }
+        }
 
         // Bottom scrim so caption/rail writing stays readable on
         // bright video (modern TikTok/Facebook standard).
@@ -1326,14 +1351,22 @@ private fun ReelPagerPage(
         // NAYA bottom structure: creator + caption + music ek glass
         // info card ke andar (pehle khula text tha), rail panel ke
         // sath jagah chhod kar.
-        // EXACT-FIX: info glass card hata — naam/caption/music
-        // scrim par seedha, rail se 72dp jagah chhod kar.
-        Column(
+        Surface(
+            color = Color.Black.copy(alpha = 0.42f),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            border = BorderStroke(
+                1.dp,
+                Brush.linearGradient(listOf(TjGold.copy(alpha = 0.55f), RosePrimary.copy(alpha = 0.5f)))
+            ),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .widthIn(max = 520.dp)
-                .padding(start = TjPremiumTokens.SpaceMd, end = 76.dp, bottom = TjPremiumTokens.SpaceMd)
-                .testTag("reel_info_glass_card"),
+                .padding(start = TjPremiumTokens.SpaceSm, end = 68.dp, bottom = TjPremiumTokens.SpaceSm)
+                .testTag("reel_info_glass_card")
+        ) {
+        Column(
+            modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
         ) {
             // Creator name, verified badge, and handle
@@ -1348,6 +1381,8 @@ private fun ReelPagerPage(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 if (isVerified) {
@@ -1364,17 +1399,22 @@ private fun ReelPagerPage(
                     text = "$resolvedHandle • ${formatRelativeTime(reel.createdAt)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             // Expandable caption
             if (reel.caption.isNotBlank()) {
-                // Batch4 harden: caption POORA wrap — ellipsis/cut nahi.
                 Text(
                     text = reel.caption,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White,
-                    modifier = Modifier.testTag("reel_caption_${reel.id}")
+                    maxLines = if (captionExpanded) 5 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clickable { captionExpanded = !captionExpanded }
+                        .testTag("reel_caption_${reel.id}")
                 )
             }
 
@@ -1399,10 +1439,12 @@ private fun ReelPagerPage(
                         text = musicLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
-                        modifier = Modifier.weight(1f, fill = false)
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+        }
         }
     }
 }
@@ -1428,7 +1470,7 @@ private fun ReelRailActionButton(
         // circle, bold white glyph, readable on any video frame.
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(40.dp)
                 .then(
                     if (bareIcon) Modifier else Modifier
                         .clip(CircleShape)
@@ -1462,9 +1504,9 @@ private fun ReelRailActionButton(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = Color.White,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier
-                .widthIn(max = 72.dp)
                 .clip(RoundedCornerShape(50))
                 .background(iconTint.copy(alpha = 0.78f))
                 .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
@@ -1484,7 +1526,7 @@ private fun ReelsEmptyOrErrorState(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(TjPremiumTokens.SpaceMd),
+            .padding(28.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -1493,7 +1535,7 @@ private fun ReelsEmptyOrErrorState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(72.dp)
                     .clip(CircleShape)
                     .background(CreamySoft.copy(alpha = 0.9f)),
                 contentAlignment = Alignment.Center
@@ -1502,21 +1544,19 @@ private fun ReelsEmptyOrErrorState(
                     imageVector = icon,
                     contentDescription = title,
                     tint = TjGold,
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = CreamyInk,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                color = CreamyInk
             )
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = CreamyInk.copy(alpha = 0.78f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                color = CreamyInk.copy(alpha = 0.78f)
             )
             if (!actionLabel.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))

@@ -1,7 +1,6 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -82,6 +81,8 @@ fun TjSectionHeader(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = if (darkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
         )
         if (count != null) {
@@ -107,7 +108,6 @@ fun TjSectionHeader(
         if (actionLabel != null && onAction != null) {
             Row(
                 modifier = Modifier
-                    .heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(50))
                     .clickable { onAction() }
                     .padding(
@@ -121,6 +121,7 @@ fun TjSectionHeader(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = accent,
+                    maxLines = 1
                 )
                 Icon(
                     imageVector = Icons.Filled.ChevronRight,
@@ -149,12 +150,12 @@ fun TjQuickActionTile(
         modifier = modifier
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
             .clickable { onClick() }
-            .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 2.dp)
+            .padding(vertical = TjPremiumTokens.SpaceXs, horizontal = 2.dp)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
         Box(
             modifier = Modifier
-                .size(44.dp)
+                .size(40.dp)
                 .shadow(8.dp, CircleShape)
                 .clip(CircleShape)
                 .background(
@@ -176,7 +177,9 @@ fun TjQuickActionTile(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -241,12 +244,15 @@ fun TjSummaryStat(
             else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = accent,
+            maxLines = 1
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            maxLines = 2,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -268,6 +274,7 @@ fun TjStatePill(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = Color.White,
+            maxLines = 1,
             modifier = Modifier.padding(
                 horizontal = TjPremiumTokens.SpaceSm,
                 vertical = 2.dp

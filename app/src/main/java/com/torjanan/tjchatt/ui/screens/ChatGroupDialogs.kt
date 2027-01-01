@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -79,28 +78,31 @@ internal fun CreateGroupDialog(
     var title by rememberSaveable { mutableStateOf("") }
     val selectedUids = remember { mutableStateListOf<String>() }
 
-    // Batch2 distill/layout: dialog full screen, card ke andar card
-    // nahi, members list ko bachi hui saari jagah (weight).
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = CreamySoft),
-            border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f)),
-            modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceSm)
+            border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f))
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TjGroupMark(size = 44.dp, contentDescription = strings.createGroup)
+            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
+                // Batch 3 Create Group: header floating panel,
+                // naam, phir members section header + accent rows.
+                TjFloatingPanel(
+                    accent = PearlLavenderDeep,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
+                ) {
+                    TjGroupMark(size = 48.dp, contentDescription = strings.createGroup)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         strings.createGroup,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = PearlLavenderInk,
-                        modifier = Modifier.weight(1f)
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PearlLavenderInk
                     )
+                }
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
@@ -108,7 +110,7 @@ internal fun CreateGroupDialog(
                     onValueChange = { if (it.length <= 80) title = it },
                     label = { Text(strings.groupNameHint) },
                     supportingText = { TjLengthCounter(title.trim().length, 80) },
-                    maxLines = 2,
+                    singleLine = true,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = PearlLavenderDeep,
@@ -128,10 +130,10 @@ internal fun CreateGroupDialog(
                         text = strings.groupLaterHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f).padding(vertical = TjPremiumTokens.SpaceSm)
+                        modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceSm)
                     )
                 } else {
-                    LazyColumn(modifier = Modifier.weight(1f)) {
+                    LazyColumn(modifier = Modifier.height(180.dp)) {
                         itemsIndexed(otherUsers, key = { _, user -> "${user.userId.ifBlank { "user" }}" }) { _, user ->
                             val checked = user.userId in selectedUids
                             Row(
@@ -193,7 +195,7 @@ internal fun CreateGroupDialog(
                 ) {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.cancel) }
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    TjGlassButton(tone = TjGlassTone.VIOLET,
+                    TjGlassButton(tone = TjGlassTone.PRIMARY,
                         onClick = { onCreate(title, selectedUids.toList()) },
                         enabled = title.isNotBlank() && title.trim().length <= 80
                     ) {
@@ -229,28 +231,26 @@ internal fun GroupInfoDialog(
     }
     val selectedNew = remember { mutableStateListOf<String>() }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = CreamySoft),
-            border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f)),
-            modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceSm)
+            border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f))
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
+            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TjGroupMark(
-                        size = 44.dp,
+                        size = 52.dp,
                         contentDescription = conversation.title.ifBlank { strings.groupChatLabel }
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column {
                         Text(
                             conversation.title.ifBlank { strings.groupChatLabel },
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             color = PearlLavenderInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             strings.membersTapProfile.format(conversation.participantUids.size),
@@ -260,7 +260,7 @@ internal fun GroupInfoDialog(
                     }
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                LazyColumn(modifier = Modifier.weight(1f)) {
+                LazyColumn(modifier = Modifier.height(140.dp)) {
                     itemsIndexed(conversation.participantUids.distinct(), key = { _, uid -> "${uid.ifBlank { "uid" }}" }) { _, uid ->
                         val p = profileById[uid]
                         // Blocked member: raw UID kabhi nahi, photo
@@ -307,7 +307,6 @@ internal fun GroupInfoDialog(
                             Text(
                                 text = name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
                                 color = if (isBlocked) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
@@ -323,7 +322,7 @@ internal fun GroupInfoDialog(
                         strings.addMembersFull.format(conversation.participantUids.size),
                         style = MaterialTheme.typography.labelLarge
                     )
-                    LazyColumn(modifier = Modifier.weight(1f)) {
+                    LazyColumn(modifier = Modifier.height(140.dp)) {
                         itemsIndexed(candidates, key = { _, user -> "${user.userId.ifBlank { "cand" }}" }) { _, user ->
                             val checked = user.userId in selectedNew
                             Row(
@@ -410,7 +409,7 @@ internal fun GroupInfoDialog(
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.close) }
                     if (selectedNew.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        TjGlassButton(tone = TjGlassTone.VIOLET,
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = { onAddMembers(selectedNew.toList()) }
                         ) {
                             Text(strings.addCount.format(selectedNew.size))

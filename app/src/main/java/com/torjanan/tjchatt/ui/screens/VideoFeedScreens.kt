@@ -29,7 +29,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
@@ -102,6 +101,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -187,6 +187,7 @@ fun VideoFeedCard(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
+    var descriptionExpanded by remember { mutableStateOf(false) }
 
     val resolvedName = authorProfile?.displayName?.ifBlank { video.authorName } ?: video.authorName
     val resolvedHandle = authorProfile?.handle?.ifBlank { video.authorHandle } ?: video.authorHandle
@@ -230,11 +231,15 @@ fun VideoFeedCard(
                             text = resolvedName,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "$resolvedHandle • ${formatRelativeTime(video.createdAt)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -336,13 +341,27 @@ fun VideoFeedCard(
 
             if (video.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
-                // Batch4 distill: description POORI — duplicate
-                // show-more toggle hata.
+                val isLong = video.description.length > 110
                 Text(
                     text = video.description,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (descriptionExpanded) Int.MAX_VALUE else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(enabled = isLong) {
+                        descriptionExpanded = !descriptionExpanded
+                    }
                 )
+                if (isLong) {
+                    Text(
+                        text = if (descriptionExpanded) strings.showLessLabel else strings.showMoreLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AquaMintDeep,
+                        modifier = Modifier
+                            .padding(top = 2.dp)
+                            .clickable { descriptionExpanded = !descriptionExpanded }
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -560,7 +579,7 @@ fun VideoFeedCard(
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text(strings.savedPosts, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(strings.savedPosts, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                         }
                     }
                 }
@@ -850,11 +869,14 @@ fun FullScreenVideoPlayerDialog(
                             text = resolvedName,
                             color = Color.White,
                             style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = resolvedHandle,
                             color = AquaMint,
                             style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
                         )
                     }
                 }
@@ -890,6 +912,8 @@ fun FullScreenVideoPlayerDialog(
                         text = video.description,
                         color = Color.White.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodySmall,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -1008,6 +1032,8 @@ fun FullScreenMediaVideoDialog(
                             text = title,
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (isHd) {
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -1030,6 +1056,8 @@ fun FullScreenMediaVideoDialog(
                             text = subtitle,
                             color = Color.White.copy(alpha = 0.85f),
                             style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1159,20 +1187,18 @@ fun UploadVideoDialog(
                 onResetUploadState()
                 onDismiss()
             }
-        },
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        }
     ) {
-        // Batch2 layout: editor full screen, preview/caption ko
-        // full jagah. Ek rang Coral.
+        // Batch 4 upload screen coral: preview/caption/progress
+        // ring/public-friends-private (approved Create).
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
-            modifier = Modifier.fillMaxSize().imePadding().tjCoralGridTile()
+            modifier = Modifier.tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(TjPremiumTokens.SpaceMd)
+                    .padding(TjPremiumTokens.SpaceLg)
                     .verticalScroll(rememberScrollState())
             ) {
                 Row(
@@ -1185,7 +1211,7 @@ fun UploadVideoDialog(
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(
                             text = strings.uploadVideoLabel,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralInk
                         )
@@ -1229,7 +1255,7 @@ fun UploadVideoDialog(
                         CircularProgressIndicator(
                             modifier = Modifier.size(TjPremiumTokens.IconSm),
                             strokeWidth = 2.dp,
-                            color = com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+                            color = RoyalSapphireDeep
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
@@ -1261,9 +1287,9 @@ fun UploadVideoDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 120.dp, max = 220.dp)
+                            .height(155.dp)
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
-                            .background(com.torjanan.tjchatt.ui.theme.SunsetCoralInk)
+                            .background(AquaMintInk)
                     ) {
                         when {
                             customThumbnailUri != null -> {
@@ -1290,7 +1316,7 @@ fun UploadVideoDialog(
                                     Icon(
                                         imageVector = Icons.Filled.Videocam,
                                         contentDescription = strings.videoReady,
-                                        tint = com.torjanan.tjchatt.ui.theme.SunsetCoral,
+                                        tint = AquaMint,
                                         modifier = Modifier.size(44.dp)
                                     )
                                 }
@@ -1309,13 +1335,15 @@ fun UploadVideoDialog(
                                     text = "${meta.displayName} (${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)})",
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (meta.durationMs > 0L) {
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = VideoUtils.formatVideoDuration(meta.durationMs),
-                                        color = com.torjanan.tjchatt.ui.theme.SunsetCoral,
+                                        color = AquaMint,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1374,7 +1402,7 @@ fun UploadVideoDialog(
                     onValueChange = { if (it.length <= 120) caption = it },
                     label = { Text(strings.captionRequired) },
                     placeholder = { Text(strings.videoTitleHint) },
-                    maxLines = 3,
+                    singleLine = true,
                     enabled = !isUploading,
                     supportingText = { Text("${caption.length}/120") },
                     modifier = Modifier
@@ -1390,12 +1418,11 @@ fun UploadVideoDialog(
                     label = { Text(strings.descriptionOptional) },
                     placeholder = { Text(strings.videoDescHint) },
                     minLines = 2,
-                    maxLines = 6,
+                    maxLines = 4,
                     enabled = !isUploading,
                     supportingText = { Text("${description.length}/1000") },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 140.dp)
                         .testTag("video_description_input")
                 )
 
@@ -1457,7 +1484,7 @@ fun UploadVideoDialog(
                             caption.trim().isNotEmpty() &&
                             !isInspecting &&
                             inspectError == null
-                        TjGlassButton(tone = TjGlassTone.ORANGE,
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
                                 val uri = selectedVideoUri ?: return@TjGlassButton
                                 onUpload(uri, caption, description, customThumbnailUri, inspectedMeta, sendInHd, visibility, allowShare)
@@ -1643,7 +1670,7 @@ fun VideoCommentsBottomSheet(
                     onValueChange = { if (it.length <= 500) commentText = it },
                     placeholder = { Text(strings.writeComment) },
                     supportingText = { TjLengthCounter(commentText.trim().length, 500) },
-                    maxLines = 4,
+                    singleLine = true,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
                         .weight(1f)
@@ -1723,17 +1750,10 @@ fun ShareVideoDialog(
     val canShare = video.authorId == currentUserId ||
         (video.visibility == "public" && video.allowShare)
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Card(
-            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-            colors = CardDefaults.cardColors(containerColor = tjSheetColor(TjScreenColours.Share)),
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(TjPremiumTokens.SpaceSm)
-        ) {
-            Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
-                Text(strings.shareVideo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Dialog(onDismissRequest = onDismiss) {
+        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
+            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
+                Text(strings.shareVideo, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
                     Text(strings.shareLockedVideo)
@@ -1767,7 +1787,7 @@ fun ShareVideoDialog(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text(strings.sendToTjChatt, style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    LazyColumn(modifier = Modifier.weight(1f)) {
+                    LazyColumn(modifier = Modifier.height(180.dp)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "vconv" }}" }) { _, conv ->
                             val isSelf = conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
                             val partnerId = conv.participantUids.firstOrNull { it != currentUserId }
@@ -1781,7 +1801,6 @@ fun ShareVideoDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
                                     .clickable {
                                         onShareToChat(conv)
                                         onDismiss()
@@ -1800,7 +1819,7 @@ fun ShareVideoDialog(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(name, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }

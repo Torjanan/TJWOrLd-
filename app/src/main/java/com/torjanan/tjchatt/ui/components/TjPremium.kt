@@ -130,7 +130,7 @@ object TjPremiumTokens {
     val TypeStatusLabel: TextUnit = 15.sp
     val TypeBadge: TextUnit = 11.sp
     val RailButton: Dp = 42.dp
-    val HeaderIconButton: Dp = 44.dp
+    val HeaderIconButton: Dp = 38.dp
     const val MotionFastMs: Int = 160
     const val MotionMediumMs: Int = 280
     const val ShimmerMs: Int = 1300

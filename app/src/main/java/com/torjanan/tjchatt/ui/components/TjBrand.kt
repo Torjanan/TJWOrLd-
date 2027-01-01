@@ -1,7 +1,6 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.heightIn
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,8 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -176,12 +173,16 @@ fun TjWordmark(
                     fontSize = 17.sp,
                     letterSpacing = 1.4.sp
                 ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -368,17 +369,21 @@ fun TjGlassTopBar(
                             TjTopMark(size = if (showBack) 28.dp else 32.dp)
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         }
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column {
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = if (dark) CreamySoft else family.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -460,7 +465,7 @@ fun TjOrbDock(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 64.dp)
+                    .height(54.dp)
                     .padding(horizontal = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -522,7 +527,7 @@ private fun TjOrbDockButton(item: TjOrbDockItem, modifier: Modifier = Modifier) 
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
-            .heightIn(min = 56.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
             .then(
                 if (item.selected) {
@@ -539,7 +544,7 @@ private fun TjOrbDockButton(item: TjOrbDockItem, modifier: Modifier = Modifier) 
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(if (item.selected) 26.dp else 24.dp)
+                    .size(if (item.selected) 28.dp else 26.dp)
                     .clip(CircleShape)
                     .background(
                         Brush.radialGradient(
@@ -567,7 +572,7 @@ private fun TjOrbDockButton(item: TjOrbDockItem, modifier: Modifier = Modifier) 
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = 5.dp, y = (-2).dp)
+                        .offset(x = 7.dp, y = (-5).dp)
                         .size(17.dp)
                         .clip(CircleShape)
                         .background(SunsetCoralDeep)
@@ -592,6 +597,8 @@ private fun TjOrbDockButton(item: TjOrbDockItem, modifier: Modifier = Modifier) 
                 else -> family.ink.copy(alpha = 0.78f)
             },
             fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -703,18 +710,16 @@ fun TjRadialOrbMenu(
                 index == 0 || index == items.lastIndex -> 0.dp
                 else -> 14.dp
             }
-            // Batch2 harden: har orb weight(1f) — 4 orb 360dp phone par
-            // bhi kinaron se bahar nahi jate, label wrap hota hai.
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .padding(bottom = lift)
-                    .weight(1f)
+                    .width(84.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(56.dp)
                         .shadow(12.dp, CircleShape)
                         .clip(CircleShape)
                         .background(
@@ -745,8 +750,8 @@ fun TjRadialOrbMenu(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (dark) CreamySoft else family.ink,
                     fontWeight = FontWeight.SemiBold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs)
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -781,12 +786,10 @@ fun TjPromptBubble(
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 44.dp)
-                .padding(
-                    horizontal = TjPremiumTokens.SpaceMd,
-                    vertical = TjPremiumTokens.SpaceSm
-                ),
+            modifier = Modifier.padding(
+                horizontal = TjPremiumTokens.SpaceMd,
+                vertical = TjPremiumTokens.SpaceSm
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
@@ -909,7 +912,8 @@ fun TjSapphireSheetTop(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
-                modifier = Modifier.weight(1f)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Box(
@@ -1193,7 +1197,8 @@ fun TjInnerSheetTop(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
-                modifier = Modifier.weight(1f)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Box(

@@ -1,7 +1,6 @@
 package com.torjanan.tjchatt.ui.components
 
 import android.content.Intent
-import androidx.compose.foundation.layout.fillMaxHeight
 import com.torjanan.tjchatt.ui.theme.SunsetCoral
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -26,7 +25,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -92,6 +90,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -546,7 +545,7 @@ fun TjSegmentedTabs(
                     shadowElevation = if (selected) 6.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 44.dp)
+                        .height(TjPremiumTokens.ChipTouchHeight)
                         .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier)
                 ) {
                     Box(
@@ -558,6 +557,8 @@ fun TjSegmentedTabs(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = textColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm)
                         )
                     }
@@ -670,6 +671,7 @@ fun HeartReactionButton(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
+                                maxLines = 1
                             )
                         }
                     }
@@ -719,6 +721,7 @@ fun HeartReactionButton(
                             current != null -> MaterialTheme.colorScheme.onSurface
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
+                        maxLines = 1
                     )
                     if (breakdown.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -734,6 +737,7 @@ fun HeartReactionButton(
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
+                                maxLines = 1
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                         }
@@ -892,8 +896,7 @@ fun OfflineBanner(isOffline: Boolean) {
             Text(
                 text = strings.offlineQueued,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White,
-                modifier = Modifier.weight(1f, fill = false)
+                color = Color.White
             )
         }
     }
@@ -1003,6 +1006,8 @@ fun HdQualityToggleChip(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1033,17 +1038,38 @@ fun EmptyStateCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(TjPremiumTokens.SpaceMd),
+                .padding(TjPremiumTokens.SpaceXl),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Batch4 distill: duplicate branding bar/naam hata — main
-            // message ko jagah, ek accent rang.
+            // VVIP branding: rose-gold accent bar + TJ CHATT mark on
+            // every empty/loading/error state (Home/Chats/Reels/
+            // Citizens share this card, so identity stays one).
+            Box(
+                modifier = Modifier
+                    .width(TjPremiumTokens.SpaceXl * 2)
+                    .height(TjPremiumTokens.SpaceXs)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(RoseSoft, accentColor, RosePrimary)
+                        ),
+                        RoundedCornerShape(TjPremiumTokens.RadiusPill)
+                    )
+            )
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+            Text(
+                text = "TJ CHATT \uD83C\uDF38",
+                style = MaterialTheme.typography.labelSmall,
+                color = RoseDeep,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
             TjPremiumIconHalo(
                 icon = icon,
                 contentDescription = title,
                 accentColor = accentColor
             )
-            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -1165,7 +1191,7 @@ fun PostCard(
         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 6.dp else 3.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)) {
+        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.ScreenPadding)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1202,6 +1228,8 @@ fun PostCard(
                                 text = resolvedName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             if (isAuthorLive) {
@@ -1225,6 +1253,8 @@ fun PostCard(
                             text = "${post.authorHandle} • ${formatRelativeTime(post.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1572,6 +1602,8 @@ fun FullScreenPhotoDialog(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (canDownload) {
@@ -1668,6 +1700,8 @@ fun FullScreenPhotoUrlDialog(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (canDownload && (photoUrl.isNotBlank() || photoBase64.isNotBlank())) {
@@ -1721,18 +1755,14 @@ fun SharePostDialog(
     val canShare = post.authorId == currentUserId ||
         (post.visibility == "public" && post.allowShare)
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-    ) {
+    Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjSheetColor(TjScreenColours.Share)),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(TjPremiumTokens.SpaceSm)
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
-                Text(strings.sharePost, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
+                Text(strings.sharePost, style = MaterialTheme.typography.titleLarge)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
                     Text(strings.shareLockedPost)
@@ -1762,7 +1792,7 @@ fun SharePostDialog(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text(strings.sendToTjChatt, style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    LazyColumn(modifier = Modifier.weight(1f)) {
+                    LazyColumn(modifier = Modifier.height(180.dp)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "conv" }}" }) { _, conv ->
                             val isSelf = conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
                             val partnerId = conv.participantUids.firstOrNull { it != currentUserId }
@@ -1781,7 +1811,6 @@ fun SharePostDialog(
                                         onShareToChat(conv)
                                         onDismiss()
                                     }
-                                    .heightIn(min = 48.dp)
                                     .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceXs),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1796,7 +1825,7 @@ fun SharePostDialog(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(name, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }

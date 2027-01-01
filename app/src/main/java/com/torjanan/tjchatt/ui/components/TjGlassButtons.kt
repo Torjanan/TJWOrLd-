@@ -217,7 +217,9 @@ fun TjGlassButton(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = LocalContentColor.current,
-            // Batch2 harden: label cut nahi, wrap.
+            maxLines = 1,
+            softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
     }
 }

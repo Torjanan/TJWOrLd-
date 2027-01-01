@@ -218,12 +218,9 @@ fun ShimmerFeedSkeletonList(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ShimmerBox(brush, Modifier.size(44.dp), CircleShape)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                        ) {
-                            ShimmerBox(brush, Modifier.fillMaxWidth(0.62f).height(13.dp))
-                            ShimmerBox(brush, Modifier.fillMaxWidth(0.42f).height(10.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                            ShimmerBox(brush, Modifier.width(140.dp).height(13.dp))
+                            ShimmerBox(brush, Modifier.width(92.dp).height(10.dp))
                         }
                     }
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))

@@ -1,7 +1,5 @@
 package com.torjanan.tjchatt.ui.navigation
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import com.torjanan.tjchatt.ui.theme.Creamy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -1199,6 +1197,8 @@ private fun AuthenticatedTjShell(
                                 Text(
                                     text = label,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             colors = NavigationRailItemDefaults.colors(
@@ -1228,7 +1228,7 @@ private fun AuthenticatedTjShell(
                                 Icon(Icons.Filled.People, contentDescription = strings.tabFriends)
                             }
                         },
-                        label = { Text(strings.tabFriends) },
+                        label = { Text(strings.tabFriends, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1239,7 +1239,7 @@ private fun AuthenticatedTjShell(
                         selected = false,
                         onClick = { navController.navigate(TjRoutes.CALLS) { launchSingleTop = true } },
                         icon = { Icon(Icons.Filled.PhoneInTalk, contentDescription = strings.tabCalls) },
-                        label = { Text(strings.tabCalls) },
+                        label = { Text(strings.tabCalls, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1250,7 +1250,7 @@ private fun AuthenticatedTjShell(
                         selected = false,
                         onClick = { navController.navigate(TjRoutes.AI) { launchSingleTop = true } },
                         icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = strings.tabAi) },
-                        label = { Text(strings.tabAi) },
+                        label = { Text(strings.tabAi, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = RoseDeep,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1269,7 +1269,7 @@ private fun AuthenticatedTjShell(
                                 Icon(Icons.Filled.Notifications, contentDescription = strings.headerNotifications)
                             }
                         },
-                        label = { Text(strings.headerNotifications) },
+                        label = { Text(strings.headerNotifications, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = SunsetOrange,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1280,7 +1280,7 @@ private fun AuthenticatedTjShell(
                         selected = false,
                         onClick = { navController.navigate(TjRoutes.PROFILE) { launchSingleTop = true } },
                         icon = { Icon(Icons.Filled.Person, contentDescription = strings.tabProfile) },
-                        label = { Text(strings.tabProfile) },
+                        label = { Text(strings.tabProfile, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = SunsetCoralDeep,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1307,8 +1307,8 @@ private fun AuthenticatedTjShell(
                         Box(
                             modifier = Modifier
                                 .padding(
-                                    end = 12.dp,
-                                    bottom = if (aboveNewChat) 64.dp else 8.dp
+                                    end = 2.dp,
+                                    bottom = if (aboveNewChat) 58.dp else 2.dp
                                 )
                                 .clickable {
                                     navController.navigate(TjRoutes.AI) {
@@ -1317,7 +1317,7 @@ private fun AuthenticatedTjShell(
                                 }
                                 .testTag("tj_ai_floating")
                         ) {
-                            TjAiOrb(size = 44.dp, contentDescription = strings.openTjAi)
+                            TjAiOrb(size = 46.dp, contentDescription = strings.openTjAi)
                         }
                     }
                 },
@@ -2645,27 +2645,23 @@ private fun CreateUniverseBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        // Batch2: Create ek rang Sunset Coral (Create 3 heart).
-        containerColor = tjSheetColor(TjScreenColours.Create)
+        containerColor = tjAquaSheetColor()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = TjPremiumTokens.SpaceMd)
-                .padding(bottom = TjPremiumTokens.SpaceMd),
+                .padding(horizontal = TjPremiumTokens.SpaceLg)
+                .padding(bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TjCreateHeartOrb(size = 44.dp)
+                TjCreateHeartOrb(size = 52.dp)
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                 Text(
                     text = strings.createHubTitle,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
-                    color = if (isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralDeep,
-                    modifier = Modifier.weight(1f)
+                    color = if (isDark) MaterialTheme.colorScheme.onSurface else AquaMintInk
                 )
             }
             Text(
@@ -2687,7 +2683,7 @@ private fun CreateUniverseBottomSheet(
                     TjRadialOrbItem(
                         label = strings.createStoryLabel,
                         icon = Icons.Filled.AutoStories,
-                        colour = TjScreenColour.SUNSET_CORAL,
+                        colour = TjScreenColour.AQUA_MINT,
                         testTag = "create_hub_story",
                         onClick = onCreateStory
                     ),
@@ -2701,7 +2697,7 @@ private fun CreateUniverseBottomSheet(
                     TjRadialOrbItem(
                         label = strings.createReelLabel,
                         icon = Icons.Filled.SmartDisplay,
-                        colour = TjScreenColour.SUNSET_CORAL,
+                        colour = TjScreenColour.AQUA_MINT,
                         testTag = "create_hub_reel",
                         onClick = onCreateReel
                     )
@@ -2740,16 +2736,16 @@ private fun CreateHubActionTile(
     testTag: String,
     onClick: () -> Unit
 ) {
-    // Batch2: option cards Sunset Coral, gold kinari.
+    // Option cards aqua (approved Create design), gold kinari.
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         colors = CardDefaults.cardColors(
-            containerColor = com.torjanan.tjchatt.ui.theme.SunsetCoralSoft.copy(alpha = 0.75f)
+            containerColor = AquaMintSoft.copy(alpha = 0.75f)
         ),
         border = BorderStroke(
             1.2.dp,
-            Brush.linearGradient(listOf(com.torjanan.tjchatt.ui.theme.SunsetCoral, TjGold, com.torjanan.tjchatt.ui.theme.SunsetCoralSoft))
+            Brush.linearGradient(listOf(AquaMint, TjGold, AquaMintSoft))
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -2762,10 +2758,10 @@ private fun CreateHubActionTile(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = SunsetCoralDeep,
+                color = AquaMintDeep,
                 shape = CircleShape,
                 border = BorderStroke(1.2.dp, TjGold),
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(42.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -2782,12 +2778,14 @@ private fun CreateHubActionTile(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = com.torjanan.tjchatt.ui.theme.SunsetCoralInk,
+                    color = AquaMintInk
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = com.torjanan.tjchatt.ui.theme.SunsetCoralInk.copy(alpha = 0.78f),
+                    color = AquaMintInk.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -280,8 +281,8 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
                 contentDescription = strings.pinkRoseDesc,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .width(200.dp)
-                    .height(330.dp)
+                    .width(228.dp)
+                    .height(378.dp)
                     .scale(pulse)
                     .testTag("splash_personal_logo")
             )
@@ -402,7 +403,7 @@ fun AuthScreen(
             val centerX = w / 2f
 
             // Branch anchors mapped harmoniously to the 3D tree's sweeping upper-left and upper-right boughs
-            val logoSize = if (w < 380.dp) 56.dp else 64.dp
+            val logoSize = if (w < 380.dp) 68.dp else 78.dp
             val logoAnchorX = (centerX - sceneW * 0.36f).coerceAtLeast(18.dp + logoSize / 2f)
             val logoBranchY = effectiveH * 0.125f
             val logoRopeLen = 28.dp
@@ -546,6 +547,8 @@ fun AuthScreen(
                         color = TjGoldDeep,
                         letterSpacing = 1.8.sp,
                         textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -557,11 +560,11 @@ fun AuthScreen(
                         .padding(top = effectiveH * 0.16f)
                         .widthIn(max = 356.dp)
                         .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceMd)
+                        .padding(horizontal = TjPremiumTokens.SpaceLg)
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                         .background(TjSceneF7FFFBF2)
                         .tjAuthGoldFrame()
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = 14.dp)
+                        .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 22.dp)
                 ) {
                     // Login/Create/Forgot original 4: gold branding,
                     // creamy card (colour-swapped rejected).
@@ -585,6 +588,8 @@ fun AuthScreen(
                         color = BrandBrown,
                         letterSpacing = 0.5.sp,
                         textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
@@ -693,6 +698,8 @@ fun AuthScreen(
                             fontWeight = FontWeight.Medium,
                             fontSize = TjPremiumTokens.TypeBrandFooter,
                             color = InkWarm.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -838,6 +845,7 @@ private fun HangingWorldTypography(
                     )
                 ),
             ),
+            maxLines = 1
         )
     }
 }
@@ -1427,20 +1435,20 @@ private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Un
     var info by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf(strings.authLogin, strings.authCreateProfile, strings.authForgot).forEachIndexed { index, label ->
                 Surface(
                     color = if (mode == index) TjGoldDeep else CreamSoft,
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(1.dp, TjGold),
-                    modifier = Modifier.weight(1f).clickable { mode = index; info = null; onError(null) }
+                    modifier = Modifier.clickable { mode = index; info = null; onError(null) }
                         .testTag("auth_mode_$index")
                 ) {
                     Text(
                         label,
                         color = if (mode == index) Color.White else TjGoldInk,
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
                 }
             }
@@ -1563,6 +1571,6 @@ private fun AuthField(
             focusedLabelColor = TjGoldDeep,
             cursorColor = TjGoldDeep
         ),
-        modifier = Modifier.fillMaxWidth().padding(bottom = TjPremiumTokens.SpaceXs).testTag(tag)
+        modifier = Modifier.fillMaxWidth().padding(bottom = TjPremiumTokens.SpaceSm).testTag(tag)
     )
 }

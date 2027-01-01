@@ -59,11 +59,14 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.UniverseGlassCard
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
+import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.RoyalSapphire
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.ui.theme.GlassPink
 
 @Composable
 fun LiveSummaryScreen(
@@ -139,15 +142,15 @@ fun LiveSummaryScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(TjPremiumTokens.SpaceMd),
+                            .padding(TjPremiumTokens.SpaceLg),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.ScreenPadding)
                     ) {
                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                         UserAvatar(
                             displayName = stream.hostName,
                             avatarUrl = stream.hostAvatarUrl,
-                            size = 56.dp
+                            size = TjPremiumTokens.AvatarXl
                         )
                         Text(
                             text = strings.liveBroadcastEnded,
@@ -162,7 +165,9 @@ fun LiveSummaryScreen(
                             textAlign = TextAlign.Center
                         )
 
-                        // Batch3 distill: dohra ended header hata, stats dock full.
+                        // Batch 2 structure: summary stats section
+                        // header ke sath glass dock mein.
+                        TjSectionHeader(title = strings.liveBroadcastEnded, accent = LiveCrimson)
                         TjDockPanel(accent = LiveCrimson, modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
@@ -175,14 +180,14 @@ fun LiveSummaryScreen(
                                         icon = Icons.Default.Timer,
                                         label = strings.durationLabel,
                                         value = LiveModerationUtils.formatLiveDuration(durationMs),
-                                        tint = RoyalSapphireDeep,
+                                        tint = RoyalSapphire,
                                         modifier = Modifier.weight(1f)
                                     )
                                     SummaryStatTile(
                                         icon = Icons.Default.Visibility,
                                         label = strings.peakViewers,
                                         value = LiveModerationUtils.formatCompactCount(stream.peakViewerCount),
-                                        tint = RoyalSapphireDeep,
+                                        tint = LiveCrimson,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -194,14 +199,14 @@ fun LiveSummaryScreen(
                                         icon = Icons.Default.Favorite,
                                         label = strings.totalLikes,
                                         value = LiveModerationUtils.formatCompactCount(stream.likesCount),
-                                        tint = RoyalSapphireDeep,
+                                        tint = GlassPink,
                                         modifier = Modifier.weight(1f)
                                     )
                                     SummaryStatTile(
                                         icon = Icons.Default.CardGiftcard,
                                         label = strings.giftsScore,
                                         value = "${stream.giftsCount} (${LiveModerationUtils.formatCompactCount(stream.giftsCoins)})",
-                                        tint = RoyalSapphireDeep,
+                                        tint = LiveGold,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -209,11 +214,16 @@ fun LiveSummaryScreen(
                         }
 
                         if (isHost && currentUser != null) {
-                            // Batch3 distill: dohra save header hata.
-                            TjDockPanel(accent = RoyalSapphireDeep, modifier = Modifier.fillMaxWidth()) {
+                            TjSectionHeader(title = strings.saveShareReplay, accent = LiveGold)
+                            TjDockPanel(accent = LiveGold, modifier = Modifier.fillMaxWidth()) {
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
+                                    Text(
+                                        text = strings.saveShareReplay,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                     OutlinedTextField(
                                         value = replayCaption,
                                         onValueChange = { if (it.length <= 2000) replayCaption = it },

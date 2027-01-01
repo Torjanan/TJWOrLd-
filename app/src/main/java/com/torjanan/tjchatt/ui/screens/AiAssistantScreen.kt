@@ -26,8 +26,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +36,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -124,7 +124,7 @@ import com.torjanan.tjchatt.ui.theme.TjScreenColours
  * attach + analysis, mic voice input, and Live Voice opened as a sheet
  * from the header. No separate Chat/Live/Docs/Image/Writing sections.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AiAssistantScreen(
     messages: List<AiChatMessage>,
@@ -282,13 +282,32 @@ fun AiAssistantScreen(
                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
                 item(key = "tj_ai_orb_hero") {
-                    // Batch2 distill: hero dock + duplicate section
-                    // header hata — sirf chhota orb, chat ko full jagah.
+                    // Batch 2 structure: orb ab glass hero dock mein,
+                    // section header ke sath — sirf sajawat nahi.
+                    TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
+                    TjSectionHeader(title = strings.tabAi, accent = PearlLavenderDeep)
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        TjAiOrb(size = 40.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(
+                                            TjGold.copy(alpha = 0.35f),
+                                            PearlLavender.copy(alpha = 0.22f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TjAiOrb(size = 46.dp)
+                        }
+                    }
                     }
                 }
                 itemsIndexed(messages, key = { index, msg -> "${msg.id.ifBlank { "ai" }}_$index" }) { _, msg ->
@@ -297,22 +316,32 @@ fun AiAssistantScreen(
             }
 
             if (suggestionChips.isNotEmpty()) {
-                // Batch2 layout: prompt bubbles ek hi row mein scroll —
-                // grid dock chat ki jagah kha raha tha.
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
+                // Batch 2 structure: chips ki lambi line khatam —
+                // tools ab 2-column grid dock mein, saare ek nazar.
+                TjDockPanel(
+                    accent = PearlLavenderDeep,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                 ) {
-                    repeat(suggestionChips.size) { index ->
-                        val (label, action) = suggestionChips[index]
-                        TjPromptBubble(
-                            label = label,
-                            enabled = !isGenerating,
-                            onClick = action
-                        )
+                    suggestionChips.chunked(2).forEach { rowChips ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                        ) {
+                            rowChips.forEach { (label, action) ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    TjPromptBubble(
+                                        label = label,
+                                        enabled = !isGenerating,
+                                        onClick = action
+                                    )
+                                }
+                            }
+                            if (rowChips.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -338,11 +367,9 @@ fun AiAssistantScreen(
                     .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
             ) {
                 if (attachedDoc != null || imageModeNext) {
-                    // Batch2 harden: file + image chip ek saath hon to
-                    // doosri line par aa jayen, overlap/cut nahi.
-                    FlowRow(
+                    Row(
                         horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(bottom = 8.dp)
                     ) {
                         if (attachedDoc != null) {
@@ -366,7 +393,8 @@ fun AiAssistantScreen(
                                         text = attachedDoc.fileName,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.widthIn(max = 260.dp)
+                                        maxLines = 1,
+                                        modifier = Modifier.widthIn(max = 200.dp)
                                     )
                                     IconButton(
                                         onClick = onClearDocument,
@@ -444,8 +472,14 @@ fun AiAssistantScreen(
                                     imageModeNext = true
                                 }
                             )
-                            // Feedback header button par hai — yahan
-                            // duplicate entry nahi (Batch2 distill).
+                            DropdownMenuItem(
+                                text = { Text(strings.feedbackAssistant) },
+                                leadingIcon = { Icon(Icons.Filled.Feedback, contentDescription = null) },
+                                onClick = {
+                                    showAttachMenu = false
+                                    showFeedbackSheet = true
+                                }
+                            )
                             DropdownMenuItem(
                                 text = { Text(strings.attachDocument) },
                                 leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
@@ -513,30 +547,53 @@ fun AiAssistantScreen(
                     }
 
                     val canSend = input.isNotBlank()
-                    // Batch2: ek hi orb button — gol ke andar gol nahi.
-                    TjGlassIconButton(
-                        onClick = {
-                            if (isGenerating) {
-                                onCancel()
-                            } else if (canSend) {
-                                val prompt = input
-                                val forceImage = imageModeNext
-                                input = ""
-                                imageModeNext = false
-                                onSendPrompt(prompt, forceImage)
-                            }
-                        },
-                        enabled = isGenerating || canSend,
-                        tone = if (isGenerating) TjGlassTone.DANGER else TjGlassTone.VIOLET,
-                        size = 48.dp,
-                        modifier = Modifier.testTag("ai_send_button")
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                when {
+                                    isGenerating -> Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.error,
+                                            MaterialTheme.colorScheme.error
+                                        )
+                                    )
+                                    canSend -> Brush.linearGradient(
+                                        listOf(PearlLavenderDeep, PearlLavenderInk)
+                                    )
+                                    else -> Brush.linearGradient(
+                                        listOf(PearlLavenderSoft, PearlLavenderSoft)
+                                    )
+                                }
+                            )
+                            .border(1.2.dp, TjGold.copy(alpha = 0.75f), CircleShape),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (isGenerating) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
-                            contentDescription = if (isGenerating) strings.stopLabel else strings.sendLabel,
-                            tint = if (isGenerating || canSend) LocalContentColor.current
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        TjGlassIconButton(
+                            onClick = {
+                                if (isGenerating) {
+                                    onCancel()
+                                } else if (canSend) {
+                                    val prompt = input
+                                    val forceImage = imageModeNext
+                                    input = ""
+                                    imageModeNext = false
+                                    onSendPrompt(prompt, forceImage)
+                                }
+                            },
+                            enabled = isGenerating || canSend,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("ai_send_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isGenerating) Icons.Filled.Stop else Icons.AutoMirrored.Filled.Send,
+                                contentDescription = if (isGenerating) strings.stopLabel else strings.sendLabel,
+                                tint = if (isGenerating || canSend) LocalContentColor.current
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -553,7 +610,7 @@ fun AiAssistantScreen(
             sheetState = sheetState,
             containerColor = tjSheetColor(TjScreenColours.TjAiLiveVoice)
         ) {
-            Column(modifier = Modifier.fillMaxHeight(0.94f)) {
+            Column(modifier = Modifier.heightIn(min = 420.dp, max = 720.dp)) {
                 AiLiveWorkspace(
                     context = context,
                     liveState = liveState,
@@ -618,8 +675,7 @@ private fun AiChatBubble(
             ),
             shadowElevation = 7.dp,
             modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .widthIn(max = 560.dp)
+                .widthIn(max = 315.dp)
                 .then(
                     if (msg.fromUser) {
                         Modifier
@@ -634,7 +690,7 @@ private fun AiChatBubble(
                     }
                 )
         ) {
-            Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)) {
+            Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceMd)) {
                 if (msg.attachmentName != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -644,7 +700,7 @@ private fun AiChatBubble(
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column {
                             Text(
                                 text = msg.text,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -677,10 +733,10 @@ private fun AiChatBubble(
                         AsyncImage(
                             model = msg.imageUrl,
                             contentDescription = strings.aiGeneratedImage,
-                            contentScale = ContentScale.Fit,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(max = 380.dp)
+                                .height(260.dp)
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -696,8 +752,7 @@ private fun AiChatBubble(
                             Text(
                                 text = msg.text,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     } else {
@@ -720,11 +775,10 @@ private fun AiChatBubble(
                                     Toast.makeText(context, strings.copied, Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(50),
-                                color = PearlLavenderSoft.copy(alpha = 0.9f),
-                                modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                color = PearlLavenderSoft.copy(alpha = 0.9f)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -754,11 +808,10 @@ private fun AiChatBubble(
                                         )
                                     },
                                     shape = RoundedCornerShape(50),
-                                    color = PearlLavenderSoft.copy(alpha = 0.9f),
-                                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                                    color = PearlLavenderSoft.copy(alpha = 0.9f)
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -860,7 +913,7 @@ internal fun AiErrorBanner(
                         appCheckDiagnostic.statusMessage
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (appCheckDiagnostic.tokenVerified) PearlLavenderDeep else MaterialTheme.colorScheme.error
+                    color = if (appCheckDiagnostic.tokenVerified) AquaMint else MaterialTheme.colorScheme.error
                 )
             }
 

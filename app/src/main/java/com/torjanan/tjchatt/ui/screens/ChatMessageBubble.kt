@@ -138,11 +138,8 @@ internal fun ChatMessageBubble(
                 )
             ),
             shadowElevation = 7.dp,
-            // Batch2 layout: bubble screen ki 88% chaudi tak — lambi
-            // baat ko full jagah, chhoti baat chhoti hi rehti hai.
             modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .widthIn(max = 560.dp)
+                .widthIn(max = 300.dp)
                 .then(
                     if (isMine) {
                         Modifier
@@ -176,7 +173,6 @@ internal fun ChatMessageBubble(
                             .clickable(enabled = message.senderId.isNotBlank()) {
                                 onAuthorClick(message.senderId)
                             }
-                            .padding(vertical = TjPremiumTokens.SpaceSm)
                             .testTag("chat_sender_name")
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
@@ -260,6 +256,7 @@ internal fun ChatMessageBubble(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (isMine) Color.White.copy(alpha = 0.85f)
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3
                                     )
                                 }
                                 if (preview != null && !preview.locked) {
@@ -292,7 +289,7 @@ internal fun ChatMessageBubble(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
                                     .background(
                                         if (isMine) Color.White.copy(alpha = 0.22f)

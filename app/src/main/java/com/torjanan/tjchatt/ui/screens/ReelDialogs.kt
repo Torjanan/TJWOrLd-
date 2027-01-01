@@ -14,7 +14,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +69,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -164,6 +164,8 @@ internal fun ReelCommentsBottomSheet(
                     text = reel.caption,
                     style = MaterialTheme.typography.bodySmall,
                     color = PearlLavenderInk,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 TjGlassIconButton(onClick = onDismiss) {
@@ -304,7 +306,7 @@ internal fun ReelCommentsBottomSheet(
                     value = commentText,
                     onValueChange = { if (it.length <= 500) commentText = it },
                     placeholder = { Text(strings.writeComment) },
-                    maxLines = 4,
+                    singleLine = true,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
                         .weight(1f)
@@ -389,6 +391,8 @@ internal fun ShareReelDialog(
                 Text(
                     text = reel.caption,
                     style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 val canShare = reel.authorId == currentUserId ||
                     (reel.visibility == "public" && reel.allowShare)
@@ -416,11 +420,11 @@ internal fun ShareReelDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 480.dp)
+                            .height(180.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
-                        conversations.forEach { conv ->
+                        conversations.take(12).forEach { conv ->
                             val label = conv.title.ifBlank {
                                 if (conv.groupChat) strings.groupChatLabel else strings.directChatLabel
                             }
@@ -447,6 +451,8 @@ internal fun ShareReelDialog(
                                         text = label,
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
@@ -549,11 +555,12 @@ internal fun UploadReelDialog(
     ) {
         // Batch 4 upload screen: preview + caption + progress ring
         // + public/friends/private, coral editor (approved Create).
-        // Batch2 layout: reel editor full screen.
         Surface(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .widthIn(max = 560.dp)
                 .imePadding()
+                .padding(TjPremiumTokens.ScreenPadding)
                 .tjCoralGridTile(),
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             color = tjCoralSheetColor(),
@@ -561,10 +568,10 @@ internal fun UploadReelDialog(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(TjPremiumTokens.SpaceMd),
-                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                    .padding(TjPremiumTokens.SpaceLg),
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -576,7 +583,7 @@ internal fun UploadReelDialog(
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(
                             text = strings.createReelTitle,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralInk
                         )
@@ -595,6 +602,9 @@ internal fun UploadReelDialog(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clickable(enabled = !inFlight) {
+                            videoPicker.launch("video/*")
+                        }
                         .testTag("reel_video_preview_card")
                 ) {
                     Column(
@@ -611,10 +621,10 @@ internal fun UploadReelDialog(
                             Image(
                                 bitmap = thumbBitmap,
                                 contentDescription = strings.selectedReelPreviewDesc,
-                                contentScale = ContentScale.Fit,
+                                contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(max = 220.dp)
+                                    .height(170.dp)
                                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             )
                         } else {
@@ -626,7 +636,7 @@ internal fun UploadReelDialog(
                             )
                         }
                         if (isInspecting) {
-                            CircularProgressIndicator(color = SunsetCoralDeep, modifier = Modifier.size(TjPremiumTokens.IconMd))
+                            CircularProgressIndicator(color = RoyalSapphireDeep, modifier = Modifier.size(TjPremiumTokens.IconMd))
                             Text(strings.inspectingVideo, style = MaterialTheme.typography.bodySmall)
                         } else if (inspectedMetadata != null) {
                             val meta = inspectedMetadata
@@ -645,7 +655,7 @@ internal fun UploadReelDialog(
                     }
                 }
 
-                TjGlassButton(tone = TjGlassTone.ORANGE,
+                TjGlassButton(tone = TjGlassTone.PRIMARY,
                     onClick = { videoPicker.launch("video/*") },
                     enabled = !inFlight,
                     modifier = Modifier
@@ -703,35 +713,38 @@ internal fun UploadReelDialog(
                     onValueChange = { if (it.length <= 150) caption = it },
                     label = { Text(strings.reelCaptionRequired) },
                     supportingText = { Text("${caption.trim().length}/150") },
-                    maxLines = 5,
+                    maxLines = 3,
                     enabled = !inFlight,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("reel_caption_input")
                 )
 
-                // Batch4 layout: Music title/artist FULL chaudi alag line —
-                // side-by-side mein label kat raha tha.
-                OutlinedTextField(
-                    value = musicTitle,
-                    onValueChange = { if (it.length <= 80) musicTitle = it },
-                    label = { Text(strings.musicTitleOptional) },
-                    maxLines = 2,
-                    enabled = !inFlight,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("reel_music_title_input")
-                )
-                OutlinedTextField(
-                    value = musicArtist,
-                    onValueChange = { if (it.length <= 60) musicArtist = it },
-                    label = { Text(strings.artistOptional) },
-                    maxLines = 2,
-                    enabled = !inFlight,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("reel_music_artist_input")
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                ) {
+                    OutlinedTextField(
+                        value = musicTitle,
+                        onValueChange = { if (it.length <= 80) musicTitle = it },
+                        label = { Text(strings.musicTitleOptional) },
+                        singleLine = true,
+                        enabled = !inFlight,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reel_music_title_input")
+                    )
+                    OutlinedTextField(
+                        value = musicArtist,
+                        onValueChange = { if (it.length <= 60) musicArtist = it },
+                        label = { Text(strings.artistOptional) },
+                        singleLine = true,
+                        enabled = !inFlight,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("reel_music_artist_input")
+                    )
+                }
 
                 inspectError?.let { err ->
                     Surface(
@@ -804,7 +817,7 @@ internal fun UploadReelDialog(
                             Text(strings.cancel)
                         }
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        TjGlassButton(tone = TjGlassTone.ORANGE,
+                        TjGlassButton(tone = TjGlassTone.PRIMARY,
                             onClick = {
                                 val uri = selectedVideoUri ?: return@TjGlassButton
                                 onUpload(

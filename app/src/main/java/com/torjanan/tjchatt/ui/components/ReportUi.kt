@@ -1,13 +1,11 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.ui.components.tjSheetColor
 import androidx.compose.foundation.layout.Column
@@ -44,6 +42,7 @@ import com.torjanan.tjchatt.data.repository.ReportLimitException
 import com.torjanan.tjchatt.data.repository.ReportLogic
 import com.torjanan.tjchatt.data.repository.ReportRepository
 import com.torjanan.tjchatt.data.repository.ReportTarget
+import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.ReportOrange
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -100,7 +99,7 @@ fun ReportIconButton(target: ReportTarget) {
     androidx.compose.material3.IconButton(
         onClick = { ReportLauncher.request(target) },
         modifier = Modifier
-            .size(44.dp)
+            .size(36.dp)
             .testTag("report_${target.targetType}_${target.targetId}")
     ) {
         Icon(
@@ -112,7 +111,6 @@ fun ReportIconButton(target: ReportTarget) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReportHost(reportRepository: ReportRepository) {
     val strings = LocalAppStrings.current
@@ -142,11 +140,11 @@ fun ReportHost(reportRepository: ReportRepository) {
                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                 )
                 Spacer(modifier = Modifier.size(TjPremiumTokens.SpaceSm))
-                Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text(title, fontWeight = FontWeight.Bold)
             }
         },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 val message = resultMessage
                 if (message != null) {
                     Text(
@@ -161,15 +159,20 @@ fun ReportHost(reportRepository: ReportRepository) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                    // Batch4: ek screen ek rang (report orange), chips
-                    // FlowRow mein poore wrap, 44dp se kam nahi.
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
-                    ) {
-                        ReportLogic.REASONS.forEach { item ->
-                                val color = TjReportOrange
+                    // Two chips per row, each reason its own colour.
+                    val reasonColors = listOf(
+                        CallDeclineRed, SunsetCoralDeep,
+                        TjGoldDeep, AquaMintDeep
+                    )
+                    ReportLogic.REASONS.chunked(2).forEachIndexed { rowIndex, rowReasons ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                        ) {
+                            rowReasons.forEachIndexed { colIndex, item ->
+                                val color = reasonColors[
+                                    (rowIndex * 2 + colIndex) % reasonColors.size
+                                ]
                                 FilterChip(
                                     selected = reason == item,
                                     onClick = { reason = item },
@@ -193,12 +196,16 @@ fun ReportHost(reportRepository: ReportRepository) {
                                     ),
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier
-                                        .heightIn(min = 44.dp)
+                                        .weight(1f)
                                         .testTag("report_reason_$item")
                                 )
+                            }
+                            if (rowReasons.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
+                        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     }
-                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     OutlinedTextField(
                         value = details,
                         onValueChange = {
