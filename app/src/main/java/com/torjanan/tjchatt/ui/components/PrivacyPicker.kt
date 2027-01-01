@@ -253,7 +253,7 @@ fun ChangePrivacyDialog(
         mutableStateOf(initialAllowShare)
     }
     androidx.compose.material3.AlertDialog(
-    androidx.compose.material3.    containerColor = tjSheetColor(TjScreenColours.Privacy),
+    containerColor = tjSheetColor(TjScreenColours.Privacy),
         onDismissRequest = onDismiss,
         title = { Text(strings.privacyChange) },
         text = {

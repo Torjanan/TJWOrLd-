@@ -1,6 +1,9 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.TjGoldDark
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor

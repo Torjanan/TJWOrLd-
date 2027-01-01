@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import com.torjanan.tjchatt.ui.theme.TjGoldDark
+import com.torjanan.tjchatt.ui.theme.AquaMintInk
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor

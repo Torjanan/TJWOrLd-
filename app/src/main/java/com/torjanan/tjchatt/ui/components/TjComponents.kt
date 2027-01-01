@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.components
 
 import android.content.Intent
+import com.torjanan.tjchatt.ui.theme.SunsetCoral
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor

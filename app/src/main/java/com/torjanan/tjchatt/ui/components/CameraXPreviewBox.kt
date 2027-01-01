@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.components
 
 import android.util.Log
+import com.torjanan.tjchatt.ui.theme.SunsetCoral
+import com.torjanan.tjchatt.ui.theme.AquaMint
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.camera.core.CameraSelector

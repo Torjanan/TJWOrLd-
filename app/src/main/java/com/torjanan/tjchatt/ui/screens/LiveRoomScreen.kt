@@ -994,7 +994,7 @@ fun LiveRoomScreen(
                     // Host Comment Quick Actions Sheet (Pin / Mute / Kick)
                     selectedCommentForHostAction?.let { comment ->
                         androidx.compose.material3.AlertDialog(
-                        androidx.compose.material3.    containerColor = tjSheetColor(TjScreenColours.CoHost),
+    containerColor = tjSheetColor(TjScreenColours.CoHost),
                             onDismissRequest = { selectedCommentForHostAction = null },
                             title = { Text("${comment.authorName} (${comment.authorHandle})") },
                             text = { Text("\"${comment.text}\"") },

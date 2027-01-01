@@ -1,6 +1,10 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireSoft
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

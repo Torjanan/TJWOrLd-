@@ -1,6 +1,13 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.animation.core.LinearEasing
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoral
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.RoyalSapphire
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import androidx.compose.animation.core.RepeatMode
