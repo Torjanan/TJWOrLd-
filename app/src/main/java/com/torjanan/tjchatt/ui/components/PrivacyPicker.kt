@@ -148,7 +148,6 @@ private fun VisibilityChip(
             // Batch2 harden: lamba label cut nahi, do line wrap.
             Text(
                 text,
-                maxLines = 2,
                 style = MaterialTheme.typography.labelMedium,
                 color = if (selected) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -222,7 +222,7 @@ internal fun CreatePostDialog(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(160.dp)
+                                .height(120.dp)
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
                         IconButton(
@@ -487,7 +487,7 @@ internal fun CreateStoryDialog(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(150.dp)
+                                .height(110.dp)
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
                         IconButton(
@@ -534,7 +534,7 @@ internal fun CreateStoryDialog(
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(150.dp)
+                                            .height(110.dp)
                                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     )
                                 } else {
@@ -994,7 +994,7 @@ internal fun StoryViewerDialog(
                             imageVector = Icons.Filled.ErrorOutline,
                             contentDescription = strings.playbackError,
                             tint = CallDeclineRed,
-                            modifier = Modifier.size(36.dp)
+                            modifier = Modifier.size(44.dp)
                         )
                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                         Text(

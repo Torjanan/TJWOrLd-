@@ -29,6 +29,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
@@ -101,7 +102,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -231,15 +231,11 @@ fun VideoFeedCard(
                             text = resolvedName,
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "$resolvedHandle • ${formatRelativeTime(video.createdAt)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -346,8 +342,6 @@ fun VideoFeedCard(
                     text = video.description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (descriptionExpanded) Int.MAX_VALUE else 2,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.clickable(enabled = isLong) {
                         descriptionExpanded = !descriptionExpanded
                     }
@@ -579,7 +573,7 @@ fun VideoFeedCard(
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text(strings.savedPosts, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(strings.savedPosts, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -869,14 +863,11 @@ fun FullScreenVideoPlayerDialog(
                             text = resolvedName,
                             color = Color.White,
                             style = MaterialTheme.typography.titleSmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = resolvedHandle,
                             color = AquaMint,
                             style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
                         )
                     }
                 }
@@ -912,8 +903,6 @@ fun FullScreenVideoPlayerDialog(
                         text = video.description,
                         color = Color.White.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodySmall,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -1032,8 +1021,6 @@ fun FullScreenMediaVideoDialog(
                             text = title,
                             color = Color.White,
                             style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
                         )
                         if (isHd) {
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -1056,8 +1043,6 @@ fun FullScreenMediaVideoDialog(
                             text = subtitle,
                             color = Color.White.copy(alpha = 0.85f),
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -1290,7 +1275,7 @@ fun UploadVideoDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(155.dp)
+                            .height(120.dp)
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                             .background(com.torjanan.tjchatt.ui.theme.SunsetCoralInk)
                     ) {
@@ -1338,7 +1323,6 @@ fun UploadVideoDialog(
                                     text = "${meta.displayName} (${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)})",
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 3,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (meta.durationMs > 0L) {
@@ -1789,7 +1773,7 @@ fun ShareVideoDialog(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text(strings.sendToTjChatt, style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    LazyColumn(modifier = Modifier.height(180.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "vconv" }}" }) { _, conv ->
                             val isSelf = conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
                             val partnerId = conv.participantUids.firstOrNull { it != currentUserId }

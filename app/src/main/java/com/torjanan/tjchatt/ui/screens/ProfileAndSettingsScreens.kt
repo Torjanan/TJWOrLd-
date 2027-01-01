@@ -14,6 +14,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -79,7 +81,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -115,7 +116,6 @@ import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.TjDockPanel
-import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjStatBand
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
@@ -296,7 +296,7 @@ fun ProfileScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(TjPremiumTokens.SpaceMd),
+                            .padding(TjPremiumTokens.SpaceSm),
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                         border = BorderStroke(
                             0.95.dp,
@@ -313,7 +313,7 @@ fun ProfileScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(114.dp)
+                                    .height(64.dp)
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.img_profile_nebula_banner),
@@ -337,12 +337,12 @@ fun ProfileScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(top = 42.dp, start = 20.dp, end = 20.dp, bottom = 20.dp),
+                                    .padding(top = 24.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(78.dp)
+                                        .size(64.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surface)
                                         .clickable(
@@ -356,7 +356,7 @@ fun ProfileScreen(
                                         displayName = displayName,
                                         avatarUrl = profile?.avatarUrl.orEmpty(),
                                         avatarBase64 = profile?.avatarBase64.orEmpty(),
-                                        size = TjPremiumTokens.AvatarXl,
+                                        size = 56.dp,
                                         isOnline = true,
                                         showVerifiedBadge = profile?.verifiedBadge == true,
                                         ringColors = if (activeLiveStream != null) {
@@ -407,8 +407,8 @@ fun ProfileScreen(
                                         textAlign = TextAlign.Center
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
-                                // Batch 2 structure: stats ab glass band mein.
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                                // Batch3 distill: stats ek band, doosra band chhota; grid ko full jagah.
                                 TjStatBand(
                                     stats = listOf(
                                         Triple(ProfileContentLogic.formatCount(friendsCount.toLong()), strings.tabFriends, SunsetCoralDeep),
@@ -427,11 +427,11 @@ fun ProfileScreen(
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 TjStatBand(
                                     stats = listOf(
-                                        Triple(ProfileContentLogic.formatCount(ownStats.totalLikes), strings.totalLikes, LiveRose),
-                                        Triple(ProfileContentLogic.formatCount(ownStats.totalShares), strings.totalShares, LiveRose),
-                                        Triple(ProfileContentLogic.formatCount(ownStats.totalComments), strings.comments, LiveRose)
+                                        Triple(ProfileContentLogic.formatCount(ownStats.totalLikes), strings.totalLikes, SunsetCoralDeep),
+                                        Triple(ProfileContentLogic.formatCount(ownStats.totalShares), strings.totalShares, SunsetCoralDeep),
+                                        Triple(ProfileContentLogic.formatCount(ownStats.totalComments), strings.comments, SunsetCoralDeep)
                                     ),
-                                    accent = LiveRose,
+                                    accent = SunsetCoralDeep,
                                     modifier = Modifier.fillMaxWidth().testTag("profile_engagement_stats")
                                 )
                                 if (activeLiveStream != null) {
@@ -457,8 +457,8 @@ fun ProfileScreen(
                                         }
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
-                                // Batch 2 structure: actions glass dock mein.
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                                // Batch3: actions dock chhota, neeche grid full.
                                 TjDockPanel(accent = SunsetCoralDeep, modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -498,11 +498,7 @@ fun ProfileScreen(
 
                 item {
                     Column {
-                    TjSectionHeader(
-                        title = strings.headerProfile,
-                        accent = SunsetCoralDeep,
-                        count = myPosts.size + myReels.size + myVideos.size
-                    )
+                    // Batch3 distill: dohra Profile header hata, tabs hi pehchan hain.
                     TjSegmentedTabs(
                         tabs = ProfileContentLogic.OWN_PROFILE_TABS,
                         selectedIndex = selectedTab,
@@ -958,15 +954,12 @@ internal fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = SunsetCoralInk,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                            )
             Text(
                 text = "🌸 ${reel.likesCount} • 💬 ${reel.commentsCount} • 🔁 ${reel.sharesCount}",
                 style = MaterialTheme.typography.labelSmall,
                 color = SunsetCoralDeep,
-                maxLines = 1
-            )
+                            )
             TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onOpenReels) {
                 Text(strings.watch, color = SunsetCoralDeep)
             }
@@ -1054,7 +1047,6 @@ internal fun LazyListScope.profileRepostItems(
                             text = entry.title,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 2
                         )
                         Text(
                             text = "🔁 ${entry.sharesCount} • 🌸 ${entry.likesCount} • 💬 ${entry.commentsCount}",
@@ -1137,7 +1129,7 @@ internal fun EditProfileDialog(
                 SunsetCoral.copy(alpha = 0.55f)
             )
         ) {
-            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(TjPremiumTokens.SpaceMd)) {
                 // VVIP branding: signature rose-gold accent + TJ line.
                 Box(
                     modifier = Modifier
@@ -1147,7 +1139,7 @@ internal fun EditProfileDialog(
                         .background(Brush.horizontalGradient(listOf(SunsetCoral, SunsetCoralDeep)))
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                Text(strings.editProfileLabel, style = MaterialTheme.typography.titleLarge)
+                Text(strings.editProfileLabel, style = MaterialTheme.typography.titleMedium)
                 Text(
                     "TJ CHATT 🌸 apni pehchan, apna style",
                     style = MaterialTheme.typography.bodySmall,

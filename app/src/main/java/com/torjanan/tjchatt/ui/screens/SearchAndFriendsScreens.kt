@@ -91,17 +91,12 @@ import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.AquaMintDeep
 import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
-import com.torjanan.tjchatt.ui.theme.RoseDeep
-import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
-import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjAccentBar
-import com.torjanan.tjchatt.ui.components.TjFloatingPanel
-import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjStatBand
 
 private fun matchesPersonQuery(profile: PublicProfile, rawQuery: String): Boolean {
@@ -304,14 +299,7 @@ fun SearchScreen(
                 .widthIn(max = 700.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
-            // Batch 3 Search: hero floating panel (search field
-            // andar) -> summary stat band -> tabs -> section list.
-            TjFloatingPanel(
-                accent = AquaMintDeep,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-            ) {
+            // Batch3 distill: field ke gird dohra panel hata, results full.
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -335,10 +323,9 @@ fun SearchScreen(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
                     .testTag("search_input")
             )
-            }
             // Paanchon tabs ke counts band mein (Groups samet) —
             // jo tab hai us ka count upar bhi dikhe, warna lagega
             // Groups result hai hi nahi. 5 stats par band khud
@@ -346,15 +333,15 @@ fun SearchScreen(
             TjStatBand(
                 stats = listOf(
                     Triple(filteredUsers.size.toString(), tabs[0], AquaMintDeep),
-                    Triple(filteredPosts.size.toString(), tabs[1], RoseDeep),
-                    Triple(filteredVideos.size.toString(), tabs[2], TjGoldDeep),
-                    Triple(filteredReels.size.toString(), tabs[3], SunsetCoralDeep),
-                    Triple(filteredGroups.size.toString(), tabs[4], PearlLavenderDeep)
+                    Triple(filteredPosts.size.toString(), tabs[1], AquaMintDeep),
+                    Triple(filteredVideos.size.toString(), tabs[2], AquaMintDeep),
+                    Triple(filteredReels.size.toString(), tabs[3], AquaMintDeep),
+                    Triple(filteredGroups.size.toString(), tabs[4], AquaMintDeep)
                 ),
                 accent = AquaMintDeep,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
+                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
             )
 
             TjSegmentedTabs(
@@ -373,21 +360,9 @@ fun SearchScreen(
                 LazyColumn(
                     state = searchListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceMd)
+                    contentPadding = PaddingValues(vertical = TjPremiumTokens.SpaceXs, horizontal = TjPremiumTokens.SpaceSm)
                 ) {
-                    item {
-                        TjSectionHeader(
-                            title = tabs[selectedTab],
-                            accent = AquaMintDeep,
-                            count = when (selectedTab) {
-                                0 -> filteredUsers.size
-                                1 -> filteredPosts.size
-                                2 -> filteredVideos.size
-                                3 -> filteredReels.size
-                                else -> filteredGroups.size
-                            }
-                        )
-                    }
+                    // Batch3 distill: tab naam dohra header hata.
                     when (selectedTab) {
                         0 -> {
                             when (profilesState) {
@@ -584,7 +559,7 @@ fun SearchScreen(
                                         modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceXs)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                                            modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
@@ -598,7 +573,6 @@ fun SearchScreen(
                                                 Text(
                                                     reel.caption.ifBlank { "Reel" },
                                                     style = MaterialTheme.typography.titleSmall,
-                                                    maxLines = 2
                                                 )
                                                 Text(
                                                     "${reel.authorName} ${reel.authorHandle}",
@@ -628,7 +602,7 @@ fun SearchScreen(
                                         modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceXs)
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                                            modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
@@ -908,29 +882,7 @@ fun FriendsScreen(
                 .widthIn(max = 700.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
-            // Batch 3 Friends: summary stat band -> floating
-            // search panel -> tabs -> section list.
-            TjStatBand(
-                stats = listOf(
-                    Triple(accepted.size.toString(), strings.myFriends, SunsetCoralDeep),
-                    Triple(
-                        (incomingRequests.size + outgoingRequests.size).toString(),
-                        strings.requests,
-                        RoseDeep
-                    ),
-                    Triple(onlineFriendsCount.toString(), strings.onlineLabel, AquaMintDeep)
-                ),
-                accent = SunsetCoralDeep,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-            )
-            TjFloatingPanel(
-                accent = SunsetCoralDeep,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
-            ) {
+            // Batch3 distill: stat band (counts tabs mein) + dohra panel hata, list full.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -975,8 +927,6 @@ fun FriendsScreen(
                     Text(strings.onlineCount.replace("%s", onlineFriendsCount.toString()))
                 }
             }
-
-            }
             TjSegmentedTabs(
                 tabs = tabs.mapIndexed { idx, label ->
                     val count = when (idx) {
@@ -1008,7 +958,7 @@ fun FriendsScreen(
                 LazyColumn(
                     state = friendsListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(12.dp),
+                    contentPadding = PaddingValues(8.dp),
                     verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     if (friendsLoading) {
@@ -1127,7 +1077,7 @@ fun FriendsScreen(
                                             onClick = { onAuthorClick(requester.userId) }
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 UserAvatar(
@@ -1184,7 +1134,7 @@ fun FriendsScreen(
                                             onClick = { onAuthorClick(recipient.userId) }
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 UserAvatar(
@@ -1296,7 +1246,7 @@ private fun PersonActionRow(
         modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceXs)
     ) {
         Row(
-            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+            modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TjAccentBar(accent = AquaMintDeep, highlighted = profile.isReallyOnline())
@@ -1370,7 +1320,7 @@ private fun FriendCard(
         onClick = onOpenProfile
     ) {
         Row(
-            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+            modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TjAccentBar(accent = SunsetCoralDeep, highlighted = profile.isReallyOnline())

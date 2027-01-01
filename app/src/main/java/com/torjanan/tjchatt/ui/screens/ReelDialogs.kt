@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -69,7 +70,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -164,8 +164,6 @@ internal fun ReelCommentsBottomSheet(
                     text = reel.caption,
                     style = MaterialTheme.typography.bodySmall,
                     color = PearlLavenderInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 TjGlassIconButton(onClick = onDismiss) {
@@ -391,8 +389,6 @@ internal fun ShareReelDialog(
                 Text(
                     text = reel.caption,
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
                 )
                 val canShare = reel.authorId == currentUserId ||
                     (reel.visibility == "public" && reel.allowShare)
@@ -420,7 +416,7 @@ internal fun ShareReelDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(180.dp)
+                            .heightIn(max = 320.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
@@ -451,8 +447,6 @@ internal fun ShareReelDialog(
                                         text = label,
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.weight(1f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
                                     )
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Filled.Send,
@@ -621,7 +615,7 @@ internal fun UploadReelDialog(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(170.dp)
+                                    .height(120.dp)
                                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             )
                         } else {

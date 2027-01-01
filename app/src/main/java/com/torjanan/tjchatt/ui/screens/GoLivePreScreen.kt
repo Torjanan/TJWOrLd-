@@ -376,7 +376,7 @@ fun GoLivePreScreen(
                         ) {
                             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(label, maxLines = 2, style = MaterialTheme.typography.labelMedium)
+                            Text(label, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -389,7 +389,6 @@ fun GoLivePreScreen(
                         text = if (allowShare) strings.shareDownloadAllowed else strings.dontShareLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 3,
                         modifier = Modifier.weight(1f)
                     )
                     Switch(
@@ -418,7 +417,6 @@ fun GoLivePreScreen(
                             text = "$selectedCategory • ${selectedFilter.label}",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.85f),
-                            maxLines = 2
                         )
                     }
                     Text(

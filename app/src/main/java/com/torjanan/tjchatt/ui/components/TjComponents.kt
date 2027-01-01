@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -90,7 +91,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -557,7 +557,6 @@ fun TjSegmentedTabs(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = textColor,
-                            maxLines = 2,
                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm)
                         )
                     }
@@ -670,7 +669,6 @@ fun HeartReactionButton(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White,
-                                maxLines = 1
                             )
                         }
                     }
@@ -720,7 +718,6 @@ fun HeartReactionButton(
                             current != null -> MaterialTheme.colorScheme.onSurface
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                        maxLines = 1
                     )
                     if (breakdown.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -736,7 +733,6 @@ fun HeartReactionButton(
                                 } else {
                                     MaterialTheme.colorScheme.onSurface
                                 },
-                                maxLines = 1
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                         }
@@ -1005,8 +1001,6 @@ fun HdQualityToggleChip(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -1190,7 +1184,7 @@ fun PostCard(
         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isDark) 6.dp else 3.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.ScreenPadding)) {
+        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -1227,7 +1221,6 @@ fun PostCard(
                                 text = resolvedName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             if (isAuthorLive) {
@@ -1251,7 +1244,6 @@ fun PostCard(
                             text = "${post.authorHandle} • ${formatRelativeTime(post.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2
                         )
                     }
                 }
@@ -1599,7 +1591,6 @@ fun FullScreenPhotoDialog(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
-                    maxLines = 2,
                     modifier = Modifier.weight(1f)
                 )
                 if (canDownload) {
@@ -1696,8 +1687,6 @@ fun FullScreenPhotoUrlDialog(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 if (canDownload && (photoUrl.isNotBlank() || photoBase64.isNotBlank())) {
@@ -1788,7 +1777,7 @@ fun SharePostDialog(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text(strings.sendToTjChatt, style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    LazyColumn(modifier = Modifier.height(180.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "conv" }}" }) { _, conv ->
                             val isSelf = conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
                             val partnerId = conv.participantUids.firstOrNull { it != currentUserId }

@@ -85,7 +85,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -486,8 +485,6 @@ fun LiveRoomScreen(
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
                                         )
                                             Text(
                                                 text = strings.liveLikesValue.format(LiveModerationUtils.formatCompactCount(stream.likesCount)),
@@ -604,8 +601,6 @@ fun LiveRoomScreen(
                                         text = "${stream.pinnedCommentAuthor}: ${stream.pinnedCommentText}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color.White,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
                                     if (isHost) {
@@ -736,7 +731,7 @@ fun LiveRoomScreen(
                             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                             modifier = Modifier
                                 .fillMaxWidth(0.84f)
-                                .height(200.dp)
+                                .height(160.dp)
                         ) {
                             items(comments, key = { it.id }) { item ->
                                 val bgColor = when (item.commentType) {

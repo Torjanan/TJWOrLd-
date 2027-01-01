@@ -16,6 +16,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -204,7 +208,7 @@ fun LiveGiftCelebrationBanner(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LiveGiftPickerSheet(
     walletBalance: Long = 0L,
@@ -220,11 +224,12 @@ fun LiveGiftPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceMd)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
         ) {
             Text(
                 text = strings.giftPickerTitle,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Text(
@@ -233,7 +238,7 @@ fun LiveGiftPickerSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-            Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm), verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 listOf<Pair<String, LiveGiftTier?>>(
                     strings.allLabel to null,
                     strings.giftTierSmall to LiveGiftTier.SMALL,
@@ -261,7 +266,7 @@ fun LiveGiftPickerSheet(
                 columns = GridCells.Fixed(3),
                 horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                modifier = Modifier.height(340.dp)
+                modifier = Modifier.height(280.dp)
             ) {
                 items(gifts, key = { it.id }) { gift ->
                     val affordable = walletBalance >= gift.coins
@@ -343,7 +348,7 @@ fun LiveGiftPickerSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm), verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                     SadaPayRechargeConfig.PACKS.forEach { pack ->
                         Surface(
                             onClick = { selectedPack = pack },
@@ -646,7 +651,7 @@ fun LiveGuestsAndViewersSheet(
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                    modifier = Modifier.height(260.dp)
+                    modifier = Modifier.height(220.dp)
                 ) {
                     if (viewers.isEmpty()) {
                         item {

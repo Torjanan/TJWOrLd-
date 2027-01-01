@@ -84,7 +84,6 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
 import com.torjanan.tjchatt.ui.components.TjDockPanel
-import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
 import com.torjanan.tjchatt.ui.components.VisibilityPicker
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
@@ -170,14 +169,14 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .widthIn(max = 700.dp)
                 .align(Alignment.CenterHorizontally),
-            contentPadding = PaddingValues(14.dp),
+            contentPadding = PaddingValues(8.dp),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             // Batch 2 structure: ek lamba card khatam — ab grouped
             // sections, har group ka apna header + glass panel.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
-                TjSectionHeader(title = strings.account, accent = PearlLavenderDeep)
+                // Batch3 distill: group header dohra tha, panel hi group hai.
                 TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
                     Column {
                         SettingsActionRow(
@@ -195,7 +194,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-                TjSectionHeader(title = strings.headerNotifications, accent = PearlLavenderDeep)
                 TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
                     Column {
                         SettingsToggleRow(
@@ -248,7 +246,6 @@ fun SettingsScreen(
                         }
                     }
                 }
-                TjSectionHeader(title = strings.appearance, accent = PearlLavenderDeep)
                 TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
                     Column {
                         SettingsToggleRow(
@@ -277,7 +274,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-                TjSectionHeader(title = strings.helpSync, accent = PearlLavenderDeep)
                 TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
                     Column {
                         SettingsActionRow(
@@ -618,7 +614,7 @@ fun SettingsScreen(
                 if (blockedIds.isEmpty()) {
                     Text(strings.noBlockedBody)
                 } else {
-                    Column {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         blockedIds.forEach { uid ->
                             val user = allProfiles.firstOrNull { it.userId == uid }
                             Row(
@@ -628,7 +624,7 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(user?.displayName ?: uid)
+                                Text(user?.displayName ?: uid, modifier = Modifier.weight(1f))
                                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { onToggleBlockUser(uid, blockedIds) }) {
                                     Text(strings.unblock)
                                 }
@@ -810,7 +806,7 @@ Text(strings.accountPrivacyNote)
         AlertDialog(
             containerColor = tjSheetColor(TjScreenColours.HelpAbout),
             onDismissRequest = { showAboutDialog = false },
-            title = { Text("🌸 TJ CHATT by TOR JANAN", fontWeight = FontWeight.Bold) },
+            title = { Text("TJ CHATT by TOR JANAN", fontWeight = FontWeight.Bold) },
             text = {
                 Text(strings.aboutBody)
             },
@@ -832,7 +828,7 @@ private fun SettingsActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
+            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -883,7 +879,7 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
+            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

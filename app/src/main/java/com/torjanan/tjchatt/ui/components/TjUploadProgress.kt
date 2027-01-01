@@ -143,11 +143,11 @@ fun TjUploadProgressCard(
                 }
             }
     ) {
-        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd)) {
+        Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .background(
                             Brush.linearGradient(
@@ -186,7 +186,7 @@ fun TjUploadProgressCard(
                     Box(contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(
                             progress = { percent / 100f },
-                            modifier = Modifier.size(58.dp),
+                            modifier = Modifier.size(48.dp),
                             color = AquaMintDeep,
                             trackColor = AquaMint.copy(alpha = 0.30f),
                             strokeWidth = 6.dp
@@ -201,7 +201,7 @@ fun TjUploadProgressCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
 
             when (state) {
                 is VideoUploadState.Preparing -> {
@@ -282,7 +282,7 @@ fun TjUploadProgressCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(46.dp)
+                        .height(48.dp)
                         .clip(RoundedCornerShape(50))
                         .background(Color.White.copy(alpha = 0.72f))
                         .then(if (cancelTestTag != null) Modifier.testTag(cancelTestTag) else Modifier)
@@ -300,7 +300,7 @@ fun TjUploadProgressCard(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(48.dp)
                             .clip(RoundedCornerShape(50))
                             .background(
                                 Brush.horizontalGradient(listOf(SunsetCoralDeep, SunsetCoral))

@@ -88,7 +88,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -557,7 +556,6 @@ UiState.Success(fresh)
                                     text = strings.whatsOnYourMind,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
                                     modifier = Modifier.padding(
                                         horizontal = TjPremiumTokens.SpaceMd,
                                         vertical = TjPremiumTokens.SpaceSm
@@ -730,10 +728,10 @@ UiState.Success(fresh)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(activeDisplayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2)
-                            Text(activeHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                            Text(activeDisplayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(activeHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(strings.tabProfile, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = AquaMintDeep, maxLines = 1)
+                        Text(strings.tabProfile, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = AquaMintDeep)
                         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = AquaMintDeep)
                     }
                 }
@@ -950,7 +948,7 @@ private fun HomeMenuRow(
                 Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(TjPremiumTokens.IconMd))
             }
             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = tint)
         }
     }
@@ -1280,7 +1278,6 @@ private fun StoriesStrip(
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 2
                 )
             }
         }
@@ -1334,7 +1331,6 @@ private fun StoriesStrip(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = LiveCrimson,
-                    maxLines = 2
                 )
             }
         }
@@ -1391,7 +1387,6 @@ private fun StoriesStrip(
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 2
                 )
             }
         }

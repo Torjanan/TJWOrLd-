@@ -98,7 +98,6 @@ import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.TjDockPanel
-import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjStatBand
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
@@ -317,7 +316,7 @@ fun UserProfileScreen(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(TjPremiumTokens.SpaceMd),
+                        .padding(TjPremiumTokens.SpaceSm),
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     border = BorderStroke(
                         0.95.dp,
@@ -334,7 +333,7 @@ fun UserProfileScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(106.dp)
+                                .height(64.dp)
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.img_profile_nebula_banner),
@@ -358,12 +357,12 @@ fun UserProfileScreen(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 42.dp, start = 20.dp, end = 20.dp, bottom = 20.dp),
+                                .padding(top = 24.dp, start = 12.dp, end = 12.dp, bottom = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(78.dp)
+                                    .size(64.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surface)
                                     // Blocked user: profile photo is not
@@ -380,7 +379,7 @@ fun UserProfileScreen(
                                     displayName = profile.displayName,
                                     avatarUrl = profile.avatarUrl,
                                     avatarBase64 = profile.avatarBase64,
-                                    size = TjPremiumTokens.AvatarXl,
+                                    size = 56.dp,
                                     isOnline = profile.isReallyOnline(),
                                     showVerifiedBadge = profile.verifiedBadge,
                                     ringColors = if (activeLiveStream != null) {
@@ -391,7 +390,7 @@ fun UserProfileScreen(
                                 )
                             }
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                            Text(profile.displayName, style = MaterialTheme.typography.headlineSmall)
+                            Text(profile.displayName, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
                             Text(
                                 text = profile.handle,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -428,8 +427,8 @@ fun UserProfileScreen(
                                     }
                                 }
                             }
-                            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
-                            // Batch 2 structure: stats glass band mein.
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                            // Batch3 distill: header chhota, grid full.
                             TjStatBand(
                                 stats = listOf(
                                     Triple(ProfileContentLogic.formatCount(profile.friendsCount), strings.tabFriends, SunsetCoralDeep),
@@ -446,15 +445,15 @@ fun UserProfileScreen(
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             TjStatBand(
                                 stats = listOf(
-                                    Triple(ProfileContentLogic.formatCount(userStats.totalLikes), strings.totalLikes, LiveRose),
-                                    Triple(ProfileContentLogic.formatCount(userStats.totalShares), strings.totalShares, LiveRose),
-                                    Triple(ProfileContentLogic.formatCount(userStats.totalComments), strings.comments, LiveRose)
+                                    Triple(ProfileContentLogic.formatCount(userStats.totalLikes), strings.totalLikes, SunsetCoralDeep),
+                                    Triple(ProfileContentLogic.formatCount(userStats.totalShares), strings.totalShares, SunsetCoralDeep),
+                                    Triple(ProfileContentLogic.formatCount(userStats.totalComments), strings.comments, SunsetCoralDeep)
                                 ),
-                                accent = LiveRose,
+                                accent = SunsetCoralDeep,
                                 modifier = Modifier.fillMaxWidth().testTag("user_profile_engagement_stats")
                             )
-                            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
-                            // Batch 2 structure: saare actions ek glass dock mein.
+                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                            // Batch3: actions dock chhota.
                             if (targetUserId != currentUserId) {
                             TjDockPanel(accent = SunsetCoralDeep, modifier = Modifier.fillMaxWidth()) {
                                 Row(
@@ -633,11 +632,7 @@ fun UserProfileScreen(
                         }
                     )
                 }
-                TjSectionHeader(
-                    title = strings.headerProfile,
-                    accent = SunsetCoralDeep,
-                    count = tabPosts.size + tabReels.size + tabVideos.size
-                )
+                // Batch3 distill: dohra Profile header hata.
                 TjSegmentedTabs(
                     tabs = ProfileContentLogic.USER_PROFILE_TABS,
                     selectedIndex = selectedTab,

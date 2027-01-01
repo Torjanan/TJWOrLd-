@@ -99,7 +99,7 @@ fun ReportIconButton(target: ReportTarget) {
     androidx.compose.material3.IconButton(
         onClick = { ReportLauncher.request(target) },
         modifier = Modifier
-            .size(36.dp)
+            .size(44.dp)
             .testTag("report_${target.targetType}_${target.targetId}")
     ) {
         Icon(

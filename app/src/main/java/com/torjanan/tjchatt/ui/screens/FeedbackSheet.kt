@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -286,8 +288,9 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceLg)
-                .padding(bottom = 28.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = TjPremiumTokens.SpaceMd)
+                .padding(bottom = 16.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -300,7 +303,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 Column {
                     Text(
                         text = strings.feedbackAssistant,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -346,7 +349,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 value = text,
                 onValueChange = { text = it.take(FeedbackLogic.MAX_TEXT_CHARS) },
                 placeholder = { Text(strings.writeFeedback) },
-                minLines = 3,
+                minLines = 2,
                 maxLines = 6,
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 modifier = Modifier
