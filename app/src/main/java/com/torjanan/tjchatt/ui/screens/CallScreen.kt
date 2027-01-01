@@ -273,7 +273,7 @@ fun ActiveCallScreen(
                 val serviceReady = ScreenShareForegroundService.startAndAwait(context)
                 screenShareStarting = false
                 if (!serviceReady) {
-                    screenShareError = "Screen sharing service could not start on this device."
+                    screenShareError = strings.screenShareStartFail
                     return@launch
                 }
                 val metrics = context.resources.displayMetrics
@@ -541,13 +541,13 @@ fun ActiveCallScreen(
             ) {
                 Text(
                     text = when {
-                        mediaStatus.phase == CallMediaPhase.FAILED -> "Connection Failed"
-                        isIncoming && call.callType == "video" -> "Incoming Video Call"
-                        isIncoming -> "Incoming Voice Call"
-                        call.status == "ringing" -> "Calling..."
-                        mediaStatus.phase == CallMediaPhase.RECONNECTING -> "Reconnecting media..."
-                        mediaStatus.phase != CallMediaPhase.CONNECTED -> "Connecting media..."
-                        else -> "Connected • %02d:%02d".format(elapsedSeconds / 60, elapsedSeconds % 60)
+                        mediaStatus.phase == CallMediaPhase.FAILED -> strings.callConnectionFailed
+                        isIncoming && call.callType == "video" -> strings.incomingVideoCall
+                        isIncoming -> strings.incomingVoiceCall
+                        call.status == "ringing" -> strings.callingNow
+                        mediaStatus.phase == CallMediaPhase.RECONNECTING -> strings.reconnectingMedia
+                        mediaStatus.phase != CallMediaPhase.CONNECTED -> strings.connectingMedia
+                        else -> strings.connectedTimer.format(elapsedSeconds / 60, elapsedSeconds % 60)
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = if (mediaStatus.phase == CallMediaPhase.FAILED) TjSceneFFFF8A80 else EmeraldNeon
@@ -563,8 +563,8 @@ fun ActiveCallScreen(
                 val badgeText = when {
                     relayOnlyMode -> "TURN Relay-Only Mode"
                     mediaStatus.hasTurnServer -> "STUN + Authenticated TURN"
-                    iceResolution != null -> iceResolution?.statusNote ?: "Resolving network..."
-                    else -> "Resolving network..."
+                    iceResolution != null -> iceResolution?.statusNote ?: strings.resolvingNetwork
+                    else -> strings.resolvingNetwork
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Surface(
@@ -598,13 +598,13 @@ fun ActiveCallScreen(
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
-                                text = "Sharing your screen",
+                                text = strings.sharingYourScreen,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = Color.White
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
-                                text = "Stop",
+                                text = strings.stopLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                 color = EmeraldNeon,
                                 modifier = Modifier
@@ -661,9 +661,9 @@ fun ActiveCallScreen(
 
                 if (call.status == "accepted" && mediaStatus.phase != CallMediaPhase.CONNECTED && mediaStatus.errorMessage == null) {
                     val diagText = when {
-                        !hasAudioPermission -> "Waiting for Microphone permission..."
-                        !isCaller && call.offerSdp.isBlank() -> "Waiting for caller offer SDP..."
-                        isCaller && call.answerSdp.isBlank() -> "Waiting for answer SDP..."
+                        !hasAudioPermission -> strings.waitingMicPermission
+                        !isCaller && call.offerSdp.isBlank() -> strings.waitingCaller
+                        isCaller && call.answerSdp.isBlank() -> strings.waitingAnswer
                         else -> "ICE candidates: ${remoteIceCandidates.size} • ${if (mediaStatus.hasTurnServer) "TURN active" else "P2P STUN"}"
                     }
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -727,7 +727,7 @@ fun ActiveCallScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(
                                     imageVector = Icons.Filled.Warning,
-                                    contentDescription = "Connection error",
+                                    contentDescription = strings.connectionError,
                                     tint = TjSceneFFFFB4AB,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
@@ -813,7 +813,7 @@ fun ActiveCallScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Call,
-                            contentDescription = "Accept call",
+                            contentDescription = strings.acceptCall,
                             tint = Color.White,
                             modifier = Modifier.size(34.dp)
                         )
@@ -832,7 +832,7 @@ fun ActiveCallScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CallEnd,
-                            contentDescription = "Decline call",
+                            contentDescription = strings.declineCall,
                             tint = Color.White,
                             modifier = Modifier.size(34.dp)
                         )
@@ -900,7 +900,7 @@ fun ActiveCallScreen(
                         CallToggleCircle(
                             active = isMuted,
                             icon = if (isMuted) Icons.Filled.MicOff else Icons.Filled.Mic,
-                            label = if (isMuted) "Unmute" else "Mute",
+                            label = if (isMuted) strings.unmuteLabel else strings.muteLabel,
                             testTag = "mute_call_button",
                             onClick = { isMuted = !isMuted }
                         )
@@ -908,7 +908,7 @@ fun ActiveCallScreen(
                             CallToggleCircle(
                                 active = !isVideoEnabled && !isScreenSharing,
                                 icon = if (isVideoEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                                label = if (isVideoEnabled) "Camera" else "Cam Off",
+                                label = if (isVideoEnabled) strings.callCameraOn else strings.callCameraOff,
                                 testTag = "camera_toggle_button",
                                 onClick = {
                                     if (!hasCameraPermission) {
@@ -927,7 +927,7 @@ fun ActiveCallScreen(
                                 active = !useFrontCamera,
                                 enabled = !isScreenSharing,
                                 icon = Icons.Filled.Cameraswitch,
-                                label = "Flip",
+                                label = strings.flipLabel,
                                 testTag = "flip_camera_button",
                                 onClick = {
                                     if (hasCameraPermission && isVideoEnabled && !isScreenSharing) {
@@ -941,7 +941,7 @@ fun ActiveCallScreen(
                                 active = isScreenSharing,
                                 enabled = !screenShareStarting,
                                 icon = if (isScreenSharing) Icons.AutoMirrored.Filled.StopScreenShare else Icons.AutoMirrored.Filled.ScreenShare,
-                                label = if (isScreenSharing) "Stop" else "Share",
+                                label = if (isScreenSharing) strings.stopLabel else strings.shareScreenLabel,
                                 testTag = "screen_share_button",
                                 onClick = {
                                     if (isScreenSharing) {
@@ -952,7 +952,7 @@ fun ActiveCallScreen(
                                             screenShareError = null
                                             screenCaptureLauncher.launch(mpm.createScreenCaptureIntent())
                                         } else {
-                                            screenShareError = "Screen sharing is not supported on this device."
+                                            screenShareError = strings.screenShareUnsupported
                                         }
                                     }
                                 }
@@ -984,7 +984,7 @@ fun ActiveCallScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.CallEnd,
-                            contentDescription = "End call",
+                            contentDescription = strings.endCall,
                             tint = Color.White,
                             modifier = Modifier.size(34.dp)
                         )
@@ -1120,7 +1120,7 @@ fun CallsHubScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         if (showHeader) EmeraldHeaderBar(
             title = strings.tabCalls,
-            subtitle = "HD WebRTC Voice, Video & Screen Share",
+            subtitle = strings.callsHubSubtitle,
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.CALLS,
@@ -1137,7 +1137,7 @@ fun CallsHubScreen(
             if (callAlerts.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Recent Call Activity",
+                        text = strings.recentCallActivity,
                         style = MaterialTheme.typography.labelLarge,
                         color = AquaTeal,
                         fontWeight = FontWeight.Bold
@@ -1178,7 +1178,7 @@ fun CallsHubScreen(
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = alert.title.ifBlank { "Call Alert" },
+                                    text = alert.title.ifBlank { strings.callAlert },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -1198,7 +1198,7 @@ fun CallsHubScreen(
                                 }) {
                                     Icon(
                                         imageVector = Icons.Filled.Call,
-                                        contentDescription = "Call back",
+                                        contentDescription = strings.callBack,
                                         tint = AquaTeal
                                     )
                                 }
@@ -1207,7 +1207,7 @@ fun CallsHubScreen(
                                 }) {
                                     Icon(
                                         imageVector = Icons.Filled.Videocam,
-                                        contentDescription = "Video call back",
+                                        contentDescription = strings.videoCallBack,
                                         tint = AquaMint
                                     )
                                 }
@@ -1219,7 +1219,7 @@ fun CallsHubScreen(
 
             item {
                 Text(
-                    text = "Quick Dial • Friends & Members (${otherUsers.size})",
+                    text = "${strings.quickDial} (${otherUsers.size})",
                     style = MaterialTheme.typography.labelLarge,
                     color = AquaTeal,
                     fontWeight = FontWeight.Bold
@@ -1230,8 +1230,8 @@ fun CallsHubScreen(
                 item {
                     EmptyStateCard(
                         icon = Icons.Filled.Call,
-                        title = "No contacts ready to call yet",
-                        description = "Add friends or invite others to TJ CHATT to start encrypted voice, video, and screen-share calls.",
+                        title = strings.noContactsCall,
+                        description = strings.noContactsCallDesc,
                         accentColor = AquaTeal
                     )
                 }
@@ -1276,7 +1276,7 @@ fun CallsHubScreen(
                                 )
                                 Text(
                                     text = buildString {
-                                        append(if (user.isReallyOnline()) "Online" else "Offline")
+                                        append(if (user.isReallyOnline()) strings.online else strings.offlineQueued.substringBefore(" •"))
                                         if (isFriend) append(" • Friend")
                                     },
                                     style = MaterialTheme.typography.bodySmall,
@@ -1295,7 +1295,7 @@ fun CallsHubScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Call,
-                                        contentDescription = "Voice call ${user.displayName}",
+                                        contentDescription = "${strings.voiceCall} ${user.displayName}",
                                         tint = AquaTeal
                                     )
                                 }
@@ -1313,7 +1313,7 @@ fun CallsHubScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Videocam,
-                                        contentDescription = "Video call ${user.displayName}",
+                                        contentDescription = "${strings.videoCall} ${user.displayName}",
                                         tint = CallAcceptGreen
                                     )
                                 }
