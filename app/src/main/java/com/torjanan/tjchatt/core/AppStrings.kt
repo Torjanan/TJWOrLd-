@@ -347,6 +347,16 @@ data class AppStrings(
     var changeProfilePhoto: String = "Change Profile Photo"
     var newPhotoSelected: String = "New Photo Selected"
     var reservedNameWarning: String = "This name/handle looks official or support-like and cannot be used. Choose your real name. 🌸"
+    var rechargeTitle: String = "🌸 Coins Recharge — SadaPay"
+    var rechargeSoon: String = "Recharge is coming soon. Small pack starts at 10 coins = 10 PKR, bigger packs have bonus coins. Receiving detail will show here. Gifts are appreciation only, no cash promise."
+    var rechargePayHint: String = "Send %s PKR on SadaPay/Raast: %s %s. Then write the transaction ID here — coins after real payment check, never on screenshot."
+    var rechargePayerName: String = "Payer name (SadaPay name)"
+    var rechargeTxnId: String = "SadaPay Transaction ID"
+    var rechargeSent: String = "Request sent. Coins will arrive after payment check."
+    var rechargeSending: String = "Sending…"
+    var rechargeSubmit: String = "Send Recharge Request"
+    var rechargeHistory: String = "Recharge History"
+    var rechargeBonus: String = "bonus"
 }
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -690,6 +700,16 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         newPhotoSelected = "نئی تصویر منتخب ہے"
         reservedNameWarning = "یہ نام/ہینڈل آفیشل یا سپورٹ جیسا ہے، یہ نہیں رکھ سکتے۔ اپنا اصل نام چنیں۔ 🌸"
         sendingVoiceNote = "🎤 وائس نوٹ بھیجا جا رہا ہے... 0:%02d"
+        rechargeTitle = "🌸 کوائنز ریچارج — SadaPay"
+        rechargeSoon = "ریچارج جلد آ رہا ہے۔ چھوٹا پیک 10 کوائنز = 10 روپے سے ہے، بڑے پیک پر بونس کوائنز بھی۔ وصولی کی تفصیل یہاں دکھے گی۔ گفٹ صرف تعریف ہے، نقد کا وعدہ نہیں۔"
+        rechargePayHint = "SadaPay/Raast پر %s روپے بھیجیں: %s %s۔ پھر ٹرانزیکشن آئی ڈی یہاں لکھیں — اصل ادائیگی چیک کر کے کوائنز ملیں گے، اسکرین شاٹ پر نہیں۔"
+        rechargePayerName = "ادائیگی کرنے والے کا نام (SadaPay والا)"
+        rechargeTxnId = "SadaPay ٹرانزیکشن آئی ڈی"
+        rechargeSent = "درخواست بھیج دی ہے۔ ادائیگی چیک ہونے پر کوائنز مل جائیں گے۔"
+        rechargeSending = "بھیجا جا رہا ہے…"
+        rechargeSubmit = "ریچارج درخواست بھیجیں"
+        rechargeHistory = "ریچارج تاریخ"
+        rechargeBonus = "بونس"
     }
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -1031,6 +1051,16 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         newPhotoSelected = "نوی انځور ټاکل شوی"
         reservedNameWarning = "دا نوم/هېنډل رسمي یا ملاتړ ته ورته دی، نشي کارېدلی. خپل اصلي نوم وټاکئ. 🌸"
         sendingVoiceNote = "🎤 غږیز پیغام لیږل کیږي... 0:%02d"
+        rechargeTitle = "🌸 سکې ریچارج — SadaPay"
+        rechargeSoon = "ریچارج ژر راځي. کوچنی پیک 10 سکې = 10 روپۍ دی، په لوی پیک بونس سکې هم. د ترلاسه کولو تفصیل به دلته ښکاري. ډالۍ یوازې ستاینه ده، د نغدو ژمنه نشته."
+        rechargePayHint = "په SadaPay/Raast %s روپۍ ولیږئ: %s %s. بیا د لیږد ID دلته ولیکئ — سکې به د اصلي تادیې له چک وروسته درکړل شي، په سکرین شاټ نه."
+        rechargePayerName = "د تادیه کوونکي نوم (SadaPay نوم)"
+        rechargeTxnId = "SadaPay د لیږد ID"
+        rechargeSent = "غوښتنه ولیږل شوه. سکې به د تادیې له چک وروسته درکړل شي."
+        rechargeSending = "لیږل کیږي…"
+        rechargeSubmit = "د ریچارج غوښتنه ولیږئ"
+        rechargeHistory = "د ریچارج تاریخ"
+        rechargeBonus = "بونس"
     }
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -1372,6 +1402,16 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         newPhotoSelected = "تم اختيار صورة جديدة"
         reservedNameWarning = "هذا الاسم/المعرف يبدو رسميًا أو للدعم ولا يمكن استخدامه. اختر اسمك الحقيقي. 🌸"
         sendingVoiceNote = "🎤 جارٍ إرسال الرسالة الصوتية... 0:%02d"
+        rechargeTitle = "🌸 شحن العملات — SadaPay"
+        rechargeSoon = "الشحن قادم قريبًا. تبدأ الباقة الصغيرة من 10 عملات = 10 روبية، والباقات الأكبر فيها عملات إضافية. ستظهر تفاصيل الاستلام هنا. الهدايا تقدير فقط، بلا وعد نقدي."
+        rechargePayHint = "أرسل %s روبية عبر SadaPay/Raast: %s %s. ثم اكتب رقم المعاملة هنا — العملات بعد التحقق من الدفع الحقيقي، لا من لقطة الشاشة."
+        rechargePayerName = "اسم الدافع (اسم SadaPay)"
+        rechargeTxnId = "رقم معاملة SadaPay"
+        rechargeSent = "تم إرسال الطلب. ستصل العملات بعد التحقق من الدفع."
+        rechargeSending = "جارٍ الإرسال…"
+        rechargeSubmit = "إرسال طلب الشحن"
+        rechargeHistory = "سجل الشحن"
+        rechargeBonus = "إضافي"
     }
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -1713,6 +1753,16 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         newPhotoSelected = "Foto nueva seleccionada"
         reservedNameWarning = "Este nombre/usuario parece oficial o de soporte y no puede usarse. Elige tu nombre real. 🌸"
         sendingVoiceNote = "🎤 Enviando nota de voz... 0:%02d"
+        rechargeTitle = "🌸 Recarga de monedas — SadaPay"
+        rechargeSoon = "La recarga llega pronto. El paquete pequeño empieza en 10 monedas = 10 PKR, los grandes tienen monedas extra. El detalle de recepción aparecerá aquí. Los regalos son aprecio, sin promesa de efectivo."
+        rechargePayHint = "Envía %s PKR por SadaPay/Raast: %s %s. Luego escribe el ID de transacción aquí — monedas tras verificar el pago real, nunca por captura."
+        rechargePayerName = "Nombre del pagador (nombre SadaPay)"
+        rechargeTxnId = "ID de transacción SadaPay"
+        rechargeSent = "Solicitud enviada. Las monedas llegarán tras verificar el pago."
+        rechargeSending = "Enviando…"
+        rechargeSubmit = "Enviar solicitud de recarga"
+        rechargeHistory = "Historial de recargas"
+        rechargeBonus = "extra"
     }
     else -> AppStrings()
 }

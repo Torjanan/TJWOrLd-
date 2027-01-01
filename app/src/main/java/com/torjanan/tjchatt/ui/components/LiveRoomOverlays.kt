@@ -302,6 +302,7 @@ fun LiveGiftPickerSheet(
             }
             // SadaPay recharge (manual verify): pay, submit txn id,
             // coins only after admin sees the real payment.
+            val strings = LocalAppStrings.current
             val rechargeContext = LocalContext.current
             val rechargeScope = rememberCoroutineScope()
             var selectedPack by remember { mutableStateOf(SadaPayRechargeConfig.PACKS.first()) }
@@ -321,19 +322,19 @@ fun LiveGiftPickerSheet(
             }
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             Text(
-                text = "🌸 Coins Recharge — SadaPay",
+                text = strings.rechargeTitle,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             if (!SadaPayRechargeConfig.isConfigured()) {
                 Text(
-                    text = "Recharge jald aa raha hai. 10 coins = 10 PKR se chhota pack tayyar hai, bare pack par bonus coins bhi, SadaPay receiving detail lagte hi yahan dikhegi. Gift sirf appreciation hai, cash ka promise nahi.",
+                    text = strings.rechargeSoon,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 Text(
-                    text = "SadaPay/Raast par ${selectedPack.second} PKR bhejo: ${SadaPayRechargeConfig.RECEIVING_DETAIL} ${SadaPayRechargeConfig.RECEIVING_NAME}. Phir transaction ID yahan likho — asal payment check kar ke coins milenge, screenshot par nahi.",
+                    text = strings.rechargePayHint.format(selectedPack.second, SadaPayRechargeConfig.RECEIVING_DETAIL, SadaPayRechargeConfig.RECEIVING_NAME),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -347,7 +348,7 @@ fun LiveGiftPickerSheet(
                             modifier = Modifier.testTag("recharge_pack_${pack.first}")
                         ) {
                             Text(
-                                text = if (pack.first > pack.second) "${pack.first} coins • ${pack.second} PKR 🌸 bonus" else "${pack.first} coins • ${pack.second} PKR",
+                                text = if (pack.first > pack.second) "${pack.first} coins • ${pack.second} PKR 🌸 ${strings.rechargeBonus}" else "${pack.first} coins • ${pack.second} PKR",
                                 modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
@@ -360,7 +361,7 @@ fun LiveGiftPickerSheet(
                 OutlinedTextField(
                     value = payerNameText,
                     onValueChange = { payerNameText = it.take(80) },
-                    label = { Text("Payment karne wale ka naam (SadaPay wala)") },
+                    label = { Text(strings.rechargePayerName) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("recharge_payer")
                 )
@@ -368,7 +369,7 @@ fun LiveGiftPickerSheet(
                 OutlinedTextField(
                     value = txnText,
                     onValueChange = { txnText = it.take(64) },
-                    label = { Text("SadaPay Transaction ID") },
+                    label = { Text(strings.rechargeTxnId) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("recharge_txn")
                 )
@@ -385,7 +386,7 @@ fun LiveGiftPickerSheet(
                                 )
                                 repo.submitRequest(selectedPack.first, selectedPack.second, txnText, payerNameText)
                                     .onSuccess {
-                                        rechargeStatus = "Request bhej di hai. Payment check honay par coins mil jayenge."
+                                        rechargeStatus = strings.rechargeSent
                                         txnText = ""; payerNameText = ""
                                     }
                                     .onFailure { rechargeStatus = it.message }
@@ -398,7 +399,7 @@ fun LiveGiftPickerSheet(
                     modifier = Modifier.testTag("recharge_submit")
                 ) {
                     Text(
-                        text = if (rechargeSending) "Bhej raha hai…" else "Recharge Request Bhejo",
+                        text = if (rechargeSending) strings.rechargeSending else strings.rechargeSubmit,
                         modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceSm),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
@@ -413,7 +414,7 @@ fun LiveGiftPickerSheet(
             if (rechargeHistory.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
-                    text = "Recharge History",
+                    text = strings.rechargeHistory,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
