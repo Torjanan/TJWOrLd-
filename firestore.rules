@@ -2107,6 +2107,7 @@ service cloud.firestore {
                        incoming().balance == 0 &&
                        incoming().lastGiftCommentId == '' &&
                        incoming().lastGiftStreamId == '' &&
+                       incoming().get('lastRechargeRequestId', '') == '' &&
                        incoming().updatedAt == request.time &&
                        incoming().keys().hasAll(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'lastRechargeRequestId', 'updatedAt']);
@@ -2124,6 +2125,8 @@ service cloud.firestore {
                        incoming().lastGiftStreamId is string &&
                        incoming().lastGiftStreamId.size() >= 1 &&
                        incoming().lastGiftStreamId.size() <= 128 &&
+                       incoming().get('lastRechargeRequestId', '') ==
+                         existing().get('lastRechargeRequestId', '') &&
                        incoming().updatedAt == request.time &&
                        incoming().keys().hasAll(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'updatedAt']) &&
                        incoming().keys().hasOnly(['userId', 'balance', 'lastGiftCommentId', 'lastGiftStreamId', 'lastRechargeRequestId', 'updatedAt']) &&

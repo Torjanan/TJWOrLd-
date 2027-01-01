@@ -2566,6 +2566,34 @@ test("LIVE counters: viewer/like-marker/gift ties, host cannot forge", async (t)
     giftsCount: 2, giftsCoins: 501, lastGiftCommentId: "lg_2", updatedAt: serverTs(),
   });
   await assertFails(badGiftBatch.commit());
+  // Gift ke sath recharge anchor badalna fail (Agent 10): warna admin
+  // approve ruk jata. Asal gift anchor chhooti hi nahi.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("live_streams").doc("stream_1")
+      .collection("comment_marks").doc(BOB_UID)
+      .set({ userId: BOB_UID, lastCommentAt: new Date(Date.now() - 10000) });
+  });
+  await seedWallet(BOB_UID, 1);
+  const anchorBatch = bobDb.batch();
+  anchorBatch.set(streamRef.collection("comment_marks").doc(BOB_UID), {
+    userId: BOB_UID, lastCommentAt: serverTs(),
+  });
+  anchorBatch.set(streamRef.collection("comments").doc("lg_anchor"), {
+    streamId: "stream_1", streamVisibility: "public", streamHostId: ALICE_UID,
+    authorId: BOB_UID, authorName: "Bob", authorHandle: "@bob",
+    text: "Sent a TJ gift", commentType: "gift",
+    giftId: "gulab", giftName: "Gulab", giftCoins: 1, createdAt: serverTs(),
+  });
+  anchorBatch.update(bobDb.collection("users").doc(BOB_UID)
+    .collection("wallet").doc("main"), {
+    balance: 0, lastGiftCommentId: "lg_anchor", lastGiftStreamId: "stream_1",
+    lastRechargeRequestId: "rc_pending_x", updatedAt: serverTs(),
+  });
+  anchorBatch.update(streamRef, {
+    giftsCount: 2, giftsCoins: 2, lastGiftCommentId: "lg_anchor",
+    updatedAt: serverTs(),
+  });
+  await assertFails(anchorBatch.commit());
   // New catalog price: Garam Chai 10 coins wallet debit succeeds
   // (old wallet list had no 10). Reset mark/wallet with rules off.
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
@@ -5258,6 +5286,13 @@ test("SadaPay recharge: txn duplicate server lock, roz had, payer naam, admin ap
     lastGiftStreamId: "", lastRechargeRequestId: "rc_test1",
     updatedAt: serverTs(),
   }));
+  // Wallet create par recharge anchor pehle se set karna fail (Agent 10).
+  await assertFails(bobDb.collection("users").doc(BOB_UID)
+    .collection("wallet").doc("main").set({
+      userId: BOB_UID, balance: 0, lastGiftCommentId: "",
+      lastGiftStreamId: "", lastRechargeRequestId: "rc_test1",
+      updatedAt: serverTs(),
+    }));
   // Admin approve baghair wallet credit fail; batch ke sath pass, ek dafa.
   await assertFails(adminDb.collection("recharge_requests").doc("rc_test1")
     .update({ status: "approved", updatedAt: serverTs() }));

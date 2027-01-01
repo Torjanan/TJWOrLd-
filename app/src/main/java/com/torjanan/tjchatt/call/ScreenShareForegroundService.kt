@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.torjanan.tjchatt.MainActivity
 import com.torjanan.tjchatt.R
+import com.torjanan.tjchatt.core.stringsForContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -139,7 +140,7 @@ class ScreenShareForegroundService : Service() {
                 .setSmallIcon(R.drawable.ic_tj_notification)
                 .setColor(0xFF0A6836.toInt())
                 .setContentTitle("TJ CHATT Screen Sharing")
-                .setContentText("Your screen is being shared in the active call")
+                .setContentText(stringsForContext(context).screenBeingShared)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
                 .setOngoing(true)

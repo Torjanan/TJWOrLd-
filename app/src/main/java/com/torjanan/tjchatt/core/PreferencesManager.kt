@@ -123,6 +123,9 @@ class PreferencesManager(private val context: Context) {
     }
 
     suspend fun setLanguage(uid: String, language: String) {
+        // Mirror for notification/service code (synchronous readers).
+        context.getSharedPreferences("tj_notif_privacy", Context.MODE_PRIVATE)
+            .edit().putString("ui_language", language).apply()
         context.tjDataStore.edit {
             it[languageKey(uid)] = language
             it[defaultLanguageKey] = language
@@ -179,6 +182,8 @@ class PreferencesManager(private val context: Context) {
             prefs[notificationsKey(uid)] = notificationsEnabled
             if (language.isNotBlank()) {
                 prefs[languageKey(uid)] = language
+                context.getSharedPreferences("tj_notif_privacy", Context.MODE_PRIVATE)
+                    .edit().putString("ui_language", language).apply()
             }
         }
         return resetApplied

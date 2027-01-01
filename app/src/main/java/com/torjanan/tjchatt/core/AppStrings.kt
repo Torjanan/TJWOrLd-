@@ -510,6 +510,10 @@ data class AppStrings(
     var onlineLabel: String = "Online"
     var offlineLabel: String = "Offline"
     var inviteFriendTitle: String = "Invite friend to TJ CHATT"
+    var newNotification: String = "New notification"
+    var tjChattActive: String = "TJ CHATT Active"
+    var readyIncoming: String = "Ready for incoming calls & messages"
+    var screenBeingShared: String = "Your screen is being shared in the active call"
 }
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -1016,6 +1020,10 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         onlineLabel = "آن لائن"
         offlineLabel = "آف لائن"
         inviteFriendTitle = "دوست کو TJ CHATT پر بلائیں"
+        newNotification = "نئی اطلاع"
+        tjChattActive = "TJ CHATT فعال ہے"
+        readyIncoming = "آنے والی کالز اور پیغامات کے لیے تیار"
+        screenBeingShared = "آپ کی اسکرین فعال کال میں شیئر ہو رہی ہے"
     }
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -1520,6 +1528,10 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         onlineLabel = "آنلاین"
         offlineLabel = "آفلاین"
         inviteFriendTitle = "ملګری TJ CHATT ته راوبلئ"
+        newNotification = "نوې خبرتیا"
+        tjChattActive = "TJ CHATT فعال دی"
+        readyIncoming = "د راتلونکو اړیکو او پیغامونو لپاره چمتو"
+        screenBeingShared = "ستاسو سکرین په فعاله اړیکه کې شریکېږي"
     }
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -2024,6 +2036,10 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         onlineLabel = "متصل"
         offlineLabel = "غير متصل"
         inviteFriendTitle = "دعوة صديق إلى TJ CHATT"
+        newNotification = "إشعار جديد"
+        tjChattActive = "TJ CHATT نشط"
+        readyIncoming = "جاهز للمكالمات والرسائل الواردة"
+        screenBeingShared = "يتم مشاركة شاشتك في المكالمة الحالية"
     }
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -2528,8 +2544,25 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         onlineLabel = "En línea"
         offlineLabel = "Sin conexión"
         inviteFriendTitle = "Invitar a un amigo a TJ CHATT"
+        newNotification = "Nueva notificación"
+        tjChattActive = "TJ CHATT activo"
+        readyIncoming = "Listo para llamadas y mensajes entrantes"
+        screenBeingShared = "Tu pantalla se está compartiendo en la llamada activa"
     }
     else -> AppStrings()
 }
 
 val LocalAppStrings = staticCompositionLocalOf { AppStrings() }
+
+/** Strings for code outside Compose (notifications/services), using
+ *  the language mirrored to SharedPreferences by PreferencesManager. */
+fun stringsForContext(context: android.content.Context): AppStrings {
+    val lang = try {
+        context.applicationContext
+            .getSharedPreferences("tj_notif_privacy", android.content.Context.MODE_PRIVATE)
+            .getString("ui_language", "English") ?: "English"
+    } catch (_: Throwable) {
+        "English"
+    }
+    return stringsForLanguage(lang)
+}
