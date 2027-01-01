@@ -609,7 +609,7 @@ internal fun ChatMessageBubble(
         FullScreenPhotoUrlDialog(
             photoUrl = message.photoUrl,
             photoBase64 = message.photoBase64,
-            title = "Photo from ${message.senderName}",
+            title = strings.photoFrom.format(message.senderName),
             canDownload = true,
             onDismiss = { showFullScreenUrlPhoto = false }
         )

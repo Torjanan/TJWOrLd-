@@ -972,7 +972,7 @@ UiState.Success(fresh)
     fullScreenPhoto?.let { (bmp, owner, canDownload) ->
         FullScreenPhotoDialog(
             bitmap = bmp,
-            title = "Photo by $owner",
+            title = strings.photoBy.format(owner),
             canDownload = canDownload,
             onDismiss = { fullScreenPhoto = null }
         )

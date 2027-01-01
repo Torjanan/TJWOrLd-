@@ -229,8 +229,8 @@ fun UserProfileScreen(
     if (isBlocked) {
         Column(modifier = Modifier.fillMaxSize()) {
             EmeraldHeaderBar(
-                title = "Blocked",
-                subtitle = "🚫 Yeh user blocked hai",
+                title = strings.profileBlockedTitle,
+                subtitle = strings.headerProfile,
                 showBack = true,
                 onBack = onBack,
                 section = TjUniverseSection.PROFILE
@@ -255,8 +255,8 @@ fun UserProfileScreen(
         // state; only a friend request / accept stays available.
         Column(modifier = Modifier.fillMaxSize()) {
             EmeraldHeaderBar(
-                title = "Private Profile",
-                subtitle = "🔒 Yeh profile private hai",
+                title = strings.privateProfileTitle,
+                subtitle = strings.headerProfile,
                 showBack = true,
                 onBack = onBack,
                 section = TjUniverseSection.PROFILE
@@ -942,7 +942,7 @@ fun UserProfileScreen(
     fullScreenPhoto?.let { (bmp, owner, canDownload) ->
         FullScreenPhotoDialog(
             bitmap = bmp,
-            title = "Photo by $owner",
+            title = strings.photoBy.format(owner),
             canDownload = canDownload && !isBlocked,
             sourceCollection = "posts",
             sourceId = fullScreenPhotoSource?.first,
@@ -954,7 +954,7 @@ fun UserProfileScreen(
     fullScreenPhotoUrl?.let { (url, canDownload) ->
         FullScreenPhotoUrlDialog(
             photoUrl = url,
-            title = "Photo by ${profile.displayName}",
+            title = strings.photoBy.format(profile.displayName),
             canDownload = canDownload && !isBlocked,
             sourceCollection = "posts",
             sourceId = fullScreenPhotoSource?.first,

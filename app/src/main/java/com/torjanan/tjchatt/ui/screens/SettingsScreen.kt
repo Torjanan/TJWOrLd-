@@ -223,7 +223,7 @@ fun SettingsScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerSettings,
-            subtitle = "Account, Theme & Digital Universe",
+            subtitle = strings.settingsSubtitle,
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.SETTINGS
@@ -704,14 +704,10 @@ fun SettingsScreen(
                     VisibilityPicker(
                         visibility = ContentVisibility.normalize(accountVisibility),
                         onVisibilityChange = onAccountVisibilityChange,
-                        label = "Account privacy"
+                        label = strings.accountPrivacyLabel
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    Text(
-                        "Ye setting tumhari profile aur nayi post / photo / video / reel / story / LIVE ka default hai. " +
-                            "Purani content ki privacy is se nahi badlegi. Private account search mein nahi ayega aur nayi friend request bhi nahi le sakega. " +
-                            "Your account is secured via Google Sign-In and Firebase App Check."
-                    )
+Text(strings.accountPrivacyNote)
                 }
             },
             confirmButton = {

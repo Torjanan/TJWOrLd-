@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.StopScreenShare
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -164,6 +165,7 @@ fun ActiveCallScreen(
     var isRemoteScreenSharing by remember(call.id) { mutableStateOf(false) }
     var screenShareStarting by remember(call.id) { mutableStateOf(false) }
     var screenShareError by remember(call.id) { mutableStateOf<String?>(null) }
+    var showScreenShareWarning by remember(call.id) { mutableStateOf(false) }
     var elapsedSeconds by remember(call.id) { mutableIntStateOf(0) }
     var hasRemoteVideo by remember(call.id) { mutableStateOf(false) }
     var hasLocalVideo by remember(call.id) { mutableStateOf(false) }
@@ -947,13 +949,8 @@ fun ActiveCallScreen(
                                     if (isScreenSharing) {
                                         rtcManager.stopScreenShare()
                                     } else {
-                                        val mpm = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
-                                        if (mpm != null) {
-                                            screenShareError = null
-                                            screenCaptureLauncher.launch(mpm.createScreenCaptureIntent())
-                                        } else {
-                                            screenShareError = strings.screenShareUnsupported
-                                        }
+                                        // Privacy warning first: whole screen (notifications/OTP/other apps) is visible.
+                                        showScreenShareWarning = true
                                     }
                                 }
                             )
@@ -991,6 +988,47 @@ fun ActiveCallScreen(
                     }
                 }
             }
+        }
+
+        if (showScreenShareWarning) {
+            AlertDialog(
+                onDismissRequest = { showScreenShareWarning = false },
+                modifier = Modifier.testTag("screen_share_privacy_warning"),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                },
+                title = { Text(strings.screenShareWarningTitle) },
+                text = { Text(strings.screenShareWarningBody) },
+                confirmButton = {
+                    TjGlassButton(
+                        tone = TjGlassTone.PRIMARY,
+                        compact = true,
+                        modifier = Modifier.testTag("screen_share_confirm_button"),
+                        onClick = {
+                            showScreenShareWarning = false
+                            val mpm = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as? MediaProjectionManager
+                            if (mpm != null) {
+                                screenShareError = null
+                                screenCaptureLauncher.launch(mpm.createScreenCaptureIntent())
+                            } else {
+                                screenShareError = strings.screenShareUnsupported
+                            }
+                        }
+                    ) { Text(strings.screenShareStartAnyway) }
+                },
+                dismissButton = {
+                    TjGlassButton(
+                        tone = TjGlassTone.NEUTRAL,
+                        compact = true,
+                        modifier = Modifier.testTag("screen_share_cancel_button"),
+                        onClick = { showScreenShareWarning = false }
+                    ) { Text(strings.cancel) }
+                }
+            )
         }
 
         // Local WebRTC Camera PiP placed LAST in Box so it always renders cleanly above backdrops & remote video

@@ -785,7 +785,7 @@ fun LiveRoomScreen(
                                 )
                                 LiveActionPill(
                                     icon = if (stream.micEnabled) Icons.Default.Mic else Icons.Default.MicOff,
-                                    label = if (stream.micEnabled) "Mic" else "Muted",
+                                    label = if (stream.micEnabled) strings.micLabel else strings.mutedLabel,
                                     active = stream.micEnabled,
                                     onClick = {
                                         rtcManager?.setMicEnabled(!stream.micEnabled)
@@ -795,7 +795,7 @@ fun LiveRoomScreen(
                                 )
                                 LiveActionPill(
                                     icon = Icons.Default.Cameraswitch,
-                                    label = "Flip",
+                                    label = strings.flipLabel,
                                     active = true,
                                     onClick = {
                                         val manager = rtcManager
@@ -818,7 +818,7 @@ fun LiveRoomScreen(
                                 )
                                 LiveActionPill(
                                     icon = Icons.Default.Shield,
-                                    label = "Mod",
+                                    label = strings.liveModerationShort,
                                     active = stream.slowModeSeconds > 0,
                                     onClick = { showModerationSheet = true },
                                     testTag = "host_moderation_button"

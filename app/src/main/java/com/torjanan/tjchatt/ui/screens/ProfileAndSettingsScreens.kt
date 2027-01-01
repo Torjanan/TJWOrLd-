@@ -279,7 +279,7 @@ fun ProfileScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.headerProfile,
-            subtitle = "Creator Identity & Digital Passport",
+            subtitle = strings.profileSubtitle,
             showLogo = true,
             section = TjUniverseSection.PROFILE,
             actions = {
@@ -752,7 +752,7 @@ fun ProfileScreen(
     fullScreenPhotoUrl?.let { (url, canDownload) ->
         FullScreenPhotoUrlDialog(
             photoUrl = url,
-            title = "Photo by $displayName",
+            title = strings.photoBy.format(displayName),
             canDownload = canDownload,
             sourceCollection = "posts",
             sourceId = fullScreenPhotoSource?.first,
@@ -898,7 +898,7 @@ fun ProfileScreen(
     fullScreenPhoto?.let { (bmp, owner, canDownload) ->
         FullScreenPhotoDialog(
             bitmap = bmp,
-            title = "Photo by $owner",
+            title = strings.photoBy.format(owner),
             canDownload = canDownload,
             sourceCollection = "posts",
             sourceId = fullScreenPhotoSource?.first,
