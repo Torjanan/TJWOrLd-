@@ -966,7 +966,7 @@ fun FriendsScreen(
                             ) {
                                 CircularProgressIndicator(color = FriendsIndigo)
                                 Text(
-                                    text = "Friends load ho rahe hain...",
+                                    text = strings.friendsLoading,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -978,7 +978,7 @@ fun FriendsScreen(
                                 icon = Icons.Filled.PersonAdd,
                                 title = strings.friendsLoadError,
                                 description = friendsError,
-                                actionLabel = "Retry",
+                                actionLabel = strings.retry,
                                 onAction = onRetry
                             )
                         }
@@ -1045,8 +1045,8 @@ fun FriendsScreen(
                                     EmptyStateCard(
                                         icon = Icons.Filled.PersonAdd,
                                         title = strings.noPendingRequests,
-                                        description = "Incoming and sent friend requests appear here. Naye dost dhoondhne ke liye neeche tap karo.",
-                                        actionLabel = "Find people",
+                                        description = strings.pendingRequestsHint,
+                                        actionLabel = strings.findAnyone,
                                         onAction = { selectedTab = 2 }
                                     )
                                 }
@@ -1054,7 +1054,7 @@ fun FriendsScreen(
                                 if (incomingRequests.isNotEmpty()) {
                                     item {
                                         Text(
-                                            text = "Incoming Requests",
+                                            text = strings.incomingRequests,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
@@ -1118,7 +1118,7 @@ fun FriendsScreen(
                                     item {
                                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                         Text(
-                                            text = "Sent Requests",
+                                            text = strings.sentRequests,
                                             style = MaterialTheme.typography.labelLarge,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)

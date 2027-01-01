@@ -110,7 +110,7 @@ fun LiveFeedScreen(
     Column(modifier = modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.tabLive,
-            subtitle = "Real-time creators & stages",
+            subtitle = strings.liveFeedSubtitle,
             section = TjUniverseSection.LIVE,
             actions = {
                 TjGlassIconButton(
@@ -122,7 +122,7 @@ fun LiveFeedScreen(
                 ) {
                     Icon(
                         imageVector = if (searchVisible) Icons.Default.Close else Icons.Default.Search,
-                        contentDescription = "Search LIVE streams",
+                        contentDescription = strings.searchLiveStreams,
                         tint = LocalContentColor.current
                     )
                 }
@@ -221,7 +221,7 @@ fun LiveFeedScreen(
                             )
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Text(
-                                text = "Unable to load LIVE rooms",
+                                text = strings.unableLoadLiveRooms,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -263,8 +263,8 @@ fun LiveFeedScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             EmptyStateCard(
                                 icon = Icons.Default.LiveTv,
-                                title = if (selectedCategory == "Following") "No followed creators LIVE" else "No LIVE rooms right now",
-                                description = "Start a LIVE room with real host video, co-host slots, roses, gifts and live chat."
+                                title = if (selectedCategory == "Following") strings.noFollowedLive else strings.noLiveRoomsNow,
+                                description = strings.startLiveRoomHint
                             )
                             Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
                             TjGlassButton(tone = TjGlassTone.DANGER,
@@ -330,7 +330,7 @@ fun LiveFeedScreen(
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
-                                        text = "Recent LIVE Summaries",
+                                        text = strings.recentLiveSummaries,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -367,6 +367,7 @@ private fun FeaturedLiveCard(
     onClick: () -> Unit,
     onAuthorClick: () -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
     val filterLabel = LiveFilterPreset.fromId(stream.filterPreset).label
     Surface(
         onClick = onClick,
@@ -429,7 +430,7 @@ private fun FeaturedLiveCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Visibility,
-                                contentDescription = "Viewers",
+                                contentDescription = strings.viewersLabel.format(stream.viewerCount),
                                 tint = Color.White,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
@@ -506,13 +507,13 @@ private fun FeaturedLiveCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.PlayArrow,
-                            contentDescription = "Watch",
+                            contentDescription = strings.watch,
                             tint = Color.White,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                         Text(
-                            text = "Watch",
+                            text = strings.watch,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
@@ -531,6 +532,7 @@ private fun LiveGridCard(
     onAuthorClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
@@ -640,6 +642,7 @@ private fun LiveReplaySummaryRow(
     onClick: () -> Unit,
     onAuthorClick: () -> Unit = {}
 ) {
+    val strings = LocalAppStrings.current
     UniverseGlassCard(
         cornerRadius = 20.dp,
         modifier = Modifier
@@ -674,7 +677,7 @@ private fun LiveReplaySummaryRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${stream.hostName} • Peak ${LiveModerationUtils.formatCompactCount(stream.peakViewerCount)} • ${LiveModerationUtils.formatCompactCount(stream.likesCount)} likes",
+                    text = strings.peakLikesLine.format(stream.hostName, LiveModerationUtils.formatCompactCount(stream.peakViewerCount), LiveModerationUtils.formatCompactCount(stream.likesCount)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -690,7 +693,7 @@ private fun LiveReplaySummaryRow(
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = "Replay Saved",
+                        text = strings.replaySaved,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -700,7 +703,7 @@ private fun LiveReplaySummaryRow(
             } else {
                 Icon(
                     imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = "View summary",
+                    contentDescription = strings.viewSummary,
                     tint = LiveGold,
                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                 )
