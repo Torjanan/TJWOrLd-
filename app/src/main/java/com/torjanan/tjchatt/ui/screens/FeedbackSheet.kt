@@ -51,12 +51,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.data.repository.FeedbackItem
+import com.torjanan.tjchatt.data.repository.FeedbackLimitException
 import com.torjanan.tjchatt.data.repository.FeedbackLogic
 import com.torjanan.tjchatt.data.repository.ContentReportItem
 import com.torjanan.tjchatt.data.repository.FeedbackRepository
 import com.torjanan.tjchatt.data.repository.ReportLogic
 import com.torjanan.tjchatt.data.repository.ReportRepository
 import com.torjanan.tjchatt.data.repository.RechargeRepository
+import com.torjanan.tjchatt.data.repository.RechargeLogic
 import com.torjanan.tjchatt.data.repository.RechargeRequest
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
@@ -162,17 +164,68 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     }
     var rechargeItems by remember { mutableStateOf<List<RechargeRequest>>(emptyList()) }
     var rejectedItems by remember { mutableStateOf<List<RechargeRequest>>(emptyList()) }
+    var rechargeCursor by remember { mutableStateOf<DocumentSnapshot?>(null) }
+    var rejectedCursor by remember { mutableStateOf<DocumentSnapshot?>(null) }
+    var rechargeHasMore by remember { mutableStateOf(false) }
+    var rejectedHasMore by remember { mutableStateOf(false) }
+    var rechargeLoadingMore by remember { mutableStateOf(false) }
+    var rejectedLoadingMore by remember { mutableStateOf(false) }
+    // Ek waqt mein ek hi approve/reject/release: double-tap par doosra
+    // amal shuru hi nahi hota (button band + ye guard dono).
+    var rechargeBusyId by remember { mutableStateOf<String?>(null) }
     var rejectTarget by remember { mutableStateOf<RechargeRequest?>(null) }
     var releaseTarget by remember { mutableStateOf<RechargeRequest?>(null) }
     var rechargeStatus by remember { mutableStateOf<String?>(null) }
     fun refreshRecharge() {
         if (!isAdmin) return
         scope.launch {
-            runCatching { rechargeRepository.loadPendingAdmin() }
-                .onSuccess { rechargeItems = it }
+            // Purani pehle (ASC) + cursor: spam ke neeche asal purani
+            // request dab nahi sakti, baqi load-more se aati hai.
+            runCatching { rechargeRepository.loadPendingAdminPage() }
+                .onSuccess { page ->
+                    rechargeItems = page.items
+                    rechargeCursor = page.lastDocument
+                    rechargeHasMore = page.hasMore
+                }
                 .onFailure { rechargeStatus = strings.adminRechargeLoadFailed }
-            runCatching { rechargeRepository.loadRejectedAdmin() }
-                .onSuccess { rejectedItems = it }
+            runCatching { rechargeRepository.loadRejectedAdminPage() }
+                .onSuccess { page ->
+                    rejectedItems = page.items
+                    rejectedCursor = page.lastDocument
+                    rejectedHasMore = page.hasMore
+                }
+        }
+    }
+
+    fun loadMoreRecharge() {
+        val cursor = rechargeCursor ?: return
+        if (!isAdmin || rechargeLoadingMore || !rechargeHasMore) return
+        rechargeLoadingMore = true
+        scope.launch {
+            runCatching { rechargeRepository.loadPendingAdminPage(after = cursor) }
+                .onSuccess { page ->
+                    rechargeItems = RechargeLogic.mergePages(rechargeItems, page.items)
+                    rechargeCursor = page.lastDocument ?: cursor
+                    rechargeHasMore = page.hasMore
+                }
+                .onFailure { rechargeStatus = strings.loadMoreFail }
+            rechargeLoadingMore = false
+        }
+    }
+
+    fun loadMoreRejected() {
+        val cursor = rejectedCursor ?: return
+        if (!isAdmin || rejectedLoadingMore || !rejectedHasMore) return
+        rejectedLoadingMore = true
+        scope.launch {
+            runCatching { rechargeRepository.loadRejectedAdminPage(after = cursor) }
+                .onSuccess { page ->
+                    rejectedItems = RechargeLogic.mergePages(rejectedItems, page.items)
+                    rejectedCursor = page.lastDocument ?: cursor
+                    rejectedHasMore = page.hasMore
+                }
+                .onFailure { rechargeStatus = strings.loadMoreFail }
+            rejectedLoadingMore = false
         }
     }
 
@@ -351,8 +404,13 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     refreshQuota()
                                     refreshAdmin()
                                 }.onFailure { e ->
-                                    statusMessage = e.message
-                                        ?: strings.feedbackSendFailed
+                                    // Raw exception kabhi nahi: sirf aam alfaaz.
+                                    statusMessage = if (e is FeedbackLimitException) {
+                                        strings.feedbackLimitReachedToday
+                                            .format(FeedbackLogic.MAX_PER_DAY)
+                                    } else {
+                                        strings.feedbackSendFailed
+                                    }
                                 }
                                 sending = false
                             }
@@ -438,23 +496,44 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                             Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                                 TjGlassButton(
                                     text = strings.adminApproveCoins,
+                                    enabled = rechargeBusyId == null,
+                                    loading = rechargeBusyId == item.id,
                                     onClick = {
+                                        if (rechargeBusyId != null) return@TjGlassButton
+                                        rechargeBusyId = item.id
                                         scope.launch {
                                             rechargeRepository.approve(item)
                                                 .onSuccess {
                                                     rechargeStatus = strings.adminCoinsGiven
                                                     refreshRecharge()
                                                 }
-                                                .onFailure { rechargeStatus = strings.adminApproveFailed.format(it.message ?: "") }
+                                                .onFailure { rechargeStatus = strings.adminApproveFailed }
+                                            rechargeBusyId = null
                                         }
-                                    }
+                                    },
+                                    modifier = Modifier.testTag("recharge_approve_${item.id}")
                                 )
                                 TjGlassButton(
                                     text = strings.adminRejectLabel,
+                                    enabled = rechargeBusyId == null,
                                     onClick = { rejectTarget = item }
                                 )
                             }
                         }
+                    }
+                }
+                if (rechargeHasMore) {
+                    TjGlassButton(
+                        tone = TjGlassTone.NEUTRAL,
+                        enabled = !rechargeLoadingMore,
+                        loading = rechargeLoadingMore,
+                        onClick = { loadMoreRecharge() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = TjPremiumTokens.SpaceSm)
+                            .testTag("recharge_load_more_button")
+                    ) {
+                        Text(strings.showMoreRechargeRequests)
                     }
                 }
                 if (rejectedItems.isNotEmpty()) {
@@ -484,9 +563,24 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                 )
                                 TjGlassButton(
                                     text = strings.adminReleaseTxnLabel,
+                                    enabled = rechargeBusyId == null,
                                     onClick = { releaseTarget = item }
                                 )
                             }
+                        }
+                    }
+                    if (rejectedHasMore) {
+                        TjGlassButton(
+                            tone = TjGlassTone.NEUTRAL,
+                            enabled = !rejectedLoadingMore,
+                            loading = rejectedLoadingMore,
+                            onClick = { loadMoreRejected() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = TjPremiumTokens.SpaceSm)
+                                .testTag("recharge_rejected_load_more_button")
+                        ) {
+                            Text(strings.showMoreRejectedRecharge)
                         }
                     }
                 }
@@ -787,7 +881,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     rejectTarget?.let { target ->
         AlertDialog(
             containerColor = tjSheetColor(TjScreenColours.Feedback),
-            onDismissRequest = { rejectTarget = null },
+            onDismissRequest = { if (rechargeBusyId == null) rejectTarget = null },
             title = { Text(strings.adminRejectConfirmTitle) },
             text = {
                 Text(
@@ -800,14 +894,18 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 TjGlassButton(
                     tone = TjGlassTone.DANGER,
                     compact = true,
+                    enabled = rechargeBusyId == null,
+                    loading = rechargeBusyId == target.id,
                     onClick = {
+                        if (rechargeBusyId != null) return@TjGlassButton
+                        rechargeBusyId = target.id
                         scope.launch {
                             rechargeRepository.reject(target)
                                 .onSuccess { refreshRecharge() }
                                 .onFailure {
-                                    rechargeStatus =
-                                        strings.adminRejectFailed.format(it.message ?: "")
+                                    rechargeStatus = strings.adminRejectFailed
                                 }
+                            rechargeBusyId = null
                             rejectTarget = null
                         }
                     },
@@ -818,6 +916,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 TjGlassButton(
                     tone = TjGlassTone.NEUTRAL,
                     compact = true,
+                    enabled = rechargeBusyId == null,
                     onClick = { rejectTarget = null }
                 ) { Text(strings.cancel) }
             }
@@ -827,7 +926,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
     releaseTarget?.let { target ->
         AlertDialog(
             containerColor = tjSheetColor(TjScreenColours.Feedback),
-            onDismissRequest = { releaseTarget = null },
+            onDismissRequest = { if (rechargeBusyId == null) releaseTarget = null },
             title = { Text(strings.adminReleaseConfirmTitle) },
             text = {
                 Text(
@@ -840,7 +939,11 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 TjGlassButton(
                     tone = TjGlassTone.DANGER,
                     compact = true,
+                    enabled = rechargeBusyId == null,
+                    loading = rechargeBusyId == target.id,
                     onClick = {
+                        if (rechargeBusyId != null) return@TjGlassButton
+                        rechargeBusyId = target.id
                         scope.launch {
                             rechargeRepository.releaseTxn(target)
                                 .onSuccess {
@@ -848,9 +951,9 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     refreshRecharge()
                                 }
                                 .onFailure {
-                                    rechargeStatus =
-                                        strings.adminReleaseFailed.format(it.message ?: "")
+                                    rechargeStatus = strings.adminReleaseFailed
                                 }
+                            rechargeBusyId = null
                             releaseTarget = null
                         }
                     },
@@ -861,6 +964,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 TjGlassButton(
                     tone = TjGlassTone.NEUTRAL,
                     compact = true,
+                    enabled = rechargeBusyId == null,
                     onClick = { releaseTarget = null }
                 ) { Text(strings.cancel) }
             }

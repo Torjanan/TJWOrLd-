@@ -115,6 +115,21 @@ class MainViewModel(
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
+    /** User ki zuban ke alfaaz (account prefs se). */
+    private fun strings() = stringsForLanguage(
+        (privateAccountState.value as? UiState.Success)?.data?.language
+            ?: "English"
+    )
+
+    /**
+     * Raw exception kabhi snackbar mein nahi: asal tafseel sirf log
+     * mein, user ko paanch-zuban aam alfaaz.
+     */
+    private fun statusError(error: Throwable?, message: String): String {
+        Log.w(TAG, message, error)
+        return message
+    }
+
     private val _sharedPreviews =
         MutableStateFlow<Map<String, SharedContentPreview>>(emptyMap())
     val sharedPreviews: StateFlow<Map<String, SharedContentPreview>> =
@@ -233,7 +248,7 @@ class MainViewModel(
                 val key = "$type:$cleanId"
                 _sharedPreviews.value = _sharedPreviews.value + (key to locked)
                 _statusMessage.value =
-                    "Ye content ab available nahi hai (private, delete ya sharing band ho sakti hai)."
+                    strings().contentUnavailableStatus
             }
         }
     }
@@ -292,12 +307,12 @@ class MainViewModel(
                         _focusedPost.value = post
                     } else {
                         _statusMessage.value =
-                            "Ye post ab available nahi hai (delete ya private ho sakti hai)."
+                            strings().postUnavailableStatus
                     }
                 },
                 onFailure = {
                     _statusMessage.value =
-                        "Post load nahi hua. Internet check karke dobara tap karo."
+                        strings().postLoadFailedStatus
                 }
             )
         }
@@ -313,12 +328,12 @@ class MainViewModel(
                         _focusedVideo.value = video
                     } else {
                         _statusMessage.value =
-                            "Ye video ab available nahi hai (delete ya private ho sakti hai)."
+                            strings().videoUnavailableStatus
                     }
                 },
                 onFailure = {
                     _statusMessage.value =
-                        "Video load nahi hua. Internet check karke dobara tap karo."
+                        strings().videoLoadFailedStatus
                 }
             )
         }
@@ -334,12 +349,12 @@ class MainViewModel(
                         _focusedReel.value = reel
                     } else {
                         _statusMessage.value =
-                            "Ye reel ab available nahi hai (delete ya private ho sakti hai)."
+                            strings().reelUnavailableStatus
                     }
                 },
                 onFailure = {
                     _statusMessage.value =
-                        "Reel load nahi hui. Internet check karke dobara tap karo."
+                        strings().reelLoadFailedStatus
                 }
             )
         }
@@ -390,7 +405,7 @@ class MainViewModel(
                 onFailure = {
                     if (lastSavedIdsKey == key) lastSavedIdsKey = null // allow retry
                     _statusMessage.value =
-                        "Saved posts load nahi hue. Internet check karke dobara kholo."
+                        strings().savedPostsLoadFailedStatus
                 }
             )
         }
@@ -410,12 +425,12 @@ class MainViewModel(
                             _fetchedConversation.value = conversation
                         } else {
                             _statusMessage.value =
-                                "Ye chat ab available nahi hai."
+                                strings().chatUnavailableStatus
                         }
                     },
                     onFailure = {
                         _statusMessage.value =
-                            "Chat load nahi hui. Internet check karke dobara kholo."
+                            strings().chatLoadFailedStatus
                     }
                 )
             } finally {
@@ -430,8 +445,8 @@ class MainViewModel(
         viewModelScope.launch {
             val result = chatAndCallRepository.leaveGroup(conversation)
             _statusMessage.value = result.fold(
-                onSuccess = { "Group chhor diya." },
-                onFailure = { it.localizedMessage ?: "Group nahi chhora ja saka." }
+                onSuccess = { strings().groupLeftStatus },
+                onFailure = { statusError(it, strings().groupLeaveFailedStatus) }
             )
             if (result.isSuccess) {
                 if (_fetchedConversation.value?.id == conversation.id) {
@@ -446,8 +461,8 @@ class MainViewModel(
         viewModelScope.launch {
             val result = chatAndCallRepository.deleteGroup(conversation)
             _statusMessage.value = result.fold(
-                onSuccess = { "Group delete ho gaya." },
-                onFailure = { it.localizedMessage ?: "Group delete nahi ho saka." }
+                onSuccess = { strings().groupDeletedStatus },
+                onFailure = { statusError(it, strings().groupDeleteFailedStatus) }
             )
             if (result.isSuccess) {
                 if (_fetchedConversation.value?.id == conversation.id) {
@@ -621,30 +636,30 @@ class MainViewModel(
     }
 
     // User-facing text for a failed stream; raw backend messages stay in Logcat only.
-    private fun friendlyStreamError(tag: String, error: Throwable, fallbackError: String): String {
+    private fun friendlyStreamError(tag: String, error: Throwable, fallbackError: () -> String): String {
         val firestoreError = generateSequence(error) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()
             .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
-        Log.w(tag, fallbackError, firestoreError ?: error)
+        Log.w(tag, fallbackError(), firestoreError ?: error)
         return when (firestoreError?.code) {
             FirebaseFirestoreException.Code.UNAVAILABLE ->
-                "No connection. Check your internet, then tap Retry."
+                strings().streamNoConnection
             FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                "You do not have access to this yet. If this keeps happening, sign out and back in."
+                strings().streamNoAccess
             FirebaseFirestoreException.Code.UNAUTHENTICATED ->
-                "Your session expired. Please sign in again."
+                strings().streamSessionExpired
             FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
             FirebaseFirestoreException.Code.ABORTED,
             FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED ->
-                "The server is busy right now. Wait a moment, then tap Retry."
-            else -> "$fallbackError. Please tap Retry."
+                strings().streamServerBusy
+            else -> strings().streamRetryFormat.format(fallbackError())
         }
     }
 
     private fun <T> Flow<T>.toUiStateFlow(
         tag: String,
-        fallbackError: String,
+        fallbackError: () -> String,
         // Feed streams: agar pehli dafa itni der mein kuch na aye
         // (listener latka hua, net band, quota) to hamesha Loading
         // ghumane ke bajaye Retry wala error dikhao. Listener chalta
@@ -686,10 +701,7 @@ class MainViewModel(
                         delay(firstLoadTimeoutMs)
                         if (lastSuccess.get() == null) {
                             emit(
-                                UiState.Error(
-                                    "Loading is taking too long. " +
-                                        "Check your internet, then tap Retry."
-                                )
+                                UiState.Error(strings().loadingTooLongStatus)
                             )
                         }
                     }
@@ -706,7 +718,7 @@ class MainViewModel(
 
     private fun <K, T> StateFlow<K>.switchToUiStateFlow(
         tag: String,
-        fallbackError: String,
+        fallbackError: () -> String,
         emptyValue: T,
         isEmptyKey: (K) -> Boolean,
         upstream: (K) -> Flow<T>
@@ -844,18 +856,18 @@ class MainViewModel(
 
     val myProfileState: StateFlow<UiState<PublicProfile?>> =
         socialRepository.observeMyProfile(currentUserId)
-            .toUiStateFlow(TAG, "Failed to load your profile")
+            .toUiStateFlow(TAG, { strings().loadProfileFailed })
 
     val publicProfilesState: StateFlow<UiState<List<PublicProfile>>> =
         socialRepository.observePublicProfiles(currentUserId).paged(profilesPager)
             // Directory has always been shown A-Z, whatever page a
             // profile arrived on.
             .map { profiles -> profiles.sortedBy { it.displayName.lowercase() } }
-            .toUiStateFlow(TAG, "Failed to load people directory")
+            .toUiStateFlow(TAG, { strings().loadDirectoryFailed })
 
     val friendshipsState: StateFlow<UiState<List<Friendship>>> =
         socialRepository.observeFriendships(currentUserId).paged(friendshipsPager)
-            .toUiStateFlow(TAG, "Failed to load friendships")
+            .toUiStateFlow(TAG, { strings().loadFriendshipsFailed })
 
     // Accepted-friend ids driving the privacy-aware friends-feed
     // queries (authorId in [friend ids] + visibility == 'friends').
@@ -927,7 +939,7 @@ class MainViewModel(
                 createdAtOf = { it.createdAt },
                 olderFriendsFlow = _olderFriendsPosts
             )
-            .toUiStateFlow(TAG, "Failed to load newsfeed", firstLoadTimeoutMs = 20_000L)
+            .toUiStateFlow(TAG, { strings().loadNewsfeedFailed }, firstLoadTimeoutMs = 20_000L)
 
     val likedPostIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
         socialRepository.observeLikedPosts(currentUserId)
@@ -938,7 +950,7 @@ class MainViewModel(
                     if (id.isBlank()) null else id to HeartReaction.fromKey(item.reaction)
                 }.toMap()
             }
-            .toUiStateFlow(TAG, "Failed to load liked posts")
+            .toUiStateFlow(TAG, { strings().loadLikedPostsFailed })
             .also { autoLoadAllLikedPages(likedPostsPager) }
 
     val storiesState: StateFlow<UiState<List<Story>>> =
@@ -956,7 +968,7 @@ class MainViewModel(
                 val nowMs = System.currentTimeMillis()
                 stories.filter { !StoryExpiry.isExpired(it, nowMs) }
             }
-            .toUiStateFlow(TAG, "Failed to load stories", firstLoadTimeoutMs = 20_000L)
+            .toUiStateFlow(TAG, { strings().loadStoriesFailed }, firstLoadTimeoutMs = 20_000L)
 
     val conversationsState: StateFlow<UiState<List<Conversation>>> =
         chatAndCallRepository.observeConversations(currentUserId).paged(conversationsPager)
@@ -968,15 +980,15 @@ class MainViewModel(
                         ?: com.google.firebase.Timestamp(0, 0)
                 }
             }
-            .toUiStateFlow(TAG, "Failed to load conversations")
+            .toUiStateFlow(TAG, { strings().loadConversationsFailed })
 
     val notificationsState: StateFlow<UiState<List<AppNotification>>> =
         socialRepository.observeNotifications(currentUserId).paged(notificationsPager)
-            .toUiStateFlow(TAG, "Failed to load notifications")
+            .toUiStateFlow(TAG, { strings().loadNotificationsFailed })
 
     val activeCallsState: StateFlow<UiState<List<CallSession>>> =
         chatAndCallRepository.observeActiveCalls(currentUserId)
-            .toUiStateFlow(TAG, "Failed to observe calls")
+            .toUiStateFlow(TAG, { strings().loadCallsFailed })
 
     val activeCallCandidatesState: StateFlow<List<IceCandidateDoc>> =
         activeCallsState
@@ -999,12 +1011,12 @@ class MainViewModel(
 
     val privateAccountState: StateFlow<UiState<PrivateAccount?>> =
         socialRepository.observePrivateAccount(currentUserId)
-            .toUiStateFlow(TAG, "Failed to load account settings")
+            .toUiStateFlow(TAG, { strings().loadAccountSettingsFailed })
 
     val activeMessagesState: StateFlow<UiState<List<ChatMessage>>> =
         _activeConversationId.switchToUiStateFlow(
             tag = TAG,
-            fallbackError = "Failed to load messages",
+            fallbackError = { strings().loadMessagesFailed },
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { convId ->
@@ -1017,7 +1029,7 @@ class MainViewModel(
     val activeCommentsState: StateFlow<UiState<List<PostComment>>> =
         _activePostForComments.switchToUiStateFlow(
             tag = TAG,
-            fallbackError = "Failed to load comments",
+            fallbackError = { strings().loadCommentsFailed },
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { postId ->
@@ -1037,7 +1049,7 @@ class MainViewModel(
                 createdAtOf = { it.createdAt },
                 olderFriendsFlow = _olderFriendsVideos
             )
-            .toUiStateFlow(TAG, "Failed to load video feed", firstLoadTimeoutMs = 20_000L)
+            .toUiStateFlow(TAG, { strings().loadVideoFeedFailed }, firstLoadTimeoutMs = 20_000L)
 
     val likedVideoIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
         videoFeedRepository.observeLikedVideos(currentUserId)
@@ -1048,13 +1060,13 @@ class MainViewModel(
                     if (id.isBlank()) null else id to HeartReaction.fromKey(item.reaction)
                 }.toMap()
             }
-            .toUiStateFlow(TAG, "Failed to load liked videos")
+            .toUiStateFlow(TAG, { strings().loadLikedVideosFailed })
             .also { autoLoadAllLikedPages(likedVideosPager) }
 
     val activeVideoCommentsState: StateFlow<UiState<List<VideoComment>>> =
         _activeVideoForComments.switchToUiStateFlow(
             tag = TAG,
-            fallbackError = "Failed to load video comments",
+            fallbackError = { strings().loadVideoCommentsFailed },
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { videoId ->
@@ -1074,7 +1086,7 @@ class MainViewModel(
                 createdAtOf = { it.createdAt },
                 olderFriendsFlow = _olderFriendsReels
             )
-            .toUiStateFlow(TAG, "Failed to load Reels", firstLoadTimeoutMs = 20_000L)
+            .toUiStateFlow(TAG, { strings().loadReelsFailed }, firstLoadTimeoutMs = 20_000L)
 
     // Profile author content: set by loadProfileContent() when a profile
     // screen opens, cleared on dispose so the five author listeners do
@@ -1181,7 +1193,7 @@ class MainViewModel(
                     )
                 }
             }
-        }.toUiStateFlow(TAG, "Failed to load profile content")
+        }.toUiStateFlow(TAG, { strings().loadProfileContentFailed })
 
     val likedReelIdsState: StateFlow<UiState<Map<String, HeartReaction>>> =
         reelsRepository.observeLikedReels(currentUserId)
@@ -1192,13 +1204,13 @@ class MainViewModel(
                     if (id.isBlank()) null else id to HeartReaction.fromKey(item.reaction)
                 }.toMap()
             }
-            .toUiStateFlow(TAG, "Failed to load liked Reels")
+            .toUiStateFlow(TAG, { strings().loadLikedReelsFailed })
             .also { autoLoadAllLikedPages(likedReelsPager) }
 
     val activeReelCommentsState: StateFlow<UiState<List<ReelComment>>> =
         _activeReelForComments.switchToUiStateFlow(
             tag = TAG,
-            fallbackError = "Failed to load Reel comments",
+            fallbackError = { strings().loadReelCommentsFailed },
             emptyValue = emptyList(),
             isEmptyKey = { it.isNullOrBlank() },
             upstream = { reelId ->
@@ -1374,7 +1386,7 @@ class MainViewModel(
         videoUploadJob?.cancel()
         videoUploadJob = null
         _videoUploadState.value = VideoUploadState.Idle
-        _statusMessage.value = "Video upload cancelled."
+        _statusMessage.value = strings().videoUploadCancelledStatus
     }
 
     fun uploadVideo(
@@ -1398,7 +1410,7 @@ class MainViewModel(
                 val serverAuthor = serverProfileOrNull() ?: run {
                     _videoUploadState.value = VideoUploadState.Error(
                         _statusMessage.value
-                            ?: "Profile server par confirm nahi hua. Dobara try karo."
+                            ?: strings().liveProfileConfirmFailed
                     )
                     return@launch
                 }
@@ -1409,7 +1421,7 @@ class MainViewModel(
                     VideoUtils.inspectGalleryVideo(appContext, videoUri)
                 }
                 val metadata = metadataResult.getOrElse { err ->
-                    val message = err.message ?: "Could not inspect selected video."
+                    val message = statusError(err, strings().inspectVideoFailedStatus)
                     _videoUploadState.value = VideoUploadState.Error(message)
                     return@launch
                 }
@@ -1418,7 +1430,7 @@ class MainViewModel(
                     val encoded = VideoUtils.encodeCustomThumbnailJpeg(appContext, customThumbnailUri, hd = hd)
                     if (encoded == null) {
                         _videoUploadState.value = VideoUploadState.Error(
-                            "Could not process selected thumbnail under 2 MB. Try another image."
+                            strings().thumbnailProcessFailedStatus
                         )
                         return@launch
                     }
@@ -1445,10 +1457,10 @@ class MainViewModel(
                 result.fold(
                     onSuccess = { videoId ->
                         _videoUploadState.value = VideoUploadState.Success(videoId)
-                        _statusMessage.value = "Video uploaded to feed!"
+                        _statusMessage.value = strings().videoUploadedFeedStatus
                     },
                     onFailure = { err ->
-                        val msg = err.message ?: "Video upload failed."
+                        val msg = statusError(err, strings().videoUploadFailedStatus)
                         _videoUploadState.value = VideoUploadState.Error(msg)
                     }
                 )
@@ -1478,7 +1490,7 @@ class MainViewModel(
                 ) { key -> LikedVideo(id = video.id, videoId = video.id, reaction = key) }
             }
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Failed to update video like."
+                _statusMessage.value = statusError(it, strings().videoLikeUpdateFailedStatus)
             }
         }
     }
@@ -1495,7 +1507,7 @@ class MainViewModel(
             }
             val result = videoFeedRepository.addVideoComment(video, serverAuthor, text)
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Failed to post comment."
+                _statusMessage.value = statusError(it, strings().commentPostFailedStatus)
             }
             onResult(result.isSuccess)
         }
@@ -1509,8 +1521,8 @@ class MainViewModel(
                 currentCommentsCount = video.commentsCount
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "Comment deleted." },
-                onFailure = { it.localizedMessage ?: "Failed to delete comment." }
+                onSuccess = { strings().commentDeletedStatus },
+                onFailure = { statusError(it, strings().commentDeleteFailedStatus) }
             )
         }
     }
@@ -1523,7 +1535,7 @@ class MainViewModel(
 
     fun shareVideoToConversation(video: VideoPost, conversation: Conversation) {
         if (!ContentVisibility.canShare(video.allowShare, video.authorId, currentUserId)) {
-            _statusMessage.value = "Author ne is video ko share karna band kiya hai."
+            _statusMessage.value = strings().videoShareDisabledStatus
             return
         }
         viewModelScope.launch {
@@ -1543,9 +1555,9 @@ class MainViewModel(
             )
             if (result.isSuccess) {
                 videoFeedRepository.incrementVideoShare(video.id)
-                _statusMessage.value = "Video shared to chat!"
+                _statusMessage.value = strings().videoSharedChatStatus
             } else {
-                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Failed to share video."
+                _statusMessage.value = statusError(result.exceptionOrNull(), strings().videoShareFailedStatus)
             }
         }
     }
@@ -1554,8 +1566,8 @@ class MainViewModel(
         viewModelScope.launch {
             val result = videoFeedRepository.deleteVideo(video)
             _statusMessage.value = result.fold(
-                onSuccess = { "Video deleted." },
-                onFailure = { it.localizedMessage ?: "Failed to delete video." }
+                onSuccess = { strings().videoDeletedStatus },
+                onFailure = { statusError(it, strings().videoDeleteFailedStatus) }
             )
         }
     }
@@ -1577,7 +1589,7 @@ class MainViewModel(
         reelUploadJob?.cancel()
         reelUploadJob = null
         _reelUploadState.value = VideoUploadState.Idle
-        _statusMessage.value = "Reel upload cancelled."
+        _statusMessage.value = strings().reelUploadCancelledStatus
     }
 
     fun uploadReel(
@@ -1602,7 +1614,7 @@ class MainViewModel(
                 val serverAuthor = serverProfileOrNull() ?: run {
                     _reelUploadState.value = VideoUploadState.Error(
                         _statusMessage.value
-                            ?: "Profile server par confirm nahi hua. Dobara try karo."
+                            ?: strings().liveProfileConfirmFailed
                     )
                     return@launch
                 }
@@ -1613,13 +1625,14 @@ class MainViewModel(
                     VideoUtils.inspectGalleryVideo(appContext, videoUri)
                 }
                 val metadata = metadataResult.getOrElse { err ->
-                    val message = err.message ?: "Could not inspect selected Reel."
+                    val message = statusError(err, strings().inspectReelFailedStatus)
                     _reelUploadState.value = VideoUploadState.Error(message)
                     return@launch
                 }
 
                 VideoUtils.validateReelMetadata(metadata.fileSizeBytes, metadata.durationMs)?.let { msg ->
-                    _reelUploadState.value = VideoUploadState.Error(msg)
+                    _reelUploadState.value =
+                        VideoUploadState.Error(statusError(IllegalStateException(msg), strings().reelInvalidStatus))
                     return@launch
                 }
 
@@ -1627,7 +1640,7 @@ class MainViewModel(
                     val encoded = VideoUtils.encodeCustomThumbnailJpeg(appContext, customThumbnailUri, hd = hd)
                     if (encoded == null) {
                         _reelUploadState.value = VideoUploadState.Error(
-                            "Could not process selected cover under 2 MB. Try another image."
+                            strings().reelCoverProcessFailedStatus
                         )
                         return@launch
                     }
@@ -1655,10 +1668,10 @@ class MainViewModel(
                 result.fold(
                     onSuccess = { reelId ->
                         _reelUploadState.value = VideoUploadState.Success(reelId)
-                        _statusMessage.value = "Reel published!"
+                        _statusMessage.value = strings().reelPublishedStatus
                     },
                     onFailure = { err ->
-                        val msg = err.message ?: "Reel upload failed."
+                        val msg = statusError(err, strings().reelUploadFailedStatus)
                         _reelUploadState.value = VideoUploadState.Error(msg)
                     }
                 )
@@ -1688,7 +1701,7 @@ class MainViewModel(
                 ) { key -> LikedReel(id = reel.id, reelId = reel.id, reaction = key) }
             }
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Failed to update Reel like."
+                _statusMessage.value = statusError(it, strings().reelLikeUpdateFailedStatus)
             }
         }
     }
@@ -1705,7 +1718,7 @@ class MainViewModel(
             }
             val result = reelsRepository.addReelComment(reel, serverAuthor, text)
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Failed to post Reel comment."
+                _statusMessage.value = statusError(it, strings().commentPostFailedStatus)
             }
             onResult(result.isSuccess)
         }
@@ -1719,8 +1732,8 @@ class MainViewModel(
                 currentCommentsCount = reel.commentsCount
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "Comment deleted." },
-                onFailure = { it.localizedMessage ?: "Failed to delete comment." }
+                onSuccess = { strings().commentDeletedStatus },
+                onFailure = { statusError(it, strings().commentDeleteFailedStatus) }
             )
         }
     }
@@ -1733,7 +1746,7 @@ class MainViewModel(
 
     fun shareReelToConversation(reel: ReelItem, conversation: Conversation) {
         if (!ContentVisibility.canShare(reel.allowShare, reel.authorId, currentUserId)) {
-            _statusMessage.value = "Author ne is Reel ko share karna band kiya hai."
+            _statusMessage.value = strings().reelShareDisabledStatus
             return
         }
         viewModelScope.launch {
@@ -1752,9 +1765,9 @@ class MainViewModel(
             )
             if (result.isSuccess) {
                 reelsRepository.incrementReelShare(reel.id)
-                _statusMessage.value = "Reel shared to chat!"
+                _statusMessage.value = strings().reelSharedChatStatus
             } else {
-                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Failed to share Reel."
+                _statusMessage.value = statusError(result.exceptionOrNull(), strings().reelShareFailedStatus)
             }
         }
     }
@@ -1763,8 +1776,8 @@ class MainViewModel(
         viewModelScope.launch {
             val result = reelsRepository.deleteReel(reel)
             _statusMessage.value = result.fold(
-                onSuccess = { "Reel deleted." },
-                onFailure = { it.localizedMessage ?: "Failed to delete Reel." }
+                onSuccess = { strings().reelDeletedStatus },
+                onFailure = { statusError(it, strings().reelDeleteFailedStatus) }
             )
         }
     }
@@ -1778,8 +1791,8 @@ class MainViewModel(
     private suspend fun serverProfileOrNull(): PublicProfile? {
         val result = socialRepository.requireServerProfile()
         result.onFailure { err ->
-            _statusMessage.value = err.message
-                ?: "Profile server par confirm nahi hua. Dobara try karo."
+            _statusMessage.value =
+                statusError(err, strings().liveProfileConfirmFailed)
         }
         return result.getOrNull()
     }
@@ -1816,14 +1829,14 @@ class MainViewModel(
             // Orphan lock: lambai check repo se pehle (UI upload se bhi
             // pehle check karta hai; ye dusri deewar hai).
             if (content.trim().length > 2000) {
-                _statusMessage.value = "Post 2000 characters se zyada hai, chhota karo. 🌸"
+                _statusMessage.value = strings().postTooLongStatus
                 return@launch
             }
             // Screens upload the picked photo to Cloudinary first and pass
             // photoUrl; a uri without a URL means that upload did not
             // happen, so fail honestly instead of writing Firestore base64.
             if (photoUrl.isNullOrBlank() && imageUri != null) {
-                _statusMessage.value = "Photo upload nahi hui. Dobara try karo."
+                _statusMessage.value = strings().photoUploadFailedRetryStatus
                 return@launch
             }
             val serverAuthor = serverProfileOrNull() ?: return@launch
@@ -1833,8 +1846,8 @@ class MainViewModel(
             )
 
             _statusMessage.value = result.fold(
-                onSuccess = { if (hd && imageUri != null) "HD Post shared!" else "Post shared!" },
-                onFailure = { it.localizedMessage ?: "Failed to create post." }
+                onSuccess = { if (hd && imageUri != null) strings().hdPostSharedStatus else strings().postSharedStatus },
+                onFailure = { statusError(it, strings().postCreateFailedStatus) }
             )
         }
     }
@@ -1856,7 +1869,7 @@ class MainViewModel(
                 ) { key -> LikedPost(id = post.id, postId = post.id, reaction = key) }
             }
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Failed to update like."
+                _statusMessage.value = statusError(it, strings().likeUpdateFailedStatus)
             }
         }
     }
@@ -1873,7 +1886,7 @@ class MainViewModel(
             }
             val result = socialRepository.addComment(post, serverAuthor, text)
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Failed to post comment."
+                _statusMessage.value = statusError(it, strings().commentPostFailedStatus)
             }
             onResult(result.isSuccess)
         }
@@ -1883,8 +1896,8 @@ class MainViewModel(
         viewModelScope.launch {
             val result = socialRepository.deletePostComment(postId, commentId)
             _statusMessage.value = result.fold(
-                onSuccess = { "Comment deleted." },
-                onFailure = { it.localizedMessage ?: "Failed to delete comment." }
+                onSuccess = { strings().commentDeletedStatus },
+                onFailure = { statusError(it, strings().commentDeleteFailedStatus) }
             )
         }
     }
@@ -1906,8 +1919,8 @@ class MainViewModel(
                 collection, contentId, visibility, allowShare
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "Privacy badal gayi." },
-                onFailure = { it.localizedMessage ?: "Privacy nahi badli, dobara try karo." }
+                onSuccess = { strings().privacyChangedStatus },
+                onFailure = { statusError(it, strings().privacyChangeFailedStatus) }
             )
         }
     }
@@ -1916,8 +1929,8 @@ class MainViewModel(
         viewModelScope.launch {
             val result = socialRepository.deletePost(postId)
             _statusMessage.value = result.fold(
-                onSuccess = { "Post removed." },
-                onFailure = { it.localizedMessage ?: "Failed to delete post." }
+                onSuccess = { strings().postRemovedStatus },
+                onFailure = { statusError(it, strings().postDeleteFailedStatus) }
             )
         }
     }
@@ -1934,11 +1947,11 @@ class MainViewModel(
     ) {
         viewModelScope.launch {
             if (caption.trim().length > 300) {
-                _statusMessage.value = "Story caption 300 characters se zyada hai, chhota karo. 🌸"
+                _statusMessage.value = strings().storyCaptionTooLongStatus
                 return@launch
             }
             if (photoUrl.isNullOrBlank() && imageUri != null) {
-                _statusMessage.value = "Story photo upload nahi hui. Dobara try karo."
+                _statusMessage.value = strings().storyPhotoUploadFailedStatus
                 return@launch
             }
             val serverAuthor = serverProfileOrNull() ?: return@launch
@@ -1951,8 +1964,8 @@ class MainViewModel(
                 allowShare = allowShare
             )
             _statusMessage.value = result.fold(
-                onSuccess = { if (hd && imageUri != null) "HD Story published!" else "Story published!" },
-                onFailure = { it.localizedMessage ?: "Failed to publish story." }
+                onSuccess = { if (hd && imageUri != null) strings().hdStoryPublishedStatus else strings().storyPublishedStatus },
+                onFailure = { statusError(it, strings().storyPublishFailedStatus) }
             )
         }
     }
@@ -1970,7 +1983,7 @@ class MainViewModel(
         storyUploadJob?.cancel()
         storyUploadJob = null
         _storyUploadState.value = VideoUploadState.Idle
-        _statusMessage.value = "Story video upload cancelled."
+        _statusMessage.value = strings().storyVideoUploadCancelledStatus
     }
 
     fun uploadStoryVideo(
@@ -1993,7 +2006,7 @@ class MainViewModel(
                 val serverAuthor = serverProfileOrNull() ?: run {
                     _storyUploadState.value = VideoUploadState.Error(
                         _statusMessage.value
-                            ?: "Profile server par confirm nahi hua. Dobara try karo."
+                            ?: strings().liveProfileConfirmFailed
                     )
                     return@launch
                 }
@@ -2004,13 +2017,16 @@ class MainViewModel(
                     VideoUtils.inspectStoryVideo(appContext, videoUri)
                 }
                 val metadata = metadataResult.getOrElse { err ->
-                    val message = err.message ?: "Could not inspect selected Story video."
+                    val message = statusError(err, strings().inspectStoryVideoFailedStatus)
                     _storyUploadState.value = VideoUploadState.Error(message)
                     return@launch
                 }
 
                 VideoUtils.validateStoryVideoMetadata(metadata.fileSizeBytes, metadata.durationMs)?.let { msg ->
-                    _storyUploadState.value = VideoUploadState.Error(msg)
+                    _storyUploadState.value =
+                        VideoUploadState.Error(
+                            statusError(IllegalStateException(msg), strings().storyVideoInvalidStatus)
+                        )
                     return@launch
                 }
 
@@ -2031,10 +2047,10 @@ class MainViewModel(
                 result.fold(
                     onSuccess = { storyId ->
                         _storyUploadState.value = VideoUploadState.Success(storyId)
-                        _statusMessage.value = "Video story published!"
+                        _statusMessage.value = strings().videoStoryPublishedStatus
                     },
                     onFailure = { err ->
-                        val msg = err.message ?: "Story video upload failed."
+                        val msg = statusError(err, strings().storyVideoUploadFailedStatus)
                         _storyUploadState.value = VideoUploadState.Error(msg)
                     }
                 )
@@ -2051,8 +2067,8 @@ class MainViewModel(
         viewModelScope.launch {
             val result = socialRepository.deleteStory(story)
             _statusMessage.value = result.fold(
-                onSuccess = { "Story deleted." },
-                onFailure = { it.localizedMessage ?: "Failed to delete story." }
+                onSuccess = { strings().storyDeletedStatus },
+                onFailure = { statusError(it, strings().storyDeleteFailedStatus) }
             )
         }
     }
@@ -2070,10 +2086,16 @@ class MainViewModel(
             val result = socialRepository.updateAccountVisibility(visibility)
             _statusMessage.value = result.fold(
                 onSuccess = {
-                    "Account privacy: ${ContentVisibility.label(visibility)}"
+                    strings().accountPrivacyStatus.format(
+                        when (ContentVisibility.normalize(visibility)) {
+                            ContentVisibility.FRIENDS -> strings().privacyFriendsLabel
+                            ContentVisibility.PRIVATE -> strings().privacyPrivateLabel
+                            else -> strings().privacyPublicLabel
+                        }
+                    )
                 },
                 onFailure = {
-                    it.localizedMessage ?: "Privacy setting save nahi hui."
+                    statusError(it, strings().privacySettingSaveFailedStatus)
                 }
             )
         }
@@ -2084,8 +2106,8 @@ class MainViewModel(
             val serverAuthor = serverProfileOrNull() ?: return@launch
             val result = socialRepository.sendFriendRequest(serverAuthor, target)
             _statusMessage.value = result.fold(
-                onSuccess = { "Friend request sent to ${target.displayName}" },
-                onFailure = { it.localizedMessage ?: "Failed to send request." }
+                onSuccess = { strings().friendRequestSentToStatus.format(target.displayName) },
+                onFailure = { statusError(it, strings().friendRequestSendFailedStatus) }
             )
         }
     }
@@ -2097,8 +2119,8 @@ class MainViewModel(
                 currentProfileOrDefault().displayName
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "You are now friends!" },
-                onFailure = { it.localizedMessage ?: "Failed to accept request." }
+                onSuccess = { strings().nowFriendsStatus },
+                onFailure = { statusError(it, strings().friendRequestAcceptFailedStatus) }
             )
         }
     }
@@ -2107,7 +2129,7 @@ class MainViewModel(
         viewModelScope.launch {
             val result = socialRepository.removeFriendship(friendshipId)
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Failed to update friendship."
+                _statusMessage.value = statusError(it, strings().friendshipUpdateFailedStatus)
             }
         }
     }
@@ -2117,7 +2139,7 @@ class MainViewModel(
             val result = chatAndCallRepository.getOrCreateDirectConversation(partnerUid)
             result.fold(
                 onSuccess = { convId -> onReady(convId) },
-                onFailure = { _statusMessage.value = it.localizedMessage ?: "Could not open chat." }
+                onFailure = { _statusMessage.value = statusError(it, strings().openChatFailedStatus) }
             )
         }
     }
@@ -2131,7 +2153,7 @@ class MainViewModel(
             val result = chatAndCallRepository.createGroupConversation(title, memberUids)
             result.fold(
                 onSuccess = { convId -> onReady(convId) },
-                onFailure = { _statusMessage.value = it.localizedMessage ?: "Could not create group." }
+                onFailure = { _statusMessage.value = statusError(it, strings().createGroupFailedStatus) }
             )
         }
     }
@@ -2141,8 +2163,8 @@ class MainViewModel(
         viewModelScope.launch {
             val result = chatAndCallRepository.addMembersToGroup(conversation, memberUids)
             _statusMessage.value = result.fold(
-                onSuccess = { "Group members updated!" },
-                onFailure = { it.localizedMessage ?: "Could not add members." }
+                onSuccess = { strings().groupMembersUpdatedStatus },
+                onFailure = { statusError(it, strings().addMembersFailedStatus) }
             )
         }
     }
@@ -2166,7 +2188,7 @@ class MainViewModel(
     ) {
         viewModelScope.launch {
             if (photoUrl.isNullOrBlank() && imageUri != null) {
-                _statusMessage.value = "Photo upload nahi hui. Dobara try karo."
+                _statusMessage.value = strings().photoUploadFailedRetryStatus
                 onResult(false)
                 return@launch
             }
@@ -2179,7 +2201,7 @@ class MainViewModel(
                 photoUrl = photoUrl
             )
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Failed to send message."
+                _statusMessage.value = statusError(it, strings().messageSendFailedStatus)
             }
             onResult(result.isSuccess)
         }
@@ -2201,10 +2223,10 @@ class MainViewModel(
                 }
                 if (bytes.isEmpty()) {
                     _statusMessage.value =
-                        "Voice note file nahi mili, dobara record kar ke bhejo."
+                        strings().voiceNoteFileMissingStatus
                     return@launch
                 }
-                _statusMessage.value = "Voice note bhej raha hai..."
+                _statusMessage.value = strings().voiceNoteSendingStatus
                 val result = chatAndCallRepository.sendVoiceNote(
                     conversation = conversation,
                     senderName = currentProfileOrDefault().displayName,
@@ -2213,7 +2235,7 @@ class MainViewModel(
                 )
                 result.fold(
                     onSuccess = {
-                        _statusMessage.value = "Voice note bhej diya gaya."
+                        _statusMessage.value = strings().voiceNoteSentStatus
                         // Push only after the real message exists, so the
                         // Worker's event verification can find it.
                         conversation.participantUids
@@ -2228,15 +2250,14 @@ class MainViewModel(
                             }
                     },
                     onFailure = {
-                        _statusMessage.value = it.localizedMessage
-                            ?: "Voice note nahi bheja ja saka. Dobara try karo."
+                        _statusMessage.value = statusError(it, strings().voiceNoteSendFailedStatus)
                     }
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _statusMessage.value =
-                    "Voice note nahi bheja ja saka. Dobara try karo."
+                    strings().voiceNoteSendFailedStatus
             } finally {
                 val remaining = (_pendingVoiceNotes.value[conversation.id] ?: emptyList())
                     .toMutableList().apply { remove(note.durationSec) }
@@ -2263,7 +2284,7 @@ class MainViewModel(
         chatVideoUploadJob?.cancel()
         chatVideoUploadJob = null
         _chatVideoUploadState.value = VideoUploadState.Idle
-        _statusMessage.value = "Video send cancelled."
+        _statusMessage.value = strings().videoSendCancelledStatus
     }
 
     fun sendChatVideo(
@@ -2288,7 +2309,7 @@ class MainViewModel(
                     VideoUtils.inspectGalleryVideo(appContext, videoUri)
                 }
                 val metadata = metadataResult.getOrElse { err ->
-                    val message = err.message ?: "Could not inspect selected video."
+                    val message = statusError(err, strings().inspectVideoFailedStatus)
                     _chatVideoUploadState.value = VideoUploadState.Error(message)
                     _statusMessage.value = message
                     return@launch
@@ -2321,7 +2342,7 @@ class MainViewModel(
                             }
                     },
                     onFailure = { err ->
-                        val msg = err.message ?: "Failed to send video."
+                        val msg = statusError(err, strings().videoSendFailedStatus)
                         _chatVideoUploadState.value = VideoUploadState.Error(msg)
                         _statusMessage.value = msg
                     }
@@ -2339,7 +2360,7 @@ class MainViewModel(
         viewModelScope.launch {
             val result = chatAndCallRepository.deleteMessage(conversationId, messageId)
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Could not delete message."
+                _statusMessage.value = statusError(it, strings().messageDeleteFailedStatus)
             }
         }
     }
@@ -2348,7 +2369,7 @@ class MainViewModel(
         if (conversationId.isBlank()) return
         viewModelScope.launch {
             chatAndCallRepository.setPinnedMessage(conversationId, messageId)
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not pin message." }
+                .onFailure { _statusMessage.value = statusError(it, strings().messagePinFailedStatus) }
         }
     }
 
@@ -2356,7 +2377,7 @@ class MainViewModel(
         if (conversationId.isBlank() || messageId.isBlank()) return
         viewModelScope.launch {
             chatAndCallRepository.toggleMessageReaction(conversationId, messageId, reaction)
-                .onFailure { _statusMessage.value = it.localizedMessage ?: "Could not react." }
+                .onFailure { _statusMessage.value = statusError(it, strings().messageReactFailedStatus) }
         }
     }
 
@@ -2418,12 +2439,11 @@ class MainViewModel(
                 } else {
                     val bytes = downloadPhotoBytes(photoUrl.trim())
                     if (bytes == null) {
-                        _statusMessage.value = "Photo download nahi hui, forward nahi hua. Dobara try karo."
+                        _statusMessage.value = strings().photoDownloadForwardFailedStatus
                         null
                     } else {
                         tjUploadPhotoBytes(bytes).getOrElse { err ->
-                            _statusMessage.value = err.localizedMessage
-                                ?: "Photo upload nahi hui, forward nahi hua. Dobara try karo."
+                            _statusMessage.value = statusError(err, strings().photoUploadForwardFailedStatus)
                             null
                         }
                     }
@@ -2433,12 +2453,11 @@ class MainViewModel(
             LegacyMediaAction.REUPLOAD_BASE64 -> {
                 val bytes = ImageUtils.decodeBase64ToBytes(photoBase64)
                 if (bytes == null) {
-                    _statusMessage.value = "Purani photo parhi nahi ja saki, share nahi hua."
+                    _statusMessage.value = strings().oldPhotoReadShareFailedStatus
                     null
                 } else {
                     tjUploadPhotoBytes(bytes).getOrElse { err ->
-                        _statusMessage.value = err.localizedMessage
-                            ?: "Photo upload nahi hui, share nahi hua. Dobara try karo."
+                        _statusMessage.value = statusError(err, strings().photoUploadShareFailedStatus)
                         null
                     }
                 }
@@ -2447,7 +2466,7 @@ class MainViewModel(
 
     fun sharePostToConversation(post: Post, conversation: Conversation) {
         if (!ContentVisibility.canShare(post.allowShare, post.authorId, currentUserId)) {
-            _statusMessage.value = "Author ne is post ko share karna band kiya hai."
+            _statusMessage.value = strings().postShareDisabledStatus
             return
         }
         viewModelScope.launch {
@@ -2465,9 +2484,9 @@ class MainViewModel(
             )
             if (result.isSuccess) {
                 socialRepository.incrementPostShare(post.id)
-                _statusMessage.value = "Post shared to chat!"
+                _statusMessage.value = strings().postSharedChatStatus
             } else {
-                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Failed to share post."
+                _statusMessage.value = statusError(result.exceptionOrNull(), strings().postShareFailedStatus)
             }
         }
     }
@@ -2475,12 +2494,12 @@ class MainViewModel(
     fun startCall(callee: PublicProfile, callType: String) {
         val blockedIds = (privateAccountState.value as? UiState.Success)?.data?.blockedUserIds.orEmpty()
         if (callee.userId in blockedIds) {
-            _statusMessage.value = "Unblock ${callee.displayName} before placing a call."
+            _statusMessage.value = strings().unblockBeforeCallStatus.format(callee.displayName)
             return
         }
         val activeCalls = (activeCallsState.value as? UiState.Success)?.data.orEmpty()
         if (activeCalls.isNotEmpty()) {
-            _statusMessage.value = "Finish your current call before starting another one."
+            _statusMessage.value = strings().finishCurrentCallStatus
             return
         }
         viewModelScope.launch {
@@ -2501,7 +2520,7 @@ class MainViewModel(
                 )
             }
             result.onFailure {
-                _statusMessage.value = it.localizedMessage ?: "Could not place call."
+                _statusMessage.value = statusError(it, strings().callPlaceFailedStatus)
             }
         }
     }
@@ -2526,7 +2545,7 @@ class MainViewModel(
         viewModelScope.launch {
             chatAndCallRepository.updateCallOfferSdp(callId, offerSdp).onFailure {
                 Log.w(TAG, "sendCallOffer failed: ${it.localizedMessage}")
-                _statusMessage.value = it.localizedMessage ?: "Failed to send call offer."
+                _statusMessage.value = statusError(it, strings().callOfferSendFailedStatus)
             }
         }
     }
@@ -2535,7 +2554,7 @@ class MainViewModel(
         viewModelScope.launch {
             chatAndCallRepository.updateCallAnswerSdp(callId, answerSdp).onFailure {
                 Log.w(TAG, "sendCallAnswer failed: ${it.localizedMessage}")
-                _statusMessage.value = it.localizedMessage ?: "Failed to send call answer."
+                _statusMessage.value = statusError(it, strings().callAnswerSendFailedStatus)
             }
         }
     }
@@ -2583,13 +2602,13 @@ class MainViewModel(
                 onSuccess = { list ->
                     val others = list.count { it.userId != currentUserId }
                     _statusMessage.value = if (others > 0) {
-                        "Synced directory ($others member${if (others == 1) "" else "s"} found)."
+                        strings().directorySyncedCountStatus.format(others)
                     } else {
-                        "Directory synced. Invite friends or sign in on a second device to connect!"
+                        strings().directorySyncedInviteStatus
                     }
                 },
                 onFailure = {
-                    _statusMessage.value = it.localizedMessage ?: "Could not refresh directory."
+                    _statusMessage.value = statusError(it, strings().directoryRefreshFailedStatus)
                 }
             )
         }
@@ -2602,19 +2621,19 @@ class MainViewModel(
                 bio.trim().length > 220
             ) {
                 _statusMessage.value =
-                    "Naam 1-60, handle @username (32 tak), bio 220 tak rakho. 🌸"
+                    strings().profileFieldsLimitStatus
                 return@launch
             }
             if (avatarUrl.isNullOrBlank() && avatarUri != null) {
-                _statusMessage.value = "Profile photo upload nahi hui. Dobara try karo."
+                _statusMessage.value = strings().profilePhotoUploadFailedStatus
                 return@launch
             }
             val result = socialRepository.updateMyProfile(
                 displayName, handle, bio, avatarUrl = avatarUrl
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "Profile updated!" },
-                onFailure = { it.localizedMessage ?: "Failed to update profile." }
+                onSuccess = { strings().profileUpdatedStatus },
+                onFailure = { statusError(it, strings().profileUpdateFailedStatus) }
             )
         }
     }
@@ -2626,15 +2645,15 @@ class MainViewModel(
                 bio.trim().length > 220
             ) {
                 _statusMessage.value =
-                    "Naam 1-60, handle @username (32 tak), bio 220 tak rakho. 🌸"
+                    strings().profileFieldsLimitStatus
                 return@launch
             }
             val result = socialRepository.updateMyProfile(
                 displayName, handle, bio, avatarUrl = avatarUrl
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "Profile updated!" },
-                onFailure = { it.localizedMessage ?: "Failed to update profile." }
+                onSuccess = { strings().profileUpdatedStatus },
+                onFailure = { statusError(it, strings().profileUpdateFailedStatus) }
             )
         }
     }
@@ -2652,7 +2671,7 @@ class MainViewModel(
                 bio.trim().length > 220
             ) {
                 _statusMessage.value =
-                    "Naam 1-60, handle @username (32 tak), bio 220 tak rakho. 🌸"
+                    strings().profileFieldsLimitStatus
                 return@launch
             }
             val uri = Uri.parse("android.resource://${context.packageName}/$drawableResId")
@@ -2660,20 +2679,19 @@ class MainViewModel(
             // shown honestly, never stored as Firestore base64.
             val bytes = ImageUtils.encodeUriToJpegBytes(context, uri)
             if (bytes == null) {
-                _statusMessage.value = "TJ photo parhi nahi ja saki. Dobara try karo."
+                _statusMessage.value = strings().tjPhotoReadFailedStatus
                 return@launch
             }
             val avatarUrl = tjUploadPhotoBytes(bytes).getOrElse { err ->
-                _statusMessage.value = err.localizedMessage
-                    ?: "TJ photo upload nahi hui. Dobara try karo."
+                _statusMessage.value = statusError(err, strings().tjPhotoUploadFailedStatus)
                 return@launch
             }
             val result = socialRepository.updateMyProfile(
                 displayName, handle, bio, avatarUrl = avatarUrl
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "Profile updated with TJ photo!" },
-                onFailure = { it.localizedMessage ?: "Failed to update profile." }
+                onSuccess = { strings().profileUpdatedTjPhotoStatus },
+                onFailure = { statusError(it, strings().profileUpdateFailedStatus) }
             )
         }
     }
@@ -2704,12 +2722,11 @@ class MainViewModel(
             if (isVoice && forwardedAudioUrl == null && message.audioBase64.isNotBlank()) {
                 val bytes = ImageUtils.decodeBase64ToBytes(message.audioBase64)
                 if (bytes == null) {
-                    _statusMessage.value = "Purana voice note parha nahi ja saka, forward nahi hua."
+                    _statusMessage.value = strings().oldVoiceNoteReadForwardFailedStatus
                     return@launch
                 }
                 forwardedAudioUrl = tjUploadVoiceBytes(bytes).getOrElse { err ->
-                    _statusMessage.value = err.localizedMessage
-                        ?: "Voice note upload nahi hua, forward nahi hua. Dobara try karo."
+                    _statusMessage.value = statusError(err, strings().voiceNoteUploadForwardFailedStatus)
                     return@launch
                 }
             }
@@ -2735,8 +2752,8 @@ class MainViewModel(
                 sharedContentId = message.sharedContentId.takeIf { it.isNotBlank() }
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "Message forwarded!" },
-                onFailure = { it.localizedMessage ?: "Failed to forward message." }
+                onSuccess = { strings().messageForwardedStatus },
+                onFailure = { statusError(it, strings().messageForwardFailedStatus) }
             )
         }
     }
@@ -2842,7 +2859,7 @@ class MainViewModel(
                 ?.data?.blockedUserIds ?: currentBlocked
             if (targetUid !in freshBlocked && freshBlocked.size >= 200) {
                 _statusMessage.value =
-                    "Block list full hai (200). Pehle kisi ko unblock karo."
+                    strings().blockListFullStatus
                 return@launch
             }
             val updated = if (targetUid in freshBlocked) {
@@ -2856,9 +2873,9 @@ class MainViewModel(
             }
             _statusMessage.value = result.fold(
                 onSuccess = {
-                    if (targetUid in updated) "User blocked." else "User unblocked."
+                    if (targetUid in updated) strings().userBlockedStatus else strings().userUnblockedStatus
                 },
-                onFailure = { it.localizedMessage ?: "Failed to update block list." }
+                onFailure = { statusError(it, strings().blockListUpdateFailedStatus) }
             )
         }
     }

@@ -74,6 +74,24 @@ class ContentSearchLikedFeedbackUnitTest {
     }
 
     @Test
+    fun matchesQuery_chhupaTokenSubstringTrickSeNahiDikhta() {
+        // Display lock: lafz asal content/caption/naam ke lafz ka
+        // prefix ho tabhi dikhe. Beech mein chhupa substring kaafi nahi.
+        assertFalse(ContentSearchTokens.matchesQuery("coins", "bitcoins scam post"))
+        assertFalse(ContentSearchTokens.matchesQuery("official", "unofficially ye post hai"))
+        assertFalse(ContentSearchTokens.matchesQuery("free coins", "Meri aam post", "Abdul"))
+        // Asal caption/naam mein lafz ho to pehle jaisa dikhe.
+        assertTrue(ContentSearchTokens.matchesQuery("coins", "Free coins gift"))
+        assertTrue(ContentSearchTokens.matchesQuery("coin", "Coins gift"))
+        assertTrue(
+            ContentSearchTokens.matchesQuery(
+                "gulab", "Gulab Khan", "@gulabkhan", "aam caption"
+            )
+        )
+        assertTrue(ContentSearchTokens.matchesQuery("gul", "Gulab Bagh"))
+    }
+
+    @Test
     fun mergeResults_dedupesLocalWins_newestFirst() {
         data class Item(val id: String, val at: Long, val label: String = id)
         val local = listOf(Item("new", 30, "live"), Item("mid", 20))

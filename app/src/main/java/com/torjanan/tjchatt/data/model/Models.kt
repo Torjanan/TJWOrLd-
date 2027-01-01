@@ -722,14 +722,21 @@ object ContentSearchTokens {
             ?.take(MAX_PREFIX_CHARS)
 
     /**
-     * Client re-filter: every query word must appear in the doc's real
-     * text (substring, so partial words match). Blank query matches.
+     * Client display lock: har query lafz asal text ke kisi lafz ka
+     * PREFIX hona chahiye (content/caption/author naam/handle mein).
+     * Sirf substring kaafi nahi — chhupa searchToken wali post
+     * "coins" talash mein "bitcoins" ke andar chhup kar nahi aa
+     * sakti, aur token mein dala gaya woh lafz jo content mein hai
+     * hi nahi, result kabhi nahi dikhayega. Partial talash phir bhi
+     * chalti hai: "gul" -> "Gulab". Blank query matches.
      */
     fun matchesQuery(rawQuery: String, vararg texts: String?): Boolean {
         val queryWords = words(rawQuery)
         if (queryWords.isEmpty()) return true
-        val haystack = texts.filterNotNull().joinToString(" ").lowercase()
-        return queryWords.all { haystack.contains(it) }
+        val haystackWords = words(*texts)
+        return queryWords.all { queryWord ->
+            haystackWords.any { it.startsWith(queryWord) }
+        }
     }
 
     /**

@@ -6,6 +6,7 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
@@ -51,7 +52,27 @@ data class RechargeRequest(
     val createdAt: Timestamp? = null
 )
 
+data class RechargePage(
+    val items: List<RechargeRequest>,
+    val lastDocument: DocumentSnapshot?,
+    val hasMore: Boolean
+)
+
 object RechargeLogic {
+    const val ADMIN_PAGE_SIZE = 50
+
+    fun pageHasMore(pageSize: Int, limit: Int): Boolean =
+        limit > 0 && pageSize >= limit
+
+    /** Load-more merge: purani tartib barqarar, duplicate id dobara nahi. */
+    fun mergePages(
+        existing: List<RechargeRequest>,
+        next: List<RechargeRequest>
+    ): List<RechargeRequest> {
+        val seen = existing.mapTo(HashSet()) { it.id }
+        return existing + next.filter { seen.add(it.id) }
+    }
+
     fun normalizeTxn(raw: String): String =
         raw.trim().uppercase().replace(Regex("[^A-Z0-9]"), "")
 
@@ -152,45 +173,52 @@ class RechargeRepository(private val db: FirebaseFirestore) {
         }.sortedByDescending { it.createdAt?.seconds ?: 0L }
     }
 
-    suspend fun loadPendingAdmin(): List<RechargeRequest> {
-        val snap = db.collection("recharge_requests")
-            .whereEqualTo("status", "pending")
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(50)
-            .get().await()
-        return snap.documents.map { doc ->
-            RechargeRequest(
-                id = doc.id,
-                userId = doc.getString("userId") ?: "",
-                coins = doc.getLong("coins") ?: 0L,
-                pkr = doc.getLong("pkr") ?: 0L,
-                txnId = doc.getString("txnId") ?: "",
-                payerName = doc.getString("payerName") ?: "",
-                status = doc.getString("status") ?: "pending",
-                createdAt = doc.getTimestamp("createdAt")
-            )
-        }
-    }
+    private fun requestFromDoc(doc: DocumentSnapshot): RechargeRequest =
+        RechargeRequest(
+            id = doc.id,
+            userId = doc.getString("userId") ?: "",
+            coins = doc.getLong("coins") ?: 0L,
+            pkr = doc.getLong("pkr") ?: 0L,
+            txnId = doc.getString("txnId") ?: "",
+            payerName = doc.getString("payerName") ?: "",
+            status = doc.getString("status") ?: "pending",
+            createdAt = doc.getTimestamp("createdAt")
+        )
 
-    /** Admin: rejected requests, taake txn release ho sake (neeche). */
-    suspend fun loadRejectedAdmin(): List<RechargeRequest> {
-        val snap = db.collection("recharge_requests")
-            .whereEqualTo("status", "rejected")
-            .orderBy("createdAt", Query.Direction.DESCENDING)
-            .limit(50)
-            .get().await()
-        return snap.documents.map { doc ->
-            RechargeRequest(
-                id = doc.id,
-                userId = doc.getString("userId") ?: "",
-                coins = doc.getLong("coins") ?: 0L,
-                pkr = doc.getLong("pkr") ?: 0L,
-                txnId = doc.getString("txnId") ?: "",
-                payerName = doc.getString("payerName") ?: "",
-                status = doc.getString("status") ?: "rejected",
-                createdAt = doc.getTimestamp("createdAt")
-            )
-        }
+    /**
+     * Admin pending list, SAB SE PURANI pehle (createdAt ASC) +
+     * cursor load-more. Pehle naye 50 hi dikhte thay, is liye spam
+     * bhej kar asal purani payer request 50 se bahar dabayi ja sakti
+     * thi. Ab purani pehle aati hai aur baqi page by page milti hai.
+     * Needs status+createdAt index (firestore.indexes.json).
+     */
+    suspend fun loadPendingAdminPage(
+        limit: Long = RechargeLogic.ADMIN_PAGE_SIZE.toLong(),
+        after: DocumentSnapshot? = null
+    ): RechargePage = loadAdminPage("pending", limit, after)
+
+    /** Admin rejected list, purani pehle + load-more (txn release ke liye). */
+    suspend fun loadRejectedAdminPage(
+        limit: Long = RechargeLogic.ADMIN_PAGE_SIZE.toLong(),
+        after: DocumentSnapshot? = null
+    ): RechargePage = loadAdminPage("rejected", limit, after)
+
+    private suspend fun loadAdminPage(
+        status: String,
+        limit: Long,
+        after: DocumentSnapshot?
+    ): RechargePage {
+        val pageSize = limit.coerceIn(1L, 200L)
+        var query = db.collection("recharge_requests")
+            .whereEqualTo("status", status)
+            .orderBy("createdAt", Query.Direction.ASCENDING)
+        if (after != null) query = query.startAfter(after)
+        val snap = query.limit(pageSize).get().await()
+        return RechargePage(
+            items = snap.documents.map { requestFromDoc(it) },
+            lastDocument = snap.documents.lastOrNull(),
+            hasMore = RechargeLogic.pageHasMore(snap.size(), pageSize.toInt())
+        )
     }
 
     /**
