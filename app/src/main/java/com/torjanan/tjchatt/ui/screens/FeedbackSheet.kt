@@ -128,7 +128,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     reportHasMore = page.hasMore
                 }
                 .onFailure {
-                    reportError = "Reports load nahi huin. Net check karke dobara kholo."
+                    reportError = strings.adminReportsLoadFailed
                 }
             reportLoading = false
         }
@@ -146,7 +146,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     reportCursor = page.lastDocument ?: cursor
                     reportHasMore = page.hasMore
                 }
-                .onFailure { reportError = "Purani reports load nahi huin." }
+                .onFailure { reportError = strings.adminOlderReportsLoadFailed }
             reportLoading = false
         }
     }
@@ -165,7 +165,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
         scope.launch {
             runCatching { rechargeRepository.loadPendingAdmin() }
                 .onSuccess { rechargeItems = it }
-                .onFailure { rechargeStatus = "Recharge requests load nahi huin." }
+                .onFailure { rechargeStatus = strings.adminRechargeLoadFailed }
         }
     }
 
@@ -189,7 +189,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     adminHasMore = page.hasMore
                 }
                 .onFailure {
-                    adminError = "Feedback load nahi hua. Net check karke dobara kholo."
+                    adminError = strings.adminFeedbackLoadFailed
                 }
             adminLoading = false
         }
@@ -208,7 +208,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     adminHasMore = page.hasMore
                 }
                 .onFailure {
-                    adminError = "Purana feedback load nahi hua. Dobara try karo."
+                    adminError = strings.adminOlderFeedbackLoadFailed
                 }
             adminLoadingMore = false
         }
@@ -239,12 +239,12 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 Column {
                     Text(
-                        text = "Feedback Assistant",
+                        text = strings.feedbackAssistant,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "App ya TJ AI mein masla / idea — seedha Abdul ko jayega",
+                        text = strings.feedbackSubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -298,8 +298,8 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = remaining?.let { "Aaj $it feedback aur bhej sakte ho" }
-                        ?: "Roz max ${FeedbackLogic.MAX_PER_DAY} feedback",
+                    text = remaining?.let { strings.feedbackRemainingToday.format(it) }
+                        ?: strings.feedbackDailyMax.format(FeedbackLogic.MAX_PER_DAY),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -340,12 +340,12 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                 }.onSuccess {
                                     text = ""
                                     statusMessage =
-                                        "Shukriya! Feedback Abdul ko pohanch gaya. 🌹"
+                                        strings.feedbackThanks
                                     refreshQuota()
                                     refreshAdmin()
                                 }.onFailure { e ->
                                     statusMessage = e.message
-                                        ?: "Feedback nahi gaya. Net check kar ke dobara try karo, ya Email wala button use karo."
+                                        ?: strings.feedbackSendFailed
                                 }
                                 sending = false
                             }
@@ -376,7 +376,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                             .onFailure {
                                 Toast.makeText(
                                     context,
-                                    "Is phone par email app nahi mila",
+                                    strings.feedbackNoEmailApp,
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -398,12 +398,12 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
             if (isAdmin) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
                 Text(
-                    text = "Admin — SadaPay Recharge (${rechargeItems.size})",
+                    text = strings.adminRechargeTitle.format(rechargeItems.size),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Pehle SadaPay app mein asal payment aur payer naam milao, phir Approve. Screenshot par kabhi nahi.",
+                    text = strings.adminRechargeVerifyNote,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -424,31 +424,31 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "Payer: ${item.payerName} • User ${item.userId}",
+                                text = strings.adminPayerUser.format(item.payerName, item.userId),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                                 TjGlassButton(
-                                    text = "Approve — Coins Do",
+                                    text = strings.adminApproveCoins,
                                     onClick = {
                                         scope.launch {
                                             rechargeRepository.approve(item)
                                                 .onSuccess {
-                                                    rechargeStatus = "Coins de diye hain."
+                                                    rechargeStatus = strings.adminCoinsGiven
                                                     refreshRecharge()
                                                 }
-                                                .onFailure { rechargeStatus = "Approve fail: ${it.message}" }
+                                                .onFailure { rechargeStatus = strings.adminApproveFailed.format(it.message ?: "") }
                                         }
                                     }
                                 )
                                 TjGlassButton(
-                                    text = "Reject",
+                                    text = strings.adminRejectLabel,
                                     onClick = {
                                         scope.launch {
                                             rechargeRepository.reject(item)
                                                 .onSuccess { refreshRecharge() }
-                                                .onFailure { rechargeStatus = "Reject fail: ${it.message}" }
+                                                .onFailure { rechargeStatus = strings.adminRejectFailed.format(it.message ?: "") }
                                         }
                                     }
                                 )
@@ -463,7 +463,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Admin — Aaye hue Feedback (${adminItems.size})",
+                        text = strings.adminFeedbackTitle.format(adminItems.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -487,7 +487,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 }
                 if (!adminLoading && adminItems.isEmpty()) {
                     Text(
-                        text = "Abhi koi feedback nahi aaya.",
+                        text = strings.adminNoFeedbackYet,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -539,7 +539,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                                         )
                                                     }.onFailure {
                                                         adminError =
-                                                            "Status change nahi hua. Dobara try karo."
+                                                            strings.adminStatusChangeFailed
                                                     }
                                                 }
                                             }
@@ -559,7 +559,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                                         )
                                                     }.onFailure {
                                                         adminError =
-                                                            "Status change nahi hua. Dobara try karo."
+                                                            strings.adminStatusChangeFailed
                                                     }
                                                 }
                                             }
@@ -599,7 +599,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Admin — Reports (${reportItems.size})",
+                        text = strings.adminReportsTitle.format(reportItems.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -623,7 +623,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 }
                 if (!reportLoading && reportItems.isEmpty()) {
                     Text(
-                        text = "Abhi koi report nahi aayi.",
+                        text = strings.adminNoReportsYet,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -692,7 +692,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                                             }
                                                         }
                                                     }.onFailure {
-                                                        reportError = "Status change nahi hua."
+                                                        reportError = strings.adminStatusChangeFailed
                                                     }
                                                 }
                                             }
@@ -715,7 +715,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                                             }
                                                         }
                                                     }.onFailure {
-                                                        reportError = "Status change nahi hua."
+                                                        reportError = strings.adminStatusChangeFailed
                                                     }
                                                 }
                                             }
@@ -756,7 +756,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
             title = { Text(strings.reportDeleteTitle) },
             text = {
                 Text(
-                    "Ye report hamesha ke liye delete ho jayegi.\n\n" +
+                    strings.adminReportDeleteBody + "\n\n" +
                         "${ReportLogic.targetLabel(target.targetType)} • " +
                         ReportLogic.reasonLabel(target.reason)
                 )
@@ -773,7 +773,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     reportDeleteTarget = null
                                 }
                                 .onFailure {
-                                    reportError = "Report delete nahi hui."
+                                    reportError = strings.adminReportDeleteFailed
                                     reportDeleteTarget = null
                                 }
                         }
@@ -797,7 +797,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
             title = { Text(strings.feedbackDeleteTitle) },
             text = {
                 Text(
-                    "Ye feedback hamesha ke liye delete ho jayega, wapas nahi aayega.\n\n" +
+                    strings.adminFeedbackDeleteBody + "\n\n" +
                         target.text.take(160)
                 )
             },
@@ -819,7 +819,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                 }
                                 .onFailure {
                                     adminError =
-                                        "Feedback delete nahi hua. Dobara try karo."
+                                        strings.adminFeedbackDeleteFailed
                                     deleteTarget = null
                                 }
                             deleting = false
