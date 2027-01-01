@@ -339,7 +339,7 @@ internal fun ChatMessageBubble(
                             }
                             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceSm)) {
                                 Text(
-                                    text = preview?.title ?: "Loading shared content…",
+                                    text = preview?.title ?: strings.loadingSharedContent,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface
                                 )
@@ -354,7 +354,7 @@ internal fun ChatMessageBubble(
                                 }
                                 if (preview != null && !preview.locked) {
                                     Text(
-                                        text = "Tap to open ›",
+                                        text = strings.tapToOpen,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isMine) Color.White

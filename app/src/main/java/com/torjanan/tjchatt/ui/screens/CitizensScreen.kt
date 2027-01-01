@@ -272,13 +272,13 @@ fun CitizensScreen(
                                 modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                             ) {
                                 Text(
-                                    text = "TJ CHATT DIGITAL UNIVERSE",
+                                    text = strings.splashDigitalUniverse,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "${citizens.size + 1} Citizens • ${citizens.count { it.isReallyOnline() }} Online Now",
+                                    text = strings.citizensOnlineNow.format(citizens.size + 1, citizens.count { it.isReallyOnline() }),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = GoldSoft
                                 )

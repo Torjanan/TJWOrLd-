@@ -705,7 +705,7 @@ fun UserProfileScreen(
                         EmptyStateCard(
                             icon = Icons.Filled.Person,
                             title = strings.noPostsYet,
-                            description = "${profile.displayName} hasn't shared any posts yet."
+                            description = strings.userNoPostsDesc.format(profile.displayName)
                         )
                     }
                 } else {
@@ -739,7 +739,7 @@ fun UserProfileScreen(
                         EmptyStateCard(
                             icon = Icons.Filled.Videocam,
                             title = strings.noVideosYet,
-                            description = "${profile.displayName} hasn't uploaded any videos yet."
+                            description = strings.userNoVideosDesc.format(profile.displayName)
                         )
                     }
                 } else {
@@ -783,7 +783,7 @@ fun UserProfileScreen(
                             EmptyStateCard(
                                 icon = Icons.Filled.Movie,
                                 title = strings.noReelsYet,
-                                description = "${profile.displayName} hasn't published any Reels yet.",
+                                description = strings.userNoReelsDesc.format(profile.displayName),
                                 accentColor = CosmicPink
                             )
                         }
@@ -799,7 +799,8 @@ fun UserProfileScreen(
                         totalShares = totalShares,
                         ownerName = profile.displayName,
                         onOpenReels = onOpenReel,
-                        nothingSharedTitle = strings.nothingSharedYet
+                        nothingSharedTitle = strings.nothingSharedYet,
+                        strings = strings
                     )
                 }
                 "Photos" -> {
@@ -808,7 +809,7 @@ fun UserProfileScreen(
                             EmptyStateCard(
                                 icon = Icons.Filled.Photo,
                                 title = strings.noPhotosYet,
-                                description = "${profile.displayName} hasn't shared any photos yet.",
+                                description = strings.userNoPhotosDesc.format(profile.displayName),
                                 accentColor = ProfileIndigo
                             )
                         }

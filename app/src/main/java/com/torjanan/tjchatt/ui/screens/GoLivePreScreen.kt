@@ -260,7 +260,7 @@ fun GoLivePreScreen(
                     Icon(Icons.Default.Sensors, contentDescription = null, tint = LiveRose, modifier = Modifier.size(TjPremiumTokens.IconMd))
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = "TJ CHATT \uD83C\uDF38 LIVE Studio",
+                        text = strings.liveStudioTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White

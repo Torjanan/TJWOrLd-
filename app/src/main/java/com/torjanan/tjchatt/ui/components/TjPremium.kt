@@ -449,14 +449,14 @@ fun TjPremiumGoalBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "🌹 Gift score $safeCurrent",
+                text = strings.giftScoreValue.format(safeCurrent),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
             Text(
-                text = if (safeCurrent >= milestones.last()) "Top goal complete"
-                    else "Goal $goal",
+                text = if (safeCurrent >= milestones.last()) strings.topGoalComplete
+                    else strings.goalValue.format(goal),
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.82f)
             )

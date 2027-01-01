@@ -479,7 +479,7 @@ fun LiveRoomScreen(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                             Text(
-                                                text = "${LiveModerationUtils.formatCompactCount(stream.likesCount)} likes",
+                                                text = strings.liveLikesValue.format(LiveModerationUtils.formatCompactCount(stream.likesCount)),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = Color.White.copy(alpha = 0.78f)
                                             )

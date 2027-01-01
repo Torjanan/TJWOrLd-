@@ -1057,7 +1057,7 @@ fun PostCommentsBottomSheet(
                 .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm)
         ) {
             Text(
-                text = "Comments on ${post.authorName}'s post",
+                text = strings.commentsOnPost.format(post.authorName),
                 style = MaterialTheme.typography.titleMedium
             )
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -1086,7 +1086,7 @@ fun PostCommentsBottomSheet(
                         val list = commentsState.data
                         if (list.isEmpty()) {
                             Text(
-                                text = "No comments yet. Start the conversation!",
+                                text = strings.noCommentsYet,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.align(Alignment.Center)
                             )

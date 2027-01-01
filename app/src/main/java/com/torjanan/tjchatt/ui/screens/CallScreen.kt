@@ -635,7 +635,7 @@ fun ActiveCallScreen(
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
-                                text = "$partnerName is sharing screen",
+                                text = strings.partnerSharingScreen.format(partnerName),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White
                             )

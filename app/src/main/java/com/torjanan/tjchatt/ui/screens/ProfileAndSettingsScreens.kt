@@ -111,6 +111,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.LocalAppPreferences
+import com.torjanan.tjchatt.core.AppStrings
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.ContentVisibility
@@ -552,7 +553,7 @@ fun ProfileScreen(
                                 EmptyStateCard(
                                     icon = Icons.Filled.Person,
                                     title = strings.noPostsYet,
-                                    description = "Your posts from the newsfeed appear here.",
+                                    description = strings.ownPostsAppearHere,
                                     accentColor = ProfileIndigo
                                 )
                             }
@@ -586,7 +587,7 @@ fun ProfileScreen(
                                 EmptyStateCard(
                                     icon = Icons.Filled.Movie,
                                     title = strings.noReelsYet,
-                                    description = "Short vertical Reels you publish appear here.",
+                                    description = strings.ownReelsAppearHere,
                                     accentColor = CosmicPink
                                 )
                             }
@@ -602,7 +603,7 @@ fun ProfileScreen(
                                 EmptyStateCard(
                                     icon = Icons.Filled.Photo,
                                     title = strings.noPhotosYet,
-                                    description = "Photos you share in posts appear here.",
+                                    description = strings.ownPhotosAppearHere,
                                     accentColor = ProfileIndigo
                                 )
                             }
@@ -639,7 +640,7 @@ fun ProfileScreen(
                                 EmptyStateCard(
                                     icon = Icons.Filled.Videocam,
                                     title = strings.noVideosYet,
-                                    description = "Videos you upload in the Feed appear here.",
+                                    description = strings.ownVideosAppearHere,
                                     accentColor = ProfileIndigo
                                 )
                             }
@@ -683,7 +684,8 @@ fun ProfileScreen(
                             totalShares = totalShares,
                             ownerName = displayName,
                             onOpenReels = onOpenReel,
-                            nothingSharedTitle = strings.nothingSharedYet
+                            nothingSharedTitle = strings.nothingSharedYet,
+                            strings = strings
                         )
                     }
                     else -> {
@@ -937,7 +939,7 @@ internal fun ProfileReelCard(reel: ReelItem, onOpenReels: () -> Unit) {
             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = reel.caption.ifBlank { "TJ CHATT Reel" },
+                    text = reel.caption.ifBlank { strings.tjChattReelFallback },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
@@ -966,11 +968,12 @@ internal fun LazyListScope.profileRepostItems(
     totalShares: Long,
     ownerName: String,
     onOpenReels: (String) -> Unit,
-    nothingSharedTitle: String
+    nothingSharedTitle: String,
+    strings: AppStrings
 ) {
     item {
         Text(
-            text = "🔁 $totalShares shares • $ownerName ki sab se zyada share hui posts/videos/reels",
+            text = strings.mostSharedSubtitle.format(totalShares, ownerName),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm)
@@ -981,7 +984,7 @@ internal fun LazyListScope.profileRepostItems(
             EmptyStateCard(
                 icon = Icons.Filled.Repeat,
                 title = nothingSharedTitle,
-                description = "Jab log $ownerName ki posts, videos ya reels share karenge, woh yahan dikhengi.",
+                description = strings.mostSharedEmptyDesc.format(ownerName),
                 accentColor = CosmicPink
             )
         }

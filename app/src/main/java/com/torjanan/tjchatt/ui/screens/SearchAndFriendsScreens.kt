@@ -1175,7 +1175,7 @@ fun FriendsScreen(
                                     EmptyStateCard(
                                         icon = Icons.Filled.PersonAdd,
                                         title = strings.noSuggestions,
-                                        description = "Your handle is ${myProfile?.handle ?: "@tj_user"}. Invite friends or sign in on a second device with another Google account to chat and call live!"
+                                        description = strings.noSuggestionsDesc.format(myProfile?.handle ?: "@tj_user")
                                     )
                                     Row(
                                         modifier = Modifier

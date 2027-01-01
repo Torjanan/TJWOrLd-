@@ -288,7 +288,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
             EnchantedPrismUnderline(modifier = Modifier.width(172.dp))
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             Text(
-                text = "TJ CHATT • DIGITAL UNIVERSE",
+                text = strings.splashDigitalUniverse,
                 fontFamily = PlusJakartaFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = TjPremiumTokens.TypeBrandEyebrow,
@@ -531,7 +531,7 @@ fun AuthScreen(
                     EnchantedPrismUnderline(modifier = Modifier.width(titleWidth * 0.72f))
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = "NEXT-GEN DIGITAL UNIVERSE",
+                        text = strings.nextGenDigitalUniverse,
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = TjPremiumTokens.TypeBrandEyebrowSmall,
@@ -568,7 +568,7 @@ fun AuthScreen(
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = "Spatial Chats  •  HD Calls  •  Reels  •  TJ AI",
+                        text = strings.spatialChatsLine,
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.Medium,
                         fontSize = TjPremiumTokens.TypeBrandCaption,
@@ -680,7 +680,7 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
-                            text = "By TOR JANAN  •  Secured with Google",
+                            text = strings.byTorJananSecured,
                             fontFamily = PlusJakartaFontFamily,
                             fontWeight = FontWeight.Medium,
                             fontSize = TjPremiumTokens.TypeBrandFooter,
