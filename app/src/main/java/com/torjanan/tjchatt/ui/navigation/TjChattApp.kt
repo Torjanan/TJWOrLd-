@@ -1259,7 +1259,7 @@ private fun AuthenticatedTjShell(
                     NavigationRailItem(
                         selected = false,
                         onClick = { navController.navigate(TjRoutes.AI) { launchSingleTop = true } },
-                        icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = "TJ AI") },
+                        icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = strings.tabAi) },
                         label = { Text(strings.tabAi, maxLines = 1) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = RoseDeep,

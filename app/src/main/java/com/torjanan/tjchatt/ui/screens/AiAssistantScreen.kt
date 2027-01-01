@@ -619,7 +619,7 @@ private fun AiChatBubble(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_ai_studio_orb),
-                    contentDescription = "TJ AI",
+                    contentDescription = strings.tabAi,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )

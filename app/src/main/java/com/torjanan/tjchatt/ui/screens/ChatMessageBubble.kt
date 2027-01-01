@@ -203,6 +203,7 @@ internal fun ChatMessageBubble(
     onLoadSharedPreview: (String, String) -> Unit = { _, _ -> },
     onOpenSharedContent: (String, String) -> Unit = { _, _ -> }
 ) {
+    val strings = LocalAppStrings.current
     LaunchedEffect(message.sharedContentType, message.sharedContentId) {
         if (message.sharedContentType.isNotBlank() && message.sharedContentId.isNotBlank()) {
             onLoadSharedPreview(message.sharedContentType, message.sharedContentId)
@@ -274,7 +275,7 @@ internal fun ChatMessageBubble(
                         TjPhotoImage(
                             photoUrl = message.photoUrl,
                             photoBase64 = message.photoBase64,
-                            contentDescription = "Chat image",
+                            contentDescription = strings.chatImageDesc,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -331,7 +332,7 @@ internal fun ChatMessageBubble(
                                 TjPhotoImage(
                                     photoUrl = preview.imageUrl,
                                     photoBase64 = "",
-                                    contentDescription = "Shared content",
+                                    contentDescription = strings.sharedContentDesc,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxWidth().height(150.dp)
                                 )
@@ -426,7 +427,7 @@ internal fun ChatMessageBubble(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Filled.Call,
-                                contentDescription = "Call log",
+                                contentDescription = strings.callLogDesc,
                                 tint = if (isMine) Color.White else EmeraldPrimary,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
@@ -455,7 +456,7 @@ internal fun ChatMessageBubble(
                                     if (videoPayload.thumbnailUrl.isNotBlank()) {
                                         AsyncImage(
                                             model = videoPayload.thumbnailUrl,
-                                            contentDescription = "Chat video preview",
+                                            contentDescription = strings.chatVideoPreviewDesc,
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize()
                                         )
@@ -470,7 +471,7 @@ internal fun ChatMessageBubble(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.PlayArrow,
-                                            contentDescription = "Play chat video",
+                                            contentDescription = strings.playChatVideoDesc,
                                             tint = Color.White,
                                             modifier = Modifier.size(TjPremiumTokens.IconLg)
                                         )

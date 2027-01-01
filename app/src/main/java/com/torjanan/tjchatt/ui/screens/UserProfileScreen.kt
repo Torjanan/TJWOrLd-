@@ -382,7 +382,7 @@ fun UserProfileScreen(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.img_profile_nebula_banner),
-                                contentDescription = "Member banner",
+                                contentDescription = strings.profileBannerDesc,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -527,7 +527,7 @@ fun UserProfileScreen(
                                         TjGlassIconButton(onClick = {
                                             onVideoCall(profile)
                                         }) {
-                                            Icon(Icons.Filled.Videocam, contentDescription = "Video call", tint = MaterialTheme.colorScheme.primary)
+                                            Icon(Icons.Filled.Videocam, contentDescription = strings.videoCall, tint = MaterialTheme.colorScheme.primary)
                                         }
                                     }
                                 }
@@ -818,7 +818,7 @@ fun UserProfileScreen(
                             TjPhotoImage(
                                 photoUrl = post.photoUrl,
                                 photoBase64 = post.photoBase64,
-                                contentDescription = "Shared photo",
+                                contentDescription = strings.sharedPhotoDesc,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxWidth()

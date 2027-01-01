@@ -341,7 +341,7 @@ fun ProfileScreen(
                             ) {
                                 Image(
                                     painter = painterResource(id = R.drawable.img_profile_nebula_banner),
-                                    contentDescription = "Profile hero nebula banner",
+                                    contentDescription = strings.profileBannerDesc,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -399,7 +399,7 @@ fun ProfileScreen(
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Icon(
                                         imageVector = Icons.Filled.CheckCircle,
-                                        contentDescription = "Active member",
+                                        contentDescription = strings.activeMemberDesc,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
@@ -612,7 +612,7 @@ fun ProfileScreen(
                                 TjPhotoImage(
                                     photoUrl = post.photoUrl,
                                     photoBase64 = post.photoBase64,
-                                    contentDescription = "Shared photo",
+                                    contentDescription = strings.sharedPhotoDesc,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1134,7 +1134,7 @@ internal fun EditProfileDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Filled.Photo, contentDescription = "Pick avatar")
+                    Icon(Icons.Filled.Photo, contentDescription = strings.pickAvatarDesc)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(if (avatarUri != null) strings.newPhotoSelected else strings.changeProfilePhoto)
                 }

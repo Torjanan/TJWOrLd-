@@ -249,7 +249,7 @@ fun CitizensScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Bolt,
-                                    contentDescription = "Toggle 2D Eco mode",
+                                    contentDescription = strings.toggleEcoDesc,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Text(

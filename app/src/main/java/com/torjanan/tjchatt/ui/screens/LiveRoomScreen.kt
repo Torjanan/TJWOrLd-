@@ -531,7 +531,7 @@ fun LiveRoomScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Visibility,
-                                            contentDescription = "Viewers",
+                                            contentDescription = strings.viewersDesc,
                                             tint = Color.White,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
@@ -584,7 +584,7 @@ fun LiveRoomScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.PushPin,
-                                        contentDescription = "Pinned",
+                                        contentDescription = strings.pinnedDesc,
                                         tint = LiveGold,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
@@ -602,7 +602,7 @@ fun LiveRoomScreen(
                                             onClick = { onPinComment(stream.id, null) },
                                             modifier = Modifier.size(TjPremiumTokens.TouchTarget)
                                         ) {
-                                            Icon(Icons.Default.Close, contentDescription = "Unpin", tint = LiveGold, modifier = Modifier.size(TjPremiumTokens.IconSm))
+                                            Icon(Icons.Default.Close, contentDescription = strings.unpinDesc, tint = LiveGold, modifier = Modifier.size(TjPremiumTokens.IconSm))
                                         }
                                     }
                                 }
@@ -644,7 +644,7 @@ fun LiveRoomScreen(
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.Close,
-                                                        contentDescription = "Remove co-host",
+                                                        contentDescription = strings.removeCoHostDesc,
                                                         tint = Color.White.copy(alpha = 0.85f),
                                                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                                                     )
@@ -861,7 +861,7 @@ fun LiveRoomScreen(
                                             },
                                             modifier = Modifier.testTag("live_send_comment_button")
                                         ) {
-                                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send comment", tint = LiveGold)
+                                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = strings.sendCommentDesc, tint = LiveGold)
                                         }
                                     }
                                 },
@@ -899,7 +899,7 @@ fun LiveRoomScreen(
                                             }
                                         }
                                     ) {
-                                        Icon(Icons.Default.GroupAdd, contentDescription = "Co-Host", tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
+                                        Icon(Icons.Default.GroupAdd, contentDescription = strings.coHostDesc, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
                                     }
                                 }
                             }
@@ -915,7 +915,7 @@ fun LiveRoomScreen(
                                     .testTag("live_gift_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.CardGiftcard, contentDescription = "Send gift", tint = LiveGold, modifier = Modifier.size(TjPremiumTokens.IconMd))
+                                    Icon(Icons.Default.CardGiftcard, contentDescription = strings.sendGiftDesc, tint = LiveGold, modifier = Modifier.size(TjPremiumTokens.IconMd))
                                 }
                             }
                             }
@@ -940,7 +940,7 @@ fun LiveRoomScreen(
                                     .testTag("live_share_button")
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Default.Share, contentDescription = "Share LIVE", tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
+                                    Icon(Icons.Default.Share, contentDescription = strings.shareLiveDesc, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
                                 }
                             }
                             }
@@ -955,7 +955,7 @@ fun LiveRoomScreen(
                                         .testTag("live_report_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
-                                        Icon(Icons.Default.Flag, contentDescription = "Report or Block", tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
+                                        Icon(Icons.Default.Flag, contentDescription = strings.reportOrBlockDesc, tint = Color.White, modifier = Modifier.size(TjPremiumTokens.IconMd))
                                     }
                                 }
                             }

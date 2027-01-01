@@ -504,7 +504,7 @@ UiState.Success(fresh)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Menu,
-                            contentDescription = "Menu",
+                            contentDescription = strings.menuDesc,
                             tint = TjOptionColors.Ai
                         )
                     }
@@ -628,7 +628,7 @@ UiState.Success(fresh)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Image,
-                                            contentDescription = "Add photo post",
+                                            contentDescription = strings.addPhotoPostDesc,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                                         )
@@ -651,7 +651,7 @@ UiState.Success(fresh)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Videocam,
-                                            contentDescription = "Upload video",
+                                            contentDescription = strings.uploadVideoLabel,
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                                         )
@@ -1162,7 +1162,7 @@ fun PostCommentsBottomSheet(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Delete,
-                                                    contentDescription = "Delete my comment",
+                                                    contentDescription = strings.deleteMyCommentDesc,
                                                     tint = CallDeclineRed,
                                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                                 )
@@ -1218,7 +1218,7 @@ fun PostCommentsBottomSheet(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send comment",
+                        contentDescription = strings.sendCommentDesc,
                         tint = EmeraldPrimary
                     )
                 }
@@ -1432,7 +1432,7 @@ private fun StoriesStrip(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = "Video story",
+                                contentDescription = strings.videoStoryDesc,
                                 tint = Color.White,
                                 modifier = Modifier.size(12.dp)
                             )
