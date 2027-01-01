@@ -83,6 +83,8 @@ import com.torjanan.tjchatt.data.model.PrivateAccount
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
 import com.torjanan.tjchatt.ui.components.VisibilityPicker
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
@@ -171,8 +173,12 @@ fun SettingsScreen(
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
+            // Batch 2 structure: ek lamba card khatam — ab grouped
+            // sections, har group ka apna header + glass panel.
             item {
-                TjGlassBubbleCard(colour = TjScreenColour.PEARL_LAVENDER) {
+                Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                TjSectionHeader(title = strings.account, accent = PearlLavenderDeep)
+                TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
                     Column {
                         SettingsActionRow(
                             icon = Icons.Filled.Person,
@@ -187,7 +193,11 @@ fun SettingsScreen(
                             subtitle = strings.zeroTrustSubtitle,
                             onClick = { showPrivacyDialog = true }
                         )
-                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
+                    }
+                }
+                TjSectionHeader(title = strings.headerNotifications, accent = PearlLavenderDeep)
+                TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
+                    Column {
                         SettingsToggleRow(
                             icon = Icons.Filled.Notifications,
                             title = strings.headerNotifications,
@@ -236,7 +246,11 @@ fun SettingsScreen(
                                 }
                             )
                         }
-                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
+                    }
+                }
+                TjSectionHeader(title = strings.appearance, accent = PearlLavenderDeep)
+                TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
+                    Column {
                         SettingsToggleRow(
                             icon = Icons.Filled.DarkMode,
                             title = strings.appearance,
@@ -261,7 +275,11 @@ fun SettingsScreen(
                             subtitle = localPrefs.language,
                             onClick = { showLanguageDialog = true }
                         )
-                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
+                    }
+                }
+                TjSectionHeader(title = strings.helpSync, accent = PearlLavenderDeep)
+                TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
+                    Column {
                         SettingsActionRow(
                             icon = Icons.Filled.Block,
                             title = strings.blockedUsers,
@@ -324,6 +342,7 @@ fun SettingsScreen(
                             onClick = { showAboutDialog = true }
                         )
                     }
+                }
                 }
             }
 

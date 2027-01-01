@@ -97,6 +97,9 @@ import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
 import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
+import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
+import com.torjanan.tjchatt.ui.components.TjStatBand
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
@@ -426,29 +429,34 @@ fun UserProfileScreen(
                                 }
                             }
                             Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                            ) {
-                                ProfileStatColumn(label = strings.tabFriends, value = ProfileContentLogic.formatCount(profile.friendsCount), modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = strings.posts, value = if (tabPosts.size >= 50 && profileHasMore) "${tabPosts.size}+" else "${tabPosts.size}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = strings.tabVideos, value = if (tabVideos.size >= 50 && profileHasMore) "${tabVideos.size}+" else "${tabVideos.size}", modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = strings.openReels, value = if (tabReels.size >= 50 && profileHasMore) "${tabReels.size}+" else "${tabReels.size}", modifier = Modifier.weight(1f))
-                            }
+                            // Batch 2 structure: stats glass band mein.
+                            TjStatBand(
+                                stats = listOf(
+                                    Triple(ProfileContentLogic.formatCount(profile.friendsCount), strings.tabFriends, SunsetCoralDeep),
+                                    Triple(if (tabPosts.size >= 50 && profileHasMore) "${tabPosts.size}+" else "${tabPosts.size}", strings.posts, SunsetCoralDeep),
+                                    Triple(if (tabVideos.size >= 50 && profileHasMore) "${tabVideos.size}+" else "${tabVideos.size}", strings.tabVideos, SunsetCoralDeep),
+                                    Triple(if (tabReels.size >= 50 && profileHasMore) "${tabReels.size}+" else "${tabReels.size}", strings.openReels, SunsetCoralDeep)
+                                ),
+                                accent = SunsetCoralDeep,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                             val userStats = remember(tabPosts, tabVideos, tabReels) {
                                 ProfileContentLogic.stats(tabPosts, tabVideos, tabReels)
                             }
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                            Row(
-                                modifier = Modifier.fillMaxWidth().testTag("user_profile_engagement_stats"),
-                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                            ) {
-                                ProfileStatColumn(label = strings.totalLikes, value = ProfileContentLogic.formatCount(userStats.totalLikes), modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = strings.totalShares, value = ProfileContentLogic.formatCount(userStats.totalShares), modifier = Modifier.weight(1f))
-                                ProfileStatColumn(label = strings.comments, value = ProfileContentLogic.formatCount(userStats.totalComments), modifier = Modifier.weight(1f))
-                            }
+                            TjStatBand(
+                                stats = listOf(
+                                    Triple(ProfileContentLogic.formatCount(userStats.totalLikes), strings.totalLikes, LiveRose),
+                                    Triple(ProfileContentLogic.formatCount(userStats.totalShares), strings.totalShares, LiveRose),
+                                    Triple(ProfileContentLogic.formatCount(userStats.totalComments), strings.comments, LiveRose)
+                                ),
+                                accent = LiveRose,
+                                modifier = Modifier.fillMaxWidth().testTag("user_profile_engagement_stats")
+                            )
                             Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
+                            // Batch 2 structure: saare actions ek glass dock mein.
                             if (targetUserId != currentUserId) {
+                            TjDockPanel(accent = SunsetCoralDeep, modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
@@ -576,6 +584,7 @@ fun UserProfileScreen(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
@@ -624,6 +633,11 @@ fun UserProfileScreen(
                         }
                     )
                 }
+                TjSectionHeader(
+                    title = strings.headerProfile,
+                    accent = SunsetCoralDeep,
+                    count = tabPosts.size + tabReels.size + tabVideos.size
+                )
                 TjSegmentedTabs(
                     tabs = ProfileContentLogic.USER_PROFILE_TABS,
                     selectedIndex = selectedTab,

@@ -86,6 +86,8 @@ import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.LiveAiUiState
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @Composable
@@ -197,6 +199,9 @@ internal fun AiLiveWorkspace(
             }
         }
 
+        // Batch 2 structure: Live Voice section header pehle,
+        // phir console, phir captions — tartib saaf.
+        TjSectionHeader(title = strings.liveVoiceLabel, accent = RoseDeep)
         // Live Voice Control Console Card
         Card(
             modifier = Modifier
@@ -356,6 +361,7 @@ internal fun AiLiveWorkspace(
 
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
 
+                TjSectionHeader(title = strings.liveVoiceFeatures, accent = RoseDeep)
                 // Voice Picker Pills (locked cleanly while active)
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
@@ -440,6 +446,7 @@ internal fun AiLiveWorkspace(
             }
         }
 
+        TjSectionHeader(title = strings.liveListening, accent = RoseDeep)
         // Live Captions & Conversation Feed
         LazyColumn(
             state = listState,

@@ -97,6 +97,7 @@ import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.LiveRose
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
 @Composable
@@ -305,6 +306,9 @@ fun GoLivePreScreen(
                     }
                 }
 
+                // Batch 2 structure: studio sections tartib se —
+                // cover/title, privacy, phir more options.
+                TjSectionHeader(title = strings.liveCover, accent = LiveRose, darkSurface = true)
                 // Cover picker + Title row
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -367,6 +371,7 @@ fun GoLivePreScreen(
                     )
                 }
 
+                TjSectionHeader(title = strings.privacySecurity, accent = LiveRose, darkSurface = true)
                 // Privacy: ek chhoti line, text kabhi tootta nahi
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -440,6 +445,7 @@ fun GoLivePreScreen(
                 }
 
                 if (showMoreOptions) {
+                    TjSectionHeader(title = strings.moreOptions, accent = LiveRose, darkSurface = true)
                     // Categories
                     LazyRow(
                         contentPadding = PaddingValues(end = 8.dp),

@@ -105,6 +105,8 @@ import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.ui.theme.TjSceneDC0B1124
 import androidx.compose.foundation.border
 import com.torjanan.tjchatt.ui.components.TjAiOrb
+import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjPromptBubble
 import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
 import com.torjanan.tjchatt.ui.theme.CreamySoft
@@ -280,8 +282,10 @@ fun AiAssistantScreen(
                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
             ) {
                 item(key = "tj_ai_orb_hero") {
-                    // Chamkta pearl orb, gold ring (Design 16) —
-                    // TJ AI ki pehchan, koi naya kaam nahi.
+                    // Batch 2 structure: orb ab glass hero dock mein,
+                    // section header ke sath — sirf sajawat nahi.
+                    TjDockPanel(accent = PearlLavenderDeep, modifier = Modifier.fillMaxWidth()) {
+                    TjSectionHeader(title = strings.tabAi, accent = PearlLavenderDeep)
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
@@ -304,6 +308,7 @@ fun AiAssistantScreen(
                             TjAiOrb(size = 84.dp)
                         }
                     }
+                    }
                 }
                 itemsIndexed(messages, key = { index, msg -> "${msg.id.ifBlank { "ai" }}_$index" }) { _, msg ->
                     AiChatBubble(context = context, msg = msg, isDark = isDark, uiState = uiState)
@@ -311,16 +316,32 @@ fun AiAssistantScreen(
             }
 
             if (suggestionChips.isNotEmpty()) {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs),
-                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                // Batch 2 structure: chips ki lambi line khatam —
+                // tools ab 2-column grid dock mein, saare ek nazar.
+                TjDockPanel(
+                    accent = PearlLavenderDeep,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                 ) {
-                    items(suggestionChips) { (label, action) ->
-                        TjPromptBubble(
-                            label = label,
-                            enabled = !isGenerating,
-                            onClick = action
-                        )
+                    suggestionChips.chunked(2).forEach { rowChips ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                        ) {
+                            rowChips.forEach { (label, action) ->
+                                Box(modifier = Modifier.weight(1f)) {
+                                    TjPromptBubble(
+                                        label = label,
+                                        enabled = !isGenerating,
+                                        onClick = action
+                                    )
+                                }
+                            }
+                            if (rowChips.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }

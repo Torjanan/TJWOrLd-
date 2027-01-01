@@ -62,6 +62,8 @@ import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.RoyalSapphire
 import com.torjanan.tjchatt.ui.components.TjGlassButton
+import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.ui.theme.GlassPink
@@ -163,9 +165,11 @@ fun LiveSummaryScreen(
                             textAlign = TextAlign.Center
                         )
 
-                        UniverseGlassCard(cornerRadius = 24.dp) {
+                        // Batch 2 structure: summary stats section
+                        // header ke sath glass dock mein.
+                        TjSectionHeader(title = strings.liveBroadcastEnded, accent = LiveCrimson)
+                        TjDockPanel(accent = LiveCrimson, modifier = Modifier.fillMaxWidth()) {
                             Column(
-                                modifier = Modifier.padding(TjPremiumTokens.SpaceLg),
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                             ) {
                                 Row(
@@ -210,9 +214,9 @@ fun LiveSummaryScreen(
                         }
 
                         if (isHost && currentUser != null) {
-                            UniverseGlassCard(cornerRadius = 24.dp) {
+                            TjSectionHeader(title = strings.saveShareReplay, accent = LiveGold)
+                            TjDockPanel(accent = LiveGold, modifier = Modifier.fillMaxWidth()) {
                                 Column(
-                                    modifier = Modifier.padding(TjPremiumTokens.ScreenPadding),
                                     verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                                 ) {
                                     Text(

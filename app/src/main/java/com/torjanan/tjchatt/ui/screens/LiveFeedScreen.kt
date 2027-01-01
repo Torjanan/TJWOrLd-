@@ -69,6 +69,10 @@ import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
+import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjQuickActionTile
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
+import com.torjanan.tjchatt.ui.components.TjStatBand
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.TjPremiumBadge
 import com.torjanan.tjchatt.ui.components.TjPremiumBadgeKind
@@ -174,6 +178,8 @@ fun LiveFeedScreen(
             )
         }
 
+        // Batch 2 structure: categories apne section mein.
+        TjSectionHeader(title = strings.tabLive, accent = LiveCrimson)
         LazyRow(
             contentPadding = PaddingValues(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm),
             horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
@@ -283,7 +289,40 @@ fun LiveFeedScreen(
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 108.dp),
                         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                     ) {
+                        // Batch 2 structure: upar hero summary band —
+                        // live count, viewers, Go LIVE tile ek jagah.
+                        item(key = "live_hero_band") {
+                            TjDockPanel(accent = LiveCrimson, modifier = Modifier.fillMaxWidth()) {
+                                TjStatBand(
+                                    stats = listOf(
+                                        Triple(activeStreams.size.toString(), strings.liveNow, LiveCrimson),
+                                        Triple(
+                                            activeStreams.sumOf { it.viewerCount }.toString(),
+                                            strings.viewersDesc,
+                                            RoseDeep
+                                        ),
+                                        Triple(endedReplays.size.toString(), strings.recentLiveSummaries, TjGold)
+                                    ),
+                                    accent = LiveCrimson,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                TjQuickActionTile(
+                                    icon = Icons.Default.Sensors,
+                                    label = strings.goLive,
+                                    accent = LiveCrimson,
+                                    onClick = onGoLive,
+                                    modifier = Modifier.fillMaxWidth().testTag("live_hero_go_live_tile")
+                                )
+                            }
+                        }
                         if (activeStreams.isNotEmpty()) {
+                            item(key = "live_now_header") {
+                                TjSectionHeader(
+                                    title = strings.liveNow,
+                                    accent = LiveCrimson,
+                                    count = activeStreams.size
+                                )
+                            }
                             val featured = activeStreams.first()
                             item(key = "featured_${featured.id}") {
                                 FeaturedLiveCard(
@@ -316,23 +355,11 @@ fun LiveFeedScreen(
 
                         if (endedReplays.isNotEmpty()) {
                             item(key = "replays_header") {
-                                Row(
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.History,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(TjPremiumTokens.IconSm)
-                                    )
-                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                    Text(
-                                        text = strings.recentLiveSummaries,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
+                                TjSectionHeader(
+                                    title = strings.recentLiveSummaries,
+                                    accent = RoseDeep,
+                                    count = endedReplays.size
+                                )
                             }
                             items(endedReplays, key = { "ended_${it.id}" }) { replay ->
                                 LiveReplaySummaryRow(

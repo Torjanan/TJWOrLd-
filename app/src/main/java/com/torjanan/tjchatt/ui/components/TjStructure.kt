@@ -55,7 +55,8 @@ fun TjSectionHeader(
     count: Int? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    darkSurface: Boolean = false
 ) {
     Row(
         modifier = modifier
@@ -78,7 +79,7 @@ fun TjSectionHeader(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = if (darkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
@@ -268,5 +269,77 @@ fun TjStatePill(
                 vertical = 2.dp
             )
         )
+    }
+}
+
+/**
+ * BARA STRUCTURE REDESIGN Batch 2 (Abdul, 2027-01-01):
+ * Profile/Settings/LIVE/TJ AI+Live Voice inner screens ki asal
+ * tartib nayi — stats band, action dock, grouped sections.
+ * Sirf rang nahi, composition nayi hai. Theme tokens only,
+ * koi naya text nahi (AppStrings purane alfaaz), har button
+ * asal callback se juda rehta hai.
+ */
+
+/** Stats ki ek band: glass panel mein number+label, beech mein
+ *  rose-gold divider — profile/summary ki nayi tartib. */
+@Composable
+fun TjStatBand(
+    stats: List<Triple<String, String, Color>>,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    TjGlassPanel(accent = accent, modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = TjPremiumTokens.SpaceSm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            stats.forEachIndexed { index, (value, label, statAccent) ->
+                if (index > 0) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(36.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        TjGold.copy(alpha = 0.65f),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                    )
+                }
+                TjSummaryStat(
+                    value = value,
+                    label = label,
+                    accent = statAccent,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+/** Action dock: buttons ka glass panel — profile actions,
+ *  settings groups, AI tools ki nayi bunyad. */
+@Composable
+fun TjDockPanel(
+    accent: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    TjGlassPanel(accent = accent, modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(TjPremiumTokens.SpaceMd),
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+        ) {
+            content()
+        }
     }
 }

@@ -46,3 +46,22 @@ online strip -> featured wide card -> grid naye accent-band cards.
 Koi naya text nahi (AppStrings purane alfaaz, paanch zuban safe).
 Baqi structure batches PENDING: Profile/Settings/LIVE/TJ AI/inner
 screens.
+
+2027-01-01 BARA STRUCTURE REDESIGN Batch 2: Profile/Settings/
+LIVE/TJ AI+Live Voice inner screens ki asal tartib nayi.
+Naye shared pieces: TjStatBand (glass stats band, rose-gold
+divider), TjDockPanel (action/group dock), TjSectionHeader
+darkSurface (GoLive studio). Profile (apni + dusre ki): stats
+do glass band, actions glass dock, tabs se pehle section
+header+count. Settings: ek lamba card khatam, 4 grouped
+sections (Account / Notifications / Appearance / Help) har
+group header+panel. LIVE feed: hero summary band (live count,
+viewers, recent + Go LIVE tile), categories/live-now/recent
+section headers. GoLive studio: cover/privacy/more-options
+dark section headers. Live summary: stats + save-replay glass
+dock sections. TJ AI: orb glass hero dock, suggestion chips
+lambi line se 2-column grid dock. Live Voice: section tartib
+header -> console -> voice picker -> captions. Koi naya text
+nahi, features/login/gifts/floating icons/back/menu/testTag
+sab mehfooz. Baqi: chat detail/call/create/search/friends/
+notifications inner screens (Batch 3).

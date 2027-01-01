@@ -114,6 +114,9 @@ import com.torjanan.tjchatt.ui.components.OnlineSyncPill
 import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
+import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
+import com.torjanan.tjchatt.ui.components.TjStatBand
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
@@ -405,29 +408,32 @@ fun ProfileScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                                ) {
-                                    ProfileStatColumn(label = strings.tabFriends, value = ProfileContentLogic.formatCount(friendsCount.toLong()), modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = strings.posts, value = if (myPosts.size >= 50 && profileHasMore) "${myPosts.size}+" else "${myPosts.size}", modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = strings.openReels, value = if (myReels.size >= 50 && profileHasMore) "${myReels.size}+" else "${myReels.size}", modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = strings.tabVideos, value = if (myVideos.size >= 50 && profileHasMore) "${myVideos.size}+" else "${myVideos.size}", modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = strings.stories, value = "$storiesCount", modifier = Modifier.weight(1f))
-                                }
+                                // Batch 2 structure: stats ab glass band mein.
+                                TjStatBand(
+                                    stats = listOf(
+                                        Triple(ProfileContentLogic.formatCount(friendsCount.toLong()), strings.tabFriends, SunsetCoralDeep),
+                                        Triple(if (myPosts.size >= 50 && profileHasMore) "${myPosts.size}+" else "${myPosts.size}", strings.posts, SunsetCoralDeep),
+                                        Triple(if (myReels.size >= 50 && profileHasMore) "${myReels.size}+" else "${myReels.size}", strings.openReels, SunsetCoralDeep),
+                                        Triple(if (myVideos.size >= 50 && profileHasMore) "${myVideos.size}+" else "${myVideos.size}", strings.tabVideos, SunsetCoralDeep),
+                                        Triple("$storiesCount", strings.stories, SunsetCoralDeep)
+                                    ),
+                                    accent = SunsetCoralDeep,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
                                 // Engagement stats from visible content only.
                                 val ownStats = remember(tabPosts, tabVideos, tabReels) {
                                     ProfileContentLogic.stats(tabPosts, tabVideos, tabReels)
                                 }
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().testTag("profile_engagement_stats"),
-                                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                                ) {
-                                    ProfileStatColumn(label = strings.totalLikes, value = ProfileContentLogic.formatCount(ownStats.totalLikes), modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = strings.totalShares, value = ProfileContentLogic.formatCount(ownStats.totalShares), modifier = Modifier.weight(1f))
-                                    ProfileStatColumn(label = strings.comments, value = ProfileContentLogic.formatCount(ownStats.totalComments), modifier = Modifier.weight(1f))
-                                }
+                                TjStatBand(
+                                    stats = listOf(
+                                        Triple(ProfileContentLogic.formatCount(ownStats.totalLikes), strings.totalLikes, LiveRose),
+                                        Triple(ProfileContentLogic.formatCount(ownStats.totalShares), strings.totalShares, LiveRose),
+                                        Triple(ProfileContentLogic.formatCount(ownStats.totalComments), strings.comments, LiveRose)
+                                    ),
+                                    accent = LiveRose,
+                                    modifier = Modifier.fillMaxWidth().testTag("profile_engagement_stats")
+                                )
                                 if (activeLiveStream != null) {
                                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                     Surface(
@@ -452,6 +458,8 @@ fun ProfileScreen(
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
+                                // Batch 2 structure: actions glass dock mein.
+                                TjDockPanel(accent = SunsetCoralDeep, modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
@@ -482,12 +490,19 @@ fun ProfileScreen(
                                         Text(if (activeLiveStream != null) "LIVE" else strings.goLive, fontWeight = FontWeight.Bold)
                                     }
                                 }
+                                }
                             }
                         }
                     }
                 }
 
                 item {
+                    Column {
+                    TjSectionHeader(
+                        title = strings.headerProfile,
+                        accent = SunsetCoralDeep,
+                        count = myPosts.size + myReels.size + myVideos.size
+                    )
                     TjSegmentedTabs(
                         tabs = ProfileContentLogic.OWN_PROFILE_TABS,
                         selectedIndex = selectedTab,
@@ -504,6 +519,7 @@ fun ProfileScreen(
                             "profile_tab_posts", "profile_tab_favourites"
                         )
                     )
+                    }
                 }
 
                 if (profileHasMore && (myPosts.size >= 50 || myVideos.size >= 50 || myReels.size >= 50)) {
