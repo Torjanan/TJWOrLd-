@@ -1,4 +1,7 @@
 package com.torjanan.tjchatt.ui.navigation
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
@@ -27,7 +30,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -48,28 +50,19 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.WifiTethering
 import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.PhoneInTalk
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PostAdd
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -82,9 +75,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
@@ -102,18 +92,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -121,13 +107,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -188,28 +171,15 @@ import com.torjanan.tjchatt.ui.screens.SearchScreen
 import com.torjanan.tjchatt.ui.screens.SettingsScreen
 import com.torjanan.tjchatt.ui.screens.SplashScreen
 import com.torjanan.tjchatt.ui.screens.UserProfileScreen
-import com.torjanan.tjchatt.ui.theme.AquaTeal
-import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.FriendsIndigo
-import com.torjanan.tjchatt.ui.theme.GoldenAmber
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
-import com.torjanan.tjchatt.ui.theme.NeonCyan
 import com.torjanan.tjchatt.ui.theme.ProfileIndigo
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
-import com.torjanan.tjchatt.ui.theme.RoseSoft
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.SkyCyan
-import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
-import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.SunsetOrange
 import com.torjanan.tjchatt.ui.theme.TJChattTheme
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.theme.Cream
 import com.torjanan.tjchatt.ui.theme.DarkBackground
-import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.viewmodel.AiAssistantViewModel
 import com.torjanan.tjchatt.ui.viewmodel.LiveViewModel
 import com.torjanan.tjchatt.ui.viewmodel.MainViewModel
@@ -227,17 +197,23 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjAiOrb
+import com.torjanan.tjchatt.ui.components.TjCreateHeartOrb
+import com.torjanan.tjchatt.ui.components.TjRadialOrbItem
+import com.torjanan.tjchatt.ui.components.TjRadialOrbMenu
+import com.torjanan.tjchatt.ui.components.tjAquaSheetColor
 import com.torjanan.tjchatt.ui.components.TjOrbDock
 import com.torjanan.tjchatt.ui.components.TjOrbDockItem
+import com.torjanan.tjchatt.ui.theme.AquaMint
 import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.AquaMintInk
+import com.torjanan.tjchatt.ui.theme.AquaMintSoft
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.TjGold
 import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
 import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
 import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import com.torjanan.tjchatt.ui.theme.TjScreenColour
-import com.torjanan.tjchatt.ui.theme.GlassViolet
 import com.torjanan.tjchatt.ui.theme.TjSceneCC2B1A20
-import com.torjanan.tjchatt.ui.theme.TjSceneF2FFFBF2
-import com.torjanan.tjchatt.ui.theme.TjSceneF52E1D24
 
 object TjRoutes {
     const val FEED = "feed"
@@ -2662,10 +2638,12 @@ private fun CreateUniverseBottomSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val strings = LocalAppStrings.current
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    // Batch 4 Create approved: radial orb menu, option cards aqua,
+    // Create 3 heart orb. Saare maujooda kaam/testTags wohi.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (isDark) TjSceneF52E1D24 else MaterialTheme.colorScheme.surface
+        containerColor = tjAquaSheetColor()
     ) {
         Column(
             modifier = Modifier
@@ -2674,11 +2652,16 @@ private fun CreateUniverseBottomSheet(
                 .padding(bottom = 26.dp),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
-            Text(
-                text = strings.createHubTitle,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TjCreateHeartOrb(size = 52.dp)
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
+                Text(
+                    text = strings.createHubTitle,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isDark) MaterialTheme.colorScheme.onSurface else AquaMintInk
+                )
+            }
             Text(
                 text = strings.createHubSubtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -2686,11 +2669,42 @@ private fun CreateUniverseBottomSheet(
             )
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
 
+            TjRadialOrbMenu(
+                items = listOf(
+                    TjRadialOrbItem(
+                        label = strings.createPostLabel,
+                        icon = Icons.Filled.PostAdd,
+                        colour = TjScreenColour.SUNSET_CORAL,
+                        testTag = "create_hub_post",
+                        onClick = onCreatePost
+                    ),
+                    TjRadialOrbItem(
+                        label = strings.createStoryLabel,
+                        icon = Icons.Filled.AutoStories,
+                        colour = TjScreenColour.AQUA_MINT,
+                        testTag = "create_hub_story",
+                        onClick = onCreateStory
+                    ),
+                    TjRadialOrbItem(
+                        label = strings.uploadVideoLabel,
+                        icon = Icons.Filled.Videocam,
+                        colour = TjScreenColour.SUNSET_CORAL,
+                        testTag = "create_hub_video",
+                        onClick = onUploadVideo
+                    ),
+                    TjRadialOrbItem(
+                        label = strings.createReelLabel,
+                        icon = Icons.Filled.SmartDisplay,
+                        colour = TjScreenColour.AQUA_MINT,
+                        testTag = "create_hub_reel",
+                        onClick = onCreateReel
+                    )
+                )
+            )
             CreateHubActionTile(
                 title = strings.goLive,
                 subtitle = strings.goLiveSubtitle,
                 icon = Icons.Filled.WifiTethering,
-                accentColor = LiveCrimson,
                 testTag = "create_hub_go_live",
                 onClick = onGoLive
             )
@@ -2698,47 +2712,13 @@ private fun CreateUniverseBottomSheet(
                 title = if (activeLiveCount > 0) "${strings.watchLive} ($activeLiveCount)" else strings.watchLive,
                 subtitle = strings.watchLiveSubtitle,
                 icon = Icons.Filled.Sensors,
-                accentColor = LiveCrimson,
                 testTag = "create_hub_watch_live",
                 onClick = onWatchLive
-            )
-            CreateHubActionTile(
-                title = strings.createPostLabel,
-                subtitle = strings.createPostSubtitle,
-                icon = Icons.Filled.PostAdd,
-                accentColor = EmeraldPrimary,
-                testTag = "create_hub_post",
-                onClick = onCreatePost
-            )
-            CreateHubActionTile(
-                title = strings.createStoryLabel,
-                subtitle = strings.createStorySubtitle,
-                icon = Icons.Filled.AutoStories,
-                accentColor = SunsetOrange,
-                testTag = "create_hub_story",
-                onClick = onCreateStory
-            )
-            CreateHubActionTile(
-                title = strings.uploadVideoLabel,
-                subtitle = strings.uploadVideoSubtitle,
-                icon = Icons.Filled.Videocam,
-                accentColor = RoseDeep,
-                testTag = "create_hub_video",
-                onClick = onUploadVideo
-            )
-            CreateHubActionTile(
-                title = strings.createReelLabel,
-                subtitle = strings.createReelSubtitle,
-                icon = Icons.Filled.SmartDisplay,
-                accentColor = CosmicPink,
-                testTag = "create_hub_reel",
-                onClick = onCreateReel
             )
             CreateHubActionTile(
                 title = "TJ AI",
                 subtitle = strings.tjAiSubtitle,
                 icon = Icons.Filled.AutoAwesome,
-                accentColor = RoyalPurple,
                 testTag = "create_hub_ai",
                 onClick = onOpenAi
             )
@@ -2751,17 +2731,20 @@ private fun CreateHubActionTile(
     title: String,
     subtitle: String,
     icon: ImageVector,
-    accentColor: Color,
     testTag: String,
     onClick: () -> Unit
 ) {
+    // Option cards aqua (approved Create design), gold kinari.
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         colors = CardDefaults.cardColors(
-            containerColor = accentColor.copy(alpha = 0.22f)
+            containerColor = AquaMintSoft.copy(alpha = 0.75f)
         ),
-        border = BorderStroke(1.4.dp, accentColor.copy(alpha = 0.55f)),
+        border = BorderStroke(
+            1.2.dp,
+            Brush.linearGradient(listOf(AquaMint, TjGold, AquaMintSoft))
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .testTag(testTag)
@@ -2773,9 +2756,10 @@ private fun CreateHubActionTile(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = accentColor,
+                color = AquaMintDeep,
                 shape = CircleShape,
-                modifier = Modifier.size(38.dp)
+                border = BorderStroke(1.2.dp, TjGold),
+                modifier = Modifier.size(42.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -2791,12 +2775,13 @@ private fun CreateHubActionTile(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = AquaMintInk
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = AquaMintInk.copy(alpha = 0.78f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

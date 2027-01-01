@@ -1,4 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -49,11 +51,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,7 +105,12 @@ import com.torjanan.tjchatt.ui.theme.CreamSoft
 import com.torjanan.tjchatt.ui.theme.GoldDeep
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
-import com.torjanan.tjchatt.ui.theme.RoseSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.TjGoldInk
+import com.torjanan.tjchatt.ui.theme.TjGoldSoft
+import com.torjanan.tjchatt.ui.components.TjWordmark
+import com.torjanan.tjchatt.ui.components.tjAuthGoldFrame
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -287,12 +292,14 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             EnchantedPrismUnderline(modifier = Modifier.width(172.dp))
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+            TjWordmark(showMark = false)
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
             Text(
                 text = strings.splashDigitalUniverse,
                 fontFamily = PlusJakartaFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = TjPremiumTokens.TypeBrandEyebrow,
-                color = RoseDeep.copy(alpha = 0.92f),
+                color = TjGoldDeep,
                 letterSpacing = 2.4.sp
             )
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXl))
@@ -535,7 +542,7 @@ fun AuthScreen(
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = TjPremiumTokens.TypeBrandEyebrowSmall,
-                        color = RoseDeep.copy(alpha = 0.92f),
+                        color = TjGoldDeep,
                         letterSpacing = 1.8.sp,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -554,9 +561,13 @@ fun AuthScreen(
                         .padding(horizontal = TjPremiumTokens.SpaceLg)
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                         .background(TjSceneF7FFFBF2)
-                        .border(1.dp, VividGold.copy(alpha = 0.55f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
+                        .tjAuthGoldFrame()
                         .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 22.dp)
                 ) {
+                    // Login/Create/Forgot original 4: gold branding,
+                    // creamy card (colour-swapped rejected).
+                    TjWordmark()
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = strings.enterLivingUniverse,
                         fontFamily = OutfitFontFamily,
@@ -897,9 +908,9 @@ private fun SpatialGlassGoogleSignInPill(
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            RoseDeep.copy(alpha = 0.12f),
-                            RosePrimary.copy(alpha = 0.30f),
-                            VividMagenta.copy(alpha = 0.24f),
+                            TjGoldSoft.copy(alpha = 0.35f),
+                            TjGold.copy(alpha = 0.30f),
+                            RosePrimary.copy(alpha = 0.16f),
                             GoldDeep.copy(alpha = 0.24f)
                         )
                     )
@@ -912,7 +923,7 @@ private fun SpatialGlassGoogleSignInPill(
                 .fillMaxWidth()
                 .height(58.dp)
                 .minimumInteractiveComponentSize()
-                .shadow(18.dp, RoundedCornerShape(50), ambientColor = RoseDeep, spotColor = RosePrimary)
+                .shadow(18.dp, RoundedCornerShape(50), ambientColor = TjGoldDeep, spotColor = TjGold)
                 .clip(RoundedCornerShape(50))
                 .background(
                     Brush.verticalGradient(
@@ -926,10 +937,10 @@ private fun SpatialGlassGoogleSignInPill(
                     width = 1.35.dp,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            VividGold.copy(alpha = 0.72f),
-                            RoseDeep.copy(alpha = 0.88f),
-                            RosePrimary.copy(alpha = 0.85f),
-                            VividGold.copy(alpha = 0.78f)
+                            TjGoldDeep,
+                            TjGold,
+                            TjGoldSoft,
+                            TjGoldDeep
                         )
                     ),
                     shape = RoundedCornerShape(50)
@@ -937,7 +948,7 @@ private fun SpatialGlassGoogleSignInPill(
                 .clickable(
                     enabled = !isLoading,
                     interactionSource = interactionSource,
-                    indication = ripple(color = RoseDeep),
+                    indication = ripple(color = TjGoldDeep),
                     role = Role.Button,
                     onClick = onClick
                 )
@@ -1405,7 +1416,8 @@ private fun DrawScope.drawVariantShootingStar(
     drawCircle(RoseDeep.copy(alpha = alpha), radius = 2.6f, center = Offset(headX, headY))
 }
 
-/** Email auth: Create profile / Login / Forgot password (VVIP creamy-rose). */
+/** Email auth: Create profile / Login / Forgot password —
+ *  original 4 gold/creamy (swapped colours rejected). */
 @Composable
 private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Unit) {
     val strings = LocalAppStrings.current
@@ -1424,15 +1436,15 @@ private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Un
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf(strings.authLogin, strings.authCreateProfile, strings.authForgot).forEachIndexed { index, label ->
                 Surface(
-                    color = if (mode == index) RoseDeep else CreamSoft,
+                    color = if (mode == index) TjGoldDeep else CreamSoft,
                     shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, RoseSoft),
+                    border = BorderStroke(1.dp, TjGold),
                     modifier = Modifier.clickable { mode = index; info = null; onError(null) }
                         .testTag("auth_mode_$index")
                 ) {
                     Text(
                         label,
-                        color = if (mode == index) Color.White else RoseDeep,
+                        color = if (mode == index) Color.White else TjGoldInk,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
@@ -1452,12 +1464,13 @@ private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Un
             AuthField(confirm, { confirm = it }, strings.authPasswordAgain, "auth_confirm", isPassword = true)
         }
         if (info != null) {
-            Text(info.orEmpty(), color = RoseDeep, style = MaterialTheme.typography.bodySmall)
+            Text(info.orEmpty(), color = TjGoldDeep, style = MaterialTheme.typography.bodySmall)
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
         }
         Surface(
-            color = RoseDeep,
+            color = TjGoldDeep,
             shape = RoundedCornerShape(50),
+            border = BorderStroke(1.2.dp, TjGold),
             shadowElevation = 10.dp,
             modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) {
                 onError(null); info = null
@@ -1551,8 +1564,10 @@ private fun AuthField(
         ),
         shape = RoundedCornerShape(50),
         colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = RoseDeep,
-            unfocusedBorderColor = RoseSoft
+            focusedBorderColor = TjGoldDeep,
+            unfocusedBorderColor = TjGold.copy(alpha = 0.65f),
+            focusedLabelColor = TjGoldDeep,
+            cursorColor = TjGoldDeep
         ),
         modifier = Modifier.fillMaxWidth().padding(bottom = TjPremiumTokens.SpaceSm).testTag(tag)
     )

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,11 +53,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.ui.theme.AquaMint
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.AquaMintInk
 import com.torjanan.tjchatt.ui.theme.AquaMintSoft
 import com.torjanan.tjchatt.ui.theme.Creamy
 import com.torjanan.tjchatt.ui.theme.CreamySoft
 import com.torjanan.tjchatt.ui.theme.PearlLavender
 import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
 import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
 import com.torjanan.tjchatt.ui.theme.RoyalSapphire
 import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
@@ -66,6 +70,8 @@ import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.SunsetCoral
 import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
 import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
 import com.torjanan.tjchatt.ui.theme.TjBrandFontFamily
 import com.torjanan.tjchatt.ui.theme.TjColourFamily
@@ -958,3 +964,179 @@ fun TjThreadRail(modifier: Modifier = Modifier) {
         )
     }
 }
+
+/**
+ * BATCH 4 (2027-01-01) shared shaklein — Calls approved set (list
+ * creamy lavender, video full-screen bubble controls, recent aqua
+ * bubbles, voice glowing orb), Create approved (radial orb menu,
+ * post editor coral, camera Create 3 heart, option cards aqua),
+ * Search aqua, Friends coral, Settings 3+4 (sapphire top toggles +
+ * pearl cards), Login/Create/Welcome/Forgot original 4 (gold +
+ * creamy; colour-swapped versions REJECTED, istemal nahi).
+ * Sirf shakl/rang; caller ke features/testTags/locks waisay hi.
+ */
+
+/** Video/voice call controls ka tairta bubble bar: gehra pearl
+ *  glass, gold kinari — full-screen video par safed icon parhe
+ *  jate hain, creamy lavender list se pehchan milti hai. */
+fun Modifier.tjCallBubbleBar(): Modifier = this
+    .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
+    .background(
+        Brush.verticalGradient(
+            listOf(
+                PearlLavenderInk.copy(alpha = 0.78f),
+                PearlLavenderDeep.copy(alpha = 0.72f)
+            )
+        )
+    )
+    .border(
+        width = 1.2.dp,
+        brush = Brush.linearGradient(
+            listOf(PearlLavender.copy(alpha = 0.8f), TjGold.copy(alpha = 0.75f), AquaMint.copy(alpha = 0.7f))
+        ),
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+    )
+    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceMd)
+
+/** Voice call glowing orb: avatar ke gird pearl/aqua chamak aur
+ *  gold ring (approved voice design). Content caller ka avatar hai. */
+@Composable
+fun TjGlowingVoiceOrb(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier.size(172.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(172.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            AquaMint.copy(alpha = 0.38f),
+                            PearlLavender.copy(alpha = 0.30f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .size(148.dp)
+                .shadow(18.dp, CircleShape)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(CreamySoft, PearlLavenderSoft, PearlLavender.copy(alpha = 0.75f))
+                    )
+                )
+                .border(1.8.dp, TjGoldBrush, CircleShape)
+                .padding(TjPremiumTokens.SpaceSm),
+            contentAlignment = Alignment.Center
+        ) {
+            content()
+        }
+    }
+}
+
+/** Create 3 heart orb: coral/rose dil, gold ring — Create hub aur
+ *  camera (Go Live) full-screen ki pehchan. Sajawat hai, tap ka
+ *  kaam caller ke maujooda button ka hi rehta hai. */
+@Composable
+fun TjCreateHeartOrb(
+    size: Dp = 64.dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .shadow(14.dp, CircleShape)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    listOf(CreamySoft, SunsetCoralSoft, SunsetCoral.copy(alpha = 0.85f))
+                )
+            )
+            .border(1.6.dp, TjGoldBrush, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Favorite,
+            contentDescription = null,
+            tint = RoseDeep,
+            modifier = Modifier.size((size.value * 0.52f).dp)
+        )
+        Text(
+            text = "TJ",
+            style = TextStyle(
+                brush = TjGoldBrush,
+                fontFamily = TjBrandFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.2f).sp,
+                letterSpacing = 0.4.sp
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = (size.value * 0.05f).dp)
+        )
+    }
+}
+
+/** Create option cards aqua (approved): aqua glass, gold kinari. */
+@Composable
+fun tjAquaSheetColor(): Color =
+    if (MaterialTheme.colorScheme.isDark) UniverseGlassDark
+    else AquaMintSoft.copy(alpha = 0.92f)
+
+/** Post editor coral (approved): coral glass container. */
+@Composable
+fun tjCoralSheetColor(): Color =
+    if (MaterialTheme.colorScheme.isDark) UniverseGlassDark
+    else SunsetCoralSoft.copy(alpha = 0.88f)
+
+/** Settings pearl cards (Design 4) container. */
+@Composable
+fun tjPearlCardColor(): Color =
+    if (MaterialTheme.colorScheme.isDark) UniverseGlassDark
+    else PearlLavenderSoft.copy(alpha = 0.62f)
+
+/** Friends coral bubble kinari (approved Friends design). */
+fun Modifier.tjCoralBubbleBorder(): Modifier = this.border(
+    width = 1.1.dp,
+    brush = Brush.linearGradient(
+        listOf(SunsetCoral.copy(alpha = 0.7f), TjGold.copy(alpha = 0.6f), SunsetCoralSoft)
+    ),
+    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+)
+
+/** Search aqua bubble kinari (approved Search design). */
+fun Modifier.tjAquaBubbleBorder(): Modifier = this.border(
+    width = 1.1.dp,
+    brush = Brush.linearGradient(
+        listOf(AquaMint.copy(alpha = 0.8f), TjGold.copy(alpha = 0.55f), AquaMintSoft)
+    ),
+    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+)
+
+/** Auth original 4 gold frame: creamy card, gold kinari. Rang
+ *  swapped wala design rejected hai — ye original gold/creamy hai. */
+fun Modifier.tjAuthGoldFrame(): Modifier = this.border(
+    width = 1.4.dp,
+    brush = Brush.linearGradient(
+        listOf(TjGoldDeep, TjGold, TjGoldSoft, TjGoldDeep)
+    ),
+    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+)
+
+/** Sapphire top (Settings Design 3) ke rang shortcut. */
+val TjSettingsSapphire: TjScreenColour = TjScreenColour.ROYAL_SAPPHIRE
+
+/** Coral ink — post editor heading writing. */
+val TjCoralInk: Color = SunsetCoralInk
+
+/** Aqua deep/ink — search/create option writing. */
+val TjAquaDeep: Color = AquaMintDeep
+val TjAquaInk: Color = AquaMintInk

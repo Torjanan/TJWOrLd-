@@ -1,4 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import com.torjanan.tjchatt.ui.components.tjLiveCreamyBackdrop
 import com.torjanan.tjchatt.ui.components.tjSapphireTopScrim
@@ -66,11 +68,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -91,6 +91,7 @@ import com.torjanan.tjchatt.data.model.LIVE_BROADCAST_CATEGORIES
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.CameraXPreviewBox
+import com.torjanan.tjchatt.ui.components.TjCreateHeartOrb
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
 import com.torjanan.tjchatt.ui.theme.LiveRose
@@ -186,6 +187,15 @@ fun GoLivePreScreen(
             isPausedByOverlay = isPausedByCall,
             hostName = currentUser?.displayName.orEmpty(),
             hostAvatarUrl = currentUser?.avatarUrl.orEmpty()
+        )
+
+        // Create 3 heart: camera full-screen pehchan orb (sajawat;
+        // saare camera/live controls maujooda hi hain).
+        TjCreateHeartOrb(
+            size = 54.dp,
+            modifier = Modifier
+                .align(androidx.compose.ui.Alignment.CenterEnd)
+                .padding(end = TjPremiumTokens.ScreenPadding)
         )
 
         // Top studio controls bar

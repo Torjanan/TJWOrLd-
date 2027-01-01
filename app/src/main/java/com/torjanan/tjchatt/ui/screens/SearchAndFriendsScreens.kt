@@ -1,11 +1,11 @@
 package com.torjanan.tjchatt.ui.screens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,8 +37,6 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,23 +46,19 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -83,6 +77,8 @@ import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.VideoComment
 import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
+import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
 import com.torjanan.tjchatt.ui.components.OnlineSyncPill
@@ -90,13 +86,10 @@ import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.SharePostDialog
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
-import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.FriendsIndigo
-import com.torjanan.tjchatt.ui.theme.SkyCyan
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
@@ -277,13 +270,15 @@ fun SearchScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // Batch 4 Search approved: aqua mint, creamy bunyad.
+    Column(modifier = Modifier.fillMaxSize().then(tjCreamyBackdrop(TjScreenColour.AQUA_MINT))) {
         EmeraldHeaderBar(
             title = strings.headerSearch,
             subtitle = strings.searchSubtitle,
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.EXPLORE,
+            colour = TjScreenColour.AQUA_MINT,
             actions = {
                 TjGlassIconButton(onClick = onRefreshDirectory) {
                     Icon(
@@ -318,7 +313,7 @@ fun SearchScreen(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surface,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                    focusedBorderColor = SkyCyan.copy(alpha = 0.8f),
+                    focusedBorderColor = AquaMintDeep.copy(alpha = 0.85f),
                     unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
                 ),
                 modifier = Modifier
@@ -331,7 +326,8 @@ fun SearchScreen(
                 tabs = tabs,
                 selectedIndex = selectedTab,
                 onSelectTab = { selectedTab = it },
-                activeColor = SkyCyan
+                activeColor = AquaMintDeep,
+                colours = List(tabs.size) { TjScreenColour.AQUA_MINT }
             )
 
             PullToRefreshBox(
@@ -355,7 +351,7 @@ fun SearchScreen(
                                                 .padding(32.dp),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            CircularProgressIndicator(color = EmeraldPrimary)
+                                            CircularProgressIndicator(color = AquaMintDeep)
                                         }
                                     }
                                 }
@@ -534,17 +530,10 @@ fun SearchScreen(
                                 }
                             } else {
                                 itemsIndexed(filteredReels, key = { _, reel -> "${reel.id.ifBlank { "sreel" }}" }) { _, reel ->
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = TjPremiumTokens.SpaceXs),
-                                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                        ),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                        onClick = { onOpenReel(reel.id) }
+                                    TjGlassBubbleCard(
+                                        colour = TjScreenColour.AQUA_MINT,
+                                        onClick = { onOpenReel(reel.id) },
+                                        modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceXs)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
@@ -553,7 +542,7 @@ fun SearchScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.Videocam,
                                                 contentDescription = reel.caption,
-                                                tint = CosmicPink,
+                                                tint = AquaMintDeep,
                                                 modifier = Modifier.size(32.dp)
                                             )
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
@@ -585,17 +574,10 @@ fun SearchScreen(
                                 }
                             } else {
                                 itemsIndexed(filteredGroups, key = { _, group -> "${group.id.ifBlank { "grp" }}" }) { _, group ->
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = TjPremiumTokens.SpaceXs),
-                                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                        ),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                        onClick = { onOpenGroup(group.id) }
+                                    TjGlassBubbleCard(
+                                        colour = TjScreenColour.AQUA_MINT,
+                                        onClick = { onOpenGroup(group.id) },
+                                        modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceXs)
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
@@ -604,7 +586,7 @@ fun SearchScreen(
                                             Icon(
                                                 imageVector = Icons.Filled.Group,
                                                 contentDescription = group.title,
-                                                tint = EmeraldPrimary,
+                                                tint = AquaMintDeep,
                                                 modifier = Modifier.size(32.dp)
                                             )
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
@@ -851,7 +833,8 @@ fun FriendsScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // Batch 4 Friends approved: sunset coral, creamy bunyad.
+    Column(modifier = Modifier.fillMaxSize().then(tjCreamyBackdrop(TjScreenColour.SUNSET_CORAL))) {
         EmeraldHeaderBar(
             title = strings.headerFriends,
             subtitle = strings.friendsOnlineFindConnect.format(onlineFriendsCount),
@@ -907,7 +890,7 @@ fun FriendsScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,
                         unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                        focusedBorderColor = FriendsIndigo.copy(alpha = 0.8f),
+                        focusedBorderColor = SunsetCoralDeep.copy(alpha = 0.85f),
                         unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
                     ),
                     modifier = Modifier.weight(1f)
@@ -933,7 +916,8 @@ fun FriendsScreen(
                 },
                 selectedIndex = selectedTab,
                 onSelectTab = { selectedTab = it },
-                activeColor = FriendsIndigo
+                activeColor = SunsetCoralDeep,
+                colours = List(tabs.size) { TjScreenColour.SUNSET_CORAL }
             )
 
             PullToRefreshBox(
@@ -964,7 +948,7 @@ fun FriendsScreen(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                             ) {
-                                CircularProgressIndicator(color = FriendsIndigo)
+                                CircularProgressIndicator(color = SunsetCoralDeep)
                                 Text(
                                     text = strings.friendsLoading,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -1056,7 +1040,7 @@ fun FriendsScreen(
                                         Text(
                                             text = strings.incomingRequests,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = SunsetCoralDeep,
                                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
                                         )
                                     }
@@ -1066,16 +1050,9 @@ fun FriendsScreen(
                                             displayName = req.requesterName,
                                             handle = req.requesterHandle
                                         )
-                                        Card(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onAuthorClick(requester.userId) },
-                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                            border = BorderStroke(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                            ),
-                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        TjGlassBubbleCard(
+                                            colour = TjScreenColour.SUNSET_CORAL,
+                                            onClick = { onAuthorClick(requester.userId) }
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
@@ -1130,16 +1107,9 @@ fun FriendsScreen(
                                             displayName = req.recipientName,
                                             handle = req.recipientHandle
                                         )
-                                        Card(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onAuthorClick(recipient.userId) },
-                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                            border = BorderStroke(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                            ),
-                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                                        TjGlassBubbleCard(
+                                            colour = TjScreenColour.SUNSET_CORAL,
+                                            onClick = { onAuthorClick(recipient.userId) }
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
@@ -1207,6 +1177,7 @@ fun FriendsScreen(
                                         currentUserId = currentUserId,
                                         profile = person,
                                         friendship = null,
+                                        colour = TjScreenColour.SUNSET_CORAL,
                                         onAddFriend = {
                                             TjPush.notify(person.userId, PushNotifyClient.EVENT_FRIEND_REQUEST, "Friend request")
                                             onSendRequest(person)
@@ -1238,6 +1209,8 @@ private fun PersonActionRow(
     currentUserId: String,
     profile: PublicProfile,
     friendship: Friendship?,
+    // Search = aqua, Friends suggestions = coral (approved designs).
+    colour: TjScreenColour = TjScreenColour.AQUA_MINT,
     onAddFriend: () -> Unit,
     onAcceptRequest: () -> Unit,
     onCancelOrRemove: () -> Unit,
@@ -1245,14 +1218,10 @@ private fun PersonActionRow(
     onOpenProfile: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = TjPremiumTokens.SpaceXs)
-            .clickable { onOpenProfile() },
-        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    TjGlassBubbleCard(
+        colour = colour,
+        onClick = onOpenProfile,
+        modifier = Modifier.padding(vertical = TjPremiumTokens.SpaceXs)
     ) {
         Row(
             modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
@@ -1322,13 +1291,9 @@ private fun FriendCard(
     var showUnfriendConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onOpenProfile() },
-        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    TjGlassBubbleCard(
+        colour = TjScreenColour.SUNSET_CORAL,
+        onClick = onOpenProfile
     ) {
         Row(
             modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
@@ -1347,14 +1312,14 @@ private fun FriendCard(
                 Text(
                     if (profile.isReallyOnline()) "${strings.onlineLabel} • ${profile.handle}" else profile.handle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (profile.isReallyOnline()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    color = if (profile.isReallyOnline()) SunsetCoralDeep else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             TjGlassIconButton(onClick = onVoiceCall) {
-                Icon(Icons.Filled.Call, contentDescription = strings.voiceCallName.format(profile.displayName), tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.Call, contentDescription = strings.voiceCallName.format(profile.displayName), tint = SunsetCoralDeep)
             }
             TjGlassIconButton(onClick = onVideoCall) {
-                Icon(Icons.Filled.Videocam, contentDescription = strings.videoCallName.format(profile.displayName), tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.Videocam, contentDescription = strings.videoCallName.format(profile.displayName), tint = SunsetCoralDeep)
             }
             TjGlassButton(tone = TjGlassTone.PRIMARY,
                 onClick = onMessage,

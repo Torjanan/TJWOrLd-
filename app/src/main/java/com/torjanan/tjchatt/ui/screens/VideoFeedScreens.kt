@@ -1,4 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import com.torjanan.tjchatt.ui.components.TjSapphireSheetTop
 import com.torjanan.tjchatt.ui.components.TjThreadRail
@@ -51,7 +53,6 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
@@ -62,7 +63,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.LocalContentColor
@@ -74,7 +74,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -85,10 +84,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -134,7 +131,10 @@ import com.torjanan.tjchatt.ui.components.ChangePrivacyDialog
 import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
 import com.torjanan.tjchatt.ui.components.TjDownloadMenuItem
 import com.torjanan.tjchatt.ui.components.TjDownloadPill
+import com.torjanan.tjchatt.ui.components.TjCreateHeartOrb
 import com.torjanan.tjchatt.ui.components.TjUploadProgressCard
+import com.torjanan.tjchatt.ui.components.tjCoralGridTile
+import com.torjanan.tjchatt.ui.components.tjCoralSheetColor
 import com.torjanan.tjchatt.ui.components.TjDownloadRequest
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.UserAvatar
@@ -146,6 +146,8 @@ import com.torjanan.tjchatt.ui.theme.EmeraldDark
 import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
+import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
+import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
@@ -1183,9 +1185,12 @@ fun UploadVideoDialog(
             }
         }
     ) {
+        // Batch 4 upload screen coral: preview/caption/progress
+        // ring/public-friends-private (approved Create).
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
+            modifier = Modifier.tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
@@ -1197,10 +1202,16 @@ fun UploadVideoDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = strings.uploadVideoLabel,
-                        style = MaterialTheme.typography.titleLarge
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TjCreateHeartOrb(size = 44.dp)
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
+                        Text(
+                            text = strings.uploadVideoLabel,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralInk
+                        )
+                    }
                     if (!isUploading) {
                         TjGlassIconButton(
                             onClick = {

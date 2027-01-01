@@ -1,4 +1,6 @@
 package com.torjanan.tjchatt.ui.components
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.getValue
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -23,12 +25,12 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,28 +42,28 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.ui.theme.CallDeclineRedOnLight
 import com.torjanan.tjchatt.ui.theme.Cream
 import com.torjanan.tjchatt.ui.theme.CreamSoft
-import com.torjanan.tjchatt.ui.theme.GoldSoft
-import com.torjanan.tjchatt.ui.theme.GoldWarm
-import com.torjanan.tjchatt.ui.theme.RoseDeep
-import com.torjanan.tjchatt.ui.theme.RosePrimary
-import com.torjanan.tjchatt.ui.theme.RoseSoft
-import com.torjanan.tjchatt.ui.theme.DownloadInk
 import com.torjanan.tjchatt.ui.theme.TjSceneFF6E4A55
-import com.torjanan.tjchatt.ui.theme.TjSceneFFFFE3EC
+import com.torjanan.tjchatt.ui.theme.AquaMint
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.AquaMintSoft
+import com.torjanan.tjchatt.ui.theme.SunsetCoral
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
+import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
 import com.torjanan.tjchatt.ui.theme.TjUploadGlyphSize
 
-// Creamy rose upload card (Abdul: uploading page premium + stylish +
-// professional, creamy gulab rang, likhai saaf readable). The card keeps
-// its own cream surface with dark writing in BOTH themes, so the labels
-// never wash out over glass or a dark background.
-private val UploadInk = DownloadInk // dark rose-brown on cream
+// Batch 4 upload progress screen (approved Create): coral editor
+// pehchan, aqua progress ring %, creamy surface, dark writing dono
+// themes mein readable. Preview/caption/public-friends-private
+// caller dialog mein isi card ke saath hain.
+private val UploadInk = SunsetCoralInk
 private val UploadInkSoft = TjSceneFF6E4A55
 
 /** Whole percent for the big number, clamped so it never shows 101%. */
@@ -123,14 +125,14 @@ fun TjUploadProgressCard(
     Surface(
         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         color = Color.Transparent,
-        border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.45f)),
+        border = BorderStroke(1.2.dp, SunsetCoral.copy(alpha = 0.65f)),
         modifier = modifier
             .fillMaxWidth()
-            .shadow(14.dp, RoundedCornerShape(TjPremiumTokens.RadiusLg), ambientColor = RosePrimary, spotColor = RosePrimary)
+            .shadow(14.dp, RoundedCornerShape(TjPremiumTokens.RadiusLg), ambientColor = SunsetCoral, spotColor = SunsetCoral)
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
             .background(
                 Brush.linearGradient(
-                    listOf(CreamSoft, Cream, TjSceneFFFFE3EC, RoseSoft.copy(alpha = 0.55f))
+                    listOf(CreamSoft, Cream, SunsetCoralSoft.copy(alpha = 0.75f), AquaMintSoft.copy(alpha = 0.65f))
                 )
             )
             .semantics {
@@ -150,9 +152,9 @@ fun TjUploadProgressCard(
                         .background(
                             Brush.linearGradient(
                                 if (isError) {
-                                    listOf(CallDeclineRedOnLight, RoseDeep)
+                                    listOf(CallDeclineRedOnLight, SunsetCoralDeep)
                                 } else {
-                                    listOf(RoseDeep, RosePrimary, GoldWarm)
+                                    listOf(SunsetCoralDeep, SunsetCoral, TjGold)
                                 }
                             )
                         ),
@@ -180,12 +182,22 @@ fun TjUploadProgressCard(
                     )
                 }
                 if (percent != null) {
-                    Text(
-                        text = "$percent%",
-                        fontSize = TjUploadGlyphSize,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = RoseDeep
-                    )
+                    // Progress ring % (approved upload screen).
+                    Box(contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            progress = { percent / 100f },
+                            modifier = Modifier.size(58.dp),
+                            color = AquaMintDeep,
+                            trackColor = AquaMint.copy(alpha = 0.30f),
+                            strokeWidth = 6.dp
+                        )
+                        Text(
+                            text = "$percent%",
+                            fontSize = TjUploadGlyphSize,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = SunsetCoralDeep
+                        )
+                    }
                 }
             }
 
@@ -199,8 +211,8 @@ fun TjUploadProgressCard(
                             .height(12.dp)
                             .clip(RoundedCornerShape(50))
                             .then(if (progressTestTag != null) Modifier.testTag(progressTestTag) else Modifier),
-                        color = RosePrimary,
-                        trackColor = Color.White.copy(alpha = 0.65f)
+                        color = AquaMintDeep,
+                        trackColor = AquaMintSoft.copy(alpha = 0.8f)
                     )
                 }
                 is VideoUploadState.Uploading -> {
@@ -224,7 +236,7 @@ fun TjUploadProgressCard(
                                 .clip(RoundedCornerShape(50))
                                 .background(
                                     Brush.horizontalGradient(
-                                        listOf(RoseDeep, RosePrimary, GoldSoft)
+                                        listOf(SunsetCoralDeep, SunsetCoral, AquaMintDeep)
                                     )
                                 )
                         )
@@ -281,7 +293,7 @@ fun TjUploadProgressCard(
                         text = if (isError) strings.close else strings.cancelUpload,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = RoseDeep
+                        color = SunsetCoralDeep
                     )
                 }
                 if (isError && onRetry != null) {
@@ -291,7 +303,7 @@ fun TjUploadProgressCard(
                             .height(46.dp)
                             .clip(RoundedCornerShape(50))
                             .background(
-                                Brush.horizontalGradient(listOf(RoseDeep, RosePrimary))
+                                Brush.horizontalGradient(listOf(SunsetCoralDeep, SunsetCoral))
                             )
                             .then(if (retryTestTag != null) Modifier.testTag(retryTestTag) else Modifier)
                             .clickable { onRetry() },

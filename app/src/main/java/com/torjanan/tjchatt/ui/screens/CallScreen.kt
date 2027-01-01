@@ -1,4 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
@@ -62,13 +64,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,15 +83,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import com.torjanan.tjchatt.call.CallAudioRoute
-import com.torjanan.tjchatt.data.repository.PushNotifyClient
-import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.call.CallAudioRouter
 import com.torjanan.tjchatt.call.CallAudioState
 import com.torjanan.tjchatt.call.CallMediaPhase
@@ -109,18 +104,25 @@ import com.torjanan.tjchatt.data.model.CallSession
 import com.torjanan.tjchatt.data.model.IceCandidateDoc
 import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
+import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.components.TjGlowingVoiceOrb
+import com.torjanan.tjchatt.ui.components.tjCallBubbleBar
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
 import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.OnlineSyncPill
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
 import com.torjanan.tjchatt.ui.theme.AquaMint
-import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallAcceptGreen
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
-import com.torjanan.tjchatt.ui.theme.CallsDeep
-import com.torjanan.tjchatt.ui.theme.EmeraldDark
-import com.torjanan.tjchatt.ui.theme.EmeraldDeep
-import com.torjanan.tjchatt.ui.theme.EmeraldNeon
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.AquaMintSoft
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -480,10 +482,12 @@ fun ActiveCallScreen(
     val showLocalPreview = ((call.callType == "video" && isVideoEnabled && hasCameraPermission) || isScreenSharing) &&
         (isCaller || call.status == "accepted")
 
+    // Batch 4 Calls approved: voice = glowing orb on deep creamy
+    // lavender, video = full-screen with bubble controls (neeche).
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(EmeraldDeep)
+            .background(PearlLavenderInk)
     ) {
         // Remote WebRTC Video / Screen-Share Stream (attached for both video & voice calls so screen sharing works anytime)
         if (call.status == "accepted") {
@@ -508,7 +512,7 @@ fun ActiveCallScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(listOf(EmeraldDeep, EmeraldDark, TjSceneFF03140A))
+                        Brush.verticalGradient(listOf(PearlLavenderDeep, PearlLavenderInk, TjSceneFF03140A))
                     )
             )
         } else {
@@ -552,7 +556,7 @@ fun ActiveCallScreen(
                         else -> strings.connectedTimer.format(elapsedSeconds / 60, elapsedSeconds % 60)
                     },
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (mediaStatus.phase == CallMediaPhase.FAILED) TjSceneFFFF8A80 else EmeraldNeon
+                    color = if (mediaStatus.phase == CallMediaPhase.FAILED) TjSceneFFFF8A80 else PearlLavenderSoft
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
@@ -584,9 +588,9 @@ fun ActiveCallScreen(
                 if (isScreenSharing) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Surface(
-                        color = EmeraldNeon.copy(alpha = 0.22f),
+                        color = AquaMint.copy(alpha = 0.22f),
                         shape = RoundedCornerShape(50),
-                        modifier = Modifier.border(1.dp, EmeraldNeon.copy(alpha = 0.7f), RoundedCornerShape(50))
+                        modifier = Modifier.border(1.dp, AquaMint.copy(alpha = 0.7f), RoundedCornerShape(50))
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -595,7 +599,7 @@ fun ActiveCallScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ScreenShare,
                                 contentDescription = null,
-                                tint = EmeraldNeon,
+                                tint = AquaMint,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -608,7 +612,7 @@ fun ActiveCallScreen(
                             Text(
                                 text = strings.stopLabel,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = EmeraldNeon,
+                                color = AquaMint,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     .clickable { rtcManager.stopScreenShare() }
@@ -630,7 +634,7 @@ fun ActiveCallScreen(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ScreenShare,
                                 contentDescription = null,
-                                tint = EmeraldNeon,
+                                tint = AquaMint,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -776,13 +780,8 @@ fun ActiveCallScreen(
 
                 if (!showRemoteVideo) {
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXl))
-                    Box(
-                        modifier = Modifier
-                            .size(136.dp)
-                            .scale(if (call.status == "ringing") pulse else 1f)
-                            .border(3.dp, AquaMint.copy(alpha = 0.78f), CircleShape)
-                            .padding(TjPremiumTokens.SpaceSm),
-                        contentAlignment = Alignment.Center
+                    TjGlowingVoiceOrb(
+                        modifier = Modifier.scale(if (call.status == "ringing") pulse else 1f)
                     ) {
                         UserAvatar(
                             displayName = partnerName,
@@ -798,8 +797,10 @@ fun ActiveCallScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 32.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                        .padding(bottom = 32.dp)
+                        .tjCallBubbleBar(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
                         enabled = !actionSubmitted,
@@ -846,6 +847,7 @@ fun ActiveCallScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 24.dp)
+                        .tjCallBubbleBar()
                 ) {
                     if (call.status == "accepted" && (audioState.isBluetoothConnected || audioState.availableRoutes.size > 2)) {
                         Row(
@@ -861,7 +863,7 @@ fun ActiveCallScreen(
                                     route.label
                                 }
                                 Surface(
-                                    color = if (selected) EmeraldNeon else Color.White.copy(alpha = 0.14f),
+                                    color = if (selected) AquaMint else Color.White.copy(alpha = 0.14f),
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
@@ -875,7 +877,7 @@ fun ActiveCallScreen(
                                         Icon(
                                             imageVector = audioRouteIcon(route),
                                             contentDescription = chipLabel,
-                                            tint = if (selected) EmeraldDeep else Color.White,
+                                            tint = if (selected) PearlLavenderInk else Color.White,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -884,7 +886,7 @@ fun ActiveCallScreen(
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                             ),
-                                            color = if (selected) EmeraldDeep else Color.White,
+                                            color = if (selected) PearlLavenderInk else Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1041,7 +1043,7 @@ fun ActiveCallScreen(
                     .size(width = 114.dp, height = 166.dp)
                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .background(Color.Black.copy(alpha = 0.72f))
-                    .border(2.dp, EmeraldNeon, RoundedCornerShape(TjPremiumTokens.RadiusMd))
+                    .border(2.dp, TjGold, RoundedCornerShape(TjPremiumTokens.RadiusMd))
                     .testTag("local_camera_pip"),
                 contentAlignment = Alignment.Center
             ) {
@@ -1058,7 +1060,7 @@ fun ActiveCallScreen(
                 )
                 if (!hasLocalVideo) {
                     CircularProgressIndicator(
-                        color = EmeraldNeon,
+                        color = PearlLavender,
                         strokeWidth = 2.5.dp,
                         modifier = Modifier.size(TjPremiumTokens.IconLg)
                     )
@@ -1106,7 +1108,7 @@ private fun CallToggleCircle(
                     contentDescription = label,
                     tint = when {
                         !enabled -> Color.White.copy(alpha = 0.4f)
-                        active -> EmeraldDeep
+                        active -> PearlLavenderInk
                         else -> Color.White
                     }
                 )
@@ -1155,13 +1157,15 @@ fun CallsHubScreen(
     }
     val profileById = remember(profiles) { profiles.associateBy { it.userId } }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // Batch 4: list creamy lavender (approved Calls set).
+    Column(modifier = Modifier.fillMaxSize().then(tjCreamyBackdrop(TjScreenColour.PEARL_LAVENDER))) {
         if (showHeader) EmeraldHeaderBar(
             title = strings.tabCalls,
             subtitle = strings.callsHubSubtitle,
             showBack = true,
             onBack = onBack,
             section = TjUniverseSection.CALLS,
+            colour = TjScreenColour.PEARL_LAVENDER,
             actions = {
                 OnlineSyncPill(isOffline = isOffline)
             }
@@ -1177,7 +1181,7 @@ fun CallsHubScreen(
                     Text(
                         text = strings.recentCallActivity,
                         style = MaterialTheme.typography.labelLarge,
-                        color = AquaTeal,
+                        color = AquaMintDeep,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -1186,13 +1190,8 @@ fun CallsHubScreen(
                     key = { _, notif -> "call_alert_${notif.id.ifBlank { "c" }}" }
                 ) { _, alert ->
                     val partner = profileById[alert.targetId]
-                    Card(
-                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                        border = BorderStroke(1.dp, AquaTeal.copy(alpha = 0.35f)),
-                        colors = CardDefaults.cardColors(
-                            containerColor = AquaTeal.copy(alpha = 0.08f)
-                        )
-                    ) {
+                    // Recent call activity: aqua bubbles (approved).
+                    TjGlassBubbleCard(colour = TjScreenColour.AQUA_MINT) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1203,13 +1202,14 @@ fun CallsHubScreen(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(CallsDeep, AquaTeal))),
+                                    .background(Brush.radialGradient(listOf(AquaMintSoft, AquaMint, AquaMintDeep)))
+                                    .border(1.2.dp, TjGold, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.PhoneInTalk,
                                     contentDescription = alert.title,
-                                    tint = AquaMint,
+                                    tint = Color.White,
                                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
                             }
@@ -1237,7 +1237,7 @@ fun CallsHubScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Call,
                                         contentDescription = strings.callBack,
-                                        tint = AquaTeal
+                                        tint = AquaMintDeep
                                     )
                                 }
                                 TjGlassIconButton(onClick = {
@@ -1246,7 +1246,7 @@ fun CallsHubScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Videocam,
                                         contentDescription = strings.videoCallBack,
-                                        tint = AquaMint
+                                        tint = AquaMintDeep
                                     )
                                 }
                             }
@@ -1259,7 +1259,7 @@ fun CallsHubScreen(
                 Text(
                     text = "${strings.quickDial} (${otherUsers.size})",
                     style = MaterialTheme.typography.labelLarge,
-                    color = AquaTeal,
+                    color = PearlLavenderDeep,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -1270,7 +1270,7 @@ fun CallsHubScreen(
                         icon = Icons.Filled.Call,
                         title = strings.noContactsCall,
                         description = strings.noContactsCallDesc,
-                        accentColor = AquaTeal
+                        accentColor = PearlLavenderDeep
                     )
                 }
             } else {
@@ -1279,19 +1279,13 @@ fun CallsHubScreen(
                     key = { _, user -> "call_contact_${user.userId.ifBlank { "u" }}" }
                 ) { _, user ->
                     val isFriend = user.userId in acceptedFriendIds
-                    Card(
-                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                        border = BorderStroke(
-                            1.dp,
-                            if (user.isReallyOnline()) AquaTeal.copy(alpha = 0.45f)
-                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                        ),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    TjGlassBubbleCard(
+                        colour = TjScreenColour.PEARL_LAVENDER,
+                        onClick = { onAuthorClick(user.userId) }
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onAuthorClick(user.userId) }
                                 .padding(TjPremiumTokens.SpaceMd),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -1318,12 +1312,12 @@ fun CallsHubScreen(
                                         if (isFriend) append(" • Friend")
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (user.isReallyOnline()) AquaTeal else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (user.isReallyOnline()) AquaMintDeep else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Surface(
                                 shape = CircleShape,
-                                color = AquaTeal.copy(alpha = 0.16f)
+                                color = PearlLavenderSoft.copy(alpha = 0.85f)
                             ) {
                                 TjGlassIconButton(
                                     onClick = {
@@ -1334,14 +1328,14 @@ fun CallsHubScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Call,
                                         contentDescription = "${strings.voiceCall} ${user.displayName}",
-                                        tint = AquaTeal
+                                        tint = PearlLavenderDeep
                                     )
                                 }
                             }
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Surface(
                                 shape = CircleShape,
-                                color = CallAcceptGreen.copy(alpha = 0.16f)
+                                color = AquaMintSoft.copy(alpha = 0.9f)
                             ) {
                                 TjGlassIconButton(
                                     onClick = {
@@ -1352,7 +1346,7 @@ fun CallsHubScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Videocam,
                                         contentDescription = "${strings.videoCall} ${user.displayName}",
-                                        tint = CallAcceptGreen
+                                        tint = AquaMintDeep
                                     )
                                 }
                             }

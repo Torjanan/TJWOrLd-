@@ -1,4 +1,6 @@
 package com.torjanan.tjchatt.ui.components
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,15 +16,16 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,6 +33,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.data.model.ContentVisibility
 import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.ui.theme.AquaMint
+import com.torjanan.tjchatt.ui.theme.AquaMintInk
+import com.torjanan.tjchatt.ui.theme.AquaMintSoft
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.isDark
 
 /**
  * Who-can-see picker used at every create surface (post / photo /
@@ -103,19 +112,46 @@ private fun VisibilityChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    TjGlassButton(
+    // Batch 4 create privacy: selected coral, baqi aqua option
+    // cards jaisi shakl; public/friends/private kaam/testTag wohi.
+    val dark = MaterialTheme.colorScheme.isDark
+    Surface(
         onClick = onClick,
-        tone = if (selected) TjGlassTone.PRIMARY else TjGlassTone.NEUTRAL,
-        compact = true,
-        selected = selected,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-        modifier = modifier.testTag(testTag)
+        shape = RoundedCornerShape(50),
+        color = when {
+            selected -> SunsetCoralDeep
+            dark -> AquaMintSoft.copy(alpha = 0.22f)
+            else -> AquaMintSoft.copy(alpha = 0.85f)
+        },
+        border = BorderStroke(
+            1.1.dp,
+            if (selected) TjGold else AquaMint.copy(alpha = 0.8f)
+        ),
+        shadowElevation = if (selected) 8.dp else 3.dp,
+        modifier = modifier.height(48.dp).testTag(testTag)
     ) {
-        Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(4.dp))
-        // One line always: "Friends"/"Private" must never wrap mid-word
-        // on narrow phones (Abdul screenshot 2026-12-29).
-        Text(text, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) androidx.compose.ui.graphics.Color.White else AquaMintInk,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            // One line always: "Friends"/"Private" must never wrap mid-word
+            // on narrow phones (Abdul screenshot 2026-12-29).
+            Text(
+                text,
+                maxLines = 1,
+                softWrap = false,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) androidx.compose.ui.graphics.Color.White else AquaMintInk
+            )
+        }
     }
 }
 
@@ -159,6 +195,13 @@ fun AllowShareToggle(
         Switch(
             checked = allowShare,
             onCheckedChange = onAllowShareChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                checkedTrackColor = SunsetCoralDeep,
+                checkedBorderColor = TjGold,
+                uncheckedTrackColor = AquaMintSoft,
+                uncheckedBorderColor = AquaMint
+            ),
             modifier = Modifier.testTag("allow_share_toggle")
         )
     }

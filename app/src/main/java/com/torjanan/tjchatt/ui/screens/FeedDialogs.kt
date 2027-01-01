@@ -1,4 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import com.torjanan.tjchatt.ui.components.TjLengthCounter
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
@@ -11,17 +14,14 @@ import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,91 +33,56 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.DynamicFeed
 import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.PlayCircleFilled
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -138,60 +103,29 @@ import coil.compose.AsyncImage
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.AudioNotePlayer
 import com.torjanan.tjchatt.core.LocalAppStrings
-import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
 import com.torjanan.tjchatt.data.model.ContentVisibility
-import com.torjanan.tjchatt.data.model.Conversation
-import com.torjanan.tjchatt.data.model.HeartReaction
-import com.torjanan.tjchatt.data.model.LiveStream
 import com.torjanan.tjchatt.data.model.Post
-import com.torjanan.tjchatt.data.model.PostComment
-import com.torjanan.tjchatt.data.model.PublicProfile
 import com.torjanan.tjchatt.data.model.Story
-import com.torjanan.tjchatt.data.model.VideoComment
-import com.torjanan.tjchatt.ui.components.ShimmerFeedSkeletonList
-import com.torjanan.tjchatt.data.model.VideoPost
-import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
-import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.core.TjDownloadKind
-import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
 import com.torjanan.tjchatt.ui.components.TjDownloadRequest
+import com.torjanan.tjchatt.ui.components.TjCreateHeartOrb
 import com.torjanan.tjchatt.ui.components.TjUploadProgressCard
+import com.torjanan.tjchatt.ui.components.tjCoralGridTile
+import com.torjanan.tjchatt.ui.components.tjCoralSheetColor
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
-import com.torjanan.tjchatt.ui.components.OnlineSyncPill
-import com.torjanan.tjchatt.ui.components.PostCard
 import com.torjanan.tjchatt.ui.components.PrivacyChoiceSection
-import com.torjanan.tjchatt.ui.components.SharePostDialog
-import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
-import com.torjanan.tjchatt.ui.theme.AquaMint
-import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
-import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.EmeraldDark
-import com.torjanan.tjchatt.ui.theme.EmeraldDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
 import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.EmeraldTeal
-import com.torjanan.tjchatt.ui.theme.FriendsIndigo
-import com.torjanan.tjchatt.ui.theme.GoldenAmber
-import com.torjanan.tjchatt.ui.theme.LiveCrimson
-import com.torjanan.tjchatt.ui.theme.LiveRose
-import com.torjanan.tjchatt.ui.theme.RoseDeep
-import com.torjanan.tjchatt.ui.theme.RoseSoft
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.SkyCyan
-import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
-import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
-import com.torjanan.tjchatt.ui.theme.SunsetOrange
-import com.torjanan.tjchatt.ui.theme.SunsetOrangeOnLight
-import com.torjanan.tjchatt.ui.theme.TjUniverseSection
-import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
-import com.torjanan.tjchatt.ui.theme.YellowHeartGold
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
 import com.torjanan.tjchatt.ui.theme.isDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -200,8 +134,6 @@ import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
-import com.torjanan.tjchatt.data.repository.PushNotifyClient
-import com.torjanan.tjchatt.data.repository.TjPush
 
 @Composable
 internal fun CreatePostDialog(
@@ -225,21 +157,28 @@ internal fun CreatePostDialog(
         if (uri != null) selectedUri = uri
     }
 
+    // Batch 4 post editor coral (approved Create design).
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            modifier = Modifier.imePadding()
+            colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
+            modifier = Modifier.imePadding().tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
                     .padding(TjPremiumTokens.SpaceLg)
             ) {
-                Text(
-                    text = strings.createPostLabel,
-                    style = MaterialTheme.typography.titleLarge
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TjCreateHeartOrb(size = 44.dp)
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
+                    Text(
+                        text = strings.createPostLabel,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralInk
+                    )
+                }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 OutlinedTextField(
                     value = content,
@@ -444,10 +383,12 @@ internal fun CreateStoryDialog(
     ) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
                 .padding(TjPremiumTokens.ScreenPadding)
+                .tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
@@ -460,7 +401,7 @@ internal fun CreateStoryDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(strings.addStatusStory, style = MaterialTheme.typography.titleLarge)
+                    Text(strings.addStatusStory, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralInk)
                     TjGlassIconButton(
                         onClick = onDismiss,
                         enabled = !inFlight
@@ -571,7 +512,7 @@ internal fun CreateStoryDialog(
                                     Icon(
                                         imageVector = Icons.Filled.VideoLibrary,
                                         contentDescription = null,
-                                        tint = EmeraldPrimary,
+                                        tint = SunsetCoralDeep,
                                         modifier = Modifier.size(34.dp)
                                     )
                                 }
@@ -585,7 +526,7 @@ internal fun CreateStoryDialog(
                                     Text(
                                         text = "${meta.displayName} • ${VideoUtils.formatVideoDuration(meta.durationMs)} • ${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)}",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = EmeraldPrimary
+                                        color = SunsetCoralDeep
                                     )
                                 }
                             }

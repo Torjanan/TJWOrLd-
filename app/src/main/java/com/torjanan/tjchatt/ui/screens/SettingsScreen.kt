@@ -1,19 +1,14 @@
 package com.torjanan.tjchatt.ui.screens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
-import com.torjanan.tjchatt.ui.components.TjOptionColors
 import com.google.firebase.auth.auth
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,139 +26,74 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Photo
-import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.WifiTethering
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.LocalAppPreferences
 import com.torjanan.tjchatt.core.LocalAppStrings
-import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.ContentVisibility
-import com.torjanan.tjchatt.data.model.Conversation
-import com.torjanan.tjchatt.data.model.HeartReaction
-import com.torjanan.tjchatt.data.model.LiveStream
-import com.torjanan.tjchatt.data.model.Friendship
-import com.torjanan.tjchatt.data.model.Post
-import com.torjanan.tjchatt.data.model.ProfileContentLogic
-import com.torjanan.tjchatt.data.model.PostComment
 import com.torjanan.tjchatt.data.model.PrivateAccount
 import com.torjanan.tjchatt.data.model.PublicProfile
-import com.torjanan.tjchatt.data.model.ReelItem
-import com.torjanan.tjchatt.data.model.VideoComment
-import com.torjanan.tjchatt.data.model.VideoPost
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
-import com.torjanan.tjchatt.ui.components.EmptyStateCard
-import com.torjanan.tjchatt.ui.components.FullScreenPhotoDialog
-import com.torjanan.tjchatt.ui.components.OnlineSyncPill
-import com.torjanan.tjchatt.ui.components.PostCard
-import com.torjanan.tjchatt.ui.components.SharePostDialog
-import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
-import com.torjanan.tjchatt.ui.components.UserAvatar
+import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
 import com.torjanan.tjchatt.ui.components.VisibilityPicker
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
-import com.torjanan.tjchatt.ui.theme.LiveCrimson
-import com.torjanan.tjchatt.ui.theme.LiveRose
-import com.torjanan.tjchatt.ui.theme.CosmicPink
-import com.torjanan.tjchatt.ui.theme.EmeraldDark
-import com.torjanan.tjchatt.ui.theme.EmeraldDeep
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.EmeraldTeal
-import com.torjanan.tjchatt.ui.theme.GoldenAmber
-import com.torjanan.tjchatt.ui.theme.ProfileIndigo
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
-import com.torjanan.tjchatt.ui.theme.SkyCyan
-import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
-import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
-import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
-import com.torjanan.tjchatt.ui.theme.YellowHeartGold
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
-import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
-import com.torjanan.tjchatt.ui.components.TjPhotoImage
-import com.torjanan.tjchatt.ui.components.rememberBase64Bitmap
-import com.torjanan.tjchatt.ui.components.FullScreenPhotoUrlDialog
-import com.torjanan.tjchatt.ui.components.tjUploadPhoto
-import com.torjanan.tjchatt.data.repository.PushNotifyClient
-import com.torjanan.tjchatt.data.repository.TjPush
 
 @Composable
 fun SettingsScreen(
@@ -220,13 +150,15 @@ fun SettingsScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // Batch 4 Settings 3+4: sapphire top, pearl cards, creamy base.
+    Column(modifier = Modifier.fillMaxSize().then(tjCreamyBackdrop(TjScreenColour.PEARL_LAVENDER))) {
         EmeraldHeaderBar(
             title = strings.headerSettings,
             subtitle = strings.settingsSubtitle,
             showBack = true,
             onBack = onBack,
-            section = TjUniverseSection.SETTINGS
+            section = TjUniverseSection.SETTINGS,
+            colour = TjScreenColour.ROYAL_SAPPHIRE
         )
 
         LazyColumn(
@@ -238,20 +170,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             item {
-                val isDark = MaterialTheme.colorScheme.background.red < 0.2f
-                Card(
-                    shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-                    border = BorderStroke(
-                        0.9.dp,
-                        Brush.verticalGradient(
-                            if (isDark) listOf(SpecularWhiteHigh, SpecularWhiteLow)
-                            else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                        )
-                    ),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
-                    )
-                ) {
+                TjGlassBubbleCard(colour = TjScreenColour.PEARL_LAVENDER) {
                     Column {
                         SettingsActionRow(
                             icon = Icons.Filled.Person,
@@ -259,14 +178,14 @@ fun SettingsScreen(
                             subtitle = email ?: strings.signedInWithGoogle,
                             onClick = { showPrivacyDialog = true }
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsActionRow(
                             icon = Icons.Filled.Lock,
                             title = strings.privacySecurity,
                             subtitle = strings.zeroTrustSubtitle,
                             onClick = { showPrivacyDialog = true }
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsToggleRow(
                             icon = Icons.Filled.Notifications,
                             title = strings.headerNotifications,
@@ -274,7 +193,7 @@ fun SettingsScreen(
                             checked = localPrefs.notificationsEnabled,
                             onCheckedChange = onToggleNotifications
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsToggleRow(
                             icon = Icons.Filled.Lock,
                             title = strings.hideOnlineStatusTitle,
@@ -283,7 +202,7 @@ fun SettingsScreen(
                             onCheckedChange = onToggleHideOnline,
                             testTag = "hide_online_switch"
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsToggleRow(
                             icon = Icons.Filled.Lock,
                             title = strings.hideLockScreenTitle,
@@ -293,7 +212,7 @@ fun SettingsScreen(
                             testTag = "hide_lockscreen_switch"
                         )
                         if (!osNotificationsAllowed) {
-                            HorizontalDivider()
+                            HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                             SettingsActionRow(
                                 icon = Icons.Filled.Notifications,
                                 title = strings.osNotificationsBlockedTitle,
@@ -315,7 +234,7 @@ fun SettingsScreen(
                                 }
                             )
                         }
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsToggleRow(
                             icon = Icons.Filled.DarkMode,
                             title = strings.appearance,
@@ -324,7 +243,7 @@ fun SettingsScreen(
                             onCheckedChange = onToggleDarkMode,
                             testTag = "dark_mode_switch"
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsToggleRow(
                             icon = Icons.Filled.Explore,
                             title = strings.ecoModeTitle,
@@ -333,14 +252,14 @@ fun SettingsScreen(
                             onCheckedChange = onToggleUniverseLiteMode,
                             testTag = "universe_eco_mode_switch"
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsActionRow(
                             icon = Icons.Filled.Language,
                             title = strings.language,
                             subtitle = localPrefs.language,
                             onClick = { showLanguageDialog = true }
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsActionRow(
                             icon = Icons.Filled.Block,
                             title = strings.blockedUsers,
@@ -348,7 +267,7 @@ fun SettingsScreen(
                             onClick = { showBlockedDialog = true }
                         )
                         if (com.torjanan.tjchatt.BuildConfig.DEBUG) {
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsToggleRow(
                             icon = Icons.Filled.WifiTethering,
                             title = strings.turnRelayTitle,
@@ -363,7 +282,7 @@ fun SettingsScreen(
                         )
                         }
                         if (com.torjanan.tjchatt.BuildConfig.DEBUG) {
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsActionRow(
                             icon = Icons.Filled.BugReport,
                             title = strings.appCheckDiagnosticsTitle,
@@ -381,21 +300,21 @@ fun SettingsScreen(
                             }
                         )
                         }
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsActionRow(
                             icon = Icons.Filled.Lock,
                             title = strings.privacyPolicy,
                             subtitle = strings.termsOfUse,
                             onClick = { showPolicyDialog = true }
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsActionRow(
                             icon = Icons.AutoMirrored.Filled.HelpOutline,
                             title = strings.helpSync,
                             subtitle = strings.multiDeviceSyncSubtitle,
                             onClick = { showAboutDialog = true }
                         )
-                        HorizontalDivider()
+                        HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                         SettingsActionRow(
                             icon = Icons.Filled.Info,
                             title = strings.aboutApp,
@@ -643,6 +562,10 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
+                                colors = androidx.compose.material3.RadioButtonDefaults.colors(
+                                    selectedColor = RoyalSapphireDeep,
+                                    unselectedColor = PearlLavenderDeep
+                                ),
                                 selected = localPrefs.language == lang,
                                 onClick = {
                                     onChangeLanguage(lang)
@@ -793,7 +716,7 @@ Text(strings.accountPrivacyNote)
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(color = PearlLavender.copy(alpha = 0.45f))
                     Text(
                         text = strings.lastRecordedCrash,
                         style = MaterialTheme.typography.labelLarge
@@ -886,15 +809,19 @@ private fun SettingsActionRow(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                .background(TjOptionColors.forTitle(title).copy(alpha = 0.28f))
-                .border(1.2.dp, TjOptionColors.forTitle(title).copy(alpha = 0.65f), RoundedCornerShape(TjPremiumTokens.RadiusSm)),
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(RoyalSapphireSoft, PearlLavender.copy(alpha = 0.75f))
+                    )
+                )
+                .border(1.2.dp, TjGold, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 icon,
                 contentDescription = title,
-                tint = TjOptionColors.forTitle(title),
+                tint = RoyalSapphireDeep,
                 modifier = Modifier.size(TjPremiumTokens.IconMd)
             )
         }
@@ -933,15 +860,19 @@ private fun SettingsToggleRow(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                .background(TjOptionColors.forTitle(title).copy(alpha = 0.28f))
-                .border(1.2.dp, TjOptionColors.forTitle(title).copy(alpha = 0.65f), RoundedCornerShape(TjPremiumTokens.RadiusSm)),
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(RoyalSapphireSoft, PearlLavender.copy(alpha = 0.75f))
+                    )
+                )
+                .border(1.2.dp, TjGold, CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 icon,
                 contentDescription = title,
-                tint = TjOptionColors.forTitle(title),
+                tint = RoyalSapphireDeep,
                 modifier = Modifier.size(TjPremiumTokens.IconMd)
             )
         }
@@ -957,6 +888,14 @@ private fun SettingsToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            colors = androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                checkedTrackColor = RoyalSapphireDeep,
+                checkedBorderColor = TjGold,
+                uncheckedThumbColor = PearlLavenderDeep,
+                uncheckedTrackColor = RoyalSapphireSoft,
+                uncheckedBorderColor = PearlLavender
+            ),
             modifier = if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier
         )
     }
