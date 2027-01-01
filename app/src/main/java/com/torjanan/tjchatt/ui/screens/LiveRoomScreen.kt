@@ -670,7 +670,7 @@ fun LiveRoomScreen(
                                 modifier = Modifier.testTag("live_host_video_status")
                             ) {
                                 Text(
-                                    text = rtcStatus.message ?: "Video LIVE ho raha hai…",
+                                    text = rtcStatus.message ?: strings.liveVideoStarting,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
                                     modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)

@@ -808,7 +808,7 @@ Text(strings.accountPrivacyNote)
                         style = MaterialTheme.typography.labelLarge
                     )
                     Text(
-                        text = lastCrashReport ?: "No crashes recorded on this device.",
+                        text = lastCrashReport ?: strings.noCrashesRecorded,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (lastCrashReport == null) {
                             MaterialTheme.colorScheme.onSurfaceVariant

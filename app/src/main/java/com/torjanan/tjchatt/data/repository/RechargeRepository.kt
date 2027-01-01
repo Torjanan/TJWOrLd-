@@ -52,7 +52,7 @@ data class RechargeRequest(
 
 object RechargeLogic {
     fun normalizeTxn(raw: String): String =
-        raw.trim().uppercase().replace(Regex("[^A-Z0-9-]"), "")
+        raw.trim().uppercase().replace(Regex("[^A-Z0-9]"), "")
 
     fun validateTxn(raw: String): String? {
         val txn = normalizeTxn(raw)

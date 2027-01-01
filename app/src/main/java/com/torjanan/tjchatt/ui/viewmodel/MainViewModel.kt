@@ -11,6 +11,7 @@ import com.torjanan.tjchatt.core.LegacyMediaAction
 import com.torjanan.tjchatt.core.RecordedAudioNote
 import com.torjanan.tjchatt.core.PreferencesManager
 import com.torjanan.tjchatt.core.UiState
+import com.torjanan.tjchatt.core.stringsForLanguage
 import com.torjanan.tjchatt.core.VideoMediaMetadata
 import com.torjanan.tjchatt.core.VideoUploadState
 import com.torjanan.tjchatt.core.VideoUtils
@@ -126,9 +127,12 @@ class MainViewModel(
         val key = "$type:$id"
         if (id.isBlank() || key in _sharedPreviews.value || !sharedPreviewLoading.add(key)) return
         viewModelScope.launch {
+            val strings = stringsForLanguage(
+                (privateAccountState.value as? UiState.Success)?.data?.language ?: "English"
+            )
             val locked = SharedContentPreview(
-                title = "🔒 Content unavailable",
-                subtitle = "Private, deleted, or sharing turned off",
+                title = strings.contentUnavailableTitle,
+                subtitle = strings.sharedUnavailableSubtitle,
                 locked = true
             )
             val preview = try {
@@ -136,15 +140,15 @@ class MainViewModel(
                     "post" -> socialRepository.getPostById(id).getOrNull()?.let { post ->
                         if (!post.allowShare && post.authorId != currentUserId) locked
                         else SharedContentPreview(
-                            title = "Shared post by ${post.authorName}",
-                            subtitle = post.content.ifBlank { "📷 Photo" },
+                            title = strings.sharedPostBy.format(post.authorName),
+                            subtitle = post.content.ifBlank { strings.sharedPhotoFallback },
                             imageUrl = post.photoUrl
                         )
                     }
                     "video" -> videoFeedRepository.getVideoById(id).getOrNull()?.let { v ->
                         if (!v.allowShare && v.authorId != currentUserId) locked
                         else SharedContentPreview(
-                            title = "🎬 Shared video by ${v.authorName}",
+                            title = strings.sharedVideoBy.format(v.authorName),
                             subtitle = v.caption,
                             imageUrl = v.thumbnailUrl
                         )
@@ -152,7 +156,7 @@ class MainViewModel(
                     "reel" -> reelsRepository.getReelById(id).getOrNull()?.let { r ->
                         if (!r.allowShare && r.authorId != currentUserId) locked
                         else SharedContentPreview(
-                            title = "🎥 Shared Reel by ${r.authorName}",
+                            title = strings.sharedReelBy.format(r.authorName),
                             subtitle = r.caption,
                             imageUrl = r.thumbnailUrl
                         )
@@ -184,9 +188,12 @@ class MainViewModel(
         val cleanId = id.trim()
         if (cleanId.isBlank()) return
         viewModelScope.launch {
+            val strings = stringsForLanguage(
+                (privateAccountState.value as? UiState.Success)?.data?.language ?: "English"
+            )
             val locked = SharedContentPreview(
-                title = "🔒 Content unavailable",
-                subtitle = "Private, deleted, or sharing turned off",
+                title = strings.contentUnavailableTitle,
+                subtitle = strings.sharedUnavailableSubtitle,
                 locked = true
             )
             val opened = try {

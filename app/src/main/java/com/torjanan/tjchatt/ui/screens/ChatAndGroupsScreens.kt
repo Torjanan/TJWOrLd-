@@ -1519,7 +1519,7 @@ fun ChatDetailScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             val meta = pendingVideoMeta
                             Text(
-                                text = meta?.displayName?.ifBlank { "Video attached" } ?: "Video attached",
+                                text = meta?.displayName?.ifBlank { strings.videoAttachedLabel } ?: strings.videoAttachedLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
@@ -2158,7 +2158,7 @@ fun ChatDetailScreen(
                     Text(strings.forwardMessageLabel, style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = msg.text.ifBlank { "📷 Attachment" },
+                        text = msg.text.ifBlank { strings.attachmentLabel },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,

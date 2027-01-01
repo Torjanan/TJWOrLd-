@@ -340,7 +340,7 @@ fun CitizensScreen(
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = profile.displayName.ifBlank { "TJ User" },
+                                    text = profile.displayName.ifBlank { strings.tjUserFallback },
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,

@@ -3598,7 +3598,7 @@ service cloud.firestore {
       allow get: if isAdminEmail();
       allow list: if false;
       allow create: if isSignedIn() && isVerifiedWriter() &&
-                       txnId.matches('^[A-Z0-9][A-Z0-9-]{5,63}$') &&
+                       txnId.matches('^[A-Z0-9]{6,64}$') &&
                        incoming().keys().hasAll(['userId', 'requestId', 'createdAt']) &&
                        incoming().keys().hasOnly(['userId', 'requestId', 'createdAt']) &&
                        incoming().userId == request.auth.uid &&
@@ -3624,7 +3624,7 @@ service cloud.firestore {
                         (incoming().coins == 550 && incoming().pkr == 500) ||
                         (incoming().coins == 1200 && incoming().pkr == 1000)) &&
                        incoming().txnId is string &&
-                       incoming().txnId.matches('^[A-Z0-9][A-Z0-9-]{5,63}$') &&
+                       incoming().txnId.matches('^[A-Z0-9]{6,64}$') &&
                        incoming().payerName is string &&
                        incoming().payerName.size() >= 2 && incoming().payerName.size() <= 80 &&
                        incoming().status == 'pending' &&

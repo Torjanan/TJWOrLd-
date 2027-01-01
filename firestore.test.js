@@ -5272,6 +5272,9 @@ test("SadaPay recharge: txn duplicate server lock, roz had, payer naam, admin ap
   // Wohi txn doosri doc id / doosra user: marker lock se fail.
   await assertFails(submit(aliceDb, ALICE_UID, "rc_aaa", "TXN123456", 2));
   await assertFails(submit(bobDb, BOB_UID, "rc_bbb", "TXN123456", 1));
+  // Hyphen variant wohi payment hai: server par fail (Agent 8).
+  await assertFails(submit(aliceDb, ALICE_UID, "rc_hyphen", "TXN-123456", 2));
+  await assertFails(submit(bobDb, BOB_UID, "rc_hyphen2", "TX-N123456", 1));
   // Marker delete/update kabhi nahi.
   await assertFails(aliceDb.collection("recharge_txn_marks").doc("TXN123456").delete());
   await assertFails(adminDb.collection("recharge_txn_marks").doc("TXN123456")

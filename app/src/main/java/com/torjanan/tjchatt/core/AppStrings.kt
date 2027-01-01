@@ -834,6 +834,17 @@ data class AppStrings(
     var citizens3dDrag: String = "3D Interactive • Drag to Orbit"
     var citizensEco2d: String = "Eco 2D"
     var citizens3dOn: String = "3D ON"
+    var noCrashesRecorded: String = "No crashes recorded on this device."
+    var liveVideoStarting: String = "Video LIVE is starting…"
+    var videoAttachedLabel: String = "Video attached"
+    var attachmentLabel: String = "📷 Attachment"
+    var tjUserFallback: String = "TJ User"
+    var contentUnavailableTitle: String = "🔒 Content unavailable"
+    var sharedUnavailableSubtitle: String = "Private, deleted, or sharing turned off"
+    var sharedPostBy: String = "Shared post by %s"
+    var sharedVideoBy: String = "🎬 Shared video by %s"
+    var sharedReelBy: String = "🎥 Shared Reel by %s"
+    var sharedPhotoFallback: String = "📷 Photo"
 }
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -1664,6 +1675,17 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         citizens3dDrag = "3D انٹرایکٹو • گھمانے کے لیے کھینچیں"
         citizensEco2d = "ایکو 2D"
         citizens3dOn = "3D آن"
+        noCrashesRecorded = "اس ڈیوائس پر کوئی کریش ریکارڈ نہیں ہوا۔"
+        liveVideoStarting = "ویڈیو LIVE شروع ہو رہی ہے…"
+        videoAttachedLabel = "ویڈیو منسلک ہے"
+        attachmentLabel = "📷 منسلکہ"
+        tjUserFallback = "TJ صارف"
+        contentUnavailableTitle = "🔒 مواد دستیاب نہیں"
+        sharedUnavailableSubtitle = "نجی، حذف شدہ، یا شیئرنگ بند ہے"
+        sharedPostBy = "%s کی شیئر کردہ پوسٹ"
+        sharedVideoBy = "🎬 %s کی شیئر کردہ ویڈیو"
+        sharedReelBy = "🎥 %s کی شیئر کردہ ریل"
+        sharedPhotoFallback = "📷 تصویر"
     }
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -2492,6 +2514,17 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         citizens3dDrag = "3D تعاملي • د څرخولو لپاره کش کړئ"
         citizensEco2d = "ایکو 2D"
         citizens3dOn = "3D چالان"
+        noCrashesRecorded = "په دې وسیله کې هېڅ کریش نه دی ثبت شوی."
+        liveVideoStarting = "ویډیو LIVE پیلېږي…"
+        videoAttachedLabel = "ویډیو ضمیمه ده"
+        attachmentLabel = "📷 ضمیمه"
+        tjUserFallback = "TJ کارن"
+        contentUnavailableTitle = "🔒 منځپانګه نشته"
+        sharedUnavailableSubtitle = "خصوصي، حذف شوې، یا شریکول بند دي"
+        sharedPostBy = "د %s شریک شوی پوسټ"
+        sharedVideoBy = "🎬 د %s شریکه ویډیو"
+        sharedReelBy = "🎥 د %s شریک ریل"
+        sharedPhotoFallback = "📷 عکس"
     }
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -3320,6 +3353,17 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         citizens3dDrag = "ثلاثي الأبعاد تفاعلي • اسحب للتدوير"
         citizensEco2d = "Eco 2D"
         citizens3dOn = "3D مفعّل"
+        noCrashesRecorded = "لم يتم تسجيل أي أعطال على هذا الجهاز."
+        liveVideoStarting = "جارٍ بدء البث المرئي المباشر…"
+        videoAttachedLabel = "فيديو مرفق"
+        attachmentLabel = "📷 مرفق"
+        tjUserFallback = "مستخدم TJ"
+        contentUnavailableTitle = "🔒 المحتوى غير متاح"
+        sharedUnavailableSubtitle = "خاص أو محذوف أو تم إيقاف المشاركة"
+        sharedPostBy = "منشور شاركه %s"
+        sharedVideoBy = "🎬 فيديو شاركه %s"
+        sharedReelBy = "🎥 ريل شاركه %s"
+        sharedPhotoFallback = "📷 صورة"
     }
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -4148,6 +4192,17 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         citizens3dDrag = "3D interactivo • Arrastra para girar"
         citizensEco2d = "Eco 2D"
         citizens3dOn = "3D activado"
+        noCrashesRecorded = "No se registraron fallos en este dispositivo."
+        liveVideoStarting = "El video en vivo está empezando…"
+        videoAttachedLabel = "Video adjunto"
+        attachmentLabel = "📷 Adjunto"
+        tjUserFallback = "Usuario TJ"
+        contentUnavailableTitle = "🔒 Contenido no disponible"
+        sharedUnavailableSubtitle = "Privado, eliminado o compartir desactivado"
+        sharedPostBy = "Publicación compartida por %s"
+        sharedVideoBy = "🎬 Video compartido por %s"
+        sharedReelBy = "🎥 Reel compartido por %s"
+        sharedPhotoFallback = "📷 Foto"
     }
         else -> AppStrings()
 }
