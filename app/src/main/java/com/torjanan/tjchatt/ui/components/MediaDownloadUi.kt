@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.R
+import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.MediaDownloadHelper
 import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
@@ -113,9 +114,6 @@ suspend fun tjDownloadSourceRecheckAllows(
     }
 }
 
-/** Toast shown when the fresh re-check refuses a download. */
-const val TJ_DOWNLOAD_LOCKED_MESSAGE = "Owner ne download band kar diya hai."
-
 /**
  * Returns a download starter for composables. Android 10+ saves through
  * MediaStore with no permission; Android 9 and below asks for the legacy
@@ -125,6 +123,8 @@ const val TJ_DOWNLOAD_LOCKED_MESSAGE = "Owner ne download band kar diya hai."
 @Composable
 fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    MediaDownloadHelper.strings = strings
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var pendingRequest by remember { mutableStateOf<TjDownloadRequest?>(null) }
 
@@ -155,7 +155,7 @@ fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
                     } else {
                         Toast.makeText(
                             context,
-                            TJ_DOWNLOAD_LOCKED_MESSAGE,
+                            strings.downloadLocked,
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -163,7 +163,7 @@ fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
             } else {
                 Toast.makeText(
                     context,
-                    "Storage permission is needed to save downloads.",
+                    strings.downloadStoragePerm,
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -200,7 +200,7 @@ fun rememberTjMediaDownloader(): (TjDownloadRequest) -> Unit {
                 } else {
                     Toast.makeText(
                         context,
-                        TJ_DOWNLOAD_LOCKED_MESSAGE,
+                        strings.downloadLocked,
                         Toast.LENGTH_SHORT
                     ).show()
                 }

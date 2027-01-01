@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt
 
 import com.torjanan.tjchatt.core.MediaDownloadHelper
+import com.torjanan.tjchatt.core.stringsForLanguage
 import com.torjanan.tjchatt.core.TjDownloadKind
 import com.torjanan.tjchatt.core.TjNotificationHelper
 import org.junit.Assert.assertEquals
@@ -291,5 +292,18 @@ class DownloadAndNotificationUnitTest {
         assertFalse(MediaDownloadHelper.isSafeViewScheme("file"))
         assertFalse(MediaDownloadHelper.isSafeViewScheme(null))
         assertTrue(MediaDownloadHelper.isSafeViewScheme("content"))
+    }
+
+    @Test
+    fun downloadMessages_paanchZuban() {
+        val langs = listOf("English", "Urdu", "Pashto", "Arabic", "Spanish")
+        val failed = langs.map { stringsForLanguage(it).downloadFailed }
+        assertEquals(5, failed.toSet().size)
+        langs.forEach {
+            val st = stringsForLanguage(it)
+            assertTrue(st.downloadLocked.isNotBlank())
+            assertTrue(st.downloadServerFail.contains("%s"))
+            assertTrue(st.downloadSaved.contains("%s"))
+        }
     }
 }

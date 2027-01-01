@@ -365,6 +365,19 @@ data class AppStrings(
     var copyToken: String = "Copy Token"
     var copyDebugToken: String = "Copy Debug Token"
     var verifyToken: String = "Verify Token"
+    var downloadFailed: String = "Download failed. Try again."
+    var downloadInternetFail: String = "Download failed. Check your internet and try again."
+    var downloadServerFail: String = "Download failed (server %s). Try again."
+    var downloadTooLarge: String = "This media is too large to download."
+    var downloadCant: String = "This media cannot be downloaded."
+    var downloadNothing: String = "Nothing to download here."
+    var downloadPhotoFail: String = "This photo could not be saved."
+    var downloadGalleryFail: String = "Could not save to gallery. Try again."
+    var downloadStoragePerm: String = "Storage permission is needed to save downloads."
+    var downloadLocked: String = "Owner ne download band kar diya hai."
+    var downloadingLabel: String = "Downloading..."
+    var downloadSaved: String = "Saved to TJ CHATT: %s"
+    var downloadReadFail: String = "This media could not be read."
 }
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -725,7 +738,20 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         clearLog = "لاگ صاف کریں"
         copyToken = "ٹوکن کاپی کریں"
         copyDebugToken = "ڈیبگ ٹوکن کاپی کریں"
-        verifyToken = "ٹوکن جانچیں"
+        verifyToken = "ٹوکن جانچیں",
+        downloadFailed = "ڈاؤن لوڈ ناکام۔ دوبارہ کوشش کریں۔",
+        downloadInternetFail = "ڈاؤن لوڈ ناکام۔ انٹرنیٹ چیک کر کے دوبارہ کوشش کریں۔",
+        downloadServerFail = "ڈاؤن لوڈ ناکام (سرور %s)۔ دوبارہ کوشش کریں۔",
+        downloadTooLarge = "یہ میڈیا ڈاؤن لوڈ کے لیے بہت بڑا ہے۔",
+        downloadCant = "یہ میڈیا ڈاؤن لوڈ نہیں ہو سکتا۔",
+        downloadNothing = "یہاں ڈاؤن لوڈ کرنے کو کچھ نہیں۔",
+        downloadPhotoFail = "یہ تصویر محفوظ نہیں ہو سکی۔",
+        downloadGalleryFail = "گیلری میں محفوظ نہیں ہو سکا۔ دوبارہ کوشش کریں۔",
+        downloadStoragePerm = "ڈاؤن لوڈ محفوظ کرنے کے لیے اسٹوریج اجازت چاہیے۔",
+        downloadLocked = "مالک نے ڈاؤن لوڈ بند کر دیا ہے۔",
+        downloadingLabel = "ڈاؤن لوڈ ہو رہا ہے...",
+        downloadSaved = "TJ CHATT میں محفوظ: %s",
+        downloadReadFail = "یہ میڈیا پڑھا نہیں جا سکا۔"
     }
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -1084,7 +1110,20 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         clearLog = "لاګ پاک کړئ"
         copyToken = "ټوکن کاپي کړئ"
         copyDebugToken = "ډیبګ ټوکن کاپي کړئ"
-        verifyToken = "ټوکن وګورئ"
+        verifyToken = "ټوکن وګورئ",
+        downloadFailed = "ډاونلوډ ناکام شو. بیا هڅه وکړئ.",
+        downloadInternetFail = "ډاونلوډ ناکام شو. انټرنېټ وګورئ او بیا هڅه وکړئ.",
+        downloadServerFail = "ډاونلوډ ناکام شو (سرور %s). بیا هڅه وکړئ.",
+        downloadTooLarge = "دا میډیا د ډاونلوډ لپاره ډېره لویه ده.",
+        downloadCant = "دا میډیا ډاونلوډ کېدای نه شي.",
+        downloadNothing = "دلته د ډاونلوډ لپاره څه نشته.",
+        downloadPhotoFail = "دا عکس خوندي نه شو.",
+        downloadGalleryFail = "ګالري کې خوندي نه شو. بیا هڅه وکړئ.",
+        downloadStoragePerm = "ډاونلوډ خوندي کولو لپاره د ذخیرې اجازه پکار ده.",
+        downloadLocked = "مالک ډاونلوډ بند کړی دی.",
+        downloadingLabel = "ډاونلوډ کېږي...",
+        downloadSaved = "TJ CHATT کې خوندي شو: %s",
+        downloadReadFail = "دا میډیا لوستل کېدای نه شوه."
     }
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -1443,7 +1482,20 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         clearLog = "مسح السجل"
         copyToken = "نسخ الرمز"
         copyDebugToken = "نسخ رمز التصحيح"
-        verifyToken = "تحقق من الرمز"
+        verifyToken = "تحقق من الرمز",
+        downloadFailed = "فشل التنزيل. حاول مرة أخرى.",
+        downloadInternetFail = "فشل التنزيل. تحقق من الإنترنت وحاول مرة أخرى.",
+        downloadServerFail = "فشل التنزيل (الخادم %s). حاول مرة أخرى.",
+        downloadTooLarge = "هذه الوسائط كبيرة جدًا للتنزيل.",
+        downloadCant = "لا يمكن تنزيل هذه الوسائط.",
+        downloadNothing = "لا شيء لتنزيله هنا.",
+        downloadPhotoFail = "تعذر حفظ هذه الصورة.",
+        downloadGalleryFail = "تعذر الحفظ في المعرض. حاول مرة أخرى.",
+        downloadStoragePerm = "يلزم إذن التخزين لحفظ التنزيلات.",
+        downloadLocked = "أوقف المالك التنزيل.",
+        downloadingLabel = "جارٍ التنزيل...",
+        downloadSaved = "حُفظ في TJ CHATT: %s",
+        downloadReadFail = "تعذرت قراءة هذه الوسائط."
     }
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -1802,7 +1854,20 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         clearLog = "Borrar registro"
         copyToken = "Copiar token"
         copyDebugToken = "Copiar token de depuración"
-        verifyToken = "Verificar token"
+        verifyToken = "Verificar token",
+        downloadFailed = "Descarga fallida. Inténtalo de nuevo.",
+        downloadInternetFail = "Descarga fallida. Revisa tu internet e inténtalo de nuevo.",
+        downloadServerFail = "Descarga fallida (servidor %s). Inténtalo de nuevo.",
+        downloadTooLarge = "Este medio es demasiado grande para descargar.",
+        downloadCant = "Este medio no se puede descargar.",
+        downloadNothing = "Nada que descargar aquí.",
+        downloadPhotoFail = "No se pudo guardar esta foto.",
+        downloadGalleryFail = "No se pudo guardar en la galería. Inténtalo de nuevo.",
+        downloadStoragePerm = "Se necesita permiso de almacenamiento para guardar descargas.",
+        downloadLocked = "El propietario desactivó la descarga.",
+        downloadingLabel = "Descargando...",
+        downloadSaved = "Guardado en TJ CHATT: %s",
+        downloadReadFail = "No se pudo leer este medio."
     }
     else -> AppStrings()
 }

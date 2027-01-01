@@ -66,6 +66,9 @@ object MediaDownloadHelper {
 
     const val ALBUM_NAME = "TJ CHATT"
 
+    /** UI language for download toasts; set by the composable downloader. */
+    @Volatile var strings: AppStrings = AppStrings()
+
     private const val MAX_URL_LENGTH = 2048
     private const val MAX_REDIRECTS = 3
     private const val MAX_IMAGE_BYTES = 25L * 1024 * 1024
@@ -328,15 +331,15 @@ object MediaDownloadHelper {
         val appContext = context.applicationContext
         val cleanUrl = url?.trim().orEmpty()
         if (cleanUrl.isNotEmpty() && !isAllowedDownloadUrl(cleanUrl)) {
-            toast(appContext, "This media can't be downloaded.")
+            toast(appContext, strings.downloadCant)
             return
         }
         if (cleanUrl.isEmpty() && base64.isNullOrBlank()) {
-            toast(appContext, "Nothing to download here.")
+            toast(appContext, strings.downloadNothing)
             return
         }
         val notifId = notificationIds.incrementAndGet()
-        toast(appContext, "Downloading…")
+        toast(appContext, strings.downloadingLabel)
         TjNotificationHelper.showDownloadProgress(appContext, notifId, kind, null)
         downloadScope.launch {
             val result = download(appContext, cleanUrl, base64, kind, suggestedName) { percent ->
@@ -347,12 +350,12 @@ object MediaDownloadHelper {
                     appContext, notifId, result.displayName, result.uri, result.mimeType
                 )
                 withContext(Dispatchers.Main) {
-                    toast(appContext, "Saved to $ALBUM_NAME: ${result.displayName}")
+                    toast(appContext, strings.downloadSaved.format(result.displayName))
                 }
             } else {
                 TjNotificationHelper.showDownloadFailed(appContext, notifId, result.message)
                 withContext(Dispatchers.Main) {
-                    toast(appContext, result.message.ifBlank { "Download failed. Try again." })
+                    toast(appContext, result.message.ifBlank { strings.downloadFailed })
                 }
             }
         }
@@ -362,26 +365,26 @@ object MediaDownloadHelper {
     fun downloadBitmapInBackground(context: Context, bitmap: Bitmap, suggestedName: String? = null) {
         val appContext = context.applicationContext
         val notifId = notificationIds.incrementAndGet()
-        toast(appContext, "Downloading…")
+        toast(appContext, strings.downloadingLabel)
         TjNotificationHelper.showDownloadProgress(appContext, notifId, TjDownloadKind.IMAGE, null)
         downloadScope.launch {
             val result = try {
                 val out = java.io.ByteArrayOutputStream()
                 val ok = bitmap.compress(Bitmap.CompressFormat.JPEG, 95, out)
                 if (!ok || out.size() == 0) {
-                    TjDownloadResult(false, message = "This photo couldn't be saved.")
+                    TjDownloadResult(false, message = strings.downloadPhotoFail)
                 } else {
                     saveBytes(appContext, out.toByteArray(), TjDownloadKind.IMAGE, "jpg", suggestedName)
                 }
             } catch (_: Throwable) {
-                TjDownloadResult(false, message = "This photo couldn't be saved.")
+                TjDownloadResult(false, message = strings.downloadPhotoFail)
             }
             if (result.success) {
                 TjNotificationHelper.showDownloadComplete(
                     appContext, notifId, result.displayName, result.uri, result.mimeType
                 )
                 withContext(Dispatchers.Main) {
-                    toast(appContext, "Saved to $ALBUM_NAME: ${result.displayName}")
+                    toast(appContext, strings.downloadSaved.format(result.displayName))
                 }
             } else {
                 TjNotificationHelper.showDownloadFailed(appContext, notifId, result.message)
@@ -402,7 +405,7 @@ object MediaDownloadHelper {
         when {
             cleanUrl.isNotEmpty() -> downloadFromUrl(context, cleanUrl, kind, suggestedName, onProgress)
             !base64.isNullOrBlank() -> downloadFromBase64(context, base64, kind, suggestedName)
-            else -> TjDownloadResult(false, message = "Nothing to download here.")
+            else -> TjDownloadResult(false, message = strings.downloadNothing)
         }
     }
 
@@ -419,18 +422,18 @@ object MediaDownloadHelper {
         }
         val payload = base64.substringAfter("base64,", base64).trim()
         if (payload.isEmpty() || payload.length > cap) {
-            return TjDownloadResult(false, message = "This media is too large to download.")
+            return TjDownloadResult(false, message = strings.downloadTooLarge)
         }
         val bytes = try {
             Base64.decode(payload, Base64.DEFAULT)
         } catch (_: Throwable) {
             null
-        } ?: return TjDownloadResult(false, message = "This media couldn't be read.")
+        } ?: return TjDownloadResult(false, message = strings.downloadReadFail)
         if (bytes.isEmpty() || bytes.size > maxBytesFor(kind)) {
-            return TjDownloadResult(false, message = "This media is too large to download.")
+            return TjDownloadResult(false, message = strings.downloadTooLarge)
         }
         val extension = sniffExtension(kind, bytes)
-            ?: return TjDownloadResult(false, message = "This media can't be downloaded.")
+            ?: return TjDownloadResult(false, message = strings.downloadCant)
         return saveBytes(context, bytes, kind, extension, suggestedName)
     }
 
@@ -442,7 +445,7 @@ object MediaDownloadHelper {
         onProgress: ((Int) -> Unit)?
     ): TjDownloadResult {
         if (!isAllowedDownloadUrl(startUrl)) {
-            return TjDownloadResult(false, message = "This media can't be downloaded.")
+            return TjDownloadResult(false, message = strings.downloadCant)
         }
         var currentUrl = startUrl
         var redirects = 0
@@ -454,7 +457,7 @@ object MediaDownloadHelper {
             val response = try {
                 httpClient.newCall(request).execute()
             } catch (_: Throwable) {
-                return TjDownloadResult(false, message = "Download failed. Check your internet and try again.")
+                return TjDownloadResult(false, message = strings.downloadInternetFail)
             }
             response.use { resp ->
                 if (resp.code in 301..308) {
@@ -466,24 +469,24 @@ object MediaDownloadHelper {
                         ""
                     }
                     if (redirects >= MAX_REDIRECTS || !isAllowedDownloadUrl(next)) {
-                        return TjDownloadResult(false, message = "This media can't be downloaded.")
+                        return TjDownloadResult(false, message = strings.downloadCant)
                     }
                     redirects++
                     currentUrl = next
                     return@use Unit
                 }
                 if (!resp.isSuccessful) {
-                    return TjDownloadResult(false, message = "Download failed (server ${resp.code}). Try again.")
+                    return TjDownloadResult(false, message = strings.downloadServerFail.format(resp.code))
                 }
                 val contentType = resp.header("Content-Type")
                 if (!contentTypeMatches(kind, contentType)) {
-                    return TjDownloadResult(false, message = "This media can't be downloaded.")
+                    return TjDownloadResult(false, message = strings.downloadCant)
                 }
                 val body = resp.body
-                    ?: return TjDownloadResult(false, message = "Download failed. Try again.")
+                    ?: return TjDownloadResult(false, message = strings.downloadFailed)
                 val total = body.contentLength()
                 if (total > maxBytesFor(kind)) {
-                    return TjDownloadResult(false, message = "This media is too large to download.")
+                    return TjDownloadResult(false, message = strings.downloadTooLarge)
                 }
                 val extension = extensionFor(kind, contentType, currentUrl)
                 return saveStream(
@@ -599,7 +602,7 @@ object MediaDownloadHelper {
             resolver.insert(collection, values)
         } catch (_: Throwable) {
             null
-        } ?: return TjDownloadResult(false, message = "Couldn't save to gallery. Try again.")
+        } ?: return TjDownloadResult(false, message = strings.downloadGalleryFail)
 
         val copied = try {
             resolver.openOutputStream(uri)?.use { output ->
@@ -613,7 +616,7 @@ object MediaDownloadHelper {
                 resolver.delete(uri, null, null)
             } catch (_: Throwable) {
             }
-            return TjDownloadResult(false, message = "Download failed. Try again.")
+            return TjDownloadResult(false, message = strings.downloadFailed)
         }
         val publish = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
         try {
@@ -636,7 +639,7 @@ object MediaDownloadHelper {
         if (needsLegacyStoragePermission(context)) {
             return TjDownloadResult(
                 false,
-                message = "Storage permission is needed to save downloads."
+                message = strings.downloadStoragePerm
             )
         }
         val publicDir = when (kind) {
@@ -649,7 +652,7 @@ object MediaDownloadHelper {
             ALBUM_NAME
         )
         if (!albumDir.exists() && !albumDir.mkdirs()) {
-            return TjDownloadResult(false, message = "Couldn't save to gallery. Try again.")
+            return TjDownloadResult(false, message = strings.downloadGalleryFail)
         }
         // Never overwrite an existing file on legacy storage.
         var target = File(albumDir, displayName)
@@ -674,7 +677,7 @@ object MediaDownloadHelper {
                 target.delete()
             } catch (_: Throwable) {
             }
-            return TjDownloadResult(false, message = "Download failed. Try again.")
+            return TjDownloadResult(false, message = strings.downloadFailed)
         }
         MediaScannerConnection.scanFile(
             context,

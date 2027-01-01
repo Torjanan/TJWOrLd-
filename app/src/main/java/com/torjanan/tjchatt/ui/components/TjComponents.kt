@@ -1664,7 +1664,7 @@ fun FullScreenPhotoDialog(
                                     } else {
                                         android.widget.Toast.makeText(
                                             context,
-                                            TJ_DOWNLOAD_LOCKED_MESSAGE,
+                                            MediaDownloadHelper.strings.downloadLocked,
                                             android.widget.Toast.LENGTH_SHORT
                                         ).show()
                                     }
