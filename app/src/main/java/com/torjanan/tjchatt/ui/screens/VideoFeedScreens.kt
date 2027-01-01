@@ -243,7 +243,7 @@ fun VideoFeedCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.MoreVert,
-                                contentDescription = "Video options",
+                                contentDescription = strings.videoOptions,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -252,7 +252,7 @@ fun VideoFeedCard(
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             if (hasDownloadableVideo) {
-                                TjDownloadMenuItem(label = "Download Video") {
+                                TjDownloadMenuItem(label = strings.downloadVideo) {
                                     menuExpanded = false
                                     downloadMedia(
                                         TjDownloadRequest(
@@ -379,7 +379,7 @@ fun VideoFeedCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Fullscreen,
-                            contentDescription = "Full screen video",
+                            contentDescription = strings.fullScreenVideo,
                             tint = Color.White
                         )
                     }
@@ -439,7 +439,7 @@ fun VideoFeedCard(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Filled.PlayArrow,
-                                contentDescription = "Play video",
+                                contentDescription = strings.playVideo,
                                 tint = Color.White,
                                 modifier = Modifier.size(34.dp)
                             )
@@ -457,7 +457,7 @@ fun VideoFeedCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Fullscreen,
-                            contentDescription = "Open full-screen video",
+                            contentDescription = strings.openFullScreenVideo,
                             tint = Color.White
                         )
                     }
@@ -537,7 +537,7 @@ fun VideoFeedCard(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
-                            contentDescription = "Comment on video",
+                            contentDescription = strings.commentOnVideo,
                             tint = TjOptionColors.Comment,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
@@ -590,13 +590,13 @@ fun VideoFeedCard(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Share,
-                            contentDescription = "Share video",
+                            contentDescription = strings.shareVideoAction,
                             tint = TjOptionColors.Share,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
-                            text = if (video.sharesCount > 0) "${video.sharesCount}" else "Share",
+                            text = if (video.sharesCount > 0) "${video.sharesCount}" else strings.shareLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -760,7 +760,7 @@ fun VideoExoPlayerView(
             ) {
                 Icon(
                     imageVector = Icons.Filled.ErrorOutline,
-                    contentDescription = "Playback error",
+                    contentDescription = strings.playbackError,
                     tint = CallDeclineRed,
                     modifier = Modifier.size(32.dp)
                 )
@@ -871,7 +871,7 @@ fun FullScreenVideoPlayerDialog(
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close full-screen player",
+                        contentDescription = strings.closeFullScreenPlayer,
                         tint = LocalContentColor.current
                     )
                 }
@@ -934,7 +934,7 @@ fun FullScreenVideoPlayerDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.ChatBubbleOutline,
-                            contentDescription = "Comments",
+                            contentDescription = strings.comments,
                             tint = TjOptionColors.Comment,
                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
@@ -951,13 +951,13 @@ fun FullScreenVideoPlayerDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Share,
-                            contentDescription = "Share",
+                            contentDescription = strings.shareLabel,
                             tint = TjOptionColors.Share,
                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
-                            text = if (video.sharesCount > 0) "${video.sharesCount}" else "Share",
+                            text = if (video.sharesCount > 0) "${video.sharesCount}" else strings.shareLabel,
                             color = Color.White,
                             style = MaterialTheme.typography.labelLarge
                         )
@@ -1071,7 +1071,7 @@ fun FullScreenMediaVideoDialog(
                 TjGlassIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close video",
+                        contentDescription = strings.closeVideo,
                         tint = LocalContentColor.current
                     )
                 }
@@ -1192,7 +1192,7 @@ fun UploadVideoDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Upload Video",
+                        text = strings.uploadVideoLabel,
                         style = MaterialTheme.typography.titleLarge
                     )
                     if (!isUploading) {
@@ -1202,7 +1202,7 @@ fun UploadVideoDialog(
                                 onDismiss()
                             }
                         ) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close upload dialog")
+                            Icon(Icons.Filled.Close, contentDescription = strings.closeUploadDialog)
                         }
                     }
                 }
@@ -1238,7 +1238,7 @@ fun UploadVideoDialog(
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
-                            text = "Inspecting video & extracting thumbnail...",
+                            text = strings.inspectingVideo,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -1274,7 +1274,7 @@ fun UploadVideoDialog(
                             customThumbnailUri != null -> {
                                 AsyncImage(
                                     model = customThumbnailUri,
-                                    contentDescription = "Custom video thumbnail",
+                                    contentDescription = strings.customVideoThumbnail,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -1282,7 +1282,7 @@ fun UploadVideoDialog(
                             autoThumbBitmap != null -> {
                                 Image(
                                     bitmap = autoThumbBitmap,
-                                    contentDescription = "Auto-extracted video thumbnail",
+                                    contentDescription = strings.autoVideoThumbnail,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -1294,7 +1294,7 @@ fun UploadVideoDialog(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Videocam,
-                                        contentDescription = "Video ready",
+                                        contentDescription = strings.videoReady,
                                         tint = EmeraldNeon,
                                         modifier = Modifier.size(44.dp)
                                     )
@@ -1414,7 +1414,7 @@ fun UploadVideoDialog(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     TjUploadProgressCard(
                         state = uploadState,
-                        title = "Uploading your video",
+                        title = strings.uploadingYourVideo,
                         onCancel = {
                             if (isUploading) onCancelUpload()
                             else {
@@ -1549,7 +1549,7 @@ fun VideoCommentsBottomSheet(
                         val list = commentsState.data
                         if (list.isEmpty()) {
                             Text(
-                                text = "No comments yet. Be the first to comment!",
+                                text = strings.noVideoCommentsYet,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.align(Alignment.Center)
                             )
@@ -1620,7 +1620,7 @@ fun VideoCommentsBottomSheet(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Delete,
-                                                    contentDescription = "Delete comment",
+                                                    contentDescription = strings.deleteCommentAction,
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                                 )
@@ -1675,7 +1675,7 @@ fun VideoCommentsBottomSheet(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send video comment",
+                        contentDescription = strings.sendVideoComment,
                         tint = EmeraldPrimary
                     )
                 }
@@ -1752,7 +1752,7 @@ fun ShareVideoDialog(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share outside app")
+                    Icon(Icons.Outlined.Share, contentDescription = strings.shareOutsideApp)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(strings.shareAnotherApp)
                 }
