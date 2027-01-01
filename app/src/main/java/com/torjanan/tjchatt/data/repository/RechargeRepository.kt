@@ -4,6 +4,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
@@ -62,6 +63,16 @@ object RechargeLogic {
             else -> null
         }
     }
+
+    /**
+     * Admin approve pehle wallet-update batch chalata hai (admin doosre
+     * ka wallet parh nahi sakta, privacy lock). Sirf NOT_FOUND ka matlab
+     * hai wallet abhi bana hi nahi — tabhi wallet-create batch chalega.
+     * Baqi har error (PERMISSION_DENIED waghera) par ruk jao, dobara
+     * koshish nahi, warna dobara-approve jaisi ghalti chhup sakti hai.
+     */
+    fun shouldRetryApproveWithWalletCreate(errorCodeName: String?): Boolean =
+        errorCodeName == "NOT_FOUND"
 
     fun requestId(txn: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -161,6 +172,27 @@ class RechargeRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    /** Admin: rejected requests, taake txn release ho sake (neeche). */
+    suspend fun loadRejectedAdmin(): List<RechargeRequest> {
+        val snap = db.collection("recharge_requests")
+            .whereEqualTo("status", "rejected")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(50)
+            .get().await()
+        return snap.documents.map { doc ->
+            RechargeRequest(
+                id = doc.id,
+                userId = doc.getString("userId") ?: "",
+                coins = doc.getLong("coins") ?: 0L,
+                pkr = doc.getLong("pkr") ?: 0L,
+                txnId = doc.getString("txnId") ?: "",
+                payerName = doc.getString("payerName") ?: "",
+                status = doc.getString("status") ?: "rejected",
+                createdAt = doc.getTimestamp("createdAt")
+            )
+        }
+    }
+
     /**
      * Admin approve: request pending -> approved AND wallet credited by
      * exactly the pack coins in one atomic batch. Rules tie both writes
@@ -168,42 +200,51 @@ class RechargeRepository(private val db: FirebaseFirestore) {
      * request, and a request can never be approved twice.
      */
     suspend fun approve(request: RechargeRequest): Result<Unit> {
+        val walletRef = db.collection("users").document(request.userId)
+            .collection("wallet").document("main")
+        val requestRef = db.collection("recharge_requests").document(request.id)
+        // Wallet-read lock: admin kisi aur ka wallet parh nahi sakta
+        // (rules get sirf owner), is liye pehle wallet-update batch.
+        // Wallet na ho to NOT_FOUND ayega, tab wallet-create batch.
+        // Wallet get admin ke liye kholna privacy kamzori hoti, nahi kiya.
         return try {
-            val walletRef = db.collection("users").document(request.userId)
-                .collection("wallet").document("main")
-            val walletSnap = walletRef.get().await()
             val batch = db.batch()
-            batch.update(
-                db.collection("recharge_requests").document(request.id),
-                mapOf(
-                    "status" to "approved",
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-            if (walletSnap.exists()) {
-                batch.update(
-                    walletRef,
-                    mapOf(
-                        "balance" to FieldValue.increment(request.coins),
-                        "lastRechargeRequestId" to request.id,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            } else {
-                batch.set(
-                    walletRef,
-                    mapOf(
-                        "userId" to request.userId,
-                        "balance" to request.coins,
-                        "lastGiftCommentId" to "",
-                        "lastGiftStreamId" to "",
-                        "lastRechargeRequestId" to request.id,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
+            batch.update(requestRef, mapOf(
+                "status" to "approved",
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+            batch.update(walletRef, mapOf(
+                "balance" to FieldValue.increment(request.coins),
+                "lastRechargeRequestId" to request.id,
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
             batch.commit().await()
             Result.success(Unit)
+        } catch (e: FirebaseFirestoreException) {
+            if (!RechargeLogic.shouldRetryApproveWithWalletCreate(e.code.name)) {
+                return Result.failure(e)
+            }
+            try {
+                // Darmiyan wallet ban gaya ho to ye set update ban jayega
+                // aur exact-delta rule phir bhi sahi credit karega.
+                val batch = db.batch()
+                batch.update(requestRef, mapOf(
+                    "status" to "approved",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                batch.set(walletRef, mapOf(
+                    "userId" to request.userId,
+                    "balance" to request.coins,
+                    "lastGiftCommentId" to "",
+                    "lastGiftStreamId" to "",
+                    "lastRechargeRequestId" to request.id,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                batch.commit().await()
+                Result.success(Unit)
+            } catch (e2: Exception) {
+                Result.failure(e2)
+            }
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -218,6 +259,27 @@ class RechargeRepository(private val db: FirebaseFirestore) {
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Admin-only txn release: sirf REJECTED request + us ka txn marker
+     * ek hi batch mein delete, taake asal payer wohi payment dobara
+     * claim kar sake (ghalat pack / ghalti se reject / kisi aur ka
+     * squat). Rules approved/pending delete band rakhte hain, is liye
+     * ek payment do dafa coins kabhi nahi de sakti. Had: release ke
+     * baad hamla-awar dobara squat kar sakta hai — sirf tab release
+     * karo jab asal payer foran dobara submit karne ko tayyar ho.
+     */
+    suspend fun releaseTxn(request: RechargeRequest): Result<Unit> {
+        return try {
+            val batch = db.batch()
+            batch.delete(db.collection("recharge_requests").document(request.id))
+            batch.delete(db.collection("recharge_txn_marks").document(request.txnId))
+            batch.commit().await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)

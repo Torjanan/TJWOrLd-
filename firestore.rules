@@ -2815,6 +2815,14 @@ service cloud.firestore {
                        noDuplicateUids(incoming().participantUids) &&
                        incoming().get('typingUids', []).size() == 0 &&
                        rateMarkerAfterOk('conversation', conversationId) &&
+                       // Junk-field lock: asal app sirf ye 11 field
+                       // likhta hai; extra field mein ~1MB junk bhar
+                       // kar har member ki chat list bhari nahi ho sakti.
+                       incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'typingUids', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
+                       incoming().get('lastMessageId', '') == '' &&
+                       incoming().get('pinnedMessageId', '') == '' &&
+                       incoming().get('pinnedBy', '') == '' &&
+                       incoming().get('lastMessageAt', request.time) == request.time &&
                        incoming().lastMessageSenderId == request.auth.uid &&
                        incoming().title.size() <= 80 &&
                        incoming().lastMessageText in ['', 'Group created'] &&
@@ -2840,7 +2848,9 @@ service cloud.firestore {
                        noDuplicateUids(incoming().participantUids) &&
                        incoming().get('typingUids', []).size() == 0 &&
                        rateMarkerAfterOk('conversation', conversationId) &&
-                       incoming().keys().size() <= 13 &&
+                       // Junk-field lock (group wala hi): sirf asal
+                       // 11 field, extra junk field fail.
+                       incoming().keys().hasOnly(['title', 'groupChat', 'participantUids', 'createdBy', 'lastMessageText', 'lastMessageSenderId', 'lastMessageId', 'typingUids', 'lastMessageAt', 'createdAt', 'updatedAt']) &&
                        incoming().get('lastMessageId', '') == '' &&
                        incoming().get('pinnedMessageId', '') == '' &&
                        incoming().get('pinnedBy', '') == '' &&
@@ -3605,7 +3615,15 @@ service cloud.firestore {
                        incoming().createdAt == request.time &&
                        getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().requestId)).data.txnId == txnId &&
                        getAfter(/databases/$(database)/documents/recharge_requests/$(incoming().requestId)).data.userId == request.auth.uid;
-      allow update, delete: if false;
+      allow update: if false;
+      // Admin txn release: sirf REJECTED request ka marker, aur sirf
+      // usi batch mein jab request bhi delete ho (getAfter exists
+      // false). Approved/pending marker kabhi delete nahi, is liye
+      // ek payment do dafa coins nahi de sakti.
+      allow delete: if isAdminEmail() &&
+                       get(/databases/$(database)/documents/recharge_requests/$(existing().requestId)).data.status == 'rejected' &&
+                       get(/databases/$(database)/documents/recharge_requests/$(existing().requestId)).data.txnId == txnId &&
+                       !existsAfter(/databases/$(database)/documents/recharge_requests/$(existing().requestId));
     }
 
     match /recharge_requests/{requestId} {
@@ -3645,7 +3663,12 @@ service cloud.firestore {
                        (incoming().status == 'rejected' ||
                         getAfter(/databases/$(database)/documents/users/$(existing().userId)/wallet/main).data.lastRechargeRequestId == requestId);
 
-      allow delete: if false;
+      // Admin txn release (marker wala hi bandhan): sirf rejected
+      // request, sirf usi batch mein jab us ka txn marker bhi delete
+      // ho. Akele request ya approved/pending delete fail.
+      allow delete: if isAdminEmail() && isValidId(requestId) &&
+                       existing().status == 'rejected' &&
+                       !existsAfter(/databases/$(database)/documents/recharge_txn_marks/$(existing().txnId));
     }
 
     match /live_reports/{reportId} {

@@ -5318,3 +5318,141 @@ test("SadaPay recharge: txn duplicate server lock, roz had, payer naam, admin ap
   await assertFails(submit(aliceDb, ALICE_UID, "rc_day6", "TXNDAY0006", 6));
 });
 
+
+test("Conversation create junk-field lock: extra junk/future/pin fail, asal group+DM pass", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const group = (extra = {}) => ({
+    title: "Group", groupChat: true,
+    participantUids: [ALICE_UID, CHARLIE_UID], createdBy: ALICE_UID,
+    lastMessageText: "Group created", lastMessageSenderId: ALICE_UID,
+    lastMessageId: "", typingUids: [], lastMessageAt: serverTs(),
+    createdAt: serverTs(), updatedAt: serverTs(), ...extra,
+  });
+  const dm = (extra = {}) => ({
+    title: "", groupChat: false,
+    participantUids: [ALICE_UID, BOB_UID], createdBy: ALICE_UID,
+    lastMessageText: "Start chatting on TJ CHATT",
+    lastMessageSenderId: ALICE_UID, lastMessageId: "", typingUids: [],
+    lastMessageAt: serverTs(), createdAt: serverTs(), updatedAt: serverTs(),
+    ...extra,
+  });
+  const DM = `dm_${ALICE_UID}_${BOB_UID}`;
+  // Extra junk field (bhari doc) group + DM dono fail.
+  await assertFails(ratedSet(aliceDb, ALICE_UID, "conversation", "grp_junk",
+    aliceDb.collection("conversations").doc("grp_junk"),
+    group({ junk: "x".repeat(10000) })));
+  await assertFails(ratedSet(aliceDb, ALICE_UID, "conversation", DM,
+    aliceDb.collection("conversations").doc(DM),
+    dm({ junk: "x".repeat(10000) })));
+  // Future lastMessageAt group fail (chat list ke upar chipka rehta).
+  await assertFails(ratedSet(aliceDb, ALICE_UID, "conversation", "grp_future",
+    aliceDb.collection("conversations").doc("grp_future"),
+    group({ lastMessageAt: new Date(Date.now() + 3600_000) })));
+  // Nakli pinned id / lastMessageId group fail.
+  await assertFails(ratedSet(aliceDb, ALICE_UID, "conversation", "grp_pin",
+    aliceDb.collection("conversations").doc("grp_pin"),
+    group({ pinnedMessageId: "fake_msg", pinnedBy: ALICE_UID })));
+  await assertFails(ratedSet(aliceDb, ALICE_UID, "conversation", "grp_lastid",
+    aliceDb.collection("conversations").doc("grp_lastid"),
+    group({ lastMessageId: "fake_msg" })));
+  // Asal app wale 11 field group + DM pass.
+  await assertSucceeds(ratedSet(aliceDb, ALICE_UID, "conversation", "grp_real",
+    aliceDb.collection("conversations").doc("grp_real"), group()));
+  await assertSucceeds(ratedSet(aliceDb, ALICE_UID, "conversation", DM,
+    aliceDb.collection("conversations").doc(DM), dm()));
+});
+
+test("SadaPay approve wallet-read lock + rejected txn release", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@example.com", email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@example.com", email_verified: true,
+  }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_1", {
+    email: "bazygrbazigar@gmail.com", email_verified: true,
+  }).firestore();
+  const today = new Date().toISOString().slice(0, 10);
+  async function submit(db, uid, id, txnId, count) {
+    const batch = db.batch();
+    batch.set(db.collection("recharge_txn_marks").doc(txnId),
+      { userId: uid, requestId: id, createdAt: serverTs() });
+    batch.set(db.collection("recharge_requests").doc(id), {
+      userId: uid, coins: 100, pkr: 100, txnId, payerName: "Alice Payer",
+      status: "pending", createdAt: serverTs(), updatedAt: serverTs(),
+    });
+    batch.set(db.collection("recharge_limits").doc(uid), {
+      userId: uid, day: today, count, lastRequestId: id, updatedAt: serverTs(),
+    });
+    return batch.commit();
+  }
+  const aliceWallet = (db) => db.collection("users").doc(ALICE_UID)
+    .collection("wallet").doc("main");
+
+  // Admin doosre ka wallet parh nahi sakta (privacy lock waisa hi).
+  await assertFails(aliceWallet(adminDb).get());
+
+  // Reject -> aam user delete fail, admin akela delete fail (dono),
+  // admin ek batch mein request+marker delete pass.
+  await assertSucceeds(submit(aliceDb, ALICE_UID, "rc_rel1", "TXNREL0001", 1));
+  await assertSucceeds(adminDb.collection("recharge_requests").doc("rc_rel1")
+    .update({ status: "rejected", updatedAt: serverTs() }));
+  await assertFails(aliceDb.collection("recharge_requests").doc("rc_rel1").delete());
+  await assertFails(adminDb.collection("recharge_requests").doc("rc_rel1").delete());
+  await assertFails(adminDb.collection("recharge_txn_marks").doc("TXNREL0001").delete());
+  const release = adminDb.batch();
+  release.delete(adminDb.collection("recharge_requests").doc("rc_rel1"));
+  release.delete(adminDb.collection("recharge_txn_marks").doc("TXNREL0001"));
+  await assertSucceeds(release.commit());
+
+  // Release ke baad asal payer wohi txn dobara submit kar sakta hai.
+  await assertSucceeds(submit(aliceDb, ALICE_UID, "rc_rel1", "TXNREL0001", 2));
+  // Pending delete fail (admin batch bhi).
+  const pendingDel = adminDb.batch();
+  pendingDel.delete(adminDb.collection("recharge_requests").doc("rc_rel1"));
+  pendingDel.delete(adminDb.collection("recharge_txn_marks").doc("TXNREL0001"));
+  await assertFails(pendingDel.commit());
+
+  // Approve wallet-na-maujood: pehla wallet-update batch fail
+  // (NOT_FOUND), phir wallet-create batch pass. Admin wallet get
+  // phir bhi fail.
+  const updBatch = adminDb.batch();
+  updBatch.update(adminDb.collection("recharge_requests").doc("rc_rel1"),
+    { status: "approved", updatedAt: serverTs() });
+  updBatch.update(aliceWallet(adminDb), {
+    balance: FieldValue.increment(100), lastRechargeRequestId: "rc_rel1",
+    updatedAt: serverTs(),
+  });
+  await assertFails(updBatch.commit());
+  const createBatch = adminDb.batch();
+  createBatch.update(adminDb.collection("recharge_requests").doc("rc_rel1"),
+    { status: "approved", updatedAt: serverTs() });
+  createBatch.set(aliceWallet(adminDb), {
+    userId: ALICE_UID, balance: 100, lastGiftCommentId: "",
+    lastGiftStreamId: "", lastRechargeRequestId: "rc_rel1",
+    updatedAt: serverTs(),
+  });
+  await assertSucceeds(createBatch.commit());
+  await assertFails(aliceWallet(adminDb).get());
+  // Dobara approve fail; approved request+marker delete fail.
+  await assertFails(adminDb.collection("recharge_requests").doc("rc_rel1")
+    .update({ status: "approved", updatedAt: serverTs() }));
+  const approvedDel = adminDb.batch();
+  approvedDel.delete(adminDb.collection("recharge_requests").doc("rc_rel1"));
+  approvedDel.delete(adminDb.collection("recharge_txn_marks").doc("TXNREL0001"));
+  await assertFails(approvedDel.commit());
+
+  // Approve wallet-maujood: sirf wallet-update batch (increment) pass.
+  await seedWallet(BOB_UID, 50);
+  await assertSucceeds(submit(bobDb, BOB_UID, "rc_rel2", "TXNREL0002", 1));
+  const bobBatch = adminDb.batch();
+  bobBatch.update(adminDb.collection("recharge_requests").doc("rc_rel2"),
+    { status: "approved", updatedAt: serverTs() });
+  bobBatch.update(adminDb.collection("users").doc(BOB_UID)
+    .collection("wallet").doc("main"), {
+      balance: FieldValue.increment(100), lastRechargeRequestId: "rc_rel2",
+      updatedAt: serverTs(),
+    });
+  await assertSucceeds(bobBatch.commit());
+});

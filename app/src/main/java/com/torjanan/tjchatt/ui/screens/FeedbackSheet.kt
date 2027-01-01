@@ -161,6 +161,9 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
         )
     }
     var rechargeItems by remember { mutableStateOf<List<RechargeRequest>>(emptyList()) }
+    var rejectedItems by remember { mutableStateOf<List<RechargeRequest>>(emptyList()) }
+    var rejectTarget by remember { mutableStateOf<RechargeRequest?>(null) }
+    var releaseTarget by remember { mutableStateOf<RechargeRequest?>(null) }
     var rechargeStatus by remember { mutableStateOf<String?>(null) }
     fun refreshRecharge() {
         if (!isAdmin) return
@@ -168,6 +171,8 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
             runCatching { rechargeRepository.loadPendingAdmin() }
                 .onSuccess { rechargeItems = it }
                 .onFailure { rechargeStatus = strings.adminRechargeLoadFailed }
+            runCatching { rechargeRepository.loadRejectedAdmin() }
+                .onSuccess { rejectedItems = it }
         }
     }
 
@@ -446,13 +451,40 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                 )
                                 TjGlassButton(
                                     text = strings.adminRejectLabel,
-                                    onClick = {
-                                        scope.launch {
-                                            rechargeRepository.reject(item)
-                                                .onSuccess { refreshRecharge() }
-                                                .onFailure { rechargeStatus = strings.adminRejectFailed.format(it.message ?: "") }
-                                        }
-                                    }
+                                    onClick = { rejectTarget = item }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (rejectedItems.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
+                    Text(
+                        text = strings.adminRejectedTitle.format(rejectedItems.size),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    rejectedItems.forEach { item ->
+                        Surface(
+                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, RosePrimary.copy(alpha = 0.30f)),
+                            modifier = Modifier.fillMaxWidth().padding(top = TjPremiumTokens.SpaceSm)
+                        ) {
+                            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
+                                Text(
+                                    text = strings.adminRechargeCoinsTxn.format(item.coins, item.pkr, item.txnId),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = strings.adminPayerUser.format(item.payerName, item.userId),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TjGlassButton(
+                                    text = strings.adminReleaseTxnLabel,
+                                    onClick = { releaseTarget = item }
                                 )
                             }
                         }
@@ -750,6 +782,89 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+
+    rejectTarget?.let { target ->
+        AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Feedback),
+            onDismissRequest = { rejectTarget = null },
+            title = { Text(strings.adminRejectConfirmTitle) },
+            text = {
+                Text(
+                    strings.adminRejectConfirmBody.format(
+                        target.payerName, target.pkr, target.coins
+                    )
+                )
+            },
+            confirmButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    compact = true,
+                    onClick = {
+                        scope.launch {
+                            rechargeRepository.reject(target)
+                                .onSuccess { refreshRecharge() }
+                                .onFailure {
+                                    rechargeStatus =
+                                        strings.adminRejectFailed.format(it.message ?: "")
+                                }
+                            rejectTarget = null
+                        }
+                    },
+                    modifier = Modifier.testTag("recharge_reject_confirm")
+                ) { Text(strings.adminRejectLabel) }
+            },
+            dismissButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.NEUTRAL,
+                    compact = true,
+                    onClick = { rejectTarget = null }
+                ) { Text(strings.cancel) }
+            }
+        )
+    }
+
+    releaseTarget?.let { target ->
+        AlertDialog(
+            containerColor = tjSheetColor(TjScreenColours.Feedback),
+            onDismissRequest = { releaseTarget = null },
+            title = { Text(strings.adminReleaseConfirmTitle) },
+            text = {
+                Text(
+                    strings.adminReleaseConfirmBody.format(
+                        target.payerName, target.pkr, target.coins
+                    )
+                )
+            },
+            confirmButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.DANGER,
+                    compact = true,
+                    onClick = {
+                        scope.launch {
+                            rechargeRepository.releaseTxn(target)
+                                .onSuccess {
+                                    rechargeStatus = strings.adminTxnReleased
+                                    refreshRecharge()
+                                }
+                                .onFailure {
+                                    rechargeStatus =
+                                        strings.adminReleaseFailed.format(it.message ?: "")
+                                }
+                            releaseTarget = null
+                        }
+                    },
+                    modifier = Modifier.testTag("recharge_release_confirm")
+                ) { Text(strings.adminReleaseTxnLabel) }
+            },
+            dismissButton = {
+                TjGlassButton(
+                    tone = TjGlassTone.NEUTRAL,
+                    compact = true,
+                    onClick = { releaseTarget = null }
+                ) { Text(strings.cancel) }
+            }
+        )
     }
 
     reportDeleteTarget?.let { target ->
