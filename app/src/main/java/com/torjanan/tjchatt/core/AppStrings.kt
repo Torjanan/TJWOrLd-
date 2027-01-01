@@ -357,6 +357,14 @@ data class AppStrings(
     var rechargeSubmit: String = "Send Recharge Request"
     var rechargeHistory: String = "Recharge History"
     var rechargeBonus: String = "bonus"
+    var aboutBody: String = "Connect • Chat • Share\n\n• Creamy-rose VVIP design, easy to use, every screen premium.\n• Chat, groups, voice notes, calls, LIVE, reels and stories in one place.\n• TJ AI assistant inside the app, with privacy and safety locks.\n• If internet drops, messages stay safe in queue and send when it returns."
+    var diagnosticsTitle: String = "Network & Crash Diagnostics"
+    var verifyAction: String = "Verify"
+    var copyCrash: String = "Copy Crash"
+    var clearLog: String = "Clear Log"
+    var copyToken: String = "Copy Token"
+    var copyDebugToken: String = "Copy Debug Token"
+    var verifyToken: String = "Verify Token"
 }
 
 fun stringsForLanguage(language: String): AppStrings = when (language) {
@@ -710,6 +718,14 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         rechargeSubmit = "ریچارج درخواست بھیجیں"
         rechargeHistory = "ریچارج تاریخ"
         rechargeBonus = "بونس"
+        aboutBody = "جڑیں • چیٹ کریں • شیئر کریں\n\n• کریمی گلاب VVIP ڈیزائن، آسان استعمال، ہر اسکرین پریمیم۔\n• چیٹ، گروپ، وائس نوٹ، کال، LIVE، ریلز اور اسٹوریز ایک ہی جگہ۔\n• TJ AI اسسٹنٹ ایپ کے اندر، پرائیویسی اور سیفٹی لاک کے ساتھ۔\n• انٹرنیٹ بند ہو تو پیغام قطار میں محفوظ رہتا ہے، واپس آنے پر خود جاتا ہے۔"
+        diagnosticsTitle = "نیٹ ورک اور کریش جانچ"
+        verifyAction = "جانچیں"
+        copyCrash = "کریش کاپی کریں"
+        clearLog = "لاگ صاف کریں"
+        copyToken = "ٹوکن کاپی کریں"
+        copyDebugToken = "ڈیبگ ٹوکن کاپی کریں"
+        verifyToken = "ٹوکن جانچیں"
     }
     "Pashto" -> AppStrings(
         tabFeed = "کور",
@@ -1061,6 +1077,14 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         rechargeSubmit = "د ریچارج غوښتنه ولیږئ"
         rechargeHistory = "د ریچارج تاریخ"
         rechargeBonus = "بونس"
+        aboutBody = "ونښلئ • خبرې وکړئ • شریک کړئ\n\n• کریمي ګلاب VVIP ډیزاین، اسانه کارول، هره پرده پریمیم۔\n• خبرې، ګروپونه، غږیز پیغامونه، زنګونه، LIVE، ریلز او کیسې په یو ځای کې۔\n• TJ AI مرستیال د اپ دننه، د محرمیت او خوندیتوب قفلونو سره۔\n• انټرنیټ بند شي نو پیغام په قطار کې خوندي پاتې کیږي، بیرته راشي خپله ځي۔"
+        diagnosticsTitle = "شبکه او کریش کتنه"
+        verifyAction = "وګورئ"
+        copyCrash = "کریش کاپي کړئ"
+        clearLog = "لاګ پاک کړئ"
+        copyToken = "ټوکن کاپي کړئ"
+        copyDebugToken = "ډیبګ ټوکن کاپي کړئ"
+        verifyToken = "ټوکن وګورئ"
     }
     "Arabic" -> AppStrings(
         tabFeed = "الرئيسية",
@@ -1412,6 +1436,14 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         rechargeSubmit = "إرسال طلب الشحن"
         rechargeHistory = "سجل الشحن"
         rechargeBonus = "إضافي"
+        aboutBody = "اتصل • تحدث • شارك\n\n• تصميم وردي كريمي VVIP، سهل الاستخدام، كل شاشة مميزة.\n• المحادثة والمجموعات والملاحظات الصوتية والمكالمات وLIVE والريلز والقصص في مكان واحد.\n• مساعد TJ AI داخل التطبيق، مع أقفال الخصوصية والأمان.\n• إذا انقطع الإنترنت تبقى الرسائل آمنة في الانتظار وتُرسل عند عودته."
+        diagnosticsTitle = "تشخيص الشبكة والأعطال"
+        verifyAction = "تحقق"
+        copyCrash = "نسخ العطل"
+        clearLog = "مسح السجل"
+        copyToken = "نسخ الرمز"
+        copyDebugToken = "نسخ رمز التصحيح"
+        verifyToken = "تحقق من الرمز"
     }
     "Spanish" -> AppStrings(
         tabFeed = "Inicio",
@@ -1763,6 +1795,14 @@ fun stringsForLanguage(language: String): AppStrings = when (language) {
         rechargeSubmit = "Enviar solicitud de recarga"
         rechargeHistory = "Historial de recargas"
         rechargeBonus = "extra"
+        aboutBody = "Conecta • Chatea • Comparte\n\n• Diseño VVIP rosa crema, fácil de usar, cada pantalla premium.\n• Chat, grupos, notas de voz, llamadas, LIVE, reels e historias en un solo lugar.\n• Asistente TJ AI dentro de la app, con bloqueos de privacidad y seguridad.\n• Si se corta internet, los mensajes quedan seguros en cola y se envían al volver."
+        diagnosticsTitle = "Diagnóstico de red y fallos"
+        verifyAction = "Verificar"
+        copyCrash = "Copiar fallo"
+        clearLog = "Borrar registro"
+        copyToken = "Copiar token"
+        copyDebugToken = "Copiar token de depuración"
+        verifyToken = "Verificar token"
     }
     else -> AppStrings()
 }

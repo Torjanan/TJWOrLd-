@@ -893,7 +893,7 @@ internal fun AiErrorBanner(
                         ) {
                             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                            Text("Copy Debug Token", style = MaterialTheme.typography.labelSmall)
+                            Text(strings.copyDebugToken, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     if (isAppCheckError) {
@@ -903,7 +903,7 @@ internal fun AiErrorBanner(
                         ) {
                             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(TjPremiumTokens.IconSm))
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                            Text("Verify Token", style = MaterialTheme.typography.labelSmall)
+                            Text(strings.verifyToken, style = MaterialTheme.typography.labelSmall)
                         }
                     }
                     if (hasRetry) {

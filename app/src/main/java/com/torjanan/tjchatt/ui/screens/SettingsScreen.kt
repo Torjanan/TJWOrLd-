@@ -772,7 +772,7 @@ fun SettingsScreen(
         val diag = appCheckDiag
         AlertDialog(
             onDismissRequest = { showDiagnosticsDialog = false },
-            title = { Text("Network & Crash Diagnostics") },
+            title = { Text(strings.diagnosticsTitle) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -835,7 +835,7 @@ fun SettingsScreen(
                                 appCheckDiag = com.torjanan.tjchatt.core.diagnoseAppCheck(context, forceRefresh = true)
                             }
                         }
-                    ) { Text("Verify") }
+                    ) { Text(strings.verifyAction) }
                     if (!lastCrashReport.isNullOrBlank()) {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
@@ -847,13 +847,13 @@ fun SettingsScreen(
                                 } catch (_: Throwable) {
                                 }
                             }
-                        ) { Text("Copy Crash") }
+                        ) { Text(strings.copyCrash) }
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
                                 com.torjanan.tjchatt.core.CrashReporter.clearLastCrashReport(context)
                                 lastCrashReport = null
                             }
-                        ) { Text("Clear Log") }
+                        ) { Text(strings.clearLog) }
                     } else if (!diag?.debugTokenUuid.isNullOrBlank()) {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                             onClick = {
@@ -865,7 +865,7 @@ fun SettingsScreen(
                                 } catch (_: Throwable) {
                                 }
                             }
-                        ) { Text("Copy Token") }
+                        ) { Text(strings.copyToken) }
                     }
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDiagnosticsDialog = false }) { Text(strings.close) }
                 }
@@ -878,13 +878,7 @@ fun SettingsScreen(
             onDismissRequest = { showAboutDialog = false },
             title = { Text("🌸 TJ CHATT by TOR JANAN", fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    "Connect • Chat • Share\n\n" +
-                        "• Creamy-rose VVIP design, asan istemal, har screen premium.\n" +
-                        "• Chat, group, voice note, call, LIVE, reels aur stories ek hi jagah.\n" +
-                        "• TJ AI assistant app ke andar, privacy aur safety locks ke sath.\n" +
-                        "• Internet band ho to message queue mein mehfooz, wapas ane par khud jata hai."
-                )
+                Text(strings.aboutBody)
             },
             confirmButton = {
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showAboutDialog = false }) { Text(strings.close) }
