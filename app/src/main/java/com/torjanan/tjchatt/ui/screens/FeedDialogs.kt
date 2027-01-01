@@ -24,7 +24,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -146,7 +145,6 @@ import com.torjanan.tjchatt.ui.components.TjFloatingPanel
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 
-@OptIn(ExperimentalLayoutApi::class)
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CreatePostDialog(

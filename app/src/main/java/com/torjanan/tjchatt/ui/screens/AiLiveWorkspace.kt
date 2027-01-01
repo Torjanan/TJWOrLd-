@@ -75,9 +75,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.core.AppCheckDiagnostic
 import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.data.repository.AiAssistantRepository
+import com.torjanan.tjchatt.ui.theme.CreamySoft
 import com.torjanan.tjchatt.ui.theme.PearlLavender
-import com.torjanan.tjchatt.ui.theme.PearlLavender
-import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
 import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
 import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
