@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.core
 
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.torjanan.tjchatt.ui.theme.Creamy
 
 /**
  * Localized UI string bundle supporting English, Urdu, Pashto, Arabic, and Spanish

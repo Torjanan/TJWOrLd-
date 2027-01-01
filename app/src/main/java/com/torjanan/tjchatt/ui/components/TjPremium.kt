@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.animation.core.LinearEasing
+import com.torjanan.tjchatt.ui.theme.TjGold
 import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
 import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
 import com.torjanan.tjchatt.ui.theme.AquaMintDeep

@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjLengthCounter
+import com.torjanan.tjchatt.ui.theme.accent
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor

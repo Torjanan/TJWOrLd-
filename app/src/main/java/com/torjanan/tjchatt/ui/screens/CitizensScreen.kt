@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
 
 import androidx.compose.animation.core.LinearEasing
+import com.torjanan.tjchatt.ui.theme.family
+import com.torjanan.tjchatt.ui.theme.accent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable

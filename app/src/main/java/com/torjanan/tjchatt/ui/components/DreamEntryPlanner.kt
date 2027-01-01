@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.components
 
 import kotlin.random.Random
+import com.torjanan.tjchatt.ui.theme.accent
 
 /**
  * Pure per-launch variant planner for the dream-world splash entry.

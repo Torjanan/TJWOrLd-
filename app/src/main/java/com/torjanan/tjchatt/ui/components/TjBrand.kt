@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
