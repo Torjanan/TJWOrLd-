@@ -67,6 +67,9 @@ import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.components.TjAccentBar
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
+import com.torjanan.tjchatt.ui.components.TjStatBand
 import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
 import com.torjanan.tjchatt.ui.theme.AquaMintDeep
 import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
@@ -157,6 +160,34 @@ fun NotificationsScreen(
                 .widthIn(max = 700.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
+            // Batch 3 Notifications: summary stat band -> tabs
+            // -> section header wali accent-bar list.
+            TjStatBand(
+                stats = listOf(
+                    Triple(allList.size.toString(), strings.allLabel, SunsetCoralDeep),
+                    Triple(
+                        allList.count { !it.read }.toString(),
+                        strings.unreadLabel.format(allList.count { !it.read })
+                            .substringBefore("(").trim(),
+                        RoseDeep
+                    ),
+                    Triple(
+                        allList.count {
+                            it.type in setOf(
+                                "call", "message", "friend_request",
+                                "friend_accepted", "follow",
+                                "live_started", "live_cohost"
+                            )
+                        }.toString(),
+                        strings.socialCalls,
+                        TjGoldDeep
+                    )
+                ),
+                accent = SunsetCoralDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+            )
             TjSegmentedTabs(
                 tabs = listOf(
                     strings.allLabel,
@@ -217,6 +248,13 @@ fun NotificationsScreen(
                                 contentPadding = PaddingValues(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
+                                item {
+                                    TjSectionHeader(
+                                        title = strings.headerNotifications,
+                                        accent = SunsetCoralDeep,
+                                        count = filteredList.size
+                                    )
+                                }
                                 itemsIndexed(filteredList, key = { _, notif -> "${notif.id.ifBlank { "notif" }}" }) { _, notif ->
                                     val (icon, tint) = when (notif.type) {
                                         "friend_request" -> Icons.Filled.PersonAdd to SunsetCoralDeep
@@ -273,6 +311,11 @@ fun NotificationsScreen(
                                             modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            TjAccentBar(
+                                                accent = tint,
+                                                highlighted = !notif.read
+                                            )
+                                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                             val senderProfile = profileById[notif.senderId]
                                             Box(
                                                 modifier = Modifier

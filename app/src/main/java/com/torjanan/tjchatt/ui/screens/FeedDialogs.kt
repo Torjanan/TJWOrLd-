@@ -135,6 +135,8 @@ import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjDockPanel
+import com.torjanan.tjchatt.ui.components.TjFloatingPanel
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 
@@ -172,7 +174,16 @@ internal fun CreatePostDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(TjPremiumTokens.SpaceLg)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Batch 3 Create: header floating panel, phir
+                // likhai, phir privacy dock, phir action dock.
+                TjFloatingPanel(
+                    accent = AquaMintDeep,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
+                ) {
                     TjCreateHeartOrb(size = 44.dp)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Text(
@@ -181,6 +192,7 @@ internal fun CreatePostDialog(
                         fontWeight = FontWeight.Bold,
                         color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else AquaMintInk
                     )
+                }
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 OutlinedTextField(
@@ -241,12 +253,17 @@ internal fun CreatePostDialog(
                     )
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                PrivacyChoiceSection(
-                    visibility = visibility,
-                    onVisibilityChange = { visibility = it },
-                    allowShare = allowShare,
-                    onAllowShareChange = { allowShare = it }
-                )
+                TjDockPanel(
+                    accent = AquaMintDeep,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    PrivacyChoiceSection(
+                        visibility = visibility,
+                        onVisibilityChange = { visibility = it },
+                        allowShare = allowShare,
+                        onAllowShareChange = { allowShare = it }
+                    )
+                }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -401,8 +418,14 @@ internal fun CreateStoryDialog(
                     .verticalScroll(rememberScrollState())
                     .padding(TjPremiumTokens.SpaceLg)
             ) {
+                TjFloatingPanel(
+                    accent = AquaMintDeep,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(TjPremiumTokens.SpaceMd),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -413,6 +436,7 @@ internal fun CreateStoryDialog(
                     ) {
                         Icon(Icons.Filled.Close, contentDescription = strings.closeStoryDialogDesc)
                     }
+                }
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
@@ -670,12 +694,17 @@ internal fun CreateStoryDialog(
                     )
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                PrivacyChoiceSection(
-                    visibility = visibility,
-                    onVisibilityChange = { visibility = it },
-                    allowShare = allowShare,
-                    onAllowShareChange = { allowShare = it }
-                )
+                TjDockPanel(
+                    accent = AquaMintDeep,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    PrivacyChoiceSection(
+                        visibility = visibility,
+                        onVisibilityChange = { visibility = it },
+                        allowShare = allowShare,
+                        onAllowShareChange = { allowShare = it }
+                    )
+                }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

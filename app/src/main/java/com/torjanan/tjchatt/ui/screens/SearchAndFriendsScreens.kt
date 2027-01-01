@@ -91,11 +91,17 @@ import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.AquaMintDeep
 import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjAccentBar
+import com.torjanan.tjchatt.ui.components.TjFloatingPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
+import com.torjanan.tjchatt.ui.components.TjStatBand
 
 private fun matchesPersonQuery(profile: PublicProfile, rawQuery: String): Boolean {
     val clean = rawQuery.trim().lowercase().removePrefix("@")
@@ -297,6 +303,14 @@ fun SearchScreen(
                 .widthIn(max = 700.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
+            // Batch 3 Search: hero floating panel (search field
+            // andar) -> summary stat band -> tabs -> section list.
+            TjFloatingPanel(
+                accent = AquaMintDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+            ) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -323,6 +337,19 @@ fun SearchScreen(
                     .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                     .testTag("search_input")
             )
+            }
+            TjStatBand(
+                stats = listOf(
+                    Triple(filteredUsers.size.toString(), tabs[0], AquaMintDeep),
+                    Triple(filteredPosts.size.toString(), tabs[1], RoseDeep),
+                    Triple(filteredVideos.size.toString(), tabs[2], TjGoldDeep),
+                    Triple(filteredReels.size.toString(), tabs[3], SunsetCoralDeep)
+                ),
+                accent = AquaMintDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
+            )
 
             TjSegmentedTabs(
                 tabs = tabs,
@@ -342,6 +369,19 @@ fun SearchScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceMd)
                 ) {
+                    item {
+                        TjSectionHeader(
+                            title = tabs[selectedTab],
+                            accent = AquaMintDeep,
+                            count = when (selectedTab) {
+                                0 -> filteredUsers.size
+                                1 -> filteredPosts.size
+                                2 -> filteredVideos.size
+                                3 -> filteredReels.size
+                                else -> filteredGroups.size
+                            }
+                        )
+                    }
                     when (selectedTab) {
                         0 -> {
                             when (profilesState) {
@@ -862,10 +902,33 @@ fun FriendsScreen(
                 .widthIn(max = 700.dp)
                 .align(Alignment.CenterHorizontally)
         ) {
+            // Batch 3 Friends: summary stat band -> floating
+            // search panel -> tabs -> section list.
+            TjStatBand(
+                stats = listOf(
+                    Triple(accepted.size.toString(), strings.myFriends, SunsetCoralDeep),
+                    Triple(
+                        (incomingRequests.size + outgoingRequests.size).toString(),
+                        strings.requests,
+                        RoseDeep
+                    ),
+                    Triple(onlineFriendsCount.toString(), strings.onlineLabel, AquaMintDeep)
+                ),
+                accent = SunsetCoralDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+            )
+            TjFloatingPanel(
+                accent = SunsetCoralDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
+                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
@@ -907,6 +970,7 @@ fun FriendsScreen(
                 }
             }
 
+            }
             TjSegmentedTabs(
                 tabs = tabs.mapIndexed { idx, label ->
                     val count = when (idx) {
@@ -1229,6 +1293,8 @@ private fun PersonActionRow(
             modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            TjAccentBar(accent = AquaMintDeep, highlighted = profile.isReallyOnline())
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
             UserAvatar(
                 displayName = profile.displayName,
                 avatarUrl = profile.avatarUrl,
@@ -1301,6 +1367,8 @@ private fun FriendCard(
             modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            TjAccentBar(accent = SunsetCoralDeep, highlighted = profile.isReallyOnline())
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
             UserAvatar(
                 displayName = profile.displayName,
                 avatarUrl = profile.avatarUrl,

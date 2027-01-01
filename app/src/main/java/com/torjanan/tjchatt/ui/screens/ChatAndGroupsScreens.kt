@@ -1189,9 +1189,25 @@ fun ChatDetailScreen(
             .then(tjCreamyBackdrop(TjScreenColours.ChatDetail))
             .imePadding()
     ) {
+        // Batch 3: chat header ab kinaron se hata floating
+        // creamy-rose glass panel hai, poori chaudi patti nahi.
         Column(
             modifier = Modifier
+                .statusBarsPadding()
                 .fillMaxWidth()
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
+                .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
+                .border(
+                    1.2.dp,
+                    Brush.linearGradient(
+                        listOf(
+                            RosePrimary.copy(alpha = 0.55f),
+                            TjGold.copy(alpha = 0.7f),
+                            PearlLavender.copy(alpha = 0.5f)
+                        )
+                    ),
+                    RoundedCornerShape(TjPremiumTokens.RadiusLg)
+                )
                 .background(
                     Brush.verticalGradient(
                         if (chatDark) {
@@ -1211,7 +1227,6 @@ fun ChatDetailScreen(
         ) {
             Row(
                 modifier = Modifier
-                    .statusBarsPadding()
                     .fillMaxWidth()
                     .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically
@@ -1407,8 +1422,14 @@ fun ChatDetailScreen(
         if (pinnedId.isNotBlank()) {
             val pinnedMsg = messages.firstOrNull { it.id == pinnedId }
             Surface(
-                color = PearlLavenderSoft.copy(alpha = 0.75f),
-                modifier = Modifier.fillMaxWidth().testTag("pinned_message_banner")
+                color = PearlLavenderSoft.copy(alpha = 0.85f),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f)),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
+                    .testTag("pinned_message_banner")
             ) {
                 Row(
                     modifier = Modifier
@@ -1775,9 +1796,13 @@ fun ChatDetailScreen(
 
         replyingToMessage?.let { replyTarget ->
             Surface(
-                color = PearlLavenderSoft.copy(alpha = 0.8f),
-                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth()
+                color = PearlLavenderSoft.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f)),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
@@ -1828,8 +1853,13 @@ fun ChatDetailScreen(
                     else listOf(PearlLavender.copy(alpha = 0.65f), TjGold.copy(alpha = 0.5f))
                 )
             ),
-            shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-            modifier = Modifier.fillMaxWidth()
+            // Batch 3: composer ab floating dock hai — chaaron
+            // kinaron se hata, gol glass panel.
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
         ) {
             Column(
                 modifier = Modifier

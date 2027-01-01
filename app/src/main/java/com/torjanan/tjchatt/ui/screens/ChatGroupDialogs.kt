@@ -55,6 +55,9 @@ import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjAccentBar
+import com.torjanan.tjchatt.ui.components.TjFloatingPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import androidx.compose.foundation.border
 import androidx.compose.material3.CheckboxDefaults
 import com.torjanan.tjchatt.ui.components.TjGroupMark
@@ -82,7 +85,16 @@ internal fun CreateGroupDialog(
             border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f))
         ) {
             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // Batch 3 Create Group: header floating panel,
+                // naam, phir members section header + accent rows.
+                TjFloatingPanel(
+                    accent = PearlLavenderDeep,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
+                ) {
                     TjGroupMark(size = 48.dp, contentDescription = strings.createGroup)
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
@@ -90,6 +102,7 @@ internal fun CreateGroupDialog(
                         style = MaterialTheme.typography.titleLarge,
                         color = PearlLavenderInk
                     )
+                }
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
@@ -107,8 +120,11 @@ internal fun CreateGroupDialog(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                Text(strings.selectMembersMax, style = MaterialTheme.typography.labelLarge)
+                TjSectionHeader(
+                    title = strings.selectMembersMax,
+                    accent = PearlLavenderDeep,
+                    count = selectedUids.size
+                )
                 if (otherUsers.isEmpty()) {
                     Text(
                         text = strings.groupLaterHint,
@@ -138,6 +154,11 @@ internal fun CreateGroupDialog(
                                     ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                TjAccentBar(
+                                    accent = PearlLavenderDeep,
+                                    highlighted = checked
+                                )
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 UserAvatar(
                                     displayName = user.displayName,
                                     avatarUrl = user.avatarUrl,

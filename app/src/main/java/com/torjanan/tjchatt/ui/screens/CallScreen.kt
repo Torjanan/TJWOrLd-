@@ -124,6 +124,7 @@ import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
 import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
 import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
 import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import kotlinx.coroutines.delay
@@ -131,6 +132,8 @@ import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
+import com.torjanan.tjchatt.ui.components.TjStatBand
 import androidx.compose.material.icons.automirrored.filled.ScreenShare
 import androidx.compose.material.icons.automirrored.filled.StopScreenShare
 import com.torjanan.tjchatt.ui.theme.TjSceneFF03140A
@@ -796,11 +799,14 @@ fun ActiveCallScreen(
             }
 
             if (isIncoming) {
+                // Batch 3: incoming call controls floating dock mein.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = TjPremiumTokens.SpaceMd)
                         .padding(bottom = 32.dp)
-                        .tjCallBubbleBar(),
+                        .tjCallBubbleBar()
+                        .padding(vertical = TjPremiumTokens.SpaceMd),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -844,12 +850,16 @@ fun ActiveCallScreen(
                     }
                 }
             } else {
+                // Batch 3: active call controls floating dock mein —
+                // kinaron se hata glass panel, end button andar.
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = TjPremiumTokens.SpaceMd)
                         .padding(bottom = 24.dp)
                         .tjCallBubbleBar()
+                        .padding(vertical = TjPremiumTokens.SpaceMd)
                 ) {
                     if (call.status == "accepted" && (audioState.isBluetoothConnected || audioState.availableRoutes.size > 2)) {
                         Row(
@@ -1179,13 +1189,29 @@ fun CallsHubScreen(
             contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
+            // Batch 3: CallsHub ki nayi tartib — pehle summary
+            // stat band, phir section header wali list.
+            item {
+                TjStatBand(
+                    stats = listOf(
+                        Triple(otherUsers.size.toString(), strings.headerFriends, PearlLavenderDeep),
+                        Triple(
+                            otherUsers.count { it.isReallyOnline() }.toString(),
+                            strings.onlineLabel,
+                            AquaMintDeep
+                        ),
+                        Triple(callAlerts.size.toString(), strings.tabCalls, TjGoldDeep)
+                    ),
+                    accent = PearlLavenderDeep,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             if (callAlerts.isNotEmpty()) {
                 item {
-                    Text(
-                        text = strings.recentCallActivity,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AquaMintDeep,
-                        fontWeight = FontWeight.Bold
+                    TjSectionHeader(
+                        title = strings.recentCallActivity,
+                        accent = AquaMintDeep,
+                        count = callAlerts.size
                     )
                 }
                 itemsIndexed(
@@ -1259,11 +1285,10 @@ fun CallsHubScreen(
             }
 
             item {
-                Text(
-                    text = "${strings.quickDial} (${otherUsers.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = PearlLavenderDeep,
-                    fontWeight = FontWeight.Bold
+                TjSectionHeader(
+                    title = strings.quickDial,
+                    accent = PearlLavenderDeep,
+                    count = otherUsers.size
                 )
             }
 

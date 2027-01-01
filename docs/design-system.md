@@ -65,3 +65,21 @@ header -> console -> voice picker -> captions. Koi naya text
 nahi, features/login/gifts/floating icons/back/menu/testTag
 sab mehfooz. Baqi: chat detail/call/create/search/friends/
 notifications inner screens (Batch 3).
+
+2027-01-01 BARA STRUCTURE REDESIGN Batch 3: chat detail/call/
+create/search/friends/notifications inner screens ki asal
+tartib nayi. Naye shared pieces: TjFloatingPanel (kinaron se
+hata floating glass panel), TjAccentBar (row kinare rose-gold
+bar). Chat detail: floating glass header panel, floating
+pinned/reply cards, composer floating dock. Call: incoming +
+active controls floating dock, CallsHub summary stat band ->
+section headers (recent/quick dial). Create post/story/group:
+header floating panel, privacy grouped dock, members section
+header+count, accent rows. Search: hero floating panel ->
+summary stat band -> tabs -> section header list, person rows
+accent bar. Friends: summary stat band -> floating search
+panel -> tabs, friend rows accent bar. Notifications: summary
+stat band -> tabs -> section header, unread accent-bar rows.
+Koi naya text nahi (AppStrings purane alfaaz, paanch zubaan
+safe), features/login/gifts/floating icons/back/menu/testTag
+sab mehfooz, version/package/APK naam waisa hi.

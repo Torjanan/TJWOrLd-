@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.ui.theme.CreamySoft
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.TjGold
@@ -342,4 +343,80 @@ fun TjDockPanel(
             content()
         }
     }
+}
+
+/**
+ * BARA STRUCTURE REDESIGN Batch 3 (Abdul, 2027-01-01):
+ * chat detail/call/create/search/friends/notifications inner
+ * screens ki asal tartib nayi — floating glass header/composer,
+ * control dock, hero search panel, accent-bar rows. Sirf rang
+ * nahi, composition nayi. Theme tokens only, koi naya text
+ * nahi, har button asal callback se juda rehta hai.
+ */
+
+/** Floating glass panel: kinaron se hata hua 3D panel —
+ *  chat header/composer, call controls, search hero ki bunyad. */
+@Composable
+fun TjFloatingPanel(
+    accent: Color,
+    modifier: Modifier = Modifier,
+    dark: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+        color = if (dark) PearlLavenderInk.copy(alpha = 0.82f)
+        else CreamySoft.copy(alpha = 0.95f),
+        border = BorderStroke(
+            1.2.dp,
+            Brush.linearGradient(
+                listOf(
+                    RosePrimary.copy(alpha = 0.6f),
+                    TjGold.copy(alpha = 0.75f),
+                    accent.copy(alpha = 0.55f)
+                )
+            )
+        ),
+        shadowElevation = 12.dp,
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier.background(
+                Brush.linearGradient(
+                    listOf(
+                        accent.copy(alpha = if (dark) 0.20f else 0.13f),
+                        Color.Transparent,
+                        RosePrimary.copy(alpha = if (dark) 0.16f else 0.10f)
+                    )
+                )
+            )
+        ) {
+            content()
+        }
+    }
+}
+
+/** Row ke kinare rose-gold accent bar — unread/online halat
+ *  ek nazar mein, card ki nayi tartib ka hissa. */
+@Composable
+fun TjAccentBar(
+    accent: Color,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .width(4.dp)
+            .height(44.dp)
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (highlighted) {
+                    Brush.verticalGradient(listOf(RosePrimary, TjGold))
+                } else {
+                    Brush.verticalGradient(
+                        listOf(accent.copy(alpha = 0.45f), accent.copy(alpha = 0.18f))
+                    )
+                }
+            )
+    )
 }
