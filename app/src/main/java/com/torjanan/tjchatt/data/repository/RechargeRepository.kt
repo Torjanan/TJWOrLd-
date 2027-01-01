@@ -8,8 +8,10 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.tasks.await
 import java.security.MessageDigest
-import java.time.LocalDate
-import java.time.ZoneOffset
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * SadaPay coin recharge (manual verify).
@@ -86,7 +88,7 @@ class RechargeRepository(private val db: FirebaseFirestore) {
             return Result.failure(IllegalStateException("Payment karne wale ka naam likho jo SadaPay par hai."))
         }
         val requestId = RechargeLogic.requestId(txn)
-        val today = LocalDate.now(ZoneOffset.UTC).toString()
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())
         return try {
             db.runTransaction { tx ->
                 val limitRef = db.collection("recharge_limits").document(uid)
