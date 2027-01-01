@@ -198,7 +198,7 @@ import com.torjanan.tjchatt.ui.theme.RoseDeep
  * receiver ko us ki apni zuban mein dikhao, asal message text waisa hi.
  */
 private fun localizedChatPreview(raw: String, strings: AppStrings): String {
-    val voice = Regex("^🎤 Voice Note \((\d+)s\)$").matchEntire(raw)
+    val voice = Regex("""^🎤 Voice Note \((\d+)s\)$""").matchEntire(raw)
     if (voice != null) {
         return strings.voiceNotePreview.format(voice.groupValues[1].toLongOrNull() ?: 0L)
     }
