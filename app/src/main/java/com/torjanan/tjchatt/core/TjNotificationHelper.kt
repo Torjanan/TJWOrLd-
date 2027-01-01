@@ -216,6 +216,7 @@ object TjNotificationHelper {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
 
+        val strings = stringsForContext(context)
         val notificationSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val notificationAudio = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
@@ -225,10 +226,10 @@ object TjNotificationHelper {
 
         val messagesChannel = NotificationChannel(
             CHANNEL_MESSAGES,
-            "Messages",
+            strings.notifChannelMessages,
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "New chat messages with reply and mark-as-read actions."
+            description = strings.notifChannelMessagesDesc
             enableVibration(true)
             vibrationPattern = msgVibrationPattern
             enableLights(true)
@@ -239,10 +240,10 @@ object TjNotificationHelper {
 
         val socialChannel = NotificationChannel(
             CHANNEL_SOCIAL,
-            "Social",
+            strings.notifChannelSocial,
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Likes, comments, friend requests, follows and live streams."
+            description = strings.notifChannelSocialDesc
             enableVibration(true)
             vibrationPattern = msgVibrationPattern
             enableLights(true)
@@ -258,10 +259,10 @@ object TjNotificationHelper {
             .build()
         val callsChannel = NotificationChannel(
             CHANNEL_CALLS,
-            "Calls",
+            strings.notifChannelCalls,
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "High-priority alerts for incoming TJ CHATT calls."
+            description = strings.notifChannelCallsDesc
             enableVibration(true)
             setVibrationPattern(longArrayOf(0, 500, 300, 500))
             enableLights(true)
@@ -272,10 +273,10 @@ object TjNotificationHelper {
 
         val downloadsChannel = NotificationChannel(
             CHANNEL_DOWNLOADS,
-            "Downloads",
+            strings.notifChannelDownloads,
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Progress and completion for photos, videos and voice notes you save."
+            description = strings.notifChannelDownloadsDesc
             enableVibration(false)
             enableLights(false)
             setShowBadge(false)
@@ -285,10 +286,10 @@ object TjNotificationHelper {
 
         val syncChannel = NotificationChannel(
             CHANNEL_BACKGROUND_SYNC,
-            "Real-Time Calls & Messages",
+            strings.notifChannelSync,
             NotificationManager.IMPORTANCE_MIN
         ).apply {
-            description = "Keeps incoming call and chat message alerts active when TJ CHATT is minimized."
+            description = strings.notifChannelSyncDesc
             setShowBadge(false)
             enableVibration(false)
             enableLights(false)
@@ -590,11 +591,11 @@ object TjNotificationHelper {
             fallbackId = notif.id
         )
         if (notif.type == "message") {
-            val sender = notif.senderName.ifBlank { "TJ Friend" }
+            val sender = notif.senderName.ifBlank { stringsForContext(context).tjFriendFallback }
             // Stored body is "<sender>: <preview>"; the preview alone goes
             // into MessagingStyle so the sender name is not doubled.
             val preview = notif.body.removePrefix("$sender: ").trim()
-                .ifBlank { "Sent you a message" }
+                .ifBlank { stringsForContext(context).sentYouMessage }
             showAlertNotification(
                 context = context,
                 type = "message",
@@ -656,7 +657,7 @@ object TjNotificationHelper {
                 recipientId = recipientId,
                 senderId = senderId,
                 senderName = senderName.ifBlank { title },
-                preview = body.ifBlank { "Sent you a message" },
+                preview = body.ifBlank { stringsForContext(context).sentYouMessage },
                 senderAvatarUrl = senderAvatarUrl,
                 conversationTitle = conversationTitle,
                 isGroup = isGroup,
@@ -739,15 +740,16 @@ object TjNotificationHelper {
     }
 
     private fun postMessageThread(context: Context, thread: MessageThread, alert: Boolean) {
+        val strings = stringsForContext(context)
         val conversationId = thread.conversationId
         val displayTitle = when {
             thread.isGroup && thread.title.isNotBlank() -> thread.title
-            thread.isGroup -> "Group Chat"
-            else -> thread.senderName.ifBlank { "TJ Friend" }
+            thread.isGroup -> strings.groupChatLabel
+            else -> thread.senderName.ifBlank { strings.tjFriendFallback }
         }
         val avatar = synchronized(lock) { avatarCache[thread.senderId] }
         val senderPerson = Person.Builder()
-            .setName(thread.senderName.ifBlank { "TJ Friend" })
+            .setName(thread.senderName.ifBlank { strings.tjFriendFallback })
             .setKey(thread.senderId.ifBlank { conversationId })
             .apply {
                 if (avatar != null && !thread.isGroup) {
@@ -768,7 +770,7 @@ object TjNotificationHelper {
         }
         val lastLine = thread.lines.lastOrNull()
         val contentText = when {
-            lastLine == null -> "Sent you a message"
+            lastLine == null -> strings.sentYouMessage
             thread.isGroup -> "${lastLine.sender}: ${lastLine.text}"
             else -> lastLine.text
         }
@@ -816,11 +818,11 @@ object TjNotificationHelper {
         // can refuse actions after an account switch.
         if (thread.recipientId.isNotBlank()) {
             val remoteInput = RemoteInput.Builder(TjMessageActionReceiver.KEY_REPLY_TEXT)
-                .setLabel("Reply")
+                .setLabel(strings.replyAction)
                 .build()
             val replyAction = NotificationCompat.Action.Builder(
                 R.drawable.ic_tj_notification,
-                "Reply",
+                strings.replyAction,
                 messageActionPendingIntent(context, TjMessageActionReceiver.ACTION_REPLY, thread)
             )
                 .addRemoteInput(remoteInput)
@@ -830,7 +832,7 @@ object TjNotificationHelper {
                 .build()
             val markReadAction = NotificationCompat.Action.Builder(
                 R.drawable.ic_tj_notification,
-                "Mark as read",
+                strings.markAsReadAction,
                 messageActionPendingIntent(context, TjMessageActionReceiver.ACTION_MARK_READ, thread)
             )
                 .setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
@@ -866,10 +868,11 @@ object TjNotificationHelper {
         }
         val totalMessages = snapshot.sumOf { it.unreadCount }
         val chatCount = snapshot.size
+        val strings = stringsForContext(context)
         val summaryText = when {
-            totalMessages == 1 && chatCount == 1 -> "1 new message"
-            chatCount == 1 -> "$totalMessages messages"
-            else -> "$totalMessages messages from $chatCount chats"
+            totalMessages == 1 && chatCount == 1 -> strings.summaryOneNewMessage
+            chatCount == 1 -> strings.summaryMessagesCount.format(totalMessages)
+            else -> strings.summaryMessagesFromChats.format(totalMessages, chatCount)
         }
         val inbox = NotificationCompat.InboxStyle()
             .setBigContentTitle("TJ CHATT")
@@ -1049,7 +1052,8 @@ object TjNotificationHelper {
             }
             return
         }
-        val summaryText = if (count == 1) "1 new notification" else "$count new notifications"
+        val strings = stringsForContext(context)
+        val summaryText = if (count == 1) strings.summaryOneNewNotification else strings.summaryNotificationsCount.format(count)
         val inbox = NotificationCompat.InboxStyle()
             .setBigContentTitle("TJ CHATT")
             .setSummaryText(summaryText)
@@ -1129,10 +1133,11 @@ object TjNotificationHelper {
     ) {
         if (!canPostNotifications(context)) return
         ensureChannels(context)
+        val strings = stringsForContext(context)
         val label = when (kind) {
-            TjDownloadKind.IMAGE -> "Downloading photo…"
-            TjDownloadKind.VIDEO -> "Downloading video…"
-            TjDownloadKind.AUDIO -> "Downloading voice note…"
+            TjDownloadKind.IMAGE -> strings.downloadingPhoto
+            TjDownloadKind.VIDEO -> strings.downloadingVideo
+            TjDownloadKind.AUDIO -> strings.downloadingVoiceNote
         }
         val builder = NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
             .setSmallIcon(R.drawable.ic_tj_notification)
@@ -1169,7 +1174,7 @@ object TjNotificationHelper {
         val builder = NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
             .setSmallIcon(R.drawable.ic_tj_notification)
             .setColor(NOTIFICATION_ACCENT_COLOR)
-            .setContentTitle("Download complete")
+            .setContentTitle(stringsForContext(context).downloadCompleteTitle)
             .setContentText(displayName)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
@@ -1200,8 +1205,8 @@ object TjNotificationHelper {
         val builder = NotificationCompat.Builder(context, CHANNEL_DOWNLOADS)
             .setSmallIcon(R.drawable.ic_tj_notification)
             .setColor(NOTIFICATION_ACCENT_COLOR)
-            .setContentTitle("Download failed")
-            .setContentText(message.ifBlank { "Try again." })
+            .setContentTitle(stringsForContext(context).downloadFailedTitle)
+            .setContentText(message.ifBlank { stringsForContext(context).tryAgainLabel })
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_ERROR)
             .lockscreenPrivacy(context, CHANNEL_DOWNLOADS)
@@ -1218,8 +1223,9 @@ object TjNotificationHelper {
     // ------------------------------------------------------------------
 
     fun showIncomingCallNotification(context: Context, call: CallSession) {
-        val title = if (call.callType == "video") "Incoming Video Call" else "Incoming Voice Call"
-        val body = "${call.callerName.ifBlank { "TJ Friend" }} is calling you on TJ CHATT"
+        val strings = stringsForContext(context)
+        val title = if (call.callType == "video") strings.incomingVideoCall else strings.incomingVoiceCall
+        val body = strings.callingYouOnTj.format(call.callerName.ifBlank { strings.tjFriendFallback })
         showCallNotification(
             context = context,
             callId = call.id,
@@ -1306,7 +1312,7 @@ object TjNotificationHelper {
         )
 
         val displayCaller = callerName.ifBlank {
-            body.substringBefore(" is calling").ifBlank { title.ifBlank { "TJ Friend" } }
+            body.substringBefore(" is calling").ifBlank { title.ifBlank { stringsForContext(context).tjFriendFallback } }
         }
         val callerPerson = Person.Builder()
             .setName(displayCaller)
@@ -1318,8 +1324,8 @@ object TjNotificationHelper {
         val builder = NotificationCompat.Builder(context, CHANNEL_CALLS)
             .setSmallIcon(R.drawable.ic_tj_notification)
             .setColor(NOTIFICATION_ACCENT_COLOR)
-            .setContentTitle(title.ifBlank { "Incoming Call" })
-            .setContentText(body.ifBlank { "Tap to answer on TJ CHATT" })
+            .setContentTitle(title.ifBlank { stringsForContext(context).incomingCallTitle })
+            .setContentText(body.ifBlank { stringsForContext(context).tapToAnswerTj })
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

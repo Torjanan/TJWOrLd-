@@ -113,14 +113,15 @@ class ScreenShareForegroundService : Service() {
         private fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
-            val existing = nm.getNotificationChannel(CHANNEL_ID)
-            if (existing != null) return
+            // Re-creating with the same id updates name/description to
+            // the current language; importance/user settings stay.
+            val strings = stringsForContext(context)
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Call Screen Sharing",
+                strings.screenShareChannel,
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shown while you are sharing your screen during a TJ CHATT call."
+                description = strings.screenShareChannelDesc
                 setShowBadge(false)
             }
             nm.createNotificationChannel(channel)
@@ -139,7 +140,7 @@ class ScreenShareForegroundService : Service() {
             return NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_tj_notification)
                 .setColor(0xFF0A6836.toInt())
-                .setContentTitle("TJ CHATT Screen Sharing")
+                .setContentTitle(stringsForContext(context).screenShareNotifTitle)
                 .setContentText(stringsForContext(context).screenBeingShared)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setCategory(NotificationCompat.CATEGORY_SERVICE)
