@@ -85,7 +85,7 @@ fun LiveSummaryScreen(
     var replayCaption by remember(stream?.id) {
         mutableStateOf(
             if (stream != null) {
-                "Just wrapped \"${stream.title}\" LIVE on TJ CHATT! Thanks to all ${LiveModerationUtils.formatCompactCount(stream.peakViewerCount)} viewers."
+                strings.liveWrappedCaption.format(stream.title, LiveModerationUtils.formatCompactCount(stream.peakViewerCount))
             } else {
                 ""
             }
@@ -148,7 +148,7 @@ fun LiveSummaryScreen(
                             size = TjPremiumTokens.AvatarXl
                         )
                         Text(
-                            text = "LIVE Broadcast Ended",
+                            text = strings.liveBroadcastEnded,
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
@@ -264,10 +264,10 @@ fun LiveSummaryScreen(
                                     type = "text/plain"
                                     putExtra(
                                         Intent.EXTRA_TEXT,
-                                        "${stream.hostName} streamed \"${stream.title}\" on TJ CHATT for ${LiveModerationUtils.formatLiveDuration(durationMs)} with ${stream.peakViewerCount} peak viewers and ${stream.likesCount} likes!"
+                                        strings.liveStreamedShareText.format(stream.hostName, stream.title, LiveModerationUtils.formatLiveDuration(durationMs), stream.peakViewerCount, stream.likesCount)
                                     )
                                 }
-                                context.startActivity(Intent.createChooser(shareIntent, "Share LIVE Summary"))
+                                context.startActivity(Intent.createChooser(shareIntent, strings.shareLiveSummary))
                             },
                             shape = RoundedCornerShape(50),
                             modifier = Modifier.fillMaxWidth().height(50.dp)

@@ -199,28 +199,28 @@ fun GoLivePreScreen(
                     .testTag("close_go_live_button")
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Close, contentDescription = "Close Go LIVE", tint = Color.White)
+                    Icon(Icons.Default.Close, contentDescription = strings.closeGoLive, tint = Color.White)
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
                 StudioCircleToggle(
                     icon = Icons.Default.Cameraswitch,
-                    contentDescription = "Flip camera",
+                    contentDescription = strings.flipCamera,
                     active = true,
                     onClick = { isFrontCamera = !isFrontCamera },
                     testTag = "flip_camera_button"
                 )
                 StudioCircleToggle(
                     icon = if (cameraEnabled) Icons.Default.Videocam else Icons.Default.VideocamOff,
-                    contentDescription = if (cameraEnabled) "Turn camera off" else "Turn camera on",
+                    contentDescription = if (cameraEnabled) strings.turnCameraOff else strings.turnCameraOn,
                     active = cameraEnabled,
                     onClick = { cameraEnabled = !cameraEnabled },
                     testTag = "toggle_prelive_camera"
                 )
                 StudioCircleToggle(
                     icon = if (micEnabled) Icons.Default.Mic else Icons.Default.MicOff,
-                    contentDescription = if (micEnabled) "Mute microphone" else "Unmute microphone",
+                    contentDescription = if (micEnabled) strings.muteMicrophone else strings.unmuteMicrophone,
                     active = micEnabled,
                     onClick = { micEnabled = !micEnabled },
                     testTag = "toggle_prelive_mic"
@@ -278,7 +278,7 @@ fun GoLivePreScreen(
                         border = BorderStroke(1.dp, LiveCrimson)
                     ) {
                         Text(
-                            text = "Camera preview is only on your phone for now — viewers join the LIVE chat room",
+                            text = strings.cameraPreviewPhoneOnly,
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White,
                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
@@ -308,7 +308,7 @@ fun GoLivePreScreen(
                             if (coverUri != null) {
                                 AsyncImage(
                                     model = coverUri,
-                                    contentDescription = "LIVE cover",
+                                    contentDescription = strings.liveCoverDesc,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                 )
@@ -316,7 +316,7 @@ fun GoLivePreScreen(
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Icon(
                                         imageVector = Icons.Default.AddPhotoAlternate,
-                                        contentDescription = "Add cover",
+                                        contentDescription = strings.addCover,
                                         tint = Color.White,
                                         modifier = Modifier.size(TjPremiumTokens.IconMd)
                                     )
@@ -355,9 +355,9 @@ fun GoLivePreScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     listOf(
-                        Triple(ContentVisibility.PUBLIC, "Public", Icons.Default.Public),
-                        Triple(ContentVisibility.FRIENDS, "Friends", Icons.Default.People),
-                        Triple(ContentVisibility.PRIVATE, "Private", Icons.Default.Lock)
+                        Triple(ContentVisibility.PUBLIC, strings.visPublic, Icons.Default.Public),
+                        Triple(ContentVisibility.FRIENDS, strings.visFriends, Icons.Default.People),
+                        Triple(ContentVisibility.PRIVATE, strings.visPrivate, Icons.Default.Lock)
                     ).forEach { (value, label, icon) ->
                         TjGlassButton(
                             tone = if (visibility == value) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
@@ -500,7 +500,10 @@ fun GoLivePreScreen(
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
-                                text = "Moderation • Slow ${if (slowModeSeconds == 0) "Off" else "${slowModeSeconds}s"} • Filter ${if (bannedWordsEnabled) "On" else "Off"}",
+                                text = strings.moderationSlowFilterLine.format(
+                                    if (slowModeSeconds == 0) strings.offLabel else "${slowModeSeconds}s",
+                                    if (bannedWordsEnabled) strings.onLabel else strings.offLabel
+                                ),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White.copy(alpha = 0.85f)
                             )

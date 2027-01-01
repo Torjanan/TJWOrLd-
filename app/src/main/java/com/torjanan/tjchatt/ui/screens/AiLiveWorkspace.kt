@@ -190,7 +190,7 @@ internal fun AiLiveWorkspace(
                     .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
             ) {
                 Text(
-                    text = "Microphone access is required for real-time TJ Live AI voice conversations. Please allow RECORD_AUDIO when prompted.",
+                    text = strings.micPermissionRequired,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
@@ -257,10 +257,10 @@ internal fun AiLiveWorkspace(
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
                                 text = when (liveState) {
-                                    is LiveAiUiState.Active -> if (liveState.isAiSpeaking) "LIVE • AI Speaking" else "LIVE • Listening"
-                                    is LiveAiUiState.Connecting -> "Connecting Live Audio..."
-                                    is LiveAiUiState.Error -> "Session Paused"
-                                    LiveAiUiState.Disconnected -> "TJ Live AI Ready"
+                                    is LiveAiUiState.Active -> if (liveState.isAiSpeaking) strings.liveAiSpeaking else strings.liveListening
+                                    is LiveAiUiState.Connecting -> strings.connectingLiveAudio
+                                    is LiveAiUiState.Error -> strings.sessionPaused
+                                    LiveAiUiState.Disconnected -> strings.tjLiveAiReady
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
@@ -334,7 +334,7 @@ internal fun AiLiveWorkspace(
                             } else {
                                 Icon(
                                     imageVector = if (liveActive) Icons.Filled.GraphicEq else Icons.Filled.Mic,
-                                    contentDescription = if (liveActive) "Live audio active" else "Start Live AI Voice",
+                                    contentDescription = if (liveActive) strings.liveAudioActive else strings.startLiveAiVoice,
                                     tint = Color.White,
                                     modifier = Modifier.size(32.dp)
                                 )
@@ -347,9 +347,9 @@ internal fun AiLiveWorkspace(
 
                 Text(
                     text = if (liveActive) {
-                        "Speak naturally — interrupt anytime or type below"
+                        strings.speakNaturallyHint
                     } else {
-                        "Real-time voice conversation with live captions"
+                        strings.realtimeVoiceCaptionsHint
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -430,9 +430,9 @@ internal fun AiLiveWorkspace(
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = when {
-                            liveActive -> "End Live Voice"
-                            liveConnecting -> "Cancel Connection"
-                            else -> "Start Live Voice ($selectedVoice)"
+                            liveActive -> strings.endLiveVoice
+                            liveConnecting -> strings.cancelConnection
+                            else -> strings.startLiveVoiceWithName.format(selectedVoice)
                         },
                         color = LocalContentColor.current,
                         fontWeight = FontWeight.Bold
@@ -458,13 +458,13 @@ internal fun AiLiveWorkspace(
                     ) {
                         Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
                             Text(
-                                text = "Live Voice Features",
+                                text = strings.liveVoiceFeatures,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                             Text(
-                                text = "• Real-time low-latency Gemini Live audio conversation\n• Hands-free interruptions anytime while TJ AI speaks\n• Live input & response transcription captured right here",
+                                text = strings.liveVoiceFeaturesBody,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -515,6 +515,7 @@ private fun LiveTranscriptBubble(
     isLiveDraft: Boolean,
     isDark: Boolean
 ) {
+    val strings = LocalAppStrings.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start
@@ -535,9 +536,9 @@ private fun LiveTranscriptBubble(
             Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)) {
                 Text(
                     text = if (fromUser) {
-                        if (isLiveDraft) "You (Speaking...)" else "You"
+                        if (isLiveDraft) strings.youSpeaking else strings.youLabel
                     } else {
-                        if (isLiveDraft) "TJ Live AI (Live)" else "TJ Live AI"
+                        if (isLiveDraft) strings.tjLiveAiLiveLabel else strings.tjLiveAiLabel
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (fromUser) Color.White.copy(alpha = 0.8f) else EmeraldBright,
