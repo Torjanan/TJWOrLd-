@@ -125,6 +125,15 @@ import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.UniverseGlassLight
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.accent
+import com.torjanan.tjchatt.ui.theme.AquaMint
+import com.torjanan.tjchatt.ui.theme.AquaMintSoft
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjGoldSoft
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
+import com.torjanan.tjchatt.ui.theme.family
+import com.torjanan.tjchatt.ui.theme.screenColour
 import com.google.firebase.Timestamp
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
@@ -348,8 +357,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            RosePrimary.copy(alpha = 0.16f),
-                            GoldSoft.copy(alpha = 0.06f),
+                            PearlLavender.copy(alpha = 0.16f),
+                            TjGoldSoft.copy(alpha = 0.06f),
                             Color.Transparent
                         ),
                         center = Offset(w * (0.10f + 0.10f * auroraPhase), h * 0.12f),
@@ -361,8 +370,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            RoseSoft.copy(alpha = 0.08f),
-                            RosePrimary.copy(alpha = 0.05f),
+                            AquaMint.copy(alpha = 0.08f),
+                            PearlLavender.copy(alpha = 0.05f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.88f, h * 0.56f),
@@ -374,7 +383,7 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            CosmicPink.copy(alpha = 0.05f),
+                            TjGold.copy(alpha = 0.05f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.25f, h * 0.88f),
@@ -394,8 +403,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            RoseSoft.copy(alpha = 0.22f),
-                            GoldSoft.copy(alpha = 0.10f),
+                            AquaMintSoft.copy(alpha = 0.55f),
+                            TjGoldSoft.copy(alpha = 0.18f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.85f, h * 0.10f),
@@ -407,8 +416,8 @@ fun SpatialBackdrop(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            GoldSoft.copy(alpha = 0.18f),
-                            RoseSoft.copy(alpha = 0.08f),
+                            PearlLavenderSoft.copy(alpha = 0.55f),
+                            TjGoldSoft.copy(alpha = 0.14f),
                             Color.Transparent
                         ),
                         center = Offset(w * 0.15f, h * 0.75f),
@@ -450,7 +459,10 @@ fun UniverseGlassCard(
 }
 
 /**
- * Sleek translucent spatial glass top bar supporting per-section atmospheric accents.
+ * Glass top bar (redesign Batch 1): har screen apne ek rang mein,
+ * TJ CHATT title gold wordmark. Purana naam/call sites waisay hi —
+ * [colour] sirf wahan diya jata hai jahan design top ka rang screen
+ * rang se alag hai (Chats Mix 1: sapphire top, pearl bubbles).
  */
 @Composable
 fun EmeraldHeaderBar(
@@ -460,88 +472,18 @@ fun EmeraldHeaderBar(
     showLogo: Boolean = true,
     onBack: () -> Unit = {},
     section: TjUniverseSection = TjUniverseSection.HOME,
+    colour: TjScreenColour? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
-    val isDarkHeader = MaterialTheme.colorScheme.background.red < 0.2f
-    val themeAccent = section.accent(isDark = isDarkHeader)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(colors = themeAccent.headerGradient))
-    ) {
-        Row(
-            modifier = Modifier
-                .statusBarsPadding()
-                .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (showBack) {
-                TjGlassIconButton(
-                    onClick = onBack,
-                    size = TjPremiumTokens.AvatarMd,
-                    modifier = Modifier.minimumInteractiveComponentSize()
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = LocalAppStrings.current.backLabel,
-                        tint = LocalContentColor.current,
-                        modifier = Modifier.size(TjPremiumTokens.IconMd)
-                    )
-                }
-                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-            }
-            if (showLogo) {
-                TjBrandOrb(
-                    size = if (showBack) 34.dp else 40.dp,
-                    accentColors = listOf(themeAccent.accentSecondary, themeAccent.accent, RoseSoft)
-                )
-                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    letterSpacing = 0.3.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
-                content = actions
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.5.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            Color.Transparent,
-                            themeAccent.accentSecondary.copy(alpha = 0.35f),
-                            themeAccent.accent.copy(alpha = 0.55f),
-                            themeAccent.accentSecondary.copy(alpha = 0.55f),
-                            themeAccent.accent.copy(alpha = 0.30f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-    }
+    TjGlassTopBar(
+        title = title,
+        subtitle = subtitle,
+        colour = colour ?: section.screenColour(),
+        showBack = showBack,
+        showLogo = showLogo,
+        onBack = onBack,
+        actions = actions
+    )
 }
 
 /**
@@ -554,7 +496,8 @@ fun TjSegmentedTabs(
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
     testTags: List<String> = emptyList(),
-    activeColor: Color = MaterialTheme.colorScheme.primary
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    colours: List<TjScreenColour> = emptyList()
 ) {
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     Surface(
@@ -580,10 +523,11 @@ fun TjSegmentedTabs(
         ) {
             tabs.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
-                val tabColor = TjOptionColors.forIndex(index)
-                // Selected fill uses the deep twin so white writing stays
-                // readable on every option colour (bright stops failed AA).
-                val selectedColor = TjOptionColors.selectedForIndex(index)
+                // Redesign: caller screen rang de to wahi, warna purana cycle.
+                // Selected fill deep twin — safed writing AA readable.
+                val family = colours.getOrNull(index)?.family()
+                val tabColor = family?.main ?: TjOptionColors.forIndex(index)
+                val selectedColor = family?.deep ?: TjOptionColors.selectedForIndex(index)
                 val bgColor by animateColorAsState(
                     targetValue = if (selected) selectedColor else tabColor.copy(alpha = 0.14f),
                     label = "tab_bg_$index"
@@ -1212,15 +1156,15 @@ fun PostCard(
                 if (isDark) {
                     listOf(
                         SpecularWhiteHigh,
-                        RosePrimary.copy(alpha = 0.28f),
-                        RoseSoft.copy(alpha = 0.12f),
+                        AquaMint.copy(alpha = 0.30f),
+                        PearlLavender.copy(alpha = 0.16f),
                         SpecularWhiteLow
                     )
                 } else {
                     listOf(
-                        RosePrimary.copy(alpha = 0.22f),
-                        RoseSoft.copy(alpha = 0.16f),
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.38f)
+                        AquaMint.copy(alpha = 0.45f),
+                        TjGold.copy(alpha = 0.35f),
+                        PearlLavender.copy(alpha = 0.35f)
                     )
                 }
             )
@@ -1250,7 +1194,7 @@ fun PostCard(
                         ringColors = if (isAuthorLive) {
                             listOf(LiveCrimson, LiveRose, GoldenAmber)
                         } else {
-                            listOf(RosePrimary, RoseSoft, CosmicPink)
+                            listOf(AquaMint, PearlLavender, TjGold)
                         }
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))

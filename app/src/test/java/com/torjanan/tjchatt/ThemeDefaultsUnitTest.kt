@@ -8,6 +8,9 @@ import com.torjanan.tjchatt.ui.theme.DarkBackground
 import com.torjanan.tjchatt.ui.theme.LightBackground
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.accent
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import com.torjanan.tjchatt.ui.theme.family
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,5 +55,26 @@ class ThemeDefaultsUnitTest {
         assertTrue("dark header warm plum-brown", dark.all { it.red > it.blue })
         assertTrue("dark background warm, no blue void", DarkBackground.red > DarkBackground.blue)
         assertTrue(LightBackground.luminance() > 0.8f)
+    }
+
+    @Test
+    fun redesignBatch1_sixColoursAndPerScreenMap() {
+        // Abdul 2027-01-01: 6 rang, har screen ka ek rang.
+        assertEquals(6, TjScreenColour.entries.size)
+        assertEquals(TjScreenColour.AQUA_MINT, TjScreenColours.Home)
+        assertEquals(TjScreenColour.PEARL_LAVENDER, TjScreenColours.Chats)
+        assertEquals(TjScreenColour.SUNSET_CORAL, TjScreenColours.Profile)
+        assertEquals(TjScreenColour.ROYAL_SAPPHIRE, TjScreenColours.Live)
+        assertEquals(TjScreenColour.CREAMY, TjScreenColours.Reels)
+        assertEquals(TjScreenColour.GOLD, TjScreenColours.Splash)
+        // Har family ka deep rang safed writing ke liye gehra, soft halka.
+        TjScreenColour.entries.forEach { colour ->
+            val family = colour.family()
+            assertTrue("$colour soft halka", family.soft.luminance() > 0.45f)
+            assertTrue("$colour deep gehra", family.deep.luminance() < 0.25f)
+        }
+        // Home header aqua tint bhi creamy-bright rehta hai (gehri writing).
+        val home = TjUniverseSection.HOME.accent(isDark = false)
+        assertTrue(home.headerGradient.all { it.luminance() > 0.6f })
     }
 }

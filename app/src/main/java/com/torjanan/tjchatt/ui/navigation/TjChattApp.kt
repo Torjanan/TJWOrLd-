@@ -226,6 +226,14 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjAiOrb
+import com.torjanan.tjchatt.ui.components.TjOrbDock
+import com.torjanan.tjchatt.ui.components.TjOrbDockItem
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.GlassViolet
 import com.torjanan.tjchatt.ui.theme.TjSceneCC2B1A20
 import com.torjanan.tjchatt.ui.theme.TjSceneF2FFFBF2
@@ -266,10 +274,10 @@ private data class BottomNavTab(
 )
 
 private val primaryTabs = listOf(
-    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.DynamicFeed, Icons.Filled.DynamicFeed, CosmicPink, "nav_feed"),
-    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.Forum, Icons.Filled.Forum, AquaTeal, "nav_inbox"),
-    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay, RoyalPurple, "nav_reels"),
-    BottomNavTab(TjRoutes.CITIZENS, { it.tabExplore }, Icons.Filled.People, Icons.Filled.People, SunsetOrange, "nav_citizens")
+    BottomNavTab(TjRoutes.FEED, { it.tabFeed }, Icons.Filled.DynamicFeed, Icons.Filled.DynamicFeed, AquaMintDeep, "nav_feed"),
+    BottomNavTab(TjRoutes.INBOX, { it.tabChats }, Icons.Filled.Forum, Icons.Filled.Forum, PearlLavenderDeep, "nav_inbox"),
+    BottomNavTab(TjRoutes.REELS, { it.openReels }, Icons.Filled.SmartDisplay, Icons.Filled.SmartDisplay, TjGoldDeep, "nav_reels"),
+    BottomNavTab(TjRoutes.CITIZENS, { it.tabExplore }, Icons.Filled.People, Icons.Filled.People, SunsetCoralDeep, "nav_citizens")
 )
 
 /**
@@ -1319,21 +1327,11 @@ private fun AuthenticatedTjShell(
                         val aboveNewChat = currentRoute == TjRoutes.INBOX ||
                             currentRoute == TjRoutes.CHATS
                         Box(
-                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .padding(
                                     end = 2.dp,
                                     bottom = if (aboveNewChat) 72.dp else 6.dp
                                 )
-                                .size(54.dp)
-                                .shadow(16.dp, CircleShape)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(RosePrimary, GlassViolet, GoldenAmber)
-                                    )
-                                )
-                                .border(1.2.dp, Color.White.copy(alpha = 0.75f), CircleShape)
                                 .clickable {
                                     navController.navigate(TjRoutes.AI) {
                                         launchSingleTop = true
@@ -1341,150 +1339,56 @@ private fun AuthenticatedTjShell(
                                 }
                                 .testTag("tj_ai_floating")
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = strings.openTjAi,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Text(
-                                    text = "TJ AI",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 9.sp
-                                )
-                            }
+                            TjAiOrb(size = 54.dp, contentDescription = strings.openTjAi)
                         }
                     }
                 },
                 bottomBar = {
                     if (!isWideScreen && showPrimaryNav) {
-                        val isDarkTheme = accountPrefs.darkMode
+                        // Design 16 bottom orb dock: Home aqua, Chats
+                        // pearl, beech gold TJ orb = Create, Reels
+                        // creamy/gold, Citizens coral. Tabs, badges aur
+                        // routes maujooda walay hi hain.
+                        val dockColours = listOf(
+                            TjScreenColour.AQUA_MINT,
+                            TjScreenColour.PEARL_LAVENDER,
+                            TjScreenColour.CREAMY,
+                            TjScreenColour.SUNSET_CORAL
+                        )
+                        val dockItems = primaryTabs.mapIndexed { index, tab ->
+                            TjOrbDockItem(
+                                label = tab.labelFor(strings),
+                                icon = if (currentRoute == tab.route) tab.selectedIcon else tab.unselectedIcon,
+                                colour = dockColours[index],
+                                selected = currentRoute == tab.route,
+                                badgeCount = if (tab.route == TjRoutes.INBOX) {
+                                    unreadMessageNotifications
+                                } else {
+                                    0
+                                },
+                                testTag = tab.testTag,
+                                onClick = {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(TjRoutes.FEED) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                            )
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm),
-                            contentAlignment = Alignment.Center
+                                .padding(bottom = TjPremiumTokens.SpaceSm)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-                                color = if (isDarkTheme) UniverseGlassDark else TjSceneF2FFFBF2,
-                                border = BorderStroke(
-                                    width = 0.95.dp,
-                                    brush = Brush.verticalGradient(
-                                        if (isDarkTheme) {
-                                            listOf(
-                                                SpecularWhiteHigh,
-                                                RoseSoft.copy(alpha = 0.35f),
-                                                SpecularWhiteLow
-                                            )
-                                        } else {
-                                            listOf(
-                                                RoseSoft.copy(alpha = 0.65f),
-                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                                            )
-                                        }
-                                    )
-                                ),
-                                shadowElevation = 18.dp,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(62.dp)
-                                        .padding(horizontal = TjPremiumTokens.SpaceSm),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                ) {
-                                    // Left 2 tabs: Home | Chats
-                                    primaryTabs.take(2).forEach { tab ->
-                                        val selected = currentRoute == tab.route
-                                        val label = tab.labelFor(strings)
-                                        FloatingDockNavItem(
-                                            tab = tab,
-                                            label = label,
-                                            selected = selected,
-                                            pendingRequestsCount = pendingRequestsCount,
-                                            unreadNotificationsCount = unreadMessageNotifications,
-                                            activeLiveCount = activeLiveStreams.size,
-                                            onClick = {
-                                                navController.navigate(tab.route) {
-                                                    popUpTo(TjRoutes.FEED) { saveState = true }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-
-                                    // Center Floating Cosmic Create Orb:
-                                    // sirf + hai, uploading/create yahin se
-                                    // khulta hai jaisa pehle tha. TJ AI is
-                                    // dock mein nahi, woh screen par floating
-                                    // button hai (upar floatingActionButton).
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.weight(0.92f)
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(44.dp)
-                                                .shadow(14.dp, CircleShape)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    Brush.linearGradient(
-                                                        listOf(
-                                                            GoldenAmber,
-                                                            RosePrimary,
-                                                            GlassViolet
-                                                        )
-                                                    )
-                                                )
-                                                .border(
-                                                    1.2.dp,
-                                                    Color.White.copy(alpha = 0.72f),
-                                                    CircleShape
-                                                )
-                                                .clickable { showCreateHubSheet = true }
-                                                .testTag("nav_create")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Add,
-                                                contentDescription = strings.tabCreate,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(TjPremiumTokens.IconMd)
-                                            )
-                                        }
-                                    }
-
-                                    // Right tabs: Reels | Citizens (LIVE sirf centre + se)
-                                    primaryTabs.drop(2).forEach { tab ->
-                                        val selected = currentRoute == tab.route
-                                        val label = tab.labelFor(strings)
-                                        FloatingDockNavItem(
-                                            tab = tab,
-                                            label = label,
-                                            selected = selected,
-                                            pendingRequestsCount = pendingRequestsCount,
-                                            unreadNotificationsCount = unreadMessageNotifications,
-                                            activeLiveCount = activeLiveStreams.size,
-                                            onClick = {
-                                                navController.navigate(tab.route) {
-                                                    popUpTo(TjRoutes.FEED) { saveState = true }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-                                }
-                            }
+                            TjOrbDock(
+                                leftItems = dockItems.take(2),
+                                rightItems = dockItems.drop(2),
+                                centreContentDescription = strings.tabCreate,
+                                centreTestTag = "nav_create",
+                                onCentreClick = { showCreateHubSheet = true }
+                            )
                         }
                     }
                 }
@@ -2898,83 +2802,6 @@ private fun CreateHubActionTile(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun FloatingDockNavItem(
-    tab: BottomNavTab,
-    label: String,
-    selected: Boolean,
-    pendingRequestsCount: Int,
-    unreadNotificationsCount: Int,
-    activeLiveCount: Int = 0,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // Har option hamesha apne rang mein (grey nahi): select ho to
-    // rang gehra + pill, na ho to bhi rang saaf nazar aye.
-    val activeTint by animateColorAsState(
-        targetValue = tab.activeColor,
-        label = "dock_tint_${tab.route}"
-    )
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = modifier
-            .height(52.dp)
-            .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
-            .then(
-                if (selected) {
-                    Modifier
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    tab.activeColor.copy(alpha = 0.34f),
-                                    tab.activeColor.copy(alpha = 0.18f)
-                                )
-                            )
-                        )
-                        .border(1.2.dp, tab.activeColor.copy(alpha = 0.75f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
-                } else {
-                    Modifier.background(tab.activeColor.copy(alpha = 0.12f))
-                }
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = TjPremiumTokens.SpaceXs, vertical = TjPremiumTokens.SpaceXs)
-            .testTag(tab.testTag)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(if (selected) 30.dp else 27.dp)
-                .clip(CircleShape)
-                .background(Brush.linearGradient(listOf(tab.activeColor.copy(alpha = if (selected) 0.45f else 0.26f), tab.activeColor.copy(alpha = if (selected) 0.25f else 0.14f))))
-                .border(
-                    1.dp,
-                    tab.activeColor.copy(alpha = if (selected) 0.85f else 0.45f),
-                    CircleShape
-                )
-        ) {
-            TabIconWithBadge(
-                tab = tab,
-                label = label,
-                selected = selected,
-                pendingRequestsCount = pendingRequestsCount,
-                unreadNotificationsCount = unreadNotificationsCount,
-                activeLiveCount = activeLiveCount,
-                tint = activeTint
-            )
-        }
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = activeTint,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 

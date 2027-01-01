@@ -1,0 +1,595 @@
+package com.torjanan.tjchatt.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.torjanan.tjchatt.core.LocalAppStrings
+import com.torjanan.tjchatt.ui.theme.AquaMint
+import com.torjanan.tjchatt.ui.theme.AquaMintSoft
+import com.torjanan.tjchatt.ui.theme.CreamySoft
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
+import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
+import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.TjBrandFontFamily
+import com.torjanan.tjchatt.ui.theme.TjColourFamily
+import com.torjanan.tjchatt.ui.theme.TjDarkRoyalBottom
+import com.torjanan.tjchatt.ui.theme.TjDarkRoyalMid
+import com.torjanan.tjchatt.ui.theme.TjDarkRoyalTop
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.TjGoldInk
+import com.torjanan.tjchatt.ui.theme.TjGoldSoft
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
+import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
+import com.torjanan.tjchatt.ui.theme.family
+import com.torjanan.tjchatt.ui.theme.isDark
+
+/**
+ * Redesign 2027-01-01 shared branding + glass system (Batch 1).
+ *
+ * Branding Design 2 Dark Royal Gold se: TJ CHATT wordmark, TJ AI
+ * logo/orb aur top TJ — gold, elegant serif (Cinzel) writing.
+ * Baqi screens (Batch 2+) yahi components istemal karengi:
+ * [TjGlassTopBar], [TjGlassBubbleCard], [TjOrbDock], [TjAiOrb].
+ * Rang hamesha [TjScreenColour] family tokens se, screen mein
+ * scattered literal rang nahi.
+ */
+
+/** Gold gradient jo wordmark / TJ harf par lagta hai. */
+val TjGoldBrush: Brush
+    get() = Brush.horizontalGradient(listOf(TjGoldDeep, TjGold, TjGoldSoft, TjGoldDeep))
+
+/**
+ * Top TJ mark: gold ring wala naram pearl/aqua orb, beech mein
+ * serif "TJ". Header, splash aur dock centre ka pehchan nishan.
+ */
+@Composable
+fun TjTopMark(
+    size: Dp = 40.dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .shadow(8.dp, CircleShape)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    listOf(CreamySoft, PearlLavenderSoft, AquaMintSoft)
+                )
+            )
+            .border(1.4.dp, TjGoldBrush, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "TJ",
+            style = TextStyle(
+                brush = TjGoldBrush,
+                fontFamily = TjBrandFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.38f).sp,
+                letterSpacing = 0.5.sp
+            )
+        )
+        Icon(
+            imageVector = Icons.Filled.AutoAwesome,
+            contentDescription = null,
+            tint = TjGoldDeep,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 2.dp, end = 3.dp)
+                .size((size.value * 0.22f).dp)
+        )
+    }
+}
+
+/**
+ * TJ CHATT wordmark (Design 2 gold serif). [subtitle] caller ki
+ * maujooda line hai (naam/handle ya screen subtitle) — naya text
+ * yahan invent nahi hota.
+ */
+@Composable
+fun TjWordmark(
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    showMark: Boolean = true
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (showMark) {
+            TjTopMark(size = 42.dp)
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+        }
+        Column {
+            Text(
+                text = "TJ CHATT",
+                style = TextStyle(
+                    brush = TjGoldBrush,
+                    fontFamily = TjBrandFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 21.sp,
+                    letterSpacing = 2.2.sp
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * TJ AI logo/orb: Design 16 wala chamakta bubble orb — pearl/aqua
+ * glass, gold ring, beech mein gold serif TJ. Tap ka kaam caller
+ * ka hai; ye sirf pehchan hai, naya feature nahi.
+ */
+@Composable
+fun TjAiOrb(
+    size: Dp = 54.dp,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null
+) {
+    val desc = contentDescription ?: LocalAppStrings.current.openTjAi
+    Box(
+        modifier = modifier
+            .size(size)
+            .shadow(16.dp, CircleShape)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    listOf(CreamySoft, PearlLavenderSoft, AquaMint.copy(alpha = 0.55f))
+                )
+            )
+            .border(1.5.dp, TjGoldBrush, CircleShape)
+            .semantics { this.contentDescription = desc },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            // Orb ki chamak: upar-bayein safed roshni (3D glass feel).
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color.White.copy(alpha = 0.55f), Color.Transparent),
+                    center = Offset(this.size.minDimension * 0.34f, this.size.minDimension * 0.28f),
+                    radius = this.size.minDimension * 0.42f
+                ),
+                radius = this.size.minDimension * 0.42f,
+                center = Offset(this.size.minDimension * 0.34f, this.size.minDimension * 0.28f)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "TJ",
+                style = TextStyle(
+                    brush = TjGoldBrush,
+                    fontFamily = TjBrandFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (size.value * 0.34f).sp,
+                    letterSpacing = 0.5.sp,
+                    lineHeight = (size.value * 0.36f).sp
+                )
+            )
+            Text(
+                text = "AI",
+                style = TextStyle(
+                    color = TjGoldInk,
+                    fontFamily = TjBrandFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (size.value * 0.17f).sp,
+                    letterSpacing = 1.6.sp,
+                    lineHeight = (size.value * 0.19f).sp
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Glass bubble card (Design 16 bubbles): screen ke rang ki naram
+ * glass, gold kinari, bara gol kona. Home composer, Chats rows aur
+ * aane wale batches ki cards isi par banengi.
+ */
+@Composable
+fun TjGlassBubbleCard(
+    colour: TjScreenColour,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val family = colour.family()
+    val dark = MaterialTheme.colorScheme.isDark
+    val shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+    val border = BorderStroke(
+        width = 1.dp,
+        brush = Brush.linearGradient(
+            if (dark) {
+                listOf(SpecularWhiteHigh, family.main.copy(alpha = 0.45f), SpecularWhiteLow)
+            } else {
+                listOf(family.main.copy(alpha = 0.55f), TjGold.copy(alpha = 0.45f), family.soft)
+            }
+        )
+    )
+    val container = if (dark) UniverseGlassDark else family.soft.copy(alpha = 0.55f)
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = container,
+            border = border,
+            shadowElevation = 6.dp,
+            modifier = modifier.fillMaxWidth()
+        ) {
+            Column(content = content)
+        }
+    } else {
+        Surface(
+            shape = shape,
+            color = container,
+            border = border,
+            shadowElevation = 6.dp,
+            modifier = modifier.fillMaxWidth()
+        ) {
+            Column(content = content)
+        }
+    }
+}
+
+/**
+ * Glass top bar: screen rang ki naram glass patti, gold kinari line
+ * neeche. Title "TJ CHATT" ho to gold wordmark, warna serif heading
+ * screen ke ink rang mein.
+ */
+@Composable
+fun TjGlassTopBar(
+    title: String,
+    subtitle: String? = null,
+    colour: TjScreenColour,
+    showBack: Boolean = false,
+    showLogo: Boolean = true,
+    onBack: () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val family: TjColourFamily = colour.family()
+    val dark = MaterialTheme.colorScheme.isDark
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    if (dark) {
+                        listOf(TjDarkRoyalTop, TjDarkRoyalMid, TjDarkRoyalBottom)
+                    } else {
+                        listOf(
+                            family.soft.copy(alpha = 0.96f),
+                            CreamySoft.copy(alpha = 0.96f),
+                            family.soft.copy(alpha = 0.88f)
+                        )
+                    }
+                )
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .statusBarsPadding()
+                .fillMaxWidth()
+                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (showBack) {
+                TjGlassIconButton(
+                    onClick = onBack,
+                    size = TjPremiumTokens.AvatarMd,
+                    modifier = Modifier.testTag("top_bar_back")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = LocalAppStrings.current.backLabel,
+                        tint = if (dark) CreamySoft else family.ink,
+                        modifier = Modifier.size(TjPremiumTokens.IconMd)
+                    )
+                }
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+            }
+            Box(modifier = Modifier.weight(1f)) {
+                if (title == "TJ CHATT") {
+                    TjWordmark(subtitle = subtitle, showMark = showLogo)
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (showLogo) {
+                            TjTopMark(size = if (showBack) 34.dp else 40.dp)
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                        }
+                        Column {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = if (dark) CreamySoft else family.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!subtitle.isNullOrBlank()) {
+                                Text(
+                                    text = subtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
+                content = actions
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color.Transparent,
+                            family.main.copy(alpha = 0.55f),
+                            TjGold.copy(alpha = 0.75f),
+                            family.main.copy(alpha = 0.55f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+    }
+}
+
+/** Orb dock ka ek button (Design 16 floating orb buttons system). */
+data class TjOrbDockItem(
+    val label: String,
+    val icon: ImageVector,
+    val colour: TjScreenColour,
+    val selected: Boolean,
+    val badgeCount: Int = 0,
+    val testTag: String,
+    val onClick: () -> Unit
+)
+
+/**
+ * Bottom orb dock (Design 16): tairti creamy glass patti, har tab
+ * apne rang ka gol orb, beech mein utha hua gold TJ orb (Create).
+ * Maujooda tabs/badges/testTags caller waisay hi deta hai — jagah
+ * aur shakl badli hai, feature koi kam nahi.
+ */
+@Composable
+fun TjOrbDock(
+    leftItems: List<TjOrbDockItem>,
+    rightItems: List<TjOrbDockItem>,
+    centreContentDescription: String,
+    centreTestTag: String,
+    onCentreClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val dark = MaterialTheme.colorScheme.isDark
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = TjPremiumTokens.ScreenPadding),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Surface(
+            shape = RoundedCornerShape(36.dp),
+            color = if (dark) UniverseGlassDark else CreamySoft.copy(alpha = 0.96f),
+            border = BorderStroke(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(PearlLavender.copy(alpha = 0.6f), TjGold.copy(alpha = 0.55f), AquaMint.copy(alpha = 0.6f))
+                )
+            ),
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(66.dp)
+                    .padding(horizontal = TjPremiumTokens.SpaceSm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                leftItems.forEach { item ->
+                    TjOrbDockButton(item, Modifier.weight(1f))
+                }
+                Spacer(modifier = Modifier.weight(0.92f))
+                rightItems.forEach { item ->
+                    TjOrbDockButton(item, Modifier.weight(1f))
+                }
+            }
+        }
+        // Centre gold TJ orb (Create) — patti se upar utha hua.
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(58.dp)
+                .shadow(16.dp, CircleShape)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(CreamySoft, PearlLavenderSoft, AquaMint.copy(alpha = 0.6f))
+                    )
+                )
+                .border(1.6.dp, TjGoldBrush, CircleShape)
+                .clickable(role = Role.Button) { onCentreClick() }
+                .semantics { contentDescription = centreContentDescription }
+                .testTag(centreTestTag)
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "TJ",
+                    style = TextStyle(
+                        brush = TjGoldBrush,
+                        fontFamily = TjBrandFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        letterSpacing = 0.5.sp,
+                        lineHeight = 18.sp
+                    )
+                )
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    tint = TjGoldDeep,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TjOrbDockButton(item: TjOrbDockItem, modifier: Modifier = Modifier) {
+    val family = item.colour.family()
+    val dark = MaterialTheme.colorScheme.isDark
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .height(58.dp)
+            .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
+            .then(
+                if (item.selected) {
+                    Modifier.background(family.soft.copy(alpha = if (dark) 0.35f else 0.95f))
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(role = Role.Tab) { item.onClick() }
+            .semantics { contentDescription = item.label }
+            .testTag(item.testTag)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(if (item.selected) 34.dp else 31.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                family.soft,
+                                family.main.copy(alpha = if (item.selected) 0.85f else 0.5f)
+                            )
+                        )
+                    )
+                    .border(
+                        1.1.dp,
+                        if (item.selected) family.deep else family.main.copy(alpha = 0.65f),
+                        CircleShape
+                    )
+            ) {
+                Icon(
+                    imageVector = item.icon,
+                    contentDescription = null,
+                    tint = if (dark && !item.selected) family.soft else family.deep,
+                    modifier = Modifier.size(TjPremiumTokens.IconMd)
+                )
+            }
+            if (item.badgeCount > 0) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 7.dp, y = (-5).dp)
+                        .size(17.dp)
+                        .clip(CircleShape)
+                        .background(SunsetCoralDeep)
+                        .border(1.dp, CreamySoft, CircleShape)
+                ) {
+                    Text(
+                        text = "${item.badgeCount.coerceAtMost(99)}",
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = item.label,
+            style = MaterialTheme.typography.labelSmall,
+            color = when {
+                item.selected -> if (dark) family.soft else family.deep
+                dark -> MaterialTheme.colorScheme.onSurfaceVariant
+                else -> family.ink.copy(alpha = 0.78f)
+            },
+            fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** Sapphire top wali screens (Chats Mix 1 / LIVE) ka rang shortcut. */
+val TjSapphireTop: TjScreenColour = TjScreenColour.ROYAL_SAPPHIRE
+
+/** Deep sapphire — top bar actions ki writing/icon ke liye. */
+val TjSapphireDeep: Color = RoyalSapphireDeep

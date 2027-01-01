@@ -204,6 +204,17 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
+import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.AquaMintSoft
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
@@ -435,7 +446,19 @@ UiState.Success(fresh)
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        AquaMintSoft.copy(alpha = 0.65f),
+                        Color.Transparent,
+                        PearlLavenderSoft.copy(alpha = 0.35f)
+                    )
+                )
+            )
+    ) {
         Column(modifier = Modifier.fillMaxSize()) {
             EmeraldHeaderBar(
                 title = "TJ CHATT",
@@ -448,8 +471,8 @@ UiState.Success(fresh)
                     Surface(
                         onClick = onOpenFriends,
                         shape = RoundedCornerShape(50),
-                        color = RoseDeep.copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, RoseSoft.copy(alpha = 0.75f)),
+                        color = AquaMintDeep,
+                        border = BorderStroke(1.dp, TjGold.copy(alpha = 0.8f)),
                         modifier = Modifier.testTag("home_friends_button")
                     ) {
                         Row(
@@ -459,7 +482,7 @@ UiState.Success(fresh)
                             Icon(
                                 imageVector = Icons.Filled.Group,
                                 contentDescription = strings.headerFriends,
-                                tint = RoseSoft,
+                                tint = Color.White,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -479,7 +502,7 @@ UiState.Success(fresh)
                         if (unreadNotificationsCount > 0) {
                             BadgedBox(
                                 badge = {
-                                    Badge(containerColor = SunsetOrangeOnLight, contentColor = Color.White) {
+                                    Badge(containerColor = SunsetCoralDeep, contentColor = Color.White) {
                                         Text("${unreadNotificationsCount.coerceAtMost(99)}")
                                     }
                                 }
@@ -487,14 +510,14 @@ UiState.Success(fresh)
                                 Icon(
                                     imageVector = Icons.Filled.Notifications,
                                     contentDescription = strings.headerNotifications,
-                                    tint = TjOptionColors.Notifications
+                                    tint = SunsetCoralDeep
                                 )
                             }
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.Notifications,
                                 contentDescription = strings.headerNotifications,
-                                tint = TjOptionColors.Notifications
+                                tint = SunsetCoralDeep
                             )
                         }
                     }
@@ -505,7 +528,7 @@ UiState.Success(fresh)
                         Icon(
                             imageVector = Icons.Filled.Menu,
                             contentDescription = strings.menuDesc,
-                            tint = TjOptionColors.Ai
+                            tint = PearlLavenderDeep
                         )
                     }
                 }
@@ -567,24 +590,12 @@ UiState.Success(fresh)
 
                     // Quick Post Composer Card
                     item {
-                        val isDark = MaterialTheme.colorScheme.isDark
-                        Card(
+                        TjGlassBubbleCard(
+                            colour = TjScreenColours.Home,
+                            onClick = { showCreatePostDialog = true },
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-                                .clickable { showCreatePostDialog = true }
-                                .testTag("quick_create_post_card"),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
-                            ),
-                            border = BorderStroke(
-                                0.9.dp,
-                                Brush.verticalGradient(
-                                    if (isDark) listOf(SpecularWhiteHigh, SkyCyan.copy(alpha = 0.25f), SpecularWhiteLow)
-                                    else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                                )
-                            ),
-                            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)
+                                .testTag("quick_create_post_card")
                         ) {
                             Row(
                                 modifier = Modifier
@@ -603,7 +614,7 @@ UiState.Success(fresh)
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                    color = PearlLavenderSoft.copy(alpha = 0.8f),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
@@ -618,7 +629,7 @@ UiState.Success(fresh)
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Surface(
                                     shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                    color = AquaMintSoft
                                 ) {
                                     IconButton(
                                         onClick = { showCreatePostDialog = true },
@@ -629,7 +640,7 @@ UiState.Success(fresh)
                                         Icon(
                                             imageVector = Icons.Filled.Image,
                                             contentDescription = strings.addPhotoPostDesc,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = AquaMintDeep,
                                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                                         )
                                     }
@@ -637,7 +648,7 @@ UiState.Success(fresh)
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Surface(
                                     shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                    color = SunsetCoralSoft
                                 ) {
                                     IconButton(
                                         onClick = {
@@ -652,7 +663,7 @@ UiState.Success(fresh)
                                         Icon(
                                             imageVector = Icons.Filled.Videocam,
                                             contentDescription = strings.uploadVideoLabel,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = SunsetCoralDeep,
                                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                                         )
                                     }
@@ -773,8 +784,8 @@ UiState.Success(fresh)
                 Surface(
                     onClick = { showHomeMenu = false; onOpenProfile() },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                    color = RoseDeep.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, RoseDeep.copy(alpha = 0.30f)),
+                    color = AquaMintSoft.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth().testTag("home_menu_profile")
                 ) {
                     Row(
@@ -792,24 +803,24 @@ UiState.Success(fresh)
                             Text(activeDisplayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(activeHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(strings.tabProfile, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = RoseDeep, maxLines = 1)
-                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = RoseDeep)
+                        Text(strings.tabProfile, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = AquaMintDeep, maxLines = 1)
+                        Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = AquaMintDeep)
                     }
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                HomeMenuRow(Icons.Filled.Group, strings.headerFriends, RoseDeep, "home_menu_friends") { showHomeMenu = false; onOpenFriends() }
-                HomeMenuRow(Icons.Filled.Forum, strings.tabChats, EmeraldPrimary, "home_menu_chats") { showHomeMenu = false; onOpenChats() }
-                HomeMenuRow(Icons.Filled.Call, strings.tabCalls, AquaTeal, "home_menu_calls") { showHomeMenu = false; onOpenCalls() }
+                HomeMenuRow(Icons.Filled.Group, strings.headerFriends, SunsetCoralDeep, "home_menu_friends") { showHomeMenu = false; onOpenFriends() }
+                HomeMenuRow(Icons.Filled.Forum, strings.tabChats, PearlLavenderDeep, "home_menu_chats") { showHomeMenu = false; onOpenChats() }
+                HomeMenuRow(Icons.Filled.Call, strings.tabCalls, RoyalSapphireDeep, "home_menu_calls") { showHomeMenu = false; onOpenCalls() }
                 HomeMenuRow(
                     Icons.Filled.Notifications,
                     if (unreadNotificationsCount > 0) "${strings.headerNotifications} (${unreadNotificationsCount.coerceAtMost(99)})" else strings.headerNotifications,
-                    SunsetOrangeOnLight,
+                    SunsetCoralDeep,
                     "home_menu_notifications"
                 ) { showHomeMenu = false; onOpenNotifications() }
-                HomeMenuRow(Icons.Filled.Search, strings.headerSearch, SkyCyan, "home_menu_search") { showHomeMenu = false; onOpenSearch() }
-                HomeMenuRow(Icons.Filled.People, strings.tabExplore, SkyCyan, "home_menu_citizens") { showHomeMenu = false; onOpenExplore() }
-                HomeMenuRow(Icons.Filled.SmartDisplay, strings.openReels, RoseDeep, "home_menu_reels") { showHomeMenu = false; onOpenReels() }
-                HomeMenuRow(Icons.Filled.GraphicEq, strings.tabAi, EmeraldNeon, "home_menu_ai") { showHomeMenu = false; onOpenAi() }
+                HomeMenuRow(Icons.Filled.Search, strings.headerSearch, AquaMintDeep, "home_menu_search") { showHomeMenu = false; onOpenSearch() }
+                HomeMenuRow(Icons.Filled.People, strings.tabExplore, SunsetCoralDeep, "home_menu_citizens") { showHomeMenu = false; onOpenExplore() }
+                HomeMenuRow(Icons.Filled.SmartDisplay, strings.openReels, TjGold, "home_menu_reels") { showHomeMenu = false; onOpenReels() }
+                HomeMenuRow(Icons.Filled.GraphicEq, strings.tabAi, PearlLavenderDeep, "home_menu_ai") { showHomeMenu = false; onOpenAi() }
                 HomeMenuRow(Icons.Filled.Settings, strings.headerSettings, MaterialTheme.colorScheme.onSurfaceVariant, "home_menu_settings") { showHomeMenu = false; onOpenSettings() }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             }
@@ -1266,7 +1277,7 @@ private fun StoriesStrip(
     val strings = LocalAppStrings.current
     val stories = (storiesState as? UiState.Success)?.data.orEmpty()
     val storyRingBrush = remember {
-        Brush.linearGradient(listOf(EmeraldNeon, EmeraldPrimary, EmeraldTeal))
+        Brush.linearGradient(listOf(AquaMint, TjGold, PearlLavenderDeep))
     }
     val liveRingBrush = remember {
         Brush.linearGradient(listOf(LiveCrimson, LiveRose, YellowHeartGold))
@@ -1314,7 +1325,7 @@ private fun StoriesStrip(
                             .align(Alignment.BottomEnd)
                             .size(TjPremiumTokens.IconLg)
                             .clip(CircleShape)
-                            .background(EmeraldPrimary)
+                            .background(SunsetCoralDeep)
                             .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1426,7 +1437,7 @@ private fun StoriesStrip(
                                 .align(Alignment.BottomEnd)
                                 .size(TjPremiumTokens.IconMd)
                                 .clip(CircleShape)
-                                .background(EmeraldPrimary)
+                                .background(RoyalSapphireDeep)
                                 .border(2.dp, MaterialTheme.colorScheme.background, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {

@@ -26,3 +26,8 @@ Arrangement.spacedBy (118) bhi isi scale ke token par hain —
 6/10/14 jaise off-scale size nearest token (8/8/12) par aye.
 IconButton touch target 48dp. Rang jo token se exact match thay
 (12 jagah) token par aye; gradient ke khaas rang waisay hi hain.
+
+2027-01-01 redesign Batch 1: 6 rang (Pearl Lavender, Aqua Mint,
+Sunset Coral, Royal Sapphire, Creamy, gold branding), har screen
+ek rang (`TjScreenColours`), headings Cinzel serif + body Plus
+Jakarta. Detail: `docs/design-redesign-batch1.md`.

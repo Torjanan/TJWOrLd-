@@ -79,6 +79,106 @@ val GoldWarm = Color(0xFFD9A05B)
 val GoldDeep = Color(0xFF9C5A1E)
 val DustyRose = Color(0xFFC97B84)
 
+/**
+ * REDESIGN 2027-01-01 (Abdul approved designs): exactly six colour
+ * families for the whole front end. Har screen ka EK rang
+ * ([TjScreenColours]); gold sirf branding ke liye (TJ CHATT wordmark,
+ * TJ AI orb, top TJ — Design 2 Dark Royal Gold). Rose ab sirf Like
+ * flower / gift pehchan hai, screen rang nahi.
+ * Har family: soft = glass tint peeche, main = ring/icon, deep = safed
+ * writing wala bhara rang (WCAG AA), ink = soft par gehri writing.
+ */
+// 1) Pearl Lavender (Design 11 — chatting bubbles / TJ AI)
+val PearlLavenderSoft = Color(0xFFE9E2F7)
+val PearlLavender = Color(0xFFB7A6E3)
+val PearlLavenderDeep = Color(0xFF6D5BA8)
+val PearlLavenderInk = Color(0xFF332A52)
+// 2) Aqua Mint (Design 8 — Home)
+val AquaMintSoft = Color(0xFFD9F5EC)
+// AquaMint (0xFF5EEAD4, upar Calls section) isi family ka main rang hai.
+val AquaMintDeep = Color(0xFF0F766E)
+val AquaMintInk = Color(0xFF0B3B36)
+// 3) Sunset Coral (Design 9 — Profile / Post / Citizens)
+val SunsetCoralSoft = Color(0xFFFFE3D9)
+val SunsetCoral = Color(0xFFFF8A66)
+val SunsetCoralDeep = Color(0xFFBE3E2B)
+val SunsetCoralInk = Color(0xFF5C2118)
+// 4) Royal Sapphire (Design 10 — LIVE top, Chats top, Calls)
+val RoyalSapphireSoft = Color(0xFFDCE8FF)
+val RoyalSapphire = Color(0xFF5B8DEF)
+val RoyalSapphireDeep = Color(0xFF2456C8)
+val RoyalSapphireInk = Color(0xFF10275E)
+// 5) Creamy (Design 1 — har screen ki bunyad / Reels frame / Settings)
+val Creamy = Cream
+val CreamySoft = CreamSoft
+val CreamyDeep = CreamDeep
+val CreamyInk = Color(0xFF4A3820)
+// 6) Gold branding (Design 2 Dark Royal Gold — wordmark / TJ AI / top TJ)
+val TjGoldSoft = Color(0xFFF6D9A0)
+val TjGold = Color(0xFFD9A05B)
+val TjGoldDeep = Color(0xFF9C5A1E)
+val TjGoldDark = Color(0xFF1B150E) // dark royal surface (warm, blue nahi)
+val TjGoldInk = Color(0xFF3A2A10)
+// Dark royal header gradient stops (Design 2, garam — neela void nahi).
+val TjDarkRoyalTop = Color(0xF21D1710)
+val TjDarkRoyalMid = Color(0xF22A2014)
+val TjDarkRoyalBottom = Color(0xE63A2C18)
+
+enum class TjScreenColour { PEARL_LAVENDER, AQUA_MINT, SUNSET_CORAL, ROYAL_SAPPHIRE, CREAMY, GOLD }
+
+data class TjColourFamily(
+    val soft: Color,
+    val main: Color,
+    val deep: Color,
+    val ink: Color
+)
+
+fun TjScreenColour.family(): TjColourFamily = when (this) {
+    TjScreenColour.PEARL_LAVENDER ->
+        TjColourFamily(PearlLavenderSoft, PearlLavender, PearlLavenderDeep, PearlLavenderInk)
+    TjScreenColour.AQUA_MINT ->
+        TjColourFamily(AquaMintSoft, AquaMint, AquaMintDeep, AquaMintInk)
+    TjScreenColour.SUNSET_CORAL ->
+        TjColourFamily(SunsetCoralSoft, SunsetCoral, SunsetCoralDeep, SunsetCoralInk)
+    TjScreenColour.ROYAL_SAPPHIRE ->
+        TjColourFamily(RoyalSapphireSoft, RoyalSapphire, RoyalSapphireDeep, RoyalSapphireInk)
+    TjScreenColour.CREAMY ->
+        TjColourFamily(CreamySoft, CreamyDeep, CreamyInk, CreamyInk)
+    TjScreenColour.GOLD ->
+        TjColourFamily(TjGoldSoft, TjGold, TjGoldDeep, TjGoldInk)
+}
+
+/**
+ * Per-screen single colour assignment (Abdul 2027-01-01: 86 screens,
+ * har screen ek, har screen ka ek rang). Batch 1 mein Home + Chats
+ * isi map par bane; baqi screens apne batch mein isi rang par ayengi —
+ * map pehle se pakka hai taake koi screen do rangon mein na bante.
+ * Creamy bunyad aur gold branding har screen par rehte hain; ye map
+ * screen ka PEHCHAN rang hai.
+ */
+object TjScreenColours {
+    val Home = TjScreenColour.AQUA_MINT // Design 1 structure + Design 8 rang
+    val Chats = TjScreenColour.PEARL_LAVENDER // Mix 1: creamy bg, pearl bubbles, aqua card, sapphire top
+    val ChatDetail = TjScreenColour.PEARL_LAVENDER // Design 16 bubbles
+    val Groups = TjScreenColour.PEARL_LAVENDER
+    val Comments = TjScreenColour.PEARL_LAVENDER
+    val Ai = TjScreenColour.PEARL_LAVENDER // TJ AI orb gold branding ke saath
+    val Calls = TjScreenColour.ROYAL_SAPPHIRE
+    val Live = TjScreenColour.ROYAL_SAPPHIRE // Design 13, sapphire top, creamy bg
+    val Profile = TjScreenColour.SUNSET_CORAL // Design 15 grid
+    val Post = TjScreenColour.SUNSET_CORAL
+    val Citizens = TjScreenColour.SUNSET_CORAL
+    val Friends = TjScreenColour.SUNSET_CORAL
+    val Notifications = TjScreenColour.SUNSET_CORAL
+    val Create = TjScreenColour.SUNSET_CORAL
+    val Search = TjScreenColour.AQUA_MINT
+    val Story = TjScreenColour.AQUA_MINT
+    val Reels = TjScreenColour.CREAMY // Reels 4 creamy frame orb
+    val Settings = TjScreenColour.CREAMY
+    val Splash = TjScreenColour.GOLD // Design 2 branding
+    val Auth = TjScreenColour.GOLD // Login/Create/Forgot original designs
+}
+
 // Light Mode Surfaces (creamy editorial glass)
 val LightBackground = Cream
 val LightSurface = CreamSoft
@@ -88,12 +188,12 @@ val LightOnSurfaceMuted = Color(0xFF57493A)
 val LightOutline = Color(0xFFE4D3B8)
 
 // Dark Mode Surfaces (soft warm plum-brown, never a blue void)
-val DarkBackground = Color(0xFF211417)
-val DarkSurface = Color(0xFF2E1D22)
-val DarkSurfaceVariant = Color(0xFF3D2930)
+val DarkBackground = Color(0xFF1B150E)
+val DarkSurface = Color(0xFF2A2114)
+val DarkSurfaceVariant = Color(0xFF3A2D1B)
 val DarkOnSurface = Cream
 val DarkOnSurfaceMuted = Color(0xFFD8CBB8)
-val DarkOutline = Color(0xFF5C424C)
+val DarkOutline = Color(0xFF5C4A2E)
 
 // Accessible variants for text-bearing surfaces with white text (WCAG >= 4.5:1).
 // The bright tokens above stay for icons/accents on dark headers, where they pass;
@@ -200,33 +300,41 @@ data class TjSectionAccent(
     val onAccent: Color = Color.White
 )
 
+/** Section ka pehchan rang ([TjScreenColours] map se). */
+fun TjUniverseSection.screenColour(): TjScreenColour = when (this) {
+    TjUniverseSection.HOME -> TjScreenColours.Home
+    TjUniverseSection.CHATS -> TjScreenColours.Chats
+    TjUniverseSection.REELS -> TjScreenColours.Reels
+    TjUniverseSection.CALLS -> TjScreenColours.Calls
+    TjUniverseSection.AI -> TjScreenColours.Ai
+    TjUniverseSection.EXPLORE -> TjScreenColours.Citizens
+    TjUniverseSection.NOTIFICATIONS -> TjScreenColours.Notifications
+    TjUniverseSection.PROFILE -> TjScreenColours.Profile
+    TjUniverseSection.FRIENDS -> TjScreenColours.Friends
+    TjUniverseSection.SETTINGS -> TjScreenColours.Settings
+    TjUniverseSection.LIVE -> TjScreenColours.Live
+}
+
 fun TjUniverseSection.accent(isDark: Boolean = false): TjSectionAccent {
-    // One creamy rose/gold identity across every section (Abdul rejected the
-    // old rainbow per-section colours and the dark violet/blue look). Light
-    // headers are creamy soft with dark writing; dark headers are warm
-    // plum-brown with cream writing. LIVE keeps a crimson accent only.
-    val isLive = this == TjUniverseSection.LIVE
+    // Redesign 2027-01-01: har section apne ek rang mein (Home aqua,
+    // Chats pearl, LIVE sapphire top...), creamy bunyad, gold branding
+    // doosra rang. Light header = rang ki naram glass tint (gehri
+    // writing parhi jati hai); dark header = Design 2 dark royal gold
+    // (garam, neela void nahi) rang ki chamak ke saath.
+    val family = screenColour().family()
     return TjSectionAccent(
         headerGradient = if (isDark) {
-            listOf(Color(0xF22B1A20), Color(0xF23A222B), Color(0xE64A2C36))
+            listOf(TjDarkRoyalTop, TjDarkRoyalMid, TjDarkRoyalBottom)
         } else {
-            listOf(Color(0xF2FFFBF2), Color(0xF2FFE9D6), Color(0xE6F9DCC4))
+            listOf(
+                family.soft.copy(alpha = 0.96f),
+                CreamySoft.copy(alpha = 0.96f),
+                family.soft.copy(alpha = 0.88f)
+            )
         },
-        accent = when {
-            isLive -> LiveCrimson
-            isDark -> RoseSoft
-            else -> RoseDeep
-        },
-        accentSecondary = when {
-            isLive -> LiveRose
-            isDark -> GoldSoft
-            else -> GoldDeep
-        },
-        pillGradient = if (isLive) {
-            listOf(LiveCrimsonOnLight, CoralWarmOnLight)
-        } else {
-            listOf(RoseDeep, Color(0xFFA62B52))
-        }
+        accent = if (isDark) family.main else family.deep,
+        accentSecondary = if (isDark) TjGoldSoft else TjGoldDeep,
+        pillGradient = listOf(family.deep, family.ink)
     )
 }
 
