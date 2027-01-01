@@ -1395,7 +1395,7 @@ fun UploadVideoDialog(
                     supportingText = { Text("${description.length}/1000") },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
+                        .heightIn(min = 140.dp)
                         .testTag("video_description_input")
                 )
 

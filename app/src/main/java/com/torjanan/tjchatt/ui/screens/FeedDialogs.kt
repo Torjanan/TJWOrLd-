@@ -212,7 +212,7 @@ internal fun CreatePostDialog(
                     maxLines = 12,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
+                        .heightIn(min = 140.dp)
                         .testTag("create_post_input")
                 )
                 selectedUri?.let { uri ->
@@ -452,7 +452,7 @@ internal fun CreateStoryDialog(
                     supportingText = { TjLengthCounter(caption.trim().length, 300) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
+                        .heightIn(min = 140.dp)
                         .testTag("story_caption_input")
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
