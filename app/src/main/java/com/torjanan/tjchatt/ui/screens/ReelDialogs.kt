@@ -304,7 +304,7 @@ internal fun ReelCommentsBottomSheet(
                     value = commentText,
                     onValueChange = { if (it.length <= 500) commentText = it },
                     placeholder = { Text(strings.writeComment) },
-                    singleLine = true,
+                    maxLines = 4,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
                         .weight(1f)
@@ -416,11 +416,11 @@ internal fun ShareReelDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp)
+                            .heightIn(max = 480.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                     ) {
-                        conversations.take(12).forEach { conv ->
+                        conversations.forEach { conv ->
                             val label = conv.title.ifBlank {
                                 if (conv.groupChat) strings.groupChatLabel else strings.directChatLabel
                             }
@@ -554,7 +554,6 @@ internal fun UploadReelDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
-                .padding(TjPremiumTokens.SpaceSm)
                 .tjCoralGridTile(),
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             color = tjCoralSheetColor(),
@@ -612,10 +611,10 @@ internal fun UploadReelDialog(
                             Image(
                                 bitmap = thumbBitmap,
                                 contentDescription = strings.selectedReelPreviewDesc,
-                                contentScale = ContentScale.Crop,
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(120.dp)
+                                    .heightIn(max = 220.dp)
                                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             )
                         } else {
@@ -704,38 +703,35 @@ internal fun UploadReelDialog(
                     onValueChange = { if (it.length <= 150) caption = it },
                     label = { Text(strings.reelCaptionRequired) },
                     supportingText = { Text("${caption.trim().length}/150") },
-                    maxLines = 3,
+                    maxLines = 5,
                     enabled = !inFlight,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("reel_caption_input")
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                ) {
-                    OutlinedTextField(
-                        value = musicTitle,
-                        onValueChange = { if (it.length <= 80) musicTitle = it },
-                        label = { Text(strings.musicTitleOptional) },
-                        singleLine = true,
-                        enabled = !inFlight,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("reel_music_title_input")
-                    )
-                    OutlinedTextField(
-                        value = musicArtist,
-                        onValueChange = { if (it.length <= 60) musicArtist = it },
-                        label = { Text(strings.artistOptional) },
-                        singleLine = true,
-                        enabled = !inFlight,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("reel_music_artist_input")
-                    )
-                }
+                // Batch4 layout: Music title/artist FULL chaudi alag line —
+                // side-by-side mein label kat raha tha.
+                OutlinedTextField(
+                    value = musicTitle,
+                    onValueChange = { if (it.length <= 80) musicTitle = it },
+                    label = { Text(strings.musicTitleOptional) },
+                    maxLines = 2,
+                    enabled = !inFlight,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reel_music_title_input")
+                )
+                OutlinedTextField(
+                    value = musicArtist,
+                    onValueChange = { if (it.length <= 60) musicArtist = it },
+                    label = { Text(strings.artistOptional) },
+                    maxLines = 2,
+                    enabled = !inFlight,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reel_music_artist_input")
+                )
 
                 inspectError?.let { err ->
                     Surface(

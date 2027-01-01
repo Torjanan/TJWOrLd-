@@ -1,6 +1,9 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.theme.RoyalSapphire
@@ -28,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -84,6 +86,7 @@ import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.theme.TjSceneFF33061F
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveFeedScreen(
     liveStreamsState: UiState<List<LiveStream>>,
@@ -161,7 +164,7 @@ fun LiveFeedScreen(
                 onValueChange = { searchQuery = it },
                 placeholder = { Text(strings.searchHostsHint) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                singleLine = true,
+                maxLines = 2,
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = LiveCrimson,
@@ -175,11 +178,12 @@ fun LiveFeedScreen(
         }
 
         // Batch3 distill: dohra LIVE header hata, categories seedha.
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
-            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+        FlowRow(
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
+            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
         ) {
-            items(LIVE_CATEGORIES) { category ->
+            LIVE_CATEGORIES.forEach { category ->
                 val selected = selectedCategory == category
                 TjGlassButton(
                     tone = if (selected) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
@@ -204,12 +208,12 @@ fun LiveFeedScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(TjPremiumTokens.SpaceXl),
+                        .padding(TjPremiumTokens.SpaceMd),
                     contentAlignment = Alignment.Center
                 ) {
                     UniverseGlassCard(cornerRadius = 24.dp) {
                         Column(
-                            modifier = Modifier.padding(TjPremiumTokens.SpaceXl),
+                            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Icon(
@@ -250,7 +254,7 @@ fun LiveFeedScreen(
                     matchesCategory && matchesQuery
                 }
                 val activeStreams = allStreams.filter { it.status == "live" }
-                val endedReplays = allStreams.filter { it.status == "ended" }.take(8)
+                val endedReplays = allStreams.filter { it.status == "ended" }
 
                 if (activeStreams.isEmpty() && endedReplays.isEmpty()) {
                     Box(
@@ -270,7 +274,7 @@ fun LiveFeedScreen(
                                 onClick = onGoLive,
                                 shape = RoundedCornerShape(50),
                                 modifier = Modifier
-                                    .height(50.dp)
+                                    .heightIn(min = 50.dp)
                                     .testTag("empty_go_live_button")
                             ) {
                                 Icon(Icons.Default.Sensors, contentDescription = null)
@@ -371,7 +375,7 @@ private fun FeaturedLiveCard(
         border = BorderStroke(1.2.dp, Brush.horizontalGradient(listOf(RoyalSapphireDeep, TjGold, RoyalSapphire))),
         modifier = Modifier
             .fillMaxWidth()
-            .height(180.dp)
+            .heightIn(min = 180.dp)
             .testTag("featured_live_card_${stream.id}")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

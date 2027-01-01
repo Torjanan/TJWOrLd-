@@ -38,8 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -301,14 +299,14 @@ fun AiAssistantScreen(
             if (suggestionChips.isNotEmpty()) {
                 // Batch2 layout: prompt bubbles ek hi row mein scroll —
                 // grid dock chat ki jagah kha raha tha.
-                LazyRow(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                    contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd),
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = TjPremiumTokens.SpaceXs)
+                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                 ) {
-                    items(suggestionChips.size) { index ->
+                    repeat(suggestionChips.size) { index ->
                         val (label, action) = suggestionChips[index]
                         TjPromptBubble(
                             label = label,
@@ -368,8 +366,7 @@ fun AiAssistantScreen(
                                         text = attachedDoc.fileName,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        maxLines = 3,
-                                        modifier = Modifier.widthIn(max = 200.dp)
+                                        modifier = Modifier.widthIn(max = 260.dp)
                                     )
                                     IconButton(
                                         onClick = onClearDocument,
@@ -647,7 +644,7 @@ private fun AiChatBubble(
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = msg.text,
                                 style = MaterialTheme.typography.bodyMedium,
@@ -680,10 +677,10 @@ private fun AiChatBubble(
                         AsyncImage(
                             model = msg.imageUrl,
                             contentDescription = strings.aiGeneratedImage,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp)
+                                .heightIn(max = 380.dp)
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -699,7 +696,8 @@ private fun AiChatBubble(
                             Text(
                                 text = msg.text,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     } else {

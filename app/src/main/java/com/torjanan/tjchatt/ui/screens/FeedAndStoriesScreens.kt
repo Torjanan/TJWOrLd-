@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.tjStoryTrayBubble
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor
@@ -731,7 +732,6 @@ UiState.Success(fresh)
                             Text(activeDisplayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Text(activeHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(strings.tabProfile, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = AquaMintDeep)
                         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = AquaMintDeep)
                     }
                 }
@@ -749,7 +749,7 @@ UiState.Success(fresh)
                 HomeMenuRow(Icons.Filled.People, strings.tabExplore, AquaMintDeep, "home_menu_citizens") { showHomeMenu = false; onOpenExplore() }
                 HomeMenuRow(Icons.Filled.SmartDisplay, strings.openReels, AquaMintDeep, "home_menu_reels") { showHomeMenu = false; onOpenReels() }
                 HomeMenuRow(Icons.Filled.GraphicEq, strings.tabAi, AquaMintDeep, "home_menu_ai") { showHomeMenu = false; onOpenAi() }
-                HomeMenuRow(Icons.Filled.Settings, strings.headerSettings, MaterialTheme.colorScheme.onSurfaceVariant, "home_menu_settings") { showHomeMenu = false; onOpenSettings() }
+                HomeMenuRow(Icons.Filled.Settings, strings.headerSettings, AquaMintDeep, "home_menu_settings") { showHomeMenu = false; onOpenSettings() }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             }
         }
@@ -935,12 +935,12 @@ private fun HomeMenuRow(
         modifier = Modifier.fillMaxWidth().testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
+            modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .background(tint.copy(alpha = 0.36f)),
                 contentAlignment = Alignment.Center
@@ -1132,7 +1132,7 @@ fun PostCommentsBottomSheet(
                     onValueChange = { if (it.length <= 500) commentText = it },
                     placeholder = { Text(strings.writeComment) },
                     supportingText = { TjLengthCounter(commentText.trim().length, 500) },
-                    singleLine = true,
+                    maxLines = 4,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
                         .weight(1f)

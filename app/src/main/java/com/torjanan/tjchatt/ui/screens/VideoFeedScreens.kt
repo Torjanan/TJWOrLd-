@@ -187,7 +187,6 @@ fun VideoFeedCard(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
-    var descriptionExpanded by remember { mutableStateOf(false) }
 
     val resolvedName = authorProfile?.displayName?.ifBlank { video.authorName } ?: video.authorName
     val resolvedHandle = authorProfile?.handle?.ifBlank { video.authorHandle } ?: video.authorHandle
@@ -337,25 +336,13 @@ fun VideoFeedCard(
 
             if (video.description.isNotBlank()) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
-                val isLong = video.description.length > 110
+                // Batch4 distill: description POORI — duplicate
+                // show-more toggle hata.
                 Text(
                     text = video.description,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable(enabled = isLong) {
-                        descriptionExpanded = !descriptionExpanded
-                    }
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (isLong) {
-                    Text(
-                        text = if (descriptionExpanded) strings.showLessLabel else strings.showMoreLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AquaMintDeep,
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .clickable { descriptionExpanded = !descriptionExpanded }
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -1180,8 +1167,7 @@ fun UploadVideoDialog(
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
-            modifier = Modifier.fillMaxSize().imePadding()
-                .padding(TjPremiumTokens.SpaceSm).tjCoralGridTile()
+            modifier = Modifier.fillMaxSize().imePadding().tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
@@ -1275,7 +1261,7 @@ fun UploadVideoDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(120.dp)
+                            .heightIn(min = 120.dp, max = 220.dp)
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                             .background(com.torjanan.tjchatt.ui.theme.SunsetCoralInk)
                     ) {
@@ -1388,7 +1374,7 @@ fun UploadVideoDialog(
                     onValueChange = { if (it.length <= 120) caption = it },
                     label = { Text(strings.captionRequired) },
                     placeholder = { Text(strings.videoTitleHint) },
-                    singleLine = true,
+                    maxLines = 3,
                     enabled = !isUploading,
                     supportingText = { Text("${caption.length}/120") },
                     modifier = Modifier
@@ -1404,11 +1390,12 @@ fun UploadVideoDialog(
                     label = { Text(strings.descriptionOptional) },
                     placeholder = { Text(strings.videoDescHint) },
                     minLines = 2,
-                    maxLines = 4,
+                    maxLines = 6,
                     enabled = !isUploading,
                     supportingText = { Text("${description.length}/1000") },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .testTag("video_description_input")
                 )
 
@@ -1656,7 +1643,7 @@ fun VideoCommentsBottomSheet(
                     onValueChange = { if (it.length <= 500) commentText = it },
                     placeholder = { Text(strings.writeComment) },
                     supportingText = { TjLengthCounter(commentText.trim().length, 500) },
-                    singleLine = true,
+                    maxLines = 4,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     modifier = Modifier
                         .weight(1f)
@@ -1736,10 +1723,17 @@ fun ShareVideoDialog(
     val canShare = video.authorId == currentUserId ||
         (video.visibility == "public" && video.allowShare)
 
-    Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
-            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                Text(strings.shareVideo, style = MaterialTheme.typography.titleLarge)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Card(
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            colors = CardDefaults.cardColors(containerColor = tjSheetColor(TjScreenColours.Share)),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(TjPremiumTokens.SpaceSm)
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
+                Text(strings.shareVideo, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
                     Text(strings.shareLockedVideo)
@@ -1773,7 +1767,7 @@ fun ShareVideoDialog(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text(strings.sendToTjChatt, style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "vconv" }}" }) { _, conv ->
                             val isSelf = conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
                             val partnerId = conv.participantUids.firstOrNull { it != currentUserId }
@@ -1787,6 +1781,7 @@ fun ShareVideoDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .clickable {
                                         onShareToChat(conv)
                                         onDismiss()
@@ -1805,7 +1800,7 @@ fun ShareVideoDialog(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                Text(name, style = MaterialTheme.typography.bodyMedium)
+                                Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             }
                         }
                     }

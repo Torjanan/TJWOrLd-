@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.components
 
 import android.content.Intent
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.torjanan.tjchatt.ui.theme.SunsetCoral
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -545,7 +546,7 @@ fun TjSegmentedTabs(
                     shadowElevation = if (selected) 6.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .heightIn(min = 44.dp)
                         .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier)
                 ) {
                     Box(
@@ -891,7 +892,8 @@ fun OfflineBanner(isOffline: Boolean) {
             Text(
                 text = strings.offlineQueued,
                 style = MaterialTheme.typography.labelSmall,
-                color = Color.White
+                color = Color.White,
+                modifier = Modifier.weight(1f, fill = false)
             )
         }
     }
@@ -1031,38 +1033,17 @@ fun EmptyStateCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(TjPremiumTokens.SpaceXl),
+                .padding(TjPremiumTokens.SpaceMd),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // VVIP branding: rose-gold accent bar + TJ CHATT mark on
-            // every empty/loading/error state (Home/Chats/Reels/
-            // Citizens share this card, so identity stays one).
-            Box(
-                modifier = Modifier
-                    .width(TjPremiumTokens.SpaceXl * 2)
-                    .height(TjPremiumTokens.SpaceXs)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(RoseSoft, accentColor, RosePrimary)
-                        ),
-                        RoundedCornerShape(TjPremiumTokens.RadiusPill)
-                    )
-            )
-            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-            Text(
-                text = "TJ CHATT \uD83C\uDF38",
-                style = MaterialTheme.typography.labelSmall,
-                color = RoseDeep,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
+            // Batch4 distill: duplicate branding bar/naam hata — main
+            // message ko jagah, ek accent rang.
             TjPremiumIconHalo(
                 icon = icon,
                 contentDescription = title,
                 accentColor = accentColor
             )
-            Spacer(modifier = Modifier.height(TjPremiumTokens.ScreenPadding))
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
@@ -1740,14 +1721,18 @@ fun SharePostDialog(
     val canShare = post.authorId == currentUserId ||
         (post.visibility == "public" && post.allowShare)
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjSheetColor(TjScreenColours.Share)),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(TjPremiumTokens.SpaceSm)
         ) {
-            Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                Text(strings.sharePost, style = MaterialTheme.typography.titleLarge)
+            Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
+                Text(strings.sharePost, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 if (!canShare) {
                     Text(strings.shareLockedPost)
@@ -1777,7 +1762,7 @@ fun SharePostDialog(
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                     Text(strings.sendToTjChatt, style = MaterialTheme.typography.labelLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
                         itemsIndexed(conversations, key = { _, conv -> "${conv.id.ifBlank { "conv" }}" }) { _, conv ->
                             val isSelf = conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
                             val partnerId = conv.participantUids.firstOrNull { it != currentUserId }
@@ -1796,6 +1781,7 @@ fun SharePostDialog(
                                         onShareToChat(conv)
                                         onDismiss()
                                     }
+                                    .heightIn(min = 48.dp)
                                     .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceXs),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1810,7 +1796,7 @@ fun SharePostDialog(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                Text(name, style = MaterialTheme.typography.bodyMedium)
+                                Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             }
                         }
                     }

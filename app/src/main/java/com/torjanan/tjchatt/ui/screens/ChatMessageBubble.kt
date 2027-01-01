@@ -260,7 +260,6 @@ internal fun ChatMessageBubble(
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (isMine) Color.White.copy(alpha = 0.85f)
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 3
                                     )
                                 }
                                 if (preview != null && !preview.locked) {

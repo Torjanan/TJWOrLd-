@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -177,8 +178,8 @@ internal fun CreatePostDialog(
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
-            modifier = Modifier.fillMaxSize().imePadding()
-                .padding(TjPremiumTokens.SpaceSm).tjCoralGridTile()
+            // Batch4 layout/distill: bahar wala frame hata — form FULL screen.
+            modifier = Modifier.fillMaxSize().imePadding().tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
@@ -211,6 +212,7 @@ internal fun CreatePostDialog(
                     maxLines = 12,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .testTag("create_post_input")
                 )
                 selectedUri?.let { uri ->
@@ -219,10 +221,10 @@ internal fun CreatePostDialog(
                         AsyncImage(
                             model = uri,
                             contentDescription = strings.selectedPostPhotoDesc,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(120.dp)
+                                .heightIn(max = 180.dp)
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
                         IconButton(
@@ -326,6 +328,7 @@ internal fun CreatePostDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CreateStoryDialog(
     defaultVisibility: String = ContentVisibility.PUBLIC,
@@ -409,7 +412,6 @@ internal fun CreateStoryDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .imePadding()
-                .padding(TjPremiumTokens.SpaceSm)
                 .tjInnerBubbleBorder(com.torjanan.tjchatt.ui.theme.TjScreenColours.StoryCreate)
         ) {
             Column(
@@ -450,10 +452,11 @@ internal fun CreateStoryDialog(
                     supportingText = { TjLengthCounter(caption.trim().length, 300) },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .testTag("story_caption_input")
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm), verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)) {
                     palette.forEach { hex ->
                         val color = Color(hex.toColorInt())
                         // 48dp touch target, 32dp premium colour dot inside.
@@ -484,10 +487,10 @@ internal fun CreateStoryDialog(
                         AsyncImage(
                             model = uri,
                             contentDescription = strings.storyPhotoPreviewDesc,
-                            contentScale = ContentScale.Crop,
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(110.dp)
+                                .heightIn(max = 180.dp)
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         )
                         IconButton(
@@ -531,10 +534,10 @@ internal fun CreateStoryDialog(
                                     Image(
                                         bitmap = thumbBitmap,
                                         contentDescription = strings.selectedStoryVideoPreviewDesc,
-                                        contentScale = ContentScale.Crop,
+                                        contentScale = ContentScale.Fit,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(110.dp)
+                                            .heightIn(max = 180.dp)
                                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     )
                                 } else {

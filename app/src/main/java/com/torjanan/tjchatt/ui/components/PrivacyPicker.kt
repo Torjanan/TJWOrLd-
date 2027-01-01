@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.components
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor
@@ -131,7 +132,7 @@ private fun VisibilityChip(
             if (selected) TjGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
         ),
         shadowElevation = if (selected) 8.dp else 3.dp,
-        modifier = modifier.height(48.dp).testTag(testTag)
+        modifier = modifier.heightIn(min = 48.dp).testTag(testTag)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
@@ -255,7 +256,7 @@ fun ChangePrivacyDialog(
         onDismissRequest = onDismiss,
         title = { Text(strings.privacyChange) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 PrivacyChoiceSection(
                     visibility = visibility,
                     onVisibilityChange = { visibility = it },

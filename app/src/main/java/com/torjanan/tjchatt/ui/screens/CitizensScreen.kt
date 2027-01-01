@@ -178,9 +178,9 @@ fun CitizensScreen(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            singleLine = true,
+            maxLines = 2,
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = strings.headerSearch, tint = SunsetCoralDeep) },
-            placeholder = { Text(strings.headerSearch, maxLines = 1) },
+            placeholder = { Text(strings.headerSearch) },
             shape = RoundedCornerShape(50),
             modifier = Modifier
                 .fillMaxWidth()
@@ -389,14 +389,12 @@ fun CitizensScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = SunsetCoralInk,
-                                    maxLines = 2,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                                 Text(
                                     text = profile.handle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))

@@ -108,7 +108,7 @@ internal fun CreateGroupDialog(
                     onValueChange = { if (it.length <= 80) title = it },
                     label = { Text(strings.groupNameHint) },
                     supportingText = { TjLengthCounter(title.trim().length, 80) },
-                    singleLine = true,
+                    maxLines = 2,
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = PearlLavenderDeep,
@@ -251,7 +251,6 @@ internal fun GroupInfoDialog(
                             conversation.title.ifBlank { strings.groupChatLabel },
                             style = MaterialTheme.typography.titleMedium,
                             color = PearlLavenderInk,
-                            maxLines = 3
                         )
                         Text(
                             strings.membersTapProfile.format(conversation.participantUids.size),

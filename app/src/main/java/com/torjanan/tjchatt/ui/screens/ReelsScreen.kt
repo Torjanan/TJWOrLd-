@@ -107,7 +107,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -621,7 +620,6 @@ fun ReelsScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        maxLines = 2
                     )
                     if (reels.isNotEmpty()) {
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -633,7 +631,6 @@ fun ReelsScreen(
                                 text = "${currentPage + 1} / ${reels.size}",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = Color.White,
-                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                             )
                         }
@@ -696,7 +693,7 @@ fun ReelsScreen(
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text(strings.createLabel, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium, color = CreamyInk)
+                            Text(strings.createLabel, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelMedium, color = CreamyInk)
                         }
                     }
                 }
@@ -846,7 +843,6 @@ private fun ReelPagerPage(
     val strings = LocalAppStrings.current
     val scope = rememberCoroutineScope()
     val downloadMedia = rememberTjMediaDownloader()
-    var captionExpanded by remember(reel.id) { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showBlockConfirm by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
@@ -1184,7 +1180,6 @@ private fun ReelPagerPage(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        maxLines = 1,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(TjGold.copy(alpha = 0.45f))
@@ -1353,7 +1348,6 @@ private fun ReelPagerPage(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
-                    maxLines = 2,
                     modifier = Modifier.weight(1f, fill = false)
                 )
                 if (isVerified) {
@@ -1370,21 +1364,17 @@ private fun ReelPagerPage(
                     text = "$resolvedHandle • ${formatRelativeTime(reel.createdAt)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.82f),
-                    maxLines = 2
                 )
             }
 
             // Expandable caption
             if (reel.caption.isNotBlank()) {
+                // Batch4 harden: caption POORA wrap — ellipsis/cut nahi.
                 Text(
                     text = reel.caption,
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White,
-                    maxLines = if (captionExpanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clickable { captionExpanded = !captionExpanded }
-                        .testTag("reel_caption_${reel.id}")
+                    modifier = Modifier.testTag("reel_caption_${reel.id}")
                 )
             }
 
@@ -1409,7 +1399,7 @@ private fun ReelPagerPage(
                         text = musicLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
-                        maxLines = 2
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                 }
             }
@@ -1472,9 +1462,9 @@ private fun ReelRailActionButton(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = Color.White,
-            maxLines = 2,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier
+                .widthIn(max = 72.dp)
                 .clip(RoundedCornerShape(50))
                 .background(iconTint.copy(alpha = 0.78f))
                 .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
@@ -1494,7 +1484,7 @@ private fun ReelsEmptyOrErrorState(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(28.dp),
+            .padding(TjPremiumTokens.SpaceMd),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -1503,7 +1493,7 @@ private fun ReelsEmptyOrErrorState(
         ) {
             Box(
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(56.dp)
                     .clip(CircleShape)
                     .background(CreamySoft.copy(alpha = 0.9f)),
                 contentAlignment = Alignment.Center
@@ -1512,19 +1502,21 @@ private fun ReelsEmptyOrErrorState(
                     imageVector = icon,
                     contentDescription = title,
                     tint = TjGold,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(28.dp)
                 )
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = CreamyInk
+                color = CreamyInk,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
-                color = CreamyInk.copy(alpha = 0.78f)
+                color = CreamyInk.copy(alpha = 0.78f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             if (!actionLabel.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))

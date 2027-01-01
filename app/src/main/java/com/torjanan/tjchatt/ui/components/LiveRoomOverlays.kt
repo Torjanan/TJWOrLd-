@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
@@ -32,8 +33,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -249,7 +248,7 @@ fun LiveGiftPickerSheet(
                         onClick = { selectedTier = tier },
                         shape = RoundedCornerShape(50),
                         color = if (selectedTier == tier) RoseDeep else RoseSoft.copy(alpha = 0.55f),
-                        modifier = Modifier.testTag("gift_tier_${tier?.name ?: "ALL"}")
+                        modifier = Modifier.heightIn(min = 44.dp).testTag("gift_tier_${tier?.name ?: "ALL"}")
                     ) {
                         Text(
                             text = label,
@@ -262,13 +261,14 @@ fun LiveGiftPickerSheet(
                 }
             }
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                modifier = Modifier.height(280.dp)
-            ) {
-                items(gifts, key = { it.id }) { gift ->
+            // Batch4 layout: fixed 280dp nested grid hata — gifts outer
+            // scroll mein poori list, koi andar-phansa scroll nahi.
+            gifts.chunked(3).forEach { giftRow ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                ) {
+                giftRow.forEach { gift ->
                     val affordable = walletBalance >= gift.coins
                     Surface(
                         onClick = {
@@ -281,6 +281,7 @@ fun LiveGiftPickerSheet(
                         color = RoseSoft.copy(alpha = if (affordable) 0.55f else 0.25f),
                         border = BorderStroke(1.dp, TjGold.copy(alpha = if (gift.tier == LiveGiftTier.LEGENDARY) 0.95f else 0.5f)),
                         modifier = Modifier
+                            .weight(1f)
                             .testTag("gift_option_${gift.id}")
                             .alpha(if (affordable) 1f else 0.55f)
                     ) {
@@ -309,6 +310,9 @@ fun LiveGiftPickerSheet(
                         }
                     }
                 }
+                repeat(3 - giftRow.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             }
             // SadaPay recharge (manual verify): pay, submit txn id,
             // coins only after admin sees the real payment.
@@ -354,7 +358,7 @@ fun LiveGiftPickerSheet(
                             onClick = { selectedPack = pack },
                             shape = RoundedCornerShape(50),
                             color = if (selectedPack == pack) RoseDeep else RoseSoft.copy(alpha = 0.55f),
-                            modifier = Modifier.testTag("recharge_pack_${pack.first}")
+                            modifier = Modifier.heightIn(min = 44.dp).testTag("recharge_pack_${pack.first}")
                         ) {
                             Text(
                                 text = if (pack.first > pack.second) "${strings.coinsCount.format(pack.first)} • ${pack.second} PKR 🌸 ${strings.rechargeBonus}" else "${strings.coinsCount.format(pack.first)} • ${pack.second} PKR",
@@ -371,7 +375,7 @@ fun LiveGiftPickerSheet(
                     value = payerNameText,
                     onValueChange = { payerNameText = it.take(80) },
                     label = { Text(strings.rechargePayerName) },
-                    singleLine = true,
+                    maxLines = 2,
                     modifier = Modifier.fillMaxWidth().testTag("recharge_payer")
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -379,7 +383,7 @@ fun LiveGiftPickerSheet(
                     value = txnText,
                     onValueChange = { txnText = it.take(64) },
                     label = { Text(strings.rechargeTxnId) },
-                    singleLine = true,
+                    maxLines = 2,
                     modifier = Modifier.fillMaxWidth().testTag("recharge_txn")
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -405,7 +409,7 @@ fun LiveGiftPickerSheet(
                     },
                     shape = RoundedCornerShape(50),
                     color = RoseDeep,
-                    modifier = Modifier.testTag("recharge_submit")
+                    modifier = Modifier.heightIn(min = 44.dp).testTag("recharge_submit")
                 ) {
                     Text(
                         text = if (rechargeSending) strings.rechargeSending else strings.rechargeSubmit,
@@ -427,7 +431,7 @@ fun LiveGiftPickerSheet(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
-                rechargeHistory.take(5).forEach { item ->
+                rechargeHistory.forEach { item ->
                     Text(
                         text = "🌸 ${strings.coinsCount.format(item.coins)} • ${item.pkr} PKR • ${item.status}",
                         style = MaterialTheme.typography.bodySmall,
@@ -490,6 +494,8 @@ fun LiveGuestsAndViewersSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(max = 560.dp)
+                        .verticalScroll(rememberScrollState())
                         .padding(TjPremiumTokens.ScreenPadding),
                     verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
                 ) {
@@ -502,7 +508,7 @@ fun LiveGuestsAndViewersSheet(
                                 ) {
                                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                                         onClick = { onToggleMyGuestMic(myRequest) },
-                                        modifier = Modifier.weight(1f).height(48.dp)
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                                     ) {
                                         Icon(
                                             if (myRequest.micMuted) Icons.Default.MicOff else Icons.Default.Mic,
@@ -513,7 +519,7 @@ fun LiveGuestsAndViewersSheet(
                                     }
                                     TjGlassButton(tone = TjGlassTone.DANGER,
                                         onClick = onLeaveCoHost,
-                                        modifier = Modifier.weight(1f).height(48.dp)
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                                     ) {
                                         Text(strings.leaveStage)
                                     }
@@ -538,7 +544,7 @@ fun LiveGuestsAndViewersSheet(
                                     shape = RoundedCornerShape(50),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp)
+                                        .heightIn(min = 50.dp)
                                         .testTag("request_cohost_button")
                                 ) {
                                     Text(strings.requestCoHost, fontWeight = FontWeight.Bold)
@@ -570,7 +576,7 @@ fun LiveGuestsAndViewersSheet(
                                 ) {
                                     UserAvatar(displayName = req.requesterName, avatarUrl = req.requesterAvatarUrl, size = TjPremiumTokens.AvatarMd)
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(req.requesterName, fontWeight = FontWeight.SemiBold)
                                         Text(req.requesterHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
@@ -614,7 +620,7 @@ fun LiveGuestsAndViewersSheet(
                                 ) {
                                     UserAvatar(displayName = guest.requesterName, avatarUrl = guest.requesterAvatarUrl, size = TjPremiumTokens.AvatarMd)
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(guest.requesterName, fontWeight = FontWeight.SemiBold)
                                         Text(
                                             text = if (guest.micMuted) strings.micMutedLabel else strings.micLiveLabel,
@@ -651,7 +657,7 @@ fun LiveGuestsAndViewersSheet(
                 LazyColumn(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                    modifier = Modifier.height(220.dp)
+                    modifier = Modifier.heightIn(min = 220.dp, max = 560.dp)
                 ) {
                     if (viewers.isEmpty()) {
                         item {
@@ -680,7 +686,7 @@ fun LiveGuestsAndViewersSheet(
                             ) {
                                 UserAvatar(displayName = viewer.displayName, avatarUrl = viewer.avatarUrl, size = TjPremiumTokens.AvatarMd)
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(viewer.displayName, fontWeight = FontWeight.SemiBold)
                                     Text(
                                         text = if (isMuted) "${viewer.handle} • ${strings.mutedLabel}" else viewer.handle,
@@ -735,7 +741,8 @@ fun LiveModerationSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.SpaceMd),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceMd),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -743,12 +750,13 @@ fun LiveModerationSheet(
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 Text(
                     text = strings.roomModerationLabel,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
                 )
             }
             Text(strings.slowMode, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm), verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)) {
                 listOf(0, 5, 15, 30).forEach { sec ->
                     TjGlassButton(
                         tone = if (slowMode == sec) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
@@ -765,7 +773,7 @@ fun LiveModerationSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(strings.bannedWordsFilterLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                Text(strings.bannedWordsFilterLabel, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Switch(checked = filterEnabled, onCheckedChange = { filterEnabled = it })
             }
             OutlinedTextField(
@@ -785,7 +793,7 @@ fun LiveModerationSheet(
                 shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .heightIn(min = 50.dp)
                     .testTag("save_moderation_button")
             ) {
                 Text(strings.applyModerationLabel, fontWeight = FontWeight.Bold)
@@ -818,11 +826,15 @@ fun LiveReportAndBlockDialog(
         onDismissRequest = onDismiss,
         title = { Text(strings.reportOrBlockName.replace("%s", hostName), fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+            ) {
                 reasons.forEach { (reason, reasonLabel) ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 44.dp)
                             .clickable { selectedReason = reason }
                             .padding(vertical = TjPremiumTokens.SpaceXs),
                         verticalAlignment = Alignment.CenterVertically
@@ -831,7 +843,7 @@ fun LiveReportAndBlockDialog(
                             selected = selectedReason == reason,
                             onClick = { selectedReason = reason }
                         )
-                        Text(reasonLabel, style = MaterialTheme.typography.bodyMedium)
+                        Text(reasonLabel, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                     }
                 }
                 OutlinedTextField(

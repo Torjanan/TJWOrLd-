@@ -1,6 +1,9 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.tjLiveCreamyBackdrop
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
@@ -30,7 +33,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -38,7 +40,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -127,6 +128,7 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.core.LocalAppStrings
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveRoomScreen(
     streamId: String,
@@ -617,8 +619,11 @@ fun LiveRoomScreen(
 
                         // Co-Host Guest Slots
                         if (acceptedGuests.isNotEmpty()) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
-                                items(acceptedGuests, key = { it.requesterId }) { guest ->
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+                            ) {
+                                acceptedGuests.forEach { guest ->
                                     Surface(
                                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                                         color = RoyalSapphireInk.copy(alpha = 0.72f),
@@ -705,13 +710,17 @@ fun LiveRoomScreen(
                     ) {
                         // Filter selector strip for host when toggled
                         if (isHost && showFilterStrip) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
-                                items(LiveFilterPreset.entries) { preset ->
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+                            ) {
+                                LiveFilterPreset.entries.forEach { preset ->
                                     val selected = activeFilter == preset
                                     Surface(
                                         onClick = { onUpdateHostMedia(stream.id, null, null, preset) },
                                         shape = RoundedCornerShape(50),
-                                        color = if (selected) TjGold else RoyalSapphireInk.copy(alpha = 0.72f)
+                                        color = if (selected) TjGold else RoyalSapphireInk.copy(alpha = 0.72f),
+                                        modifier = Modifier.heightIn(min = 44.dp)
                                     ) {
                                         Text(
                                             text = preset.label,
@@ -731,7 +740,7 @@ fun LiveRoomScreen(
                             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
                             modifier = Modifier
                                 .fillMaxWidth(0.84f)
-                                .height(160.dp)
+                                .heightIn(max = 200.dp)
                         ) {
                             items(comments, key = { it.id }) { item ->
                                 val bgColor = when (item.commentType) {
@@ -856,7 +865,7 @@ fun LiveRoomScreen(
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 },
-                                singleLine = true,
+                                maxLines = 3,
                                 trailingIcon = {
                                     if (commentDraft.isNotBlank() && currentUser != null) {
                                         IconButton(

@@ -1,5 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.getValue
 
 import com.torjanan.tjchatt.ui.components.tjLiveCreamyBackdrop
@@ -31,15 +34,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,6 +101,7 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GoLivePreScreen(
     currentUser: PublicProfile?,
@@ -320,19 +321,12 @@ fun GoLivePreScreen(
                                     modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                                 )
                             } else {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = Icons.Default.AddPhotoAlternate,
-                                        contentDescription = strings.addCover,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(TjPremiumTokens.IconMd)
-                                    )
-                                    Text(
-                                        text = strings.liveCover,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.85f)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Default.AddPhotoAlternate,
+                                    contentDescription = strings.addCover,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(TjPremiumTokens.IconMd)
+                                )
                             }
                         }
                     }
@@ -341,7 +335,7 @@ fun GoLivePreScreen(
                         value = title,
                         onValueChange = { if (it.length <= 100) title = it },
                         placeholder = { Text(strings.liveTitleHint, color = Color.White.copy(alpha = 0.55f)) },
-                        singleLine = true,
+                        maxLines = 3,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,
@@ -410,7 +404,7 @@ fun GoLivePreScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         Icon(Icons.Default.Tune, contentDescription = null, tint = Color.White.copy(alpha = 0.82f), modifier = Modifier.size(TjPremiumTokens.IconSm))
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
@@ -429,11 +423,11 @@ fun GoLivePreScreen(
 
                 if (showMoreOptions) {
                     // Categories
-                    LazyRow(
-                        contentPadding = PaddingValues(end = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
                     ) {
-                        items(LIVE_BROADCAST_CATEGORIES) { cat ->
+                        LIVE_BROADCAST_CATEGORIES.forEach { cat ->
                             TjGlassButton(
                                 tone = if (selectedCategory == cat) TjGlassTone.SKY else TjGlassTone.NEUTRAL,
                                 compact = true,
@@ -462,10 +456,11 @@ fun GoLivePreScreen(
                         )
                     }
 
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
                     ) {
-                        items(LiveFilterPreset.entries) { preset ->
+                        LiveFilterPreset.entries.forEach { preset ->
                             val active = selectedFilter == preset
                             Surface(
                                 onClick = { selectedFilter = preset },
@@ -501,7 +496,7 @@ fun GoLivePreScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                             Icon(
                                 imageVector = Icons.Default.Shield,
                                 contentDescription = null,
@@ -527,9 +522,10 @@ fun GoLivePreScreen(
                     }
 
                     if (showModerationAdvanced) {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
                         ) {
                             listOf(0, 5, 15, 30).forEach { sec ->
                                 TjGlassButton(
@@ -550,7 +546,8 @@ fun GoLivePreScreen(
                             Text(
                                 text = strings.autoBlockWords,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White
+                                color = Color.White,
+                                modifier = Modifier.weight(1f)
                             )
                             Switch(
                                 checked = bannedWordsEnabled,
@@ -562,7 +559,7 @@ fun GoLivePreScreen(
                                 value = bannedWordsRaw,
                                 onValueChange = { bannedWordsRaw = it },
                                 label = { Text(strings.bannedWordsHint, color = Color.White.copy(alpha = 0.7f)) },
-                                singleLine = true,
+                                maxLines = 3,
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
@@ -608,7 +605,7 @@ fun GoLivePreScreen(
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("start_live_button")
                 ) {
                     Box(

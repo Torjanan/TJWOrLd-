@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.components
 
 import android.util.Log
+import androidx.compose.foundation.layout.fillMaxWidth
 import com.torjanan.tjchatt.ui.theme.SunsetCoral
 import com.torjanan.tjchatt.ui.theme.AquaMint
 import androidx.compose.runtime.setValue
@@ -256,7 +257,8 @@ fun LiveStageFallbackBackdrop(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = 32.dp),
+                .fillMaxWidth()
+                .padding(horizontal = TjPremiumTokens.SpaceMd),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -269,9 +271,10 @@ fun LiveStageFallbackBackdrop(
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                 Text(
                     text = hostName,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = Color.White,
+                    textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             } else {

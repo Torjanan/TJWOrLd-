@@ -1,6 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjLengthCounter
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.components.tjInnerBubbleBorder
@@ -354,7 +355,7 @@ fun InboxScreen(
                     OutlinedTextField(
                         value = chatFilterQuery,
                         onValueChange = { chatFilterQuery = it },
-                        singleLine = true,
+                        maxLines = 2,
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Search),
                         placeholder = { Text(strings.searchChats) },
                         leadingIcon = {
@@ -623,7 +624,6 @@ fun InboxScreen(
                                                             } else {
                                                                 FontWeight.SemiBold
                                                             },
-                                                            maxLines = 2,
                                                             modifier = Modifier.weight(1f)
                                                         )
                                                         Surface(
@@ -661,7 +661,6 @@ fun InboxScreen(
                                                         },
                                                         fontWeight = if (otherTyping || unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
                                                         color = if (otherTyping) PearlLavenderDeep else if (unreadCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 2
                                                     )
                                                     if (unreadCount > 0) {
                                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -733,7 +732,6 @@ fun InboxScreen(
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelMedium,
-                        maxLines = 2
                     )
                 }
             }
@@ -741,14 +739,18 @@ fun InboxScreen(
     }
 
     if (showNewChatDialog) {
-        Dialog(onDismissRequest = { showNewChatDialog = false }) {
+        Dialog(
+            onDismissRequest = { showNewChatDialog = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Card(
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                 colors = CardDefaults.cardColors(containerColor = tjSheetColor(TjScreenColours.NewChat)),
-                modifier = Modifier.tjInnerBubbleBorder(TjScreenColours.NewChat)
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(TjPremiumTokens.SpaceSm)
+                    .tjInnerBubbleBorder(TjScreenColours.NewChat)
             ) {
-                Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                    Text(strings.startNewChat, style = MaterialTheme.typography.titleLarge)
+                Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
+                    Text(strings.startNewChat, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
@@ -769,7 +771,7 @@ fun InboxScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        LazyColumn(modifier = Modifier.height(240.dp)) {
+                        LazyColumn(modifier = Modifier.weight(1f)) {
                             itemsIndexed(otherUsers, key = { _, user -> "${user.userId.ifBlank { "user" }}" }) { _, user ->
                                 Row(
                                     modifier = Modifier
@@ -789,7 +791,7 @@ fun InboxScreen(
                                         isOnline = user.isReallyOnline()
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(user.displayName, style = MaterialTheme.typography.titleSmall)
                                         Text(
                                             user.handle,
@@ -1230,7 +1232,6 @@ fun ChatDetailScreen(
                             text = title,
                             style = MaterialTheme.typography.titleSmall,
                             color = if (chatDark) CreamySoft else PearlLavenderInk,
-                            maxLines = 2
                         )
                         Text(
                             text = subtitle,
@@ -1243,7 +1244,6 @@ fun ChatDetailScreen(
                                 PearlLavenderDeep
                             },
                             fontWeight = if (otherTyping) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 2
                         )
                     }
                 }
@@ -1299,7 +1299,7 @@ fun ChatDetailScreen(
                 OutlinedTextField(
                     value = messageSearchQuery,
                     onValueChange = { messageSearchQuery = it },
-                    singleLine = true,
+                    maxLines = 2,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Search),
                     placeholder = { Text(strings.headerSearch, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingIcon = {
@@ -1418,7 +1418,6 @@ fun ChatDetailScreen(
                             } ?: strings.pinnedOldMessage,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 3
                         )
                     }
                     IconButton(
@@ -1620,7 +1619,6 @@ fun ChatDetailScreen(
                                 text = meta?.displayName?.ifBlank { strings.videoAttachedLabel } ?: strings.videoAttachedLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
-                                maxLines = 3
                             )
                             if (isInspectingVideo) {
                                 Text(
@@ -1754,7 +1752,6 @@ fun ChatDetailScreen(
                                 replyTarget.text.ifBlank { strings.attachmentLabel }
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 3
                         )
                     }
                     IconButton(
@@ -1805,6 +1802,7 @@ fun ChatDetailScreen(
                     ) {
                         Icon(Icons.Filled.Delete, contentDescription = strings.cancelRecording, tint = CallDeclineRed)
                     }
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Box(
                         modifier = Modifier
                             .size(10.dp)
@@ -1942,7 +1940,6 @@ fun ChatDetailScreen(
                                     pendingVideoUri != null -> "Add video caption..."
                                     else -> strings.typeMessage
                                 },
-                                maxLines = 2
                             )
                         },
                         maxLines = 4,
@@ -2329,19 +2326,18 @@ fun ChatDetailScreen(
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                 colors = CardDefaults.cardColors(containerColor = CreamySoft),
                 border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)),
-                modifier = Modifier.fillMaxWidth().padding(TjPremiumTokens.SpaceSm)
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f).padding(TjPremiumTokens.SpaceSm)
             ) {
-                Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
-                    Text(strings.forwardMessageLabel, style = MaterialTheme.typography.titleMedium)
+                Column(modifier = Modifier.fillMaxSize().padding(TjPremiumTokens.SpaceMd)) {
+                    Text(strings.forwardMessageLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = msg.text.ifBlank { strings.attachmentLabel },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 4
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    LazyColumn(modifier = Modifier.weight(1f)) {
                         itemsIndexed(allConversations, key = { _, c -> "fwd_${c.id}" }) { _, conv ->
                             val isSaved = !conv.groupChat && conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
                             val pId = conv.participantUids.firstOrNull { it != currentUserId }
@@ -2373,7 +2369,7 @@ fun ChatDetailScreen(
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                Text(label, style = MaterialTheme.typography.titleSmall)
+                                Text(label, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             }
                         }
                     }

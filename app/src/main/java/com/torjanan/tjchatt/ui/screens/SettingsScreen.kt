@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.screens
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor
@@ -98,6 +100,7 @@ import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     email: String?,
@@ -757,7 +760,10 @@ Text(strings.accountPrivacyNote)
                 }
             },
             confirmButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+                ) {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                         onClick = {
                             scope.launch {

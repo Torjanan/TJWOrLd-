@@ -313,7 +313,7 @@ fun SearchScreen(
                         }
                     }
                 },
-                singleLine = true,
+                maxLines = 2,
                 shape = RoundedCornerShape(50),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -908,7 +908,7 @@ fun FriendsScreen(
                             }
                         }
                     },
-                    singleLine = true,
+                    maxLines = 2,
                     shape = RoundedCornerShape(50),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = MaterialTheme.colorScheme.surface,

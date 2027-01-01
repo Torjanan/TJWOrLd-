@@ -218,7 +218,6 @@ fun TjGlassButton(
             fontWeight = FontWeight.Bold,
             color = LocalContentColor.current,
             // Batch2 harden: label cut nahi, wrap.
-            maxLines = 2
         )
     }
 }

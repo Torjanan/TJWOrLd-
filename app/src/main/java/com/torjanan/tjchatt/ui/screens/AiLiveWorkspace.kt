@@ -1,6 +1,9 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.core.LocalAppStrings
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
@@ -33,8 +36,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -91,6 +92,7 @@ import com.torjanan.tjchatt.ui.components.TjDockPanel
 import com.torjanan.tjchatt.ui.components.TjSectionHeader
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AiLiveWorkspace(
     context: Context,
@@ -280,7 +282,6 @@ internal fun AiLiveWorkspace(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (isDark) CreamySoft else PearlLavenderInk,
-                        maxLines = 2
                     )
                     Text(
                         text = when (liveState) {
@@ -292,13 +293,11 @@ internal fun AiLiveWorkspace(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = PearlLavenderDeep,
-                        maxLines = 2
                     )
                     Text(
                         text = if (liveActive) strings.speakNaturallyHint else strings.realtimeVoiceCaptionsHint,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 3
                     )
                 }
                 if (transcripts.isNotEmpty()) {
@@ -308,12 +307,12 @@ internal fun AiLiveWorkspace(
                 }
             }
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-            LazyRow(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceXs),
-                modifier = Modifier.fillMaxWidth()
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = TjPremiumTokens.SpaceXs)
             ) {
-                items(AiAssistantRepository.LIVE_VOICE_PRESETS, key = { it.id }) { preset ->
+                AiAssistantRepository.LIVE_VOICE_PRESETS.forEach { preset ->
                     val isChosen = preset.id == selectedVoice
                     Surface(
                         onClick = { if (!liveActive && !liveConnecting) onSelectVoice(preset.id) },
@@ -342,7 +341,6 @@ internal fun AiLiveWorkspace(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isChosen) Color.White else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2
                             )
                         }
                     }
@@ -370,7 +368,7 @@ internal fun AiLiveWorkspace(
                 shape = RoundedCornerShape(50),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("ai_live_toggle_button")
             ) {
                 Icon(
@@ -388,7 +386,6 @@ internal fun AiLiveWorkspace(
                     },
                     color = LocalContentColor.current,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 2
                 )
             }
         }
@@ -495,7 +492,6 @@ private fun LiveTranscriptBubble(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (fromUser) Color.White.copy(alpha = 0.8f) else PearlLavender,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 2
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(

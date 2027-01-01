@@ -1,5 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.torjanan.tjchatt.ui.components.tjSheetColor
@@ -572,7 +573,6 @@ fun ActiveCallScreen(
                     else MaterialTheme.typography.headlineMedium,
                     color = Color.White,
                     textAlign = TextAlign.Center,
-                    maxLines = 3
                 )
 
                 val badgeText = when {
@@ -591,7 +591,6 @@ fun ActiveCallScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.9f),
                         textAlign = TextAlign.Center,
-                        maxLines = 2,
                         modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
                     )
                 }
@@ -617,7 +616,8 @@ fun ActiveCallScreen(
                             Text(
                                 text = strings.sharingYourScreen,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White
+                                color = Color.White,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                             Text(
@@ -627,6 +627,7 @@ fun ActiveCallScreen(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                                     .clickable { rtcManager.stopScreenShare() }
+                                    .defaultMinSize(minWidth = 44.dp, minHeight = 44.dp)
                                     .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceMd)
                                     .testTag("stop_screen_share_pill")
                             )
@@ -652,7 +653,8 @@ fun ActiveCallScreen(
                             Text(
                                 text = strings.partnerSharingScreen.format(partnerName),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = Color.White
+                                color = Color.White,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
                     }
@@ -751,7 +753,8 @@ fun ActiveCallScreen(
                                     text = errMsg,
                                     color = Color.White,
                                     style = MaterialTheme.typography.bodySmall,
-                                    textAlign = TextAlign.Center
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                             if (!hasAudioPermission || (call.callType == "video" && !hasCameraPermission)) {
@@ -902,7 +905,6 @@ fun ActiveCallScreen(
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                             ),
                                             color = if (selected) RoyalSapphireInk else Color.White,
-                                            maxLines = 2
                                         )
                                     }
                                 }
@@ -910,9 +912,10 @@ fun ActiveCallScreen(
                         }
                     }
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CallToggleCircle(
@@ -1008,9 +1011,8 @@ fun ActiveCallScreen(
                                 text = strings.endCall,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White,
-                                maxLines = 2,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.width(56.dp)
+                                modifier = Modifier.widthIn(min = 56.dp, max = 80.dp)
                             )
                         }
                     }
@@ -1120,7 +1122,7 @@ private fun CallToggleCircle(
     // Batch2: ek hi gol button (gol ke andar gol nahi), label wrap.
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.width(56.dp)
+        modifier = Modifier.widthIn(min = 56.dp, max = 80.dp)
     ) {
         TjGlassIconButton(
             enabled = enabled,
@@ -1144,7 +1146,6 @@ private fun CallToggleCircle(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = Color.White.copy(alpha = if (enabled) 0.85f else 0.45f),
-            maxLines = 2,
             textAlign = TextAlign.Center
         )
     }
@@ -1213,7 +1214,7 @@ fun CallsHubScreen(
                     )
                 }
                 itemsIndexed(
-                    callAlerts.take(8),
+                    callAlerts,
                     key = { _, notif -> "call_alert_${notif.id.ifBlank { "c" }}" }
                 ) { _, alert ->
                     val partner = profileById[alert.targetId]
@@ -1246,13 +1247,11 @@ fun CallsHubScreen(
                                     text = alert.title.ifBlank { strings.callAlert },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2
                                 )
                                 Text(
                                     text = "${alert.body} • ${formatRelativeTime(alert.createdAt)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 3
                                 )
                             }
                             if (partner != null) {
@@ -1327,7 +1326,6 @@ fun CallsHubScreen(
                                     text = user.displayName,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2
                                 )
                                 Text(
                                     text = buildString {

@@ -1,6 +1,8 @@
 package com.torjanan.tjchatt.ui.screens
 
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
@@ -22,8 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -79,6 +79,7 @@ import com.torjanan.tjchatt.core.LocalAppStrings
  * sheet lists what users sent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FeedbackSheet(onDismiss: () -> Unit) {
     val strings = LocalAppStrings.current
@@ -300,7 +301,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     modifier = Modifier.size(TjPremiumTokens.IconLg)
                 )
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = strings.feedbackAssistant,
                         style = MaterialTheme.typography.titleMedium,
@@ -316,8 +317,11 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
 
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
-                items(FeedbackLogic.CATEGORIES) { cat ->
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+            ) {
+                FeedbackLogic.CATEGORIES.forEach { cat ->
                     val selected = category == cat
                     Surface(
                         onClick = { category = cat },
@@ -331,7 +335,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                             1.dp,
                             if (selected) RoseDeep else RosePrimary.copy(alpha = 0.35f)
                         ),
-                        modifier = Modifier.testTag("feedback_category_$cat")
+                        modifier = Modifier.heightIn(min = 44.dp).testTag("feedback_category_$cat")
                     ) {
                         Text(
                             text = FeedbackLogic.categoryLabel(cat),
@@ -364,7 +368,8 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     text = remaining?.let { strings.feedbackRemainingToday.format(it) }
                         ?: strings.feedbackDailyMax.format(FeedbackLogic.MAX_PER_DAY),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = "${text.length}/${FeedbackLogic.MAX_TEXT_CHARS}",
@@ -385,7 +390,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
 
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
-            Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm), verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)) {
                 TjGlassButton(
                     tone = TjGlassTone.PRIMARY,
                     enabled = !sending && text.isNotBlank(),
@@ -421,7 +426,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                     },
                     modifier = Modifier
                         .weight(1f)
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("feedback_send_button")
                 ) {
                     Icon(
@@ -450,7 +455,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                             }
                     },
                     modifier = Modifier
-                        .height(50.dp)
+                        .heightIn(min = 50.dp)
                         .testTag("feedback_email_button")
                 ) {
                     Icon(
@@ -496,7 +501,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm), verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)) {
                                 TjGlassButton(
                                     text = strings.adminApproveCoins,
                                     enabled = rechargeBusyId == null,
@@ -623,13 +628,10 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 340.dp),
-                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                ) {
-                    items(adminItems, key = { it.id }) { item ->
+                // Batch4: andar wala fixed list hata — admin items outer
+                // scroll mein poore, nested scroll phansa nahi.
+                Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                    adminItems.forEach { item ->
                         Surface(
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -655,7 +657,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm), verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)) {
                                     if (item.status == "new") {
                                         TjGlassButton(
                                             tone = TjGlassTone.NEUTRAL,
@@ -707,7 +709,6 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         }
                     }
                     if (adminHasMore) {
-                        item(key = "feedback_load_more") {
                             TjGlassButton(
                                 tone = TjGlassTone.NEUTRAL,
                                 enabled = !adminLoadingMore,
@@ -719,7 +720,6 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                             ) {
                                 Text(strings.showOlderFeedback)
                             }
-                        }
                     }
                 }
 
@@ -759,13 +759,8 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 340.dp),
-                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
-                ) {
-                    items(reportItems, key = { it.id }) { item ->
+                Column(verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                    reportItems.forEach { item ->
                         Surface(
                             shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -805,7 +800,7 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                                Row(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm), verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)) {
                                     if (item.status == "new") {
                                         TjGlassButton(
                                             tone = TjGlassTone.NEUTRAL,
@@ -863,7 +858,6 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                         }
                     }
                     if (reportHasMore) {
-                        item(key = "report_load_more") {
                             TjGlassButton(
                                 tone = TjGlassTone.NEUTRAL,
                                 enabled = !reportLoading,
@@ -874,7 +868,6 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
                             ) {
                                 Text(strings.showOlderReports)
                             }
-                        }
                     }
                 }
             }
@@ -1023,8 +1016,8 @@ fun FeedbackSheet(onDismiss: () -> Unit) {
             title = { Text(strings.feedbackDeleteTitle) },
             text = {
                 Text(
-                    strings.adminFeedbackDeleteBody + "\n\n" +
-                        target.text.take(160)
+                    strings.adminFeedbackDeleteBody + "\n\n" + target.text,
+                    modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())
                 )
             },
             confirmButton = {

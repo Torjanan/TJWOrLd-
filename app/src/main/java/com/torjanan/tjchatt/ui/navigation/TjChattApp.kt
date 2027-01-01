@@ -1,5 +1,7 @@
 package com.torjanan.tjchatt.ui.navigation
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.torjanan.tjchatt.ui.theme.Creamy
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -1197,7 +1199,6 @@ private fun AuthenticatedTjShell(
                                 Text(
                                     text = label,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 2
                                 )
                             },
                             colors = NavigationRailItemDefaults.colors(
@@ -1227,7 +1228,7 @@ private fun AuthenticatedTjShell(
                                 Icon(Icons.Filled.People, contentDescription = strings.tabFriends)
                             }
                         },
-                        label = { Text(strings.tabFriends, maxLines = 1) },
+                        label = { Text(strings.tabFriends) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1238,7 +1239,7 @@ private fun AuthenticatedTjShell(
                         selected = false,
                         onClick = { navController.navigate(TjRoutes.CALLS) { launchSingleTop = true } },
                         icon = { Icon(Icons.Filled.PhoneInTalk, contentDescription = strings.tabCalls) },
-                        label = { Text(strings.tabCalls, maxLines = 1) },
+                        label = { Text(strings.tabCalls) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1249,7 +1250,7 @@ private fun AuthenticatedTjShell(
                         selected = false,
                         onClick = { navController.navigate(TjRoutes.AI) { launchSingleTop = true } },
                         icon = { Icon(Icons.Filled.AutoAwesome, contentDescription = strings.tabAi) },
-                        label = { Text(strings.tabAi, maxLines = 1) },
+                        label = { Text(strings.tabAi) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = RoseDeep,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1268,7 +1269,7 @@ private fun AuthenticatedTjShell(
                                 Icon(Icons.Filled.Notifications, contentDescription = strings.headerNotifications)
                             }
                         },
-                        label = { Text(strings.headerNotifications, maxLines = 2) },
+                        label = { Text(strings.headerNotifications) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = SunsetOrange,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1279,7 +1280,7 @@ private fun AuthenticatedTjShell(
                         selected = false,
                         onClick = { navController.navigate(TjRoutes.PROFILE) { launchSingleTop = true } },
                         icon = { Icon(Icons.Filled.Person, contentDescription = strings.tabProfile) },
-                        label = { Text(strings.tabProfile, maxLines = 1) },
+                        label = { Text(strings.tabProfile) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = SunsetCoralDeep,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2650,6 +2651,8 @@ private fun CreateUniverseBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = TjPremiumTokens.SpaceMd)
                 .padding(bottom = TjPremiumTokens.SpaceMd),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
@@ -2780,13 +2783,11 @@ private fun CreateHubActionTile(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = com.torjanan.tjchatt.ui.theme.SunsetCoralInk,
-                    maxLines = 2
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = com.torjanan.tjchatt.ui.theme.SunsetCoralInk.copy(alpha = 0.78f),
-                    maxLines = 3
                 )
             }
         }

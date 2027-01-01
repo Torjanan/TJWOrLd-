@@ -1186,7 +1186,7 @@ internal fun EditProfileDialog(
                     isError = name.trim().length !in 1..60,
                     supportingText = { TjLengthCounter(name.trim().length, 60) },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                    singleLine = true,
+                    maxLines = 2,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1198,7 +1198,7 @@ internal fun EditProfileDialog(
                     isError = ProfileSearchKeys.normalizeHandle(handle) == null,
                     supportingText = { TjLengthCounter(handle.trim().length, 32) },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                    singleLine = true,
+                    maxLines = 2,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1219,7 +1219,7 @@ internal fun EditProfileDialog(
                     isError = bio.trim().length > 220,
                     supportingText = { TjLengthCounter(bio.trim().length, 220) },
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                    maxLines = 3,
+                    maxLines = 5,
                     modifier = Modifier.fillMaxWidth()
                 )
                 avatarUploadError?.let { error ->
