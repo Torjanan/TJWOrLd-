@@ -545,7 +545,7 @@ fun TjSegmentedTabs(
                     shadowElevation = if (selected) 6.dp else 0.dp,
                     modifier = Modifier
                         .weight(1f)
-                        .height(TjPremiumTokens.ChipTouchHeight)
+                        .height(44.dp)
                         .then(if (tag.isNotBlank()) Modifier.testTag(tag) else Modifier)
                 ) {
                     Box(
@@ -557,8 +557,7 @@ fun TjSegmentedTabs(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = textColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            maxLines = 2,
                             modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm)
                         )
                     }
@@ -1228,8 +1227,7 @@ fun PostCard(
                                 text = resolvedName,
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                maxLines = 2,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                             if (isAuthorLive) {
@@ -1253,8 +1251,7 @@ fun PostCard(
                             text = "${post.authorHandle} • ${formatRelativeTime(post.createdAt)}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                     }
                 }
@@ -1602,8 +1599,7 @@ fun FullScreenPhotoDialog(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
                     color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
                     modifier = Modifier.weight(1f)
                 )
                 if (canDownload) {

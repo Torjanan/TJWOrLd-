@@ -301,14 +301,14 @@ fun HomeFeedScreen(
             .map { it.second }
     }
 
-    // Scroll to the requested post (4 structure items sit above feed:
-    // hero panel, stories section, composer, feed section header).
+    // Scroll to the requested post (2 slim items sit above feed:
+    // stories strip, composer row).
     LaunchedEffect(requestedPostId, mergedFeed) {
         val targetId = requestedPostId ?: return@LaunchedEffect
         val index = mergedFeed.indexOfFirst { (it as? Post)?.id == targetId }
         if (index >= 0) {
             delay(120L)
-            feedListState.animateScrollToItem(index + 4)
+            feedListState.animateScrollToItem(index + 2)
             onRequestedPostConsumed()
         }
     }
@@ -325,7 +325,7 @@ fun HomeFeedScreen(
         val index = mergedFeed.indexOfFirst { (it as? VideoPost)?.id == targetId }
         if (index >= 0) {
             delay(120L)
-            feedListState.animateScrollToItem(index + 4)
+            feedListState.animateScrollToItem(index + 2)
             onRequestedVideoConsumed()
         }
     }
@@ -386,46 +386,33 @@ UiState.Success(fresh)
                     listOf(
                         AquaMintSoft.copy(alpha = 0.65f),
                         Color.Transparent,
-                        PearlLavenderSoft.copy(alpha = 0.35f)
+                        AquaMintSoft.copy(alpha = 0.30f)
                     )
                 )
             )
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Design 1 slim top: gold TJ CHATT wordmark + teen chhote
+            // aqua orb buttons. Naam/handle subtitle duplicate tha aur
+            // header mein kat raha tha — profile menu mein hai.
+            // (Impeccable distill + layout; Hallmark 44dp touch floor)
             EmeraldHeaderBar(
                 title = "TJ CHATT",
-                subtitle = "$activeDisplayName • $activeHandle",
                 showLogo = true,
                 section = TjUniverseSection.HOME,
                 actions = {
-                    OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
-                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                    Surface(
+                    if (isOffline || isRefreshing) {
+                        OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
+                    }
+                    TjGlassIconButton(
                         onClick = onOpenFriends,
-                        shape = RoundedCornerShape(50),
-                        color = AquaMintDeep,
-                        border = BorderStroke(1.dp, TjGold.copy(alpha = 0.8f)),
                         modifier = Modifier.testTag("home_friends_button")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Group,
-                                contentDescription = strings.headerFriends,
-                                tint = Color.White,
-                                modifier = Modifier.size(TjPremiumTokens.IconSm)
-                            )
-                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text(
-                                text = strings.headerFriends,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Filled.Group,
+                            contentDescription = strings.headerFriends,
+                            tint = AquaMintDeep
+                        )
                     }
                     TjGlassIconButton(
                         onClick = onOpenNotifications,
@@ -434,7 +421,7 @@ UiState.Success(fresh)
                         if (unreadNotificationsCount > 0) {
                             BadgedBox(
                                 badge = {
-                                    Badge(containerColor = SunsetCoralDeep, contentColor = Color.White) {
+                                    Badge(containerColor = AquaMintDeep, contentColor = Color.White) {
                                         Text("${unreadNotificationsCount.coerceAtMost(99)}")
                                     }
                                 }
@@ -442,14 +429,14 @@ UiState.Success(fresh)
                                 Icon(
                                     imageVector = Icons.Filled.Notifications,
                                     contentDescription = strings.headerNotifications,
-                                    tint = SunsetCoralDeep
+                                    tint = AquaMintDeep
                                 )
                             }
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.Notifications,
                                 contentDescription = strings.headerNotifications,
-                                tint = SunsetCoralDeep
+                                tint = AquaMintDeep
                             )
                         }
                     }
@@ -460,7 +447,7 @@ UiState.Success(fresh)
                         Icon(
                             imageVector = Icons.Filled.Menu,
                             contentDescription = strings.menuDesc,
-                            tint = PearlLavenderDeep
+                            tint = AquaMintDeep
                         )
                     }
                 }
@@ -498,128 +485,19 @@ UiState.Success(fresh)
                 LazyColumn(
                     state = feedListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 68.dp)
+                    contentPadding = PaddingValues(bottom = 76.dp)
                 ) {
-                    // NAYA STRUCTURE Batch 1: hero panel sab se upar —
-                    // profile pehchan + 4 quick tiles (LIVE/Reels/Story/
-                    // TJ AI), phir stories section, phir composer, phir
-                    // feed section. Pehle seedha stories strip tha.
-                    item(key = "home_hero_panel") {
-                        TjGlassPanel(
-                            accent = AquaMintDeep,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(
-                                    horizontal = TjPremiumTokens.SpaceMd,
-                                    vertical = TjPremiumTokens.SpaceSm
-                                )
-                                .testTag("home_hero_panel")
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
-                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable { onOpenProfile() }
-                                            .testTag("home_hero_avatar")
-                                    ) {
-                                        UserAvatar(
-                                            displayName = activeDisplayName,
-                                            avatarUrl = myProfile?.avatarUrl.orEmpty(),
-                                            avatarBase64 = myProfile?.avatarBase64.orEmpty(),
-                                            size = TjPremiumTokens.AvatarMd,
-                                            isOnline = true
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = activeDisplayName,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = activeHandle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    if (activeLiveStreams.isNotEmpty()) {
-                                        TjStatePill(
-                                            text = "${strings.liveNow} ${activeLiveStreams.size}",
-                                            accent = LiveCrimson
-                                        )
-                                    } else {
-                                        TjStatePill(
-                                            text = strings.onlineNow,
-                                            accent = AquaMintDeep
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                ) {
-                                    TjQuickActionTile(
-                                        icon = Icons.Filled.Sensors,
-                                        label = strings.goLive,
-                                        accent = LiveCrimson,
-                                        onClick = onGoLive,
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "home_quick_go_live"
-                                    )
-                                    TjQuickActionTile(
-                                        icon = Icons.Filled.SmartDisplay,
-                                        label = strings.openReels,
-                                        accent = PearlLavenderDeep,
-                                        onClick = onOpenReels,
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "home_quick_reels"
-                                    )
-                                    TjQuickActionTile(
-                                        icon = Icons.Filled.Add,
-                                        label = strings.createStoryLabel,
-                                        accent = SunsetCoralDeep,
-                                        onClick = {
-                                            onResetStoryUploadState()
-                                            showCreateStoryDialog = true
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "home_quick_story"
-                                    )
-                                    TjQuickActionTile(
-                                        icon = Icons.Filled.AutoAwesome,
-                                        label = strings.tabAi,
-                                        accent = RoseDeep,
-                                        onClick = onOpenAi,
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "home_quick_ai"
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Stories section (header + strip ek section mein)
+                    // EXACT-FIX Batch 1 (Abdul rejected): pehle hero
+                    // panel + stories header + composer panel + feed
+                    // header = 4 bade blocks, pehli post screen ke
+                    // neeche dhakeli hui thi. Ab Design 1 tartib:
+                    // patli stories patti, ek composer row, phir feed
+                    // FULL space. Duplicate quick tiles (LIVE/Reels/
+                    // TJ AI) dock/menu/floating orb mein pehle se hain;
+                    // Story ka button composer row mein hai — feature
+                    // koi kam nahi, sirf duplicate jagah hati.
+                    // (Impeccable distill/layout/harden)
                     item(key = "home_stories_section") {
-                        Column {
-                            TjSectionHeader(
-                                title = strings.stories,
-                                accent = AquaMintDeep,
-                                count = (visibleStoriesState as? UiState.Success)?.data?.size,
-                                actionLabel = strings.createStoryLabel,
-                                onAction = {
-                                    onResetStoryUploadState()
-                                    showCreateStoryDialog = true
-                                }
-                            )
                         StoriesStrip(
                             myProfile = myProfile,
                             profileById = profileById,
@@ -636,99 +514,93 @@ UiState.Success(fresh)
                             },
                             onLoadMoreStories = onLoadMoreStories
                         )
-                        }
                     }
 
-                    // Composer section header + card
-                    item {
-                        // NAYA composer structure: upar avatar + mind pill,
-                        // neeche divider ke baad 3 labelled action buttons
-                        // (Post / Photo / Video) — pehle ek hi row thi.
-                        TjGlassPanel(
-                            accent = AquaMintDeep,
+                    item(key = "home_composer_row") {
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-                                .testTag("quick_create_post_card")
+                                .padding(
+                                    horizontal = TjPremiumTokens.SpaceMd,
+                                    vertical = TjPremiumTokens.SpaceXs
+                                )
+                                .testTag("quick_create_post_card"),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
-                                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .clickable { onOpenProfile() }
+                                    .testTag("home_hero_avatar"),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    UserAvatar(
-                                        displayName = activeDisplayName,
-                                        avatarUrl = myProfile?.avatarUrl.orEmpty(),
-                                        avatarBase64 = myProfile?.avatarBase64.orEmpty(),
-                                        size = TjPremiumTokens.AvatarMd,
-                                        isOnline = true,
-                                        modifier = Modifier.clickable { onOpenProfile() }
+                                UserAvatar(
+                                    displayName = activeDisplayName,
+                                    avatarUrl = myProfile?.avatarUrl.orEmpty(),
+                                    avatarBase64 = myProfile?.avatarBase64.orEmpty(),
+                                    size = TjPremiumTokens.AvatarSm,
+                                    isOnline = true
+                                )
+                            }
+                            Surface(
+                                onClick = { showCreatePostDialog = true },
+                                shape = RoundedCornerShape(50),
+                                color = AquaMintSoft.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("quick_create_post_button")
+                            ) {
+                                Text(
+                                    text = strings.whatsOnYourMind,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    modifier = Modifier.padding(
+                                        horizontal = TjPremiumTokens.SpaceMd,
+                                        vertical = TjPremiumTokens.SpaceSm
                                     )
-                                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                                    Surface(
-                                        onClick = { showCreatePostDialog = true },
-                                        shape = RoundedCornerShape(50),
-                                        color = PearlLavenderSoft.copy(alpha = 0.85f),
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(
-                                            text = strings.whatsOnYourMind,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(
-                                                horizontal = TjPremiumTokens.ScreenPadding,
-                                                vertical = TjPremiumTokens.SpaceSm
-                                            )
-                                        )
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceEvenly
-                                ) {
-                                    TjQuickActionTile(
-                                        icon = Icons.Filled.DynamicFeed,
-                                        label = strings.createPostLabel,
-                                        accent = AquaMintDeep,
-                                        onClick = { showCreatePostDialog = true },
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "quick_create_post_button"
-                                    )
-                                    TjQuickActionTile(
-                                        icon = Icons.Filled.Image,
-                                        label = strings.addPhotoPostDesc,
-                                        accent = PearlLavenderDeep,
-                                        onClick = { showCreatePostDialog = true },
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "quick_add_photo_button"
-                                    )
-                                    TjQuickActionTile(
-                                        icon = Icons.Filled.Videocam,
-                                        label = strings.uploadVideoLabel,
-                                        accent = SunsetCoralDeep,
-                                        onClick = {
-                                            onResetVideoUploadState()
-                                            showUploadVideoDialog = true
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        testTag = "quick_upload_video_button"
-                                    )
-                                }
+                                )
+                            }
+                            TjGlassIconButton(
+                                onClick = { showCreatePostDialog = true },
+                                modifier = Modifier.testTag("quick_add_photo_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Image,
+                                    contentDescription = strings.addPhotoPostDesc,
+                                    tint = AquaMintDeep
+                                )
+                            }
+                            TjGlassIconButton(
+                                onClick = {
+                                    onResetVideoUploadState()
+                                    showUploadVideoDialog = true
+                                },
+                                modifier = Modifier.testTag("quick_upload_video_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Videocam,
+                                    contentDescription = strings.uploadVideoLabel,
+                                    tint = AquaMintDeep
+                                )
+                            }
+                            TjGlassIconButton(
+                                onClick = {
+                                    onResetStoryUploadState()
+                                    showCreateStoryDialog = true
+                                },
+                                modifier = Modifier.testTag("home_quick_story")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = strings.createStoryLabel,
+                                    tint = AquaMintDeep
+                                )
                             }
                         }
-                    }
-
-                    // Feed section header (nayi tartib ka chautha hissa)
-                    item(key = "home_feed_section") {
-                        TjSectionHeader(
-                            title = strings.tabFeed,
-                            accent = RoseDeep,
-                            count = mergedFeed.size,
-                            actionLabel = strings.openReels,
-                            onAction = onOpenReels
-                        )
                     }
 
                     val feedLoading = postsState is UiState.Loading && videosState is UiState.Loading
@@ -858,27 +730,27 @@ UiState.Success(fresh)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(activeDisplayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(activeHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(activeDisplayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2)
+                            Text(activeHandle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                         }
                         Text(strings.tabProfile, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = AquaMintDeep, maxLines = 1)
                         Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = AquaMintDeep)
                     }
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                HomeMenuRow(Icons.Filled.Group, strings.headerFriends, SunsetCoralDeep, "home_menu_friends") { showHomeMenu = false; onOpenFriends() }
-                HomeMenuRow(Icons.Filled.Forum, strings.tabChats, PearlLavenderDeep, "home_menu_chats") { showHomeMenu = false; onOpenChats() }
-                HomeMenuRow(Icons.Filled.Call, strings.tabCalls, RoyalSapphireDeep, "home_menu_calls") { showHomeMenu = false; onOpenCalls() }
+                HomeMenuRow(Icons.Filled.Group, strings.headerFriends, AquaMintDeep, "home_menu_friends") { showHomeMenu = false; onOpenFriends() }
+                HomeMenuRow(Icons.Filled.Forum, strings.tabChats, AquaMintDeep, "home_menu_chats") { showHomeMenu = false; onOpenChats() }
+                HomeMenuRow(Icons.Filled.Call, strings.tabCalls, AquaMintDeep, "home_menu_calls") { showHomeMenu = false; onOpenCalls() }
                 HomeMenuRow(
                     Icons.Filled.Notifications,
                     if (unreadNotificationsCount > 0) "${strings.headerNotifications} (${unreadNotificationsCount.coerceAtMost(99)})" else strings.headerNotifications,
-                    SunsetCoralDeep,
+                    AquaMintDeep,
                     "home_menu_notifications"
                 ) { showHomeMenu = false; onOpenNotifications() }
                 HomeMenuRow(Icons.Filled.Search, strings.headerSearch, AquaMintDeep, "home_menu_search") { showHomeMenu = false; onOpenSearch() }
-                HomeMenuRow(Icons.Filled.People, strings.tabExplore, SunsetCoralDeep, "home_menu_citizens") { showHomeMenu = false; onOpenExplore() }
-                HomeMenuRow(Icons.Filled.SmartDisplay, strings.openReels, TjGold, "home_menu_reels") { showHomeMenu = false; onOpenReels() }
-                HomeMenuRow(Icons.Filled.GraphicEq, strings.tabAi, PearlLavenderDeep, "home_menu_ai") { showHomeMenu = false; onOpenAi() }
+                HomeMenuRow(Icons.Filled.People, strings.tabExplore, AquaMintDeep, "home_menu_citizens") { showHomeMenu = false; onOpenExplore() }
+                HomeMenuRow(Icons.Filled.SmartDisplay, strings.openReels, AquaMintDeep, "home_menu_reels") { showHomeMenu = false; onOpenReels() }
+                HomeMenuRow(Icons.Filled.GraphicEq, strings.tabAi, AquaMintDeep, "home_menu_ai") { showHomeMenu = false; onOpenAi() }
                 HomeMenuRow(Icons.Filled.Settings, strings.headerSettings, MaterialTheme.colorScheme.onSurfaceVariant, "home_menu_settings") { showHomeMenu = false; onOpenSettings() }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
             }
@@ -1361,7 +1233,7 @@ private fun StoriesStrip(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(60.dp)
+                    .width(68.dp)
                     .tjStoryTrayBubble()
                     .clickable { onAddStoryClick() }
                     .padding(vertical = TjPremiumTokens.SpaceXs)
@@ -1408,8 +1280,7 @@ private fun StoriesStrip(
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
         }
@@ -1419,7 +1290,7 @@ private fun StoriesStrip(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(60.dp)
+                    .width(68.dp)
                     .tjStoryTrayBubble()
                     .clickable { onWatchLive(stream.id) }
                     .padding(vertical = TjPremiumTokens.SpaceXs)
@@ -1459,12 +1330,11 @@ private fun StoriesStrip(
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
-                    text = stream.hostName.substringBefore(" "),
+                    text = stream.hostName,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = LiveCrimson,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
         }
@@ -1474,7 +1344,7 @@ private fun StoriesStrip(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(60.dp)
+                    .width(68.dp)
                     .tjStoryTrayBubble()
                     .clickable { onStoryClick(story) }
                     .padding(vertical = TjPremiumTokens.SpaceXs)
@@ -1517,12 +1387,11 @@ private fun StoriesStrip(
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
-                    text = story.authorName.substringBefore(" "),
+                    text = story.authorName,
                     color = MaterialTheme.colorScheme.onBackground,
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
         }

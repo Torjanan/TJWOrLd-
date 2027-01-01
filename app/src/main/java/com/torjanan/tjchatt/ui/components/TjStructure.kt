@@ -81,8 +81,7 @@ fun TjSectionHeader(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = if (darkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            maxLines = 2,
             modifier = Modifier.weight(1f, fill = false)
         )
         if (count != null) {
@@ -150,7 +149,7 @@ fun TjQuickActionTile(
         modifier = modifier
             .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
             .clickable { onClick() }
-            .padding(vertical = TjPremiumTokens.SpaceXs, horizontal = 2.dp)
+            .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = 2.dp)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
     ) {
         Box(
@@ -177,9 +176,8 @@ fun TjQuickActionTile(
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 3,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }
@@ -250,9 +248,8 @@ fun TjSummaryStat(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 3,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
     }
 }

@@ -158,12 +158,12 @@ fun CitizensScreen(
             )
     }
 
-    // NAYA STRUCTURE Batch 1 (Citizens): hero ke baad summary stats,
-    // online-now strip, featured citizen wide card, phir section
-    // header ke neeche grid. Pehle hero -> search -> seedha grid tha.
-    val onlineCitizens = citizens.filter { it.isReallyOnline() }
-    val featuredCitizen = if (query.isBlank()) citizens.firstOrNull() else null
-    val gridCitizens = if (featuredCitizen != null) citizens.drop(1) else citizens
+    // EXACT-FIX Batch 1: summary panel, online strip aur featured
+    // wide card grid ko neeche dhakel rahe thay aur grid ke log hi
+    // dohra rahe thay. Ab slim banner -> search -> Design 15 grid
+    // FULL space; har citizen grid mein hai, koi ghayab nahi.
+    // (Impeccable distill/layout/harden)
+    val gridCitizens = citizens
 
     Column(
         modifier = Modifier
@@ -175,11 +175,23 @@ fun CitizensScreen(
             subtitle = strings.citizensTapProfile.format(citizens.size),
             section = TjUniverseSection.EXPLORE
         )
-        // Design 15 grid: citizens 2-column sunset coral tiles.
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = strings.headerSearch, tint = SunsetCoralDeep) },
+            placeholder = { Text(strings.headerSearch, maxLines = 1) },
+            shape = RoundedCornerShape(50),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
+                .testTag("citizens_search")
+        )
+        // Design 15 grid: sunset coral tiles, jitne phone par samayen.
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(minSize = 104.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 68.dp),
+            contentPadding = PaddingValues(bottom = 76.dp),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
             horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
         ) {
@@ -200,7 +212,7 @@ fun CitizensScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(132.dp)
+                            .height(72.dp)
                             .pointerInput(Unit) {
                                 detectDragGestures { change, dragAmount ->
                                     change.consume()
@@ -320,153 +332,6 @@ fun CitizensScreen(
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    singleLine = true,
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = strings.headerSearch) },
-                    placeholder = { Text(strings.headerSearch) },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-                        .testTag("citizens_search")
-                )
-            }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                TjGlassPanel(
-                    accent = SunsetCoralDeep,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-                        .testTag("citizens_summary_panel")
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        TjSummaryStat(
-                            value = citizens.size.toString(),
-                            label = strings.tabExplore,
-                            accent = SunsetCoralDeep,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TjSummaryStat(
-                            value = onlineCitizens.size.toString(),
-                            label = strings.onlineNow,
-                            accent = RoseDeep,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TjSummaryStat(
-                            value = citizens.count { it.verifiedBadge }.toString(),
-                            label = strings.verifiedCreator,
-                            accent = TjGoldDeep,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-            if (onlineCitizens.isNotEmpty() && query.isBlank()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        TjSectionHeader(
-                            title = strings.onlineNow,
-                            accent = RoseDeep,
-                            count = onlineCitizens.size
-                        )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd),
-                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
-                        ) {
-                            lazyItems(onlineCitizens, key = { it.userId }) { profile ->
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .width(60.dp)
-                                        .clickable { onOpenProfile(profile.userId) }
-                                        .testTag("citizen_online_${profile.userId}")
-                                ) {
-                                    UserAvatar(
-                                        displayName = profile.displayName,
-                                        avatarUrl = profile.avatarUrl,
-                                        avatarBase64 = profile.avatarBase64,
-                                        size = TjPremiumTokens.AvatarLg,
-                                        isOnline = true,
-                                        showVerifiedBadge = profile.verifiedBadge
-                                    )
-                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
-                                    Text(
-                                        text = profile.displayName.ifBlank { strings.tjUserFallback },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = SunsetCoralInk,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (featuredCitizen != null) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "citizen_featured") {
-                    Column {
-                        TjSectionHeader(
-                            title = strings.tabExplore,
-                            accent = SunsetCoralDeep,
-                            count = citizens.size
-                        )
-                        TjGlassPanel(
-                            accent = SunsetCoralDeep,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-                                .clickable { onOpenProfile(featuredCitizen.userId) }
-                                .testTag("citizen_featured_${featuredCitizen.userId}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                UserAvatar(
-                                    displayName = featuredCitizen.displayName,
-                                    avatarUrl = featuredCitizen.avatarUrl,
-                                    avatarBase64 = featuredCitizen.avatarBase64,
-                                    size = TjPremiumTokens.AvatarLg,
-                                    isOnline = featuredCitizen.isReallyOnline(),
-                                    showVerifiedBadge = featuredCitizen.verifiedBadge
-                                )
-                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = featuredCitizen.displayName.ifBlank { strings.tjUserFallback },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SunsetCoralInk,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = featuredCitizen.handle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
-                                    if (featuredCitizen.isReallyOnline()) {
-                                        TjStatePill(text = strings.onlineNow, accent = RoseDeep)
-                                    }
-                                }
-                                Icon(
-                                    Icons.Filled.ChevronRight,
-                                    contentDescription = null,
-                                    tint = SunsetCoralDeep
-                                )
-                            }
-                        }
-                    }
-                }
-            }
             if (citizens.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EmptyStateCard(
@@ -499,7 +364,7 @@ fun CitizensScreen(
                                     .height(10.dp)
                                     .background(
                                         Brush.horizontalGradient(
-                                            listOf(accent, TjGold, RosePrimary)
+                                            listOf(accent, TjGold, SunsetCoralDeep)
                                         )
                                     )
                             )
@@ -524,19 +389,19 @@ fun CitizensScreen(
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = SunsetCoralInk,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                                 Text(
                                     text = profile.handle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                                 if (profile.isReallyOnline()) {
-                                    TjStatePill(text = strings.onlineNow, accent = RoseDeep)
+                                    TjStatePill(text = strings.onlineNow, accent = SunsetCoralDeep)
                                 } else {
                                     Icon(
                                         Icons.Filled.ChevronRight,

@@ -1197,8 +1197,7 @@ private fun AuthenticatedTjShell(
                                 Text(
                                     text = label,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                             },
                             colors = NavigationRailItemDefaults.colors(
@@ -1269,7 +1268,7 @@ private fun AuthenticatedTjShell(
                                 Icon(Icons.Filled.Notifications, contentDescription = strings.headerNotifications)
                             }
                         },
-                        label = { Text(strings.headerNotifications, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(strings.headerNotifications, maxLines = 2) },
                         colors = NavigationRailItemDefaults.colors(
                             unselectedIconColor = SunsetOrange,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1307,8 +1306,8 @@ private fun AuthenticatedTjShell(
                         Box(
                             modifier = Modifier
                                 .padding(
-                                    end = 2.dp,
-                                    bottom = if (aboveNewChat) 58.dp else 2.dp
+                                    end = 12.dp,
+                                    bottom = if (aboveNewChat) 64.dp else 8.dp
                                 )
                                 .clickable {
                                     navController.navigate(TjRoutes.AI) {
@@ -1317,7 +1316,7 @@ private fun AuthenticatedTjShell(
                                 }
                                 .testTag("tj_ai_floating")
                         ) {
-                            TjAiOrb(size = 46.dp, contentDescription = strings.openTjAi)
+                            TjAiOrb(size = 44.dp, contentDescription = strings.openTjAi)
                         }
                     }
                 },
@@ -2784,8 +2783,7 @@ private fun CreateHubActionTile(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = AquaMintInk.copy(alpha = 0.78f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
         }

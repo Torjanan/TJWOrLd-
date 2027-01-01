@@ -173,16 +173,14 @@ fun TjWordmark(
                     fontSize = 17.sp,
                     letterSpacing = 1.4.sp
                 ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
             }
         }
@@ -374,16 +372,14 @@ fun TjGlassTopBar(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = if (dark) CreamySoft else family.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 2
                             )
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2
                                 )
                             }
                         }
@@ -465,7 +461,7 @@ fun TjOrbDock(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .height(58.dp)
                     .padding(horizontal = TjPremiumTokens.SpaceSm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
@@ -597,8 +593,7 @@ private fun TjOrbDockButton(item: TjOrbDockItem, modifier: Modifier = Modifier) 
                 else -> family.ink.copy(alpha = 0.78f)
             },
             fontWeight = if (item.selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2
         )
     }
 }
@@ -750,8 +745,7 @@ fun TjRadialOrbMenu(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (dark) CreamySoft else family.ink,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 3
                 )
             }
         }
@@ -912,8 +906,7 @@ fun TjSapphireSheetTop(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
         }
         Box(
@@ -1197,8 +1190,7 @@ fun TjInnerSheetTop(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2
             )
         }
         Box(

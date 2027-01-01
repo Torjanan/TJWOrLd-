@@ -265,7 +265,7 @@ fun InboxScreen(
             .eachCount()
     }
     val activeSection = if (selectedTab == 2) TjUniverseSection.CALLS else TjUniverseSection.CHATS
-    val activeAccent = if (selectedTab == 2) RoyalSapphireDeep else PearlLavenderDeep
+    val activeAccent = PearlLavenderDeep
     val conversationsListState = rememberLazyListState()
     // Older chats page in near the end of the inbox list. Not while
     // filtering: a short filtered list would chain-load every page.
@@ -299,15 +299,16 @@ fun InboxScreen(
                 subtitle = if (selectedTab == 2) strings.voiceVideoCallsSubtitle else strings.chatsGroupsSubtitle,
                 showLogo = true,
                 section = activeSection,
-                // Mix 1: sapphire top, pearl bubbles neeche.
-                colour = TjScreenColour.ROYAL_SAPPHIRE,
+                // Mix 1 exact-fix: ek screen ek rang — Pearl Lavender
+                // top bhi, bubbles bhi (sapphire doosra rang tha).
+                colour = TjScreenColour.PEARL_LAVENDER,
                 actions = {
                     OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
                     TjGlassIconButton(onClick = onOpenSearch) {
                         Icon(
                             imageVector = Icons.Filled.Search,
                             contentDescription = strings.headerSearch,
-                            tint = RoyalSapphireDeep
+                            tint = PearlLavenderDeep
                         )
                     }
                     TjGlassIconButton(
@@ -317,86 +318,17 @@ fun InboxScreen(
                         Icon(
                             imageVector = Icons.Filled.GroupAdd,
                             contentDescription = strings.createGroup,
-                            tint = RoyalSapphireDeep
+                            tint = PearlLavenderDeep
                         )
                     }
                 }
             )
 
-            // NAYA STRUCTURE Batch 1 (Chats): header ke neeche summary
-            // + quick-action panel, phir tabs, phir search, phir
-            // section-header wali list. Pehle header ke foran baad
-            // tabs/search thay, koi summary/action hissa nahi tha.
-            val allConversations = (conversationsState as? UiState.Success)?.data.orEmpty()
-            TjGlassPanel(
-                accent = RoyalSapphireDeep,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 700.dp)
-                    .align(Alignment.CenterHorizontally)
-                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceXs)
-                    .testTag("inbox_summary_panel")
-            ) {
-                Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        TjSummaryStat(
-                            value = allConversations.size.toString(),
-                            label = strings.allChats,
-                            accent = RoyalSapphireDeep,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TjSummaryStat(
-                            value = unreadByConversation.values.sum().toString(),
-                            label = strings.headerNotifications,
-                            accent = RoseDeep,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TjSummaryStat(
-                            value = allConversations.count { it.groupChat }.toString(),
-                            label = strings.groups,
-                            accent = AquaMintDeep,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        TjQuickActionTile(
-                            icon = Icons.Filled.ChatBubble,
-                            label = strings.newChatLabel,
-                            accent = RoseDeep,
-                            onClick = { showNewChatDialog = true },
-                            modifier = Modifier.weight(1f),
-                            testTag = "inbox_quick_new_chat"
-                        )
-                        TjQuickActionTile(
-                            icon = Icons.Filled.GroupAdd,
-                            label = strings.createGroup,
-                            accent = RoyalSapphireDeep,
-                            onClick = { showCreateGroupDialog = true },
-                            modifier = Modifier.weight(1f),
-                            testTag = "inbox_quick_create_group"
-                        )
-                        TjQuickActionTile(
-                            icon = Icons.Filled.Bookmark,
-                            label = strings.savedMessages,
-                            accent = AquaMintDeep,
-                            onClick = onOpenSavedMessages,
-                            modifier = Modifier.weight(1f),
-                            testTag = "inbox_quick_saved"
-                        )
-                        TjQuickActionTile(
-                            icon = Icons.Filled.Call,
-                            label = strings.tabCalls,
-                            accent = PearlLavenderDeep,
-                            onClick = { selectedTab = 2 },
-                            modifier = Modifier.weight(1f),
-                            testTag = "inbox_quick_calls"
-                        )
-                    }
-                }
-            }
+            // EXACT-FIX Batch 1: summary+quick panel hata — New Chat
+            // floating pill, Create Group header, Saved list row aur
+            // Calls tab mein pehle se thay; panel chat list ko neeche
+            // dhakel raha tha. Ab header -> tabs -> search -> list
+            // FULL space. (Impeccable distill/layout)
 
             Column(
                 modifier = Modifier
@@ -411,8 +343,8 @@ fun InboxScreen(
                     activeColor = activeAccent,
                     colours = listOf(
                         TjScreenColours.Chats,
-                        TjScreenColour.AQUA_MINT,
-                        TjScreenColour.ROYAL_SAPPHIRE
+                        TjScreenColours.Chats,
+                        TjScreenColours.Chats
                     ),
                     testTags = listOf("inbox_tab_messages", "inbox_tab_groups", "inbox_tab_calls")
                 )
@@ -428,7 +360,7 @@ fun InboxScreen(
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = strings.filterChats,
-                                tint = RoyalSapphireDeep
+                                tint = PearlLavenderDeep
                             )
                         },
                         trailingIcon = {
@@ -440,7 +372,7 @@ fun InboxScreen(
                         },
                         shape = RoundedCornerShape(50),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = RoyalSapphireDeep,
+                            focusedBorderColor = PearlLavenderDeep,
                             unfocusedBorderColor = PearlLavenderDeep.copy(alpha = 0.35f),
                             focusedContainerColor = CreamySoft.copy(alpha = 0.9f),
                             unfocusedContainerColor = CreamySoft.copy(alpha = 0.75f)
@@ -519,14 +451,14 @@ fun InboxScreen(
                                     start = 12.dp,
                                     end = 12.dp,
                                     top = 8.dp,
-                                    bottom = 68.dp
+                                    bottom = 132.dp
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
                                 if (selectedTab == 0 && !hasSavedThread) {
                                     item(key = "saved_messages_shortcut") {
                                         TjGlassBubbleCard(
-                                            colour = TjScreenColour.AQUA_MINT,
+                                            colour = TjScreenColours.Chats,
                                             onClick = { onOpenSavedMessages() }
                                         ) {
                                             Row(
@@ -538,7 +470,7 @@ fun InboxScreen(
                                                         .size(40.dp)
                                                         .clip(CircleShape)
                                                         .background(
-                                                            Brush.linearGradient(listOf(AquaMintDeep, RoyalSapphireDeep))
+                                                            Brush.linearGradient(listOf(PearlLavenderDeep, PearlLavenderDeep.copy(alpha = 0.75f)))
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
@@ -562,13 +494,6 @@ fun InboxScreen(
                                     }
                                 }
 
-                                item(key = "inbox_list_section") {
-                                    TjSectionHeader(
-                                        title = if (selectedTab == 1) strings.groups else strings.allChats,
-                                        accent = PearlLavenderDeep,
-                                        count = list.size
-                                    )
-                                }
                                 if (list.isEmpty()) {
                                     item {
                                         EmptyStateCard(
@@ -617,7 +542,7 @@ fun InboxScreen(
                                             // halki), avatar, phir title+time-pill
                                             // aur preview+unread-badge ki do rows.
                                             Row(
-                                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Box(
@@ -628,11 +553,11 @@ fun InboxScreen(
                                                         .background(
                                                             Brush.verticalGradient(
                                                                 if (unreadCount > 0) {
-                                                                    listOf(RosePrimary, TjGold)
+                                                                    listOf(PearlLavenderDeep, TjGold)
                                                                 } else {
                                                                     listOf(
                                                                         PearlLavenderDeep.copy(alpha = 0.35f),
-                                                                        AquaMintDeep.copy(alpha = 0.35f)
+                                                                        PearlLavenderDeep.copy(alpha = 0.18f)
                                                                     )
                                                                 }
                                                             )
@@ -646,7 +571,7 @@ fun InboxScreen(
                                                                 .size(50.dp)
                                                                 .clip(CircleShape)
                                                                 .background(
-                                                                    Brush.linearGradient(listOf(AquaMintDeep, RoyalSapphireDeep))
+                                                                    Brush.linearGradient(listOf(PearlLavenderDeep, PearlLavenderDeep.copy(alpha = 0.75f)))
                                                                 ),
                                                             contentAlignment = Alignment.Center
                                                         ) {
@@ -697,12 +622,11 @@ fun InboxScreen(
                                                             } else {
                                                                 FontWeight.SemiBold
                                                             },
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
+                                                            maxLines = 2,
                                                             modifier = Modifier.weight(1f)
                                                         )
                                                         Surface(
-                                                            color = if (unreadCount > 0) RoseDeep else PearlLavenderDeep.copy(alpha = 0.14f),
+                                                            color = if (unreadCount > 0) PearlLavenderDeep else PearlLavenderDeep.copy(alpha = 0.14f),
                                                             shape = RoundedCornerShape(50)
                                                         ) {
                                                             Text(
@@ -736,13 +660,12 @@ fun InboxScreen(
                                                         },
                                                         fontWeight = if (otherTyping || unreadCount > 0) FontWeight.SemiBold else FontWeight.Normal,
                                                         color = if (otherTyping) PearlLavenderDeep else if (unreadCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
+                                                        maxLines = 2
                                                     )
                                                     if (unreadCount > 0) {
                                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                                         Surface(
-                                                            color = TjGoldDeep,
+                                                            color = PearlLavenderDeep,
                                                             shape = RoundedCornerShape(50),
                                                             modifier = Modifier.testTag("inbox_unread_badge_${conv.id}")
                                                         ) {
@@ -783,7 +706,7 @@ fun InboxScreen(
             // Chatting floating icon (Abdul 2026-12-31 sahi karo): VVIP
             // rose-glass pill, dock ke upar safe margin, tap = New Chat.
             Surface(
-                color = AquaMintDeep,
+                color = PearlLavenderDeep,
                 shape = RoundedCornerShape(50),
                 shadowElevation = 16.dp,
                 border = BorderStroke(1.2.dp, TjGold.copy(alpha = 0.85f)),
@@ -795,7 +718,7 @@ fun InboxScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ChatBubble,
@@ -833,7 +756,7 @@ fun InboxScreen(
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Filled.Bookmark, contentDescription = null, tint = AquaMintDeep)
+                        Icon(Icons.Filled.Bookmark, contentDescription = null, tint = PearlLavenderDeep)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(strings.savedMessages)
                     }
