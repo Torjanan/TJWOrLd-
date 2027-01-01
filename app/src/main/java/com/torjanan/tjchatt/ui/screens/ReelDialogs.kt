@@ -555,12 +555,12 @@ internal fun UploadReelDialog(
     ) {
         // Batch 4 upload screen: preview + caption + progress ring
         // + public/friends/private, coral editor (approved Create).
+        // Batch2 layout: reel editor full screen.
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 560.dp)
+                .fillMaxSize()
                 .imePadding()
-                .padding(TjPremiumTokens.ScreenPadding)
+                .padding(TjPremiumTokens.SpaceSm)
                 .tjCoralGridTile(),
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             color = tjCoralSheetColor(),
@@ -568,10 +568,10 @@ internal fun UploadReelDialog(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(TjPremiumTokens.SpaceLg),
-                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
+                    .padding(TjPremiumTokens.SpaceMd),
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -583,7 +583,7 @@ internal fun UploadReelDialog(
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(
                             text = strings.createReelTitle,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralInk
                         )
@@ -602,9 +602,6 @@ internal fun UploadReelDialog(
                     color = MaterialTheme.colorScheme.surfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(enabled = !inFlight) {
-                            videoPicker.launch("video/*")
-                        }
                         .testTag("reel_video_preview_card")
                 ) {
                     Column(
@@ -636,7 +633,7 @@ internal fun UploadReelDialog(
                             )
                         }
                         if (isInspecting) {
-                            CircularProgressIndicator(color = RoyalSapphireDeep, modifier = Modifier.size(TjPremiumTokens.IconMd))
+                            CircularProgressIndicator(color = SunsetCoralDeep, modifier = Modifier.size(TjPremiumTokens.IconMd))
                             Text(strings.inspectingVideo, style = MaterialTheme.typography.bodySmall)
                         } else if (inspectedMetadata != null) {
                             val meta = inspectedMetadata
@@ -655,7 +652,7 @@ internal fun UploadReelDialog(
                     }
                 }
 
-                TjGlassButton(tone = TjGlassTone.PRIMARY,
+                TjGlassButton(tone = TjGlassTone.ORANGE,
                     onClick = { videoPicker.launch("video/*") },
                     enabled = !inFlight,
                     modifier = Modifier
@@ -817,7 +814,7 @@ internal fun UploadReelDialog(
                             Text(strings.cancel)
                         }
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        TjGlassButton(tone = TjGlassTone.PRIMARY,
+                        TjGlassButton(tone = TjGlassTone.ORANGE,
                             onClick = {
                                 val uri = selectedVideoUri ?: return@TjGlassButton
                                 onUpload(

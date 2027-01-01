@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -705,16 +707,18 @@ fun TjRadialOrbMenu(
                 index == 0 || index == items.lastIndex -> 0.dp
                 else -> 14.dp
             }
+            // Batch2 harden: har orb weight(1f) — 4 orb 360dp phone par
+            // bhi kinaron se bahar nahi jate, label wrap hota hai.
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .padding(bottom = lift)
-                    .width(84.dp)
+                    .weight(1f)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(48.dp)
                         .shadow(12.dp, CircleShape)
                         .clip(CircleShape)
                         .background(
@@ -745,7 +749,9 @@ fun TjRadialOrbMenu(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (dark) CreamySoft else family.ink,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 3
+                    maxLines = 3,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs)
                 )
             }
         }
@@ -780,10 +786,12 @@ fun TjPromptBubble(
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(
-                horizontal = TjPremiumTokens.SpaceMd,
-                vertical = TjPremiumTokens.SpaceSm
-            ),
+            modifier = Modifier
+                .defaultMinSize(minHeight = 44.dp)
+                .padding(
+                    horizontal = TjPremiumTokens.SpaceMd,
+                    vertical = TjPremiumTokens.SpaceSm
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(

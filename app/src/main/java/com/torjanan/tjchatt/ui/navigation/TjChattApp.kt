@@ -2644,23 +2644,25 @@ private fun CreateUniverseBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = tjAquaSheetColor()
+        // Batch2: Create ek rang Sunset Coral (Create 3 heart).
+        containerColor = tjSheetColor(TjScreenColours.Create)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceLg)
-                .padding(bottom = 26.dp),
+                .padding(horizontal = TjPremiumTokens.SpaceMd)
+                .padding(bottom = TjPremiumTokens.SpaceMd),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TjCreateHeartOrb(size = 52.dp)
+                TjCreateHeartOrb(size = 44.dp)
                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                 Text(
                     text = strings.createHubTitle,
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (isDark) MaterialTheme.colorScheme.onSurface else AquaMintInk
+                    color = if (isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralDeep,
+                    modifier = Modifier.weight(1f)
                 )
             }
             Text(
@@ -2682,7 +2684,7 @@ private fun CreateUniverseBottomSheet(
                     TjRadialOrbItem(
                         label = strings.createStoryLabel,
                         icon = Icons.Filled.AutoStories,
-                        colour = TjScreenColour.AQUA_MINT,
+                        colour = TjScreenColour.SUNSET_CORAL,
                         testTag = "create_hub_story",
                         onClick = onCreateStory
                     ),
@@ -2696,7 +2698,7 @@ private fun CreateUniverseBottomSheet(
                     TjRadialOrbItem(
                         label = strings.createReelLabel,
                         icon = Icons.Filled.SmartDisplay,
-                        colour = TjScreenColour.AQUA_MINT,
+                        colour = TjScreenColour.SUNSET_CORAL,
                         testTag = "create_hub_reel",
                         onClick = onCreateReel
                     )
@@ -2735,16 +2737,16 @@ private fun CreateHubActionTile(
     testTag: String,
     onClick: () -> Unit
 ) {
-    // Option cards aqua (approved Create design), gold kinari.
+    // Batch2: option cards Sunset Coral, gold kinari.
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
         colors = CardDefaults.cardColors(
-            containerColor = AquaMintSoft.copy(alpha = 0.75f)
+            containerColor = com.torjanan.tjchatt.ui.theme.SunsetCoralSoft.copy(alpha = 0.75f)
         ),
         border = BorderStroke(
             1.2.dp,
-            Brush.linearGradient(listOf(AquaMint, TjGold, AquaMintSoft))
+            Brush.linearGradient(listOf(com.torjanan.tjchatt.ui.theme.SunsetCoral, TjGold, com.torjanan.tjchatt.ui.theme.SunsetCoralSoft))
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -2757,10 +2759,10 @@ private fun CreateHubActionTile(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = AquaMintDeep,
+                color = SunsetCoralDeep,
                 shape = CircleShape,
                 border = BorderStroke(1.2.dp, TjGold),
-                modifier = Modifier.size(42.dp)
+                modifier = Modifier.size(44.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -2777,13 +2779,14 @@ private fun CreateHubActionTile(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = AquaMintInk
+                    color = com.torjanan.tjchatt.ui.theme.SunsetCoralInk,
+                    maxLines = 2
                 )
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = AquaMintInk.copy(alpha = 0.78f),
-                    maxLines = 2
+                    color = com.torjanan.tjchatt.ui.theme.SunsetCoralInk.copy(alpha = 0.78f),
+                    maxLines = 3
                 )
             }
         }

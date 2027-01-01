@@ -120,14 +120,15 @@ private fun VisibilityChip(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
+        // Batch2: selected coral, baqi neutral — do rang nahi.
         color = when {
             selected -> SunsetCoralDeep
-            dark -> AquaMintSoft.copy(alpha = 0.22f)
-            else -> AquaMintSoft.copy(alpha = 0.85f)
+            dark -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
         },
         border = BorderStroke(
             1.1.dp,
-            if (selected) TjGold else AquaMint.copy(alpha = 0.8f)
+            if (selected) TjGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
         ),
         shadowElevation = if (selected) 8.dp else 3.dp,
         modifier = modifier.height(48.dp).testTag(testTag)
@@ -140,18 +141,16 @@ private fun VisibilityChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (selected) androidx.compose.ui.graphics.Color.White else AquaMintInk,
+                tint = if (selected) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
-            // One line always: "Friends"/"Private" must never wrap mid-word
-            // on narrow phones (Abdul screenshot 2026-12-29).
+            // Batch2 harden: lamba label cut nahi, do line wrap.
             Text(
                 text,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = 2,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (selected) androidx.compose.ui.graphics.Color.White else AquaMintInk
+                color = if (selected) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -201,8 +200,8 @@ fun AllowShareToggle(
                 checkedThumbColor = androidx.compose.ui.graphics.Color.White,
                 checkedTrackColor = SunsetCoralDeep,
                 checkedBorderColor = TjGold,
-                uncheckedTrackColor = AquaMintSoft,
-                uncheckedBorderColor = AquaMint
+                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                uncheckedBorderColor = MaterialTheme.colorScheme.outline
             ),
             modifier = Modifier.testTag("allow_share_toggle")
         )

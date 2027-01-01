@@ -24,6 +24,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -116,6 +120,8 @@ import com.torjanan.tjchatt.ui.components.TjDownloadRequest
 import com.torjanan.tjchatt.ui.components.TjCreateHeartOrb
 import com.torjanan.tjchatt.ui.components.TjUploadProgressCard
 import com.torjanan.tjchatt.ui.components.tjCoralGridTile
+import com.torjanan.tjchatt.ui.components.tjInnerBubbleBorder
+import com.torjanan.tjchatt.ui.components.tjInnerBubbleBorder
 import com.torjanan.tjchatt.ui.components.tjCoralSheetColor
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
@@ -140,6 +146,8 @@ import com.torjanan.tjchatt.ui.components.TjFloatingPanel
 import com.torjanan.tjchatt.ui.components.TjPhotoImage
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 
+@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CreatePostDialog(
     defaultVisibility: String = ContentVisibility.PUBLIC,
@@ -162,39 +170,36 @@ internal fun CreatePostDialog(
         if (uri != null) selectedUri = uri
     }
 
-    // Batch 4 post editor coral (approved Create design).
-    Dialog(onDismissRequest = onDismiss) {
+    // Batch2 distill/layout: editor full screen, card ke andar
+    // panel nahi, likhai ko sab se zyada jagah. Ek rang Coral.
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
-            modifier = Modifier.imePadding().tjCoralGridTile()
+            modifier = Modifier.fillMaxSize().imePadding()
+                .padding(TjPremiumTokens.SpaceSm).tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(TjPremiumTokens.SpaceLg)
+                    .padding(TjPremiumTokens.SpaceMd)
             ) {
-                // Batch 3 Create: header floating panel, phir
-                // likhai, phir privacy dock, phir action dock.
-                TjFloatingPanel(
-                    accent = AquaMintDeep,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(TjPremiumTokens.SpaceMd)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     TjCreateHeartOrb(size = 44.dp)
-                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
                         text = strings.createPostLabel,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else AquaMintInk
+                        color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else com.torjanan.tjchatt.ui.theme.SunsetCoralInk,
+                        modifier = Modifier.weight(1f)
                     )
                 }
-                }
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = content,
                     onValueChange = { content = it },
@@ -204,8 +209,8 @@ internal fun CreatePostDialog(
                     // validation ke BAAD hi hota hai.
                     isError = content.trim().length > 2000,
                     supportingText = { TjLengthCounter(content.trim().length, 2000) },
-                    minLines = 3,
-                    maxLines = 6,
+                    minLines = 5,
+                    maxLines = 12,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("create_post_input")
@@ -252,23 +257,20 @@ internal fun CreatePostDialog(
                         color = CallDeclineRed
                     )
                 }
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                TjDockPanel(
-                    accent = AquaMintDeep,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    PrivacyChoiceSection(
-                        visibility = visibility,
-                        onVisibilityChange = { visibility = it },
-                        allowShare = allowShare,
-                        onAllowShareChange = { allowShare = it }
-                    )
-                }
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                Row(
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                PrivacyChoiceSection(
+                    visibility = visibility,
+                    onVisibilityChange = { visibility = it },
+                    allowShare = allowShare,
+                    onAllowShareChange = { allowShare = it }
+                )
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                // Batch2 harden: button row wrap — lambi translation
+                // par overlap nahi.
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                    verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
                 ) {
                     TjGlassButton(tone = TjGlassTone.NEUTRAL,
                         onClick = {
@@ -284,7 +286,7 @@ internal fun CreatePostDialog(
                     Row {
                         TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onDismiss) { Text(strings.cancel) }
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        TjGlassButton(tone = TjGlassTone.PRIMARY,
+                        TjGlassButton(tone = TjGlassTone.ORANGE,
                             onClick = {
                                 // Validation upload se pehle: had se zyada
                                 // text par photo kabhi upload nahi hoti,
@@ -407,29 +409,30 @@ internal fun CreateStoryDialog(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjSheetColor(com.torjanan.tjchatt.ui.theme.TjScreenColours.StoryCreate)),
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .imePadding()
-                .padding(TjPremiumTokens.ScreenPadding)
-                .tjCoralGridTile()
+                .padding(TjPremiumTokens.SpaceSm)
+                .tjInnerBubbleBorder(com.torjanan.tjchatt.ui.theme.TjScreenColours.StoryCreate)
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(TjPremiumTokens.SpaceLg)
+                    .padding(TjPremiumTokens.SpaceMd)
             ) {
-                TjFloatingPanel(
-                    accent = AquaMintDeep,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(TjPremiumTokens.SpaceMd),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(strings.addStatusStory, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else AquaMintInk)
+                    TjCreateHeartOrb(size = 44.dp)
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                    Text(
+                        strings.addStatusStory,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else AquaMintInk,
+                        modifier = Modifier.weight(1f)
+                    )
                     TjGlassIconButton(
                         onClick = onDismiss,
                         enabled = !inFlight
@@ -437,14 +440,13 @@ internal fun CreateStoryDialog(
                         Icon(Icons.Filled.Close, contentDescription = strings.closeStoryDialogDesc)
                     }
                 }
-                }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = caption,
                     onValueChange = { if (it.length <= 300) caption = it },
                     placeholder = { Text(strings.goodVibesHint) },
-                    minLines = 2,
-                    maxLines = 4,
+                    minLines = 3,
+                    maxLines = 8,
                     enabled = !inFlight,
                     isError = caption.trim().length > 300,
                     supportingText = { TjLengthCounter(caption.trim().length, 300) },
@@ -693,19 +695,14 @@ internal fun CreateStoryDialog(
                         color = CallDeclineRed
                     )
                 }
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                TjDockPanel(
-                    accent = AquaMintDeep,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    PrivacyChoiceSection(
-                        visibility = visibility,
-                        onVisibilityChange = { visibility = it },
-                        allowShare = allowShare,
-                        onAllowShareChange = { allowShare = it }
-                    )
-                }
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                PrivacyChoiceSection(
+                    visibility = visibility,
+                    onVisibilityChange = { visibility = it },
+                    allowShare = allowShare,
+                    onAllowShareChange = { allowShare = it }
+                )
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
@@ -720,7 +717,7 @@ internal fun CreateStoryDialog(
                         } else {
                             caption.trim().isNotEmpty() || selectedPhotoUri != null
                         }
-                        TjGlassButton(tone = TjGlassTone.PRIMARY,
+                        TjGlassButton(tone = TjGlassTone.TEAL,
                             onClick = {
                                 val videoUri = selectedVideoUri
                                 val photoUri = selectedPhotoUri

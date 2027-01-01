@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -732,7 +733,7 @@ fun InboxScreen(
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1
+                        maxLines = 2
                     )
                 }
             }
@@ -1119,13 +1120,15 @@ fun ChatDetailScreen(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
+                // Batch2 layout: header chhota, messages ko full jagah;
+                // ek rang Pearl Lavender (+ gold branding kinari).
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
                 .border(
                     1.2.dp,
                     Brush.linearGradient(
                         listOf(
-                            RosePrimary.copy(alpha = 0.55f),
+                            PearlLavender.copy(alpha = 0.55f),
                             TjGold.copy(alpha = 0.7f),
                             PearlLavender.copy(alpha = 0.5f)
                         )
@@ -1152,7 +1155,7 @@ fun ChatDetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                    .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
@@ -1162,7 +1165,7 @@ fun ChatDetailScreen(
                     else CreamySoft.copy(alpha = 0.9f),
                     border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f)),
                     shadowElevation = 5.dp,
-                    modifier = Modifier.size(42.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -1191,11 +1194,11 @@ fun ChatDetailScreen(
                         isSavedMessages -> {
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape)
                                     .background(
                                         Brush.radialGradient(
-                                            listOf(CreamySoft, AquaMint.copy(alpha = 0.65f))
+                                            listOf(CreamySoft, PearlLavender.copy(alpha = 0.65f))
                                         )
                                     )
                                     .border(1.2.dp, TjGold.copy(alpha = 0.7f), CircleShape),
@@ -1204,31 +1207,30 @@ fun ChatDetailScreen(
                                 Icon(
                                     Icons.Filled.Bookmark,
                                     contentDescription = title,
-                                    tint = AquaMintDeep
+                                    tint = PearlLavenderDeep
                                 )
                             }
                         }
                         conversation?.groupChat == true -> {
-                            TjGroupMark(size = 42.dp, contentDescription = title)
+                            TjGroupMark(size = 40.dp, contentDescription = title)
                         }
                         else -> {
                             UserAvatar(
                                 displayName = title,
                                 avatarUrl = partner?.avatarUrl.orEmpty(),
                                 avatarBase64 = partner?.avatarBase64.orEmpty(),
-                                size = TjPremiumTokens.AvatarMd,
+                                size = 40.dp,
                                 isOnline = partner?.isReallyOnline() == true
                             )
                         }
                     }
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             color = if (chatDark) CreamySoft else PearlLavenderInk,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 2
                         )
                         Text(
                             text = subtitle,
@@ -1240,7 +1242,8 @@ fun ChatDetailScreen(
                             } else {
                                 PearlLavenderDeep
                             },
-                            fontWeight = if (otherTyping) FontWeight.Bold else FontWeight.Normal
+                            fontWeight = if (otherTyping) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 2
                         )
                     }
                 }
@@ -1318,7 +1321,7 @@ fun ChatDetailScreen(
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
                 )
             }
             Box(
@@ -1415,13 +1418,12 @@ fun ChatDetailScreen(
                             } ?: strings.pinnedOldMessage,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 3
                         )
                     }
                     IconButton(
                         onClick = { onPinMessage("") },
-                        modifier = Modifier.size(TjPremiumTokens.IconLg).testTag("unpin_message_button")
+                        modifier = Modifier.size(44.dp).testTag("unpin_message_button")
                     ) {
                         Icon(
                             Icons.Filled.Close,
@@ -1481,7 +1483,7 @@ fun ChatDetailScreen(
                                 .fillMaxSize()
                                 .widthIn(max = 700.dp)
                                 .align(Alignment.Center),
-                            contentPadding = PaddingValues(TjPremiumTokens.SpaceMd),
+                            contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                         ) {
                             // Older messages load at the top.
@@ -1548,7 +1550,7 @@ fun ChatDetailScreen(
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = { micNotice = null }, modifier = Modifier.size(TjPremiumTokens.IconLg)) {
+                    IconButton(onClick = { micNotice = null }, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Filled.Close, contentDescription = strings.dismissLabel, modifier = Modifier.size(TjPremiumTokens.IconSm))
                     }
                 }
@@ -1618,8 +1620,7 @@ fun ChatDetailScreen(
                                 text = meta?.displayName?.ifBlank { strings.videoAttachedLabel } ?: strings.videoAttachedLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 3
                             )
                             if (isInspectingVideo) {
                                 Text(
@@ -1753,8 +1754,7 @@ fun ChatDetailScreen(
                                 replyTarget.text.ifBlank { strings.attachmentLabel }
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = 3
                         )
                     }
                     IconButton(
@@ -1783,7 +1783,7 @@ fun ChatDetailScreen(
             shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
         ) {
             Column(
                 modifier = Modifier
@@ -1828,7 +1828,7 @@ fun ChatDetailScreen(
                             }
                         },
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(Brush.linearGradient(listOf(PearlLavenderDeep, PearlLavenderInk)))
                     ) {
@@ -1865,7 +1865,7 @@ fun ChatDetailScreen(
                             TjRadialOrbItem(
                                 label = strings.attachVideo,
                                 icon = Icons.Filled.VideoLibrary,
-                                colour = TjScreenColour.ROYAL_SAPPHIRE,
+                                colour = TjScreenColour.PEARL_LAVENDER,
                                 testTag = "attach_video_button",
                                 enabled = canCompose
                             ) {
@@ -1877,7 +1877,7 @@ fun ChatDetailScreen(
                             TjRadialOrbItem(
                                 label = strings.recordVoiceNote,
                                 icon = Icons.Filled.Mic,
-                                colour = TjScreenColour.SUNSET_CORAL,
+                                colour = TjScreenColour.PEARL_LAVENDER,
                                 testTag = "attach_voice_button",
                                 enabled = canCompose && conversation != null
                             ) {
@@ -1898,14 +1898,14 @@ fun ChatDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                        .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Gold + orb: radial attachment menu kholta/band karta hai.
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
@@ -1941,7 +1941,8 @@ fun ChatDetailScreen(
                                     conversation == null -> "Loading chat..."
                                     pendingVideoUri != null -> "Add video caption..."
                                     else -> strings.typeMessage
-                                }
+                                },
+                                maxLines = 2
                             )
                         },
                         maxLines = 4,
@@ -1972,7 +1973,7 @@ fun ChatDetailScreen(
                                 }
                             },
                             modifier = Modifier
-                                .size(46.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(Brush.radialGradient(listOf(CreamySoft, PearlLavenderSoft)))
                                 .border(1.2.dp, TjGold.copy(alpha = 0.7f), CircleShape)
@@ -1980,7 +1981,7 @@ fun ChatDetailScreen(
                             Icon(
                                 imageVector = Icons.Filled.Mic,
                                 contentDescription = strings.recordVoiceNote,
-                                tint = SunsetCoralDeep
+                                tint = PearlLavenderDeep
                             )
                         }
                     } else {
@@ -2065,7 +2066,7 @@ fun ChatDetailScreen(
                                 }
                             },
                             modifier = Modifier
-                                .size(46.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (sendReady) {
@@ -2320,24 +2321,27 @@ fun ChatDetailScreen(
 
     forwardCandidateMessage?.let { msg ->
         val profileMap = remember(allProfiles) { allProfiles.associateBy { it.userId } }
-        Dialog(onDismissRequest = { forwardCandidateMessage = null }) {
+        Dialog(
+            onDismissRequest = { forwardCandidateMessage = null },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Card(
                 shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                 colors = CardDefaults.cardColors(containerColor = CreamySoft),
-                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f))
+                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)),
+                modifier = Modifier.fillMaxWidth().padding(TjPremiumTokens.SpaceSm)
             ) {
-                Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                    Text(strings.forwardMessageLabel, style = MaterialTheme.typography.titleLarge)
+                Column(modifier = Modifier.padding(TjPremiumTokens.SpaceMd)) {
+                    Text(strings.forwardMessageLabel, style = MaterialTheme.typography.titleMedium)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
                         text = msg.text.ifBlank { strings.attachmentLabel },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 4
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                    LazyColumn(modifier = Modifier.height(240.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                         itemsIndexed(allConversations, key = { _, c -> "fwd_${c.id}" }) { _, conv ->
                             val isSaved = !conv.groupChat && conv.participantUids.size == 1 && conv.participantUids.first() == currentUserId
                             val pId = conv.participantUids.firstOrNull { it != currentUserId }

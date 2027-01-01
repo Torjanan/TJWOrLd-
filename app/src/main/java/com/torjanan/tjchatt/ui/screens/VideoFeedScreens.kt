@@ -1187,18 +1187,21 @@ fun UploadVideoDialog(
                 onResetUploadState()
                 onDismiss()
             }
-        }
+        },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        // Batch 4 upload screen coral: preview/caption/progress
-        // ring/public-friends-private (approved Create).
+        // Batch2 layout: editor full screen, preview/caption ko
+        // full jagah. Ek rang Coral.
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
-            modifier = Modifier.tjCoralGridTile()
+            modifier = Modifier.fillMaxSize().imePadding()
+                .padding(TjPremiumTokens.SpaceSm).tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
-                    .padding(TjPremiumTokens.SpaceLg)
+                    .fillMaxSize()
+                    .padding(TjPremiumTokens.SpaceMd)
                     .verticalScroll(rememberScrollState())
             ) {
                 Row(
@@ -1211,7 +1214,7 @@ fun UploadVideoDialog(
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(
                             text = strings.uploadVideoLabel,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (MaterialTheme.colorScheme.isDark) MaterialTheme.colorScheme.onSurface else SunsetCoralInk
                         )
@@ -1255,7 +1258,7 @@ fun UploadVideoDialog(
                         CircularProgressIndicator(
                             modifier = Modifier.size(TjPremiumTokens.IconSm),
                             strokeWidth = 2.dp,
-                            color = RoyalSapphireDeep
+                            color = com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
@@ -1289,7 +1292,7 @@ fun UploadVideoDialog(
                             .fillMaxWidth()
                             .height(155.dp)
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
-                            .background(AquaMintInk)
+                            .background(com.torjanan.tjchatt.ui.theme.SunsetCoralInk)
                     ) {
                         when {
                             customThumbnailUri != null -> {
@@ -1316,7 +1319,7 @@ fun UploadVideoDialog(
                                     Icon(
                                         imageVector = Icons.Filled.Videocam,
                                         contentDescription = strings.videoReady,
-                                        tint = AquaMint,
+                                        tint = com.torjanan.tjchatt.ui.theme.SunsetCoral,
                                         modifier = Modifier.size(44.dp)
                                     )
                                 }
@@ -1335,15 +1338,14 @@ fun UploadVideoDialog(
                                     text = "${meta.displayName} (${VideoUtils.formatFileSizeMb(meta.fileSizeBytes)})",
                                     color = Color.White,
                                     style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    maxLines = 3,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (meta.durationMs > 0L) {
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
                                         text = VideoUtils.formatVideoDuration(meta.durationMs),
-                                        color = AquaMint,
+                                        color = com.torjanan.tjchatt.ui.theme.SunsetCoral,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1484,7 +1486,7 @@ fun UploadVideoDialog(
                             caption.trim().isNotEmpty() &&
                             !isInspecting &&
                             inspectError == null
-                        TjGlassButton(tone = TjGlassTone.PRIMARY,
+                        TjGlassButton(tone = TjGlassTone.ORANGE,
                             onClick = {
                                 val uri = selectedVideoUri ?: return@TjGlassButton
                                 onUpload(uri, caption, description, customThumbnailUri, inspectedMeta, sendInHd, visibility, allowShare)

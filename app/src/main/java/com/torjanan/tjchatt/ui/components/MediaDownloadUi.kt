@@ -278,7 +278,7 @@ fun TjDownloadPill(
 ) {
     Row(
         modifier = modifier
-            .heightIn(min = 36.dp)
+            .heightIn(min = 44.dp)
             .shadow(8.dp, RoundedCornerShape(50), ambientColor = RosePrimary, spotColor = RosePrimary)
             .clip(RoundedCornerShape(50))
             .background(Brush.horizontalGradient(listOf(CreamSoft, RoseSoft, GoldSoft)))

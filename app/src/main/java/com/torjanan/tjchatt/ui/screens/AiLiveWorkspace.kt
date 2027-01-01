@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -199,97 +200,23 @@ internal fun AiLiveWorkspace(
             }
         }
 
-        // Batch 2 structure: Live Voice section header pehle,
-        // phir console, phir captions — tartib saaf.
-        TjSectionHeader(title = strings.liveVoiceLabel, accent = RoseDeep)
-        // Live Voice Control Console Card
-        Card(
+        // Batch2 distill/layout: console card + 3 duplicate section
+        // headers hata — orb/status ek compact row, captions ko
+        // bachi hui saari jagah. Ek rang Pearl Lavender.
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-            colors = CardDefaults.cardColors(
-                containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
-            ),
-            border = BorderStroke(
-                1.dp,
-                Brush.linearGradient(
-                    if (liveActive) listOf(PearlLavender, PearlLavenderSoft, RoseDeep)
-                    else listOf(SpecularWhiteHigh, RoseDeep.copy(alpha = 0.45f), SpecularWhiteLow)
-                )
-            )
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(TjPremiumTokens.ScreenPadding),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = when {
-                            liveActive -> PearlLavenderDeep.copy(alpha = 0.20f)
-                            liveConnecting -> PearlLavenderSoft.copy(alpha = 0.18f)
-                            else -> PearlLavenderDeep.copy(alpha = 0.16f)
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (liveActive) PearlLavender else RoseDeep.copy(alpha = 0.5f)
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            liveActive -> PearlLavender
-                                            liveConnecting -> PearlLavenderSoft
-                                            else -> RoseDeep
-                                        }
-                                    )
-                            )
-                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                            Text(
-                                text = when (liveState) {
-                                    is LiveAiUiState.Active -> if (liveState.isAiSpeaking) strings.liveAiSpeaking else strings.liveListening
-                                    is LiveAiUiState.Connecting -> strings.connectingLiveAudio
-                                    is LiveAiUiState.Error -> strings.sessionPaused
-                                    LiveAiUiState.Disconnected -> strings.tjLiveAiReady
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (liveActive) PearlLavender else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-
-                    if (transcripts.isNotEmpty()) {
-                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onClearTranscripts) {
-                            Text(strings.clear, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-
-                // Glowing Live Audio Orb
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(76.dp)
-                ) {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
                     Box(
                         modifier = Modifier
-                            .size(70.dp)
+                            .size(60.dp)
                             .graphicsLayer {
                                 scaleX = pulseScale
                                 scaleY = pulseScale
@@ -298,7 +225,7 @@ internal fun AiLiveWorkspace(
                             .background(
                                 Brush.radialGradient(
                                     if (liveActive) listOf(PearlLavender.copy(alpha = 0.38f), PearlLavenderSoft.copy(alpha = 0.16f), Color.Transparent)
-                                    else listOf(RoseDeep.copy(alpha = 0.28f), PearlLavenderDeep.copy(alpha = 0.10f), Color.Transparent)
+                                    else listOf(PearlLavender.copy(alpha = 0.28f), PearlLavenderDeep.copy(alpha = 0.10f), Color.Transparent)
                                 )
                             )
                     )
@@ -320,11 +247,11 @@ internal fun AiLiveWorkspace(
                             }
                         },
                         shape = CircleShape,
-                        color = if (liveActive) PearlLavenderDeep else PearlLavenderDeep,
-                        border = BorderStroke(1.5.dp, if (liveActive) PearlLavender else RoseDeep),
+                        color = PearlLavenderDeep,
+                        border = BorderStroke(1.5.dp, PearlLavender),
                         shadowElevation = 10.dp,
                         modifier = Modifier
-                            .size(56.dp)
+                            .size(52.dp)
                             .minimumInteractiveComponentSize()
                             .testTag("ai_live_orb_button")
                     ) {
@@ -333,121 +260,140 @@ internal fun AiLiveWorkspace(
                                 CircularProgressIndicator(
                                     color = Color.White,
                                     strokeWidth = 2.5.dp,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(26.dp)
                                 )
                             } else {
                                 Icon(
                                     imageVector = if (liveActive) Icons.Filled.GraphicEq else Icons.Filled.Mic,
                                     contentDescription = if (liveActive) strings.liveAudioActive else strings.startLiveAiVoice,
                                     tint = Color.White,
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(28.dp)
                                 )
                             }
                         }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-
-                Text(
-                    text = if (liveActive) {
-                        strings.speakNaturallyHint
-                    } else {
-                        strings.realtimeVoiceCaptionsHint
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-
-                TjSectionHeader(title = strings.liveVoiceFeatures, accent = RoseDeep)
-                // Voice Picker Pills (locked cleanly while active)
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
-                    contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceXs)
-                ) {
-                    items(AiAssistantRepository.LIVE_VOICE_PRESETS, key = { it.id }) { preset ->
-                        val isChosen = preset.id == selectedVoice
-                        Surface(
-                            onClick = { if (!liveActive && !liveConnecting) onSelectVoice(preset.id) },
-                            enabled = !liveActive && !liveConnecting,
-                            shape = RoundedCornerShape(50),
-                            color = if (isChosen) PearlLavenderDeep else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isChosen) RoseDeep else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.RecordVoiceOver,
-                                    contentDescription = null,
-                                    tint = if (isChosen) Color.White else PearlLavenderSoft,
-                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
-                                )
-                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                Text(
-                                    text = preset.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isChosen) Color.White else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-
-                TjGlassButton(tone = TjGlassTone.SUCCESS,
-                    onClick = {
-                        if (liveActive || liveConnecting) {
-                            onStopLive()
-                        } else {
-                            val hasMic = ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.RECORD_AUDIO
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasMic) {
-                                permissionDeniedNote = false
-                                onStartLive()
-                            } else {
-                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        }
-                    },
-                    shape = RoundedCornerShape(50),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("ai_live_toggle_button")
-                ) {
-                    Icon(
-                        imageVector = if (liveActive || liveConnecting) Icons.Filled.CallEnd else Icons.Filled.Mic,
-                        contentDescription = null,
-                        tint = LocalContentColor.current,
-                        modifier = Modifier.size(TjPremiumTokens.IconSm)
-                    )
-                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = when {
-                            liveActive -> strings.endLiveVoice
-                            liveConnecting -> strings.cancelConnection
-                            else -> strings.startLiveVoiceWithName.format(selectedVoice)
+                        text = strings.liveVoiceLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isDark) CreamySoft else PearlLavenderInk,
+                        maxLines = 2
+                    )
+                    Text(
+                        text = when (liveState) {
+                            is LiveAiUiState.Active -> if (liveState.isAiSpeaking) strings.liveAiSpeaking else strings.liveListening
+                            is LiveAiUiState.Connecting -> strings.connectingLiveAudio
+                            is LiveAiUiState.Error -> strings.sessionPaused
+                            LiveAiUiState.Disconnected -> strings.tjLiveAiReady
                         },
-                        color = LocalContentColor.current,
-                        fontWeight = FontWeight.Bold
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PearlLavenderDeep,
+                        maxLines = 2
+                    )
+                    Text(
+                        text = if (liveActive) strings.speakNaturallyHint else strings.realtimeVoiceCaptionsHint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3
                     )
                 }
+                if (transcripts.isNotEmpty()) {
+                    TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = onClearTranscripts) {
+                        Text(strings.clear, style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceXs),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                items(AiAssistantRepository.LIVE_VOICE_PRESETS, key = { it.id }) { preset ->
+                    val isChosen = preset.id == selectedVoice
+                    Surface(
+                        onClick = { if (!liveActive && !liveConnecting) onSelectVoice(preset.id) },
+                        enabled = !liveActive && !liveConnecting,
+                        shape = RoundedCornerShape(50),
+                        color = if (isChosen) PearlLavenderDeep else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (isChosen) PearlLavender else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.RecordVoiceOver,
+                                contentDescription = null,
+                                tint = if (isChosen) Color.White else PearlLavenderDeep,
+                                modifier = Modifier.size(TjPremiumTokens.IconSm)
+                            )
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isChosen) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+            TjGlassButton(
+                tone = if (liveActive || liveConnecting) TjGlassTone.DANGER else TjGlassTone.VIOLET,
+                onClick = {
+                    if (liveActive || liveConnecting) {
+                        onStopLive()
+                    } else {
+                        val hasMic = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasMic) {
+                            permissionDeniedNote = false
+                            onStartLive()
+                        } else {
+                            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("ai_live_toggle_button")
+            ) {
+                Icon(
+                    imageVector = if (liveActive || liveConnecting) Icons.Filled.CallEnd else Icons.Filled.Mic,
+                    contentDescription = null,
+                    tint = LocalContentColor.current,
+                    modifier = Modifier.size(TjPremiumTokens.IconSm)
+                )
+                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                Text(
+                    text = when {
+                        liveActive -> strings.endLiveVoice
+                        liveConnecting -> strings.cancelConnection
+                        else -> strings.startLiveVoiceWithName.format(selectedVoice)
+                    },
+                    color = LocalContentColor.current,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2
+                )
             }
         }
 
-        TjSectionHeader(title = strings.liveListening, accent = RoseDeep)
-        // Live Captions & Conversation Feed
+        // Live Captions & Conversation Feed — main area, weight(1f) neeche.
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f),
@@ -537,7 +483,7 @@ private fun LiveTranscriptBubble(
                 0.9.dp,
                 if (isLiveDraft) PearlLavender else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
             ),
-            modifier = Modifier.widthIn(max = 310.dp)
+            modifier = Modifier.fillMaxWidth(0.88f).widthIn(max = 560.dp)
         ) {
             Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)) {
                 Text(
@@ -549,8 +495,7 @@ private fun LiveTranscriptBubble(
                     style = MaterialTheme.typography.labelSmall,
                     color = if (fromUser) Color.White.copy(alpha = 0.8f) else PearlLavender,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(

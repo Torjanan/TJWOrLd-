@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -94,7 +95,7 @@ import com.torjanan.tjchatt.ui.components.CameraXPreviewBox
 import com.torjanan.tjchatt.ui.components.TjCreateHeartOrb
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.LiveGold
-import com.torjanan.tjchatt.ui.theme.LiveRose
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireSoft
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjSectionHeader
@@ -190,14 +191,8 @@ fun GoLivePreScreen(
             hostAvatarUrl = currentUser?.avatarUrl.orEmpty()
         )
 
-        // Create 3 heart: camera full-screen pehchan orb (sajawat;
-        // saare camera/live controls maujooda hi hain).
-        TjCreateHeartOrb(
-            size = 54.dp,
-            modifier = Modifier
-                .align(androidx.compose.ui.Alignment.CenterEnd)
-                .padding(end = TjPremiumTokens.ScreenPadding)
-        )
+        // Batch2 distill: heart orb camera ke upar tair raha tha —
+        // hata diya, camera ko full jagah (heart Create sheet par hai).
 
         // Top studio controls bar
         Row(
@@ -205,7 +200,7 @@ fun GoLivePreScreen(
                 .fillMaxWidth()
                 .tjSapphireTopScrim()
                 .statusBarsPadding()
-                .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
+                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -263,19 +258,9 @@ fun GoLivePreScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = TjPremiumTokens.ScreenPadding),
-                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
+                verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
-                // VVIP branding: rose-gold bar + studio mark.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(TjPremiumTokens.SpaceXs)
-                        .background(
-                            Brush.horizontalGradient(listOf(RoyalSapphireDeep, TjGold, RoyalSapphire)),
-                            RoundedCornerShape(TjPremiumTokens.RadiusPill)
-                        )
-                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Sensors, contentDescription = null, tint = RoyalSapphireSoft, modifier = Modifier.size(TjPremiumTokens.IconMd))
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -308,7 +293,6 @@ fun GoLivePreScreen(
 
                 // Batch 2 structure: studio sections tartib se —
                 // cover/title, privacy, phir more options.
-                TjSectionHeader(title = strings.liveCover, accent = LiveRose, darkSurface = true)
                 // Cover picker + Title row
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -324,7 +308,7 @@ fun GoLivePreScreen(
                         color = Color.White.copy(alpha = 0.12f),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                         modifier = Modifier
-                            .size(52.dp)
+                            .size(48.dp)
                             .testTag("pick_live_cover_button")
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -361,7 +345,7 @@ fun GoLivePreScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = Color.White,
                             unfocusedTextColor = Color.White,
-                            focusedBorderColor = LiveRose,
+                            focusedBorderColor = RoyalSapphireSoft,
                             unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
                         ),
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
@@ -371,7 +355,6 @@ fun GoLivePreScreen(
                     )
                 }
 
-                TjSectionHeader(title = strings.privacySecurity, accent = LiveRose, darkSurface = true)
                 // Privacy: ek chhoti line, text kabhi tootta nahi
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -384,7 +367,7 @@ fun GoLivePreScreen(
                         Triple(ContentVisibility.PRIVATE, strings.visPrivate, Icons.Default.Lock)
                     ).forEach { (value, label, icon) ->
                         TjGlassButton(
-                            tone = if (visibility == value) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                            tone = if (visibility == value) TjGlassTone.SKY else TjGlassTone.NEUTRAL,
                             compact = true,
                             selected = visibility == value,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
@@ -393,7 +376,7 @@ fun GoLivePreScreen(
                         ) {
                             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                            Text(label, maxLines = 2, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
@@ -406,7 +389,8 @@ fun GoLivePreScreen(
                         text = if (allowShare) strings.shareDownloadAllowed else strings.dontShareLabel,
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White.copy(alpha = 0.85f),
-                        maxLines = 1
+                        maxLines = 3,
+                        modifier = Modifier.weight(1f)
                     )
                     Switch(
                         checked = allowShare,
@@ -421,6 +405,7 @@ fun GoLivePreScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                         .clickable { showMoreOptions = !showMoreOptions }
+                        .defaultMinSize(minHeight = 44.dp)
                         .padding(vertical = TjPremiumTokens.SpaceXs)
                         .testTag("live_more_options"),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -433,19 +418,18 @@ fun GoLivePreScreen(
                             text = "$selectedCategory • ${selectedFilter.label}",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.85f),
-                            maxLines = 1
+                            maxLines = 2
                         )
                     }
                     Text(
                         text = if (showMoreOptions) strings.hideLabel else strings.moreOptions,
                         style = MaterialTheme.typography.labelMedium,
-                        color = LiveRose,
+                        color = RoyalSapphireSoft,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
 
                 if (showMoreOptions) {
-                    TjSectionHeader(title = strings.moreOptions, accent = LiveRose, darkSurface = true)
                     // Categories
                     LazyRow(
                         contentPadding = PaddingValues(end = 8.dp),
@@ -453,7 +437,7 @@ fun GoLivePreScreen(
                     ) {
                         items(LIVE_BROADCAST_CATEGORIES) { cat ->
                             TjGlassButton(
-                                tone = if (selectedCategory == cat) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                                tone = if (selectedCategory == cat) TjGlassTone.SKY else TjGlassTone.NEUTRAL,
                                 compact = true,
                                 selected = selectedCategory == cat,
                                 onClick = { selectedCategory = cat }
@@ -493,7 +477,9 @@ fun GoLivePreScreen(
                                     1.dp,
                                     if (active) LiveGold else Color.White.copy(alpha = 0.18f)
                                 ),
-                                modifier = Modifier.testTag("prelive_filter_${preset.id}")
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .testTag("prelive_filter_${preset.id}")
                             ) {
                                 Text(
                                     text = preset.label,
@@ -512,6 +498,7 @@ fun GoLivePreScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
                             .clickable { showModerationAdvanced = !showModerationAdvanced }
+                            .defaultMinSize(minHeight = 44.dp)
                             .padding(vertical = TjPremiumTokens.SpaceXs),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -536,7 +523,7 @@ fun GoLivePreScreen(
                         Text(
                             text = if (showModerationAdvanced) strings.hideLabel else strings.configureLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            color = LiveRose,
+                            color = RoyalSapphireSoft,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
@@ -548,7 +535,7 @@ fun GoLivePreScreen(
                         ) {
                             listOf(0, 5, 15, 30).forEach { sec ->
                                 TjGlassButton(
-                                    tone = if (slowModeSeconds == sec) TjGlassTone.DANGER else TjGlassTone.NEUTRAL,
+                                    tone = if (slowModeSeconds == sec) TjGlassTone.SKY else TjGlassTone.NEUTRAL,
                                     compact = true,
                                     selected = slowModeSeconds == sec,
                                     onClick = { slowModeSeconds = sec }
@@ -581,7 +568,7 @@ fun GoLivePreScreen(
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = Color.White,
                                     unfocusedTextColor = Color.White,
-                                    focusedBorderColor = LiveRose,
+                                    focusedBorderColor = RoyalSapphireSoft,
                                     unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
                                 ),
                                 modifier = Modifier.fillMaxWidth()
@@ -623,7 +610,7 @@ fun GoLivePreScreen(
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(48.dp)
                         .testTag("start_live_button")
                 ) {
                     Box(
