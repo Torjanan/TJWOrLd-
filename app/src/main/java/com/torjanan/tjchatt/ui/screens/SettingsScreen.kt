@@ -256,29 +256,29 @@ fun SettingsScreen(
                         SettingsActionRow(
                             icon = Icons.Filled.Person,
                             title = strings.account,
-                            subtitle = email ?: "Signed in with Google",
+                            subtitle = email ?: strings.signedInWithGoogle,
                             onClick = { showPrivacyDialog = true }
                         )
                         HorizontalDivider()
                         SettingsActionRow(
                             icon = Icons.Filled.Lock,
                             title = strings.privacySecurity,
-                            subtitle = "Zero-trust rules & offline persistence active",
+                            subtitle = strings.zeroTrustSubtitle,
                             onClick = { showPrivacyDialog = true }
                         )
                         HorizontalDivider()
                         SettingsToggleRow(
                             icon = Icons.Filled.Notifications,
                             title = strings.headerNotifications,
-                            subtitle = "Calls, messages & friend requests (in-app + background)",
+                            subtitle = strings.notifCallsMessagesSubtitle,
                             checked = localPrefs.notificationsEnabled,
                             onCheckedChange = onToggleNotifications
                         )
                         HorizontalDivider()
                         SettingsToggleRow(
                             icon = Icons.Filled.Lock,
-                            title = "Online status chhupao",
-                            subtitle = "Doosron ko online/last-active nahi dikhega",
+                            title = strings.hideOnlineStatusTitle,
+                            subtitle = strings.hideOnlineStatusSubtitle,
                             checked = localPrefs.hideOnlineStatus,
                             onCheckedChange = onToggleHideOnline,
                             testTag = "hide_online_switch"
@@ -286,8 +286,8 @@ fun SettingsScreen(
                         HorizontalDivider()
                         SettingsToggleRow(
                             icon = Icons.Filled.Lock,
-                            title = "Hide on lock screen",
-                            subtitle = "Message name/preview lock screen par nahi dikhega",
+                            title = strings.hideLockScreenTitle,
+                            subtitle = strings.hideLockScreenSubtitle,
                             checked = localPrefs.hideLockscreenPreview,
                             onCheckedChange = onToggleHideLockscreen,
                             testTag = "hide_lockscreen_switch"
@@ -296,8 +296,8 @@ fun SettingsScreen(
                             HorizontalDivider()
                             SettingsActionRow(
                                 icon = Icons.Filled.Notifications,
-                                title = "OS Notifications Blocked",
-                                subtitle = "Tap to allow TJ CHATT notifications in Android Settings",
+                                title = strings.osNotificationsBlockedTitle,
+                                subtitle = strings.osNotificationsBlockedSubtitle,
                                 onClick = {
                                     val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                         Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
@@ -319,7 +319,7 @@ fun SettingsScreen(
                         SettingsToggleRow(
                             icon = Icons.Filled.DarkMode,
                             title = strings.appearance,
-                            subtitle = if (localPrefs.darkMode) "Warm Plum active" else "Creamy Light active",
+                            subtitle = if (localPrefs.darkMode) strings.warmPlumActive else strings.creamyLightActive,
                             checked = localPrefs.darkMode,
                             onCheckedChange = onToggleDarkMode,
                             testTag = "dark_mode_switch"
@@ -327,8 +327,8 @@ fun SettingsScreen(
                         HorizontalDivider()
                         SettingsToggleRow(
                             icon = Icons.Filled.Explore,
-                            title = "3D Universe Eco Mode (2D)",
-                            subtitle = if (localPrefs.universeLiteMode) "Lightweight 2D battery saver enabled" else "Interactive 3D orbital canvas active",
+                            title = strings.ecoModeTitle,
+                            subtitle = if (localPrefs.universeLiteMode) strings.ecoModeOnSubtitle else strings.ecoModeOffSubtitle,
                             checked = localPrefs.universeLiteMode,
                             onCheckedChange = onToggleUniverseLiteMode,
                             testTag = "universe_eco_mode_switch"
@@ -344,18 +344,18 @@ fun SettingsScreen(
                         SettingsActionRow(
                             icon = Icons.Filled.Block,
                             title = strings.blockedUsers,
-                            subtitle = "${privateAccount?.blockedUserIds?.size ?: 0} blocked",
+                            subtitle = strings.blockedCount.format(privateAccount?.blockedUserIds?.size ?: 0),
                             onClick = { showBlockedDialog = true }
                         )
                         if (com.torjanan.tjchatt.BuildConfig.DEBUG) {
                         HorizontalDivider()
                         SettingsToggleRow(
                             icon = Icons.Filled.WifiTethering,
-                            title = "TURN Relay-Only Test Mode",
+                            title = strings.turnRelayTitle,
                             subtitle = if (com.torjanan.tjchatt.call.TurnCredentialProvider.isTurnEndpointConfigured()) {
-                                "Force WebRTC calls through TURN relay only"
+                                strings.turnRelayOnSubtitle
                             } else {
-                                "TURN endpoint not configured yet (STUN active)"
+                                strings.turnRelayOffSubtitle
                             },
                             checked = localPrefs.turnRelayOnlyTest,
                             onCheckedChange = onToggleTurnRelayOnly,
@@ -366,11 +366,11 @@ fun SettingsScreen(
                         HorizontalDivider()
                         SettingsActionRow(
                             icon = Icons.Filled.BugReport,
-                            title = "App Check & Call Diagnostics",
+                            title = strings.appCheckDiagnosticsTitle,
                             subtitle = if (lastCrashReport.isNullOrBlank()) {
-                                "Verify TURN, App Check & device crash logs"
+                                strings.appCheckDiagnosticsSubtitle
                             } else {
-                                "Previous crash log saved • Tap to view or copy"
+                                strings.appCheckCrashSavedSubtitle
                             },
                             onClick = {
                                 lastCrashReport = com.torjanan.tjchatt.core.CrashReporter.getLastCrashReport(context)
@@ -392,14 +392,14 @@ fun SettingsScreen(
                         SettingsActionRow(
                             icon = Icons.AutoMirrored.Filled.HelpOutline,
                             title = strings.helpSync,
-                            subtitle = "Multi-device cloud sync & offline queue",
+                            subtitle = strings.multiDeviceSyncSubtitle,
                             onClick = { showAboutDialog = true }
                         )
                         HorizontalDivider()
                         SettingsActionRow(
                             icon = Icons.Filled.Info,
                             title = strings.aboutApp,
-                            subtitle = "Version ${com.torjanan.tjchatt.BuildConfig.VERSION_NAME} • By TOR JANAN",
+                            subtitle = strings.versionByLabel.format(com.torjanan.tjchatt.BuildConfig.VERSION_NAME),
                             onClick = { showAboutDialog = true }
                         )
                     }
@@ -417,9 +417,9 @@ fun SettingsScreen(
                             scope.launch {
                                 val r = com.torjanan.tjchatt.data.auth.resendEmailVerification()
                                 verifyMsg = if (r.isSuccess) {
-                                    "Verification link bhej diya, email check karo 🌸"
+                                    strings.verificationLinkSent
                                 } else {
-                                    r.exceptionOrNull()?.message ?: "Dobara koshish karo"
+                                    r.exceptionOrNull()?.message ?: strings.retry
                                 }
                             }
                         },
@@ -430,7 +430,7 @@ fun SettingsScreen(
                             .testTag("resend_verification_button")
                     ) {
                         Text(
-                            verifyMsg ?: "Email verify karo — link dobara bhejo",
+                            verifyMsg ?: strings.emailVerifyResend,
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -447,12 +447,12 @@ fun SettingsScreen(
                 ) {
                     Icon(
                         Icons.Filled.DeleteForever,
-                        contentDescription = "Account delete karo",
+                        contentDescription = strings.deleteAccountLabel,
                         tint = CallDeclineRed
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
-                        "Account delete karo",
+                        strings.deleteAccountLabel,
                         style = MaterialTheme.typography.titleSmall,
                         color = CallDeclineRed
                     )
@@ -499,7 +499,7 @@ fun SettingsScreen(
                     val error = deleteAccountError
                     when {
                         deleteAccountDone -> Text(
-                            "Account delete ho gaya hai. Ab tum login screen par jaoge."
+                            strings.accountDeletedBody
                         )
                         error != null -> Text(error)
                         step != null -> {
@@ -514,18 +514,13 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                             Text(
-                                "App band mat karo. Agar beech mein ruk jaye to " +
-                                    "dobara login karke yahi se phir delete kar sakte ho.",
+                                strings.deleteInProgressWarning,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         else -> Text(
-                            "Ye wapas nahi aayega. Tumhari profile, handle, posts, " +
-                                "videos, reels, stories, media files, dostiyan, follows " +
-                                "aur private data hamesha ke liye delete ho jayega.\n\n" +
-                                "Pehle dobara Google sign-in karna hoga taake pakka ho " +
-                                "ke account tumhara hi hai. Dusre ka data kabhi nahi mitega."
+                            strings.deleteAccountWarning
                         )
                     }
                 }
@@ -546,7 +541,7 @@ fun SettingsScreen(
                         compact = true,
                         onClick = {
                             deleteAccountError = null
-                            deleteAccountStep = "Sign-in verify"
+                            deleteAccountStep = strings.signInVerifyStep
                             scope.launch {
                                 val reauth = if (hasPasswordProvider) {
                                     com.torjanan.tjchatt.data.auth
@@ -560,7 +555,7 @@ fun SettingsScreen(
                                 if (reauth.isFailure) {
                                     deleteAccountStep = null
                                     deleteAccountError = reauth.exceptionOrNull()?.message
-                                        ?: "Google sign-in verify nahi hua. Kuch delete nahi hua."
+                                        ?: strings.googleVerifyFailed
                                     return@launch
                                 }
                                 try {
@@ -582,15 +577,15 @@ fun SettingsScreen(
                                 } catch (e: Exception) {
                                     deleteAccountStep = null
                                     deleteAccountError = e.message
-                                        ?: "Account pura delete nahi hua. Dobara try karo."
+                                        ?: strings.accountDeleteFailed
                                 }
                             }
                         },
                         modifier = Modifier.testTag("delete_account_confirm")
                     ) {
                         Text(
-                            if (deleteAccountError != null) "Dobara try karo"
-                            else if (hasPasswordProvider) "Password se verify karke delete karo" else "Google se verify karke delete karo",
+                            if (deleteAccountError != null) strings.retry
+                            else if (hasPasswordProvider) strings.passwordVerifyDeleteButton else strings.googleVerifyDeleteButton,
                             color = CallDeclineRed
                         )
                     }
