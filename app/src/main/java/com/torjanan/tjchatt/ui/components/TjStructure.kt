@@ -219,21 +219,29 @@ fun TjGlassPanel(
     }
 }
 
-/** Summary strip ka ek hissa: bara number + chota label. */
+/** Summary strip ka ek hissa: bara number + chota label.
+ *  compact (5+ stats wali band): number ek darja chhota aur
+ *  side padding kam, taake chhoti screen par bhi har label
+ *  poora dikhe, alfaaz katein nahi (Abdul order). */
 @Composable
 fun TjSummaryStat(
     value: String,
     label: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier.padding(vertical = TjPremiumTokens.SpaceXs, horizontal = 2.dp)
+        modifier = modifier.padding(
+            vertical = TjPremiumTokens.SpaceXs,
+            horizontal = if (compact) 1.dp else 2.dp
+        )
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium,
+            style = if (compact) MaterialTheme.typography.titleSmall
+            else MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = accent,
             maxLines = 1
@@ -292,11 +300,19 @@ fun TjStatBand(
     accent: Color,
     modifier: Modifier = Modifier
 ) {
+    // 5 ya zyada stats: band compact ho jati hai (kam side
+    // padding, chhota number) taake chhoti screen par bhi
+    // saare counts aur alfaaz poore dikhen. 3-4 stats wali
+    // screens pehle jaisi hi rehti hain.
+    val compact = stats.size >= 5
     TjGlassPanel(accent = accent, modifier = modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TjPremiumTokens.SpaceSm),
+                .padding(
+                    horizontal = if (compact) TjPremiumTokens.SpaceXs
+                    else TjPremiumTokens.SpaceSm
+                ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             stats.forEachIndexed { index, (value, label, statAccent) ->
@@ -320,7 +336,8 @@ fun TjStatBand(
                     value = value,
                     label = label,
                     accent = statAccent,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    compact = compact
                 )
             }
         }

@@ -92,6 +92,7 @@ import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.AquaMintDeep
 import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
 import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
 import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
@@ -338,12 +339,17 @@ fun SearchScreen(
                     .testTag("search_input")
             )
             }
+            // Paanchon tabs ke counts band mein (Groups samet) —
+            // jo tab hai us ka count upar bhi dikhe, warna lagega
+            // Groups result hai hi nahi. 5 stats par band khud
+            // compact ho jati hai, alfaaz nahi katte.
             TjStatBand(
                 stats = listOf(
                     Triple(filteredUsers.size.toString(), tabs[0], AquaMintDeep),
                     Triple(filteredPosts.size.toString(), tabs[1], RoseDeep),
                     Triple(filteredVideos.size.toString(), tabs[2], TjGoldDeep),
-                    Triple(filteredReels.size.toString(), tabs[3], SunsetCoralDeep)
+                    Triple(filteredReels.size.toString(), tabs[3], SunsetCoralDeep),
+                    Triple(filteredGroups.size.toString(), tabs[4], PearlLavenderDeep)
                 ),
                 accent = AquaMintDeep,
                 modifier = Modifier
