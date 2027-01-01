@@ -1,5 +1,11 @@
 package com.torjanan.tjchatt.ui.screens
 
+import com.torjanan.tjchatt.ui.components.TjSapphireSheetTop
+import com.torjanan.tjchatt.ui.components.TjThreadRail
+import com.torjanan.tjchatt.ui.components.tjPearlSheetColor
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
 import com.torjanan.tjchatt.ui.components.TjOptionColors
 import com.torjanan.tjchatt.ui.components.TjLengthCounter
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
