@@ -3639,10 +3639,15 @@ test("LIVE budget cap: counted at successful publish/subscribe (host too), not a
     assert.equal((await blocked.json()).code, "LIVE_BUDGET_EXHAUSTED");
   }
 
-  // Repeat publish/subscribe on already-counted sessions: no double count,
-  // so they still succeed with the budget full.
-  assert.equal((await publish(hostSession)).status, 200);
-  assert.equal((await subscribe("viewer1", viewer1Session)).status, 200);
+  // Repeat publish/subscribe on the same session: duplicate-track lock
+  // refuses with 409 before any SFU call or budget claim, so the full
+  // budget is neither double-counted nor bypassed.
+  const repeatPublish = await publish(hostSession);
+  assert.equal(repeatPublish.status, 409);
+  assert.equal((await repeatPublish.json()).code, "LIVE_ALREADY_PUBLISHED");
+  const repeatSubscribe = await subscribe("viewer1", viewer1Session);
+  assert.equal(repeatSubscribe.status, 409);
+  assert.equal((await repeatSubscribe.json()).code, "LIVE_ALREADY_SUBSCRIBED");
 
   // Hard max: with 800 joins already counted this month, an env value of
   // 99999 must not reopen the budget for publish or subscribe.
@@ -4385,8 +4390,11 @@ test("LIVE viewer cap 100 rechecked at subscribe; Worker slot counter stops view
     encodeFirestoreFields({ userId: "viewer1", streamId: "stream1" })
   );
   assert.equal((await subscribe()).status, 200);
-  // Repeat subscribe on the already-inside session is not re-capped.
-  assert.equal((await subscribe()).status, 200);
+  // Repeat subscribe on the already-inside session hits the duplicate
+  // lock (409, no SFU call), not the viewer cap.
+  const repeat = await subscribe();
+  assert.equal(repeat.status, 409);
+  assert.equal((await repeat.json()).code, "LIVE_ALREADY_SUBSCRIBED");
 
   // Slot counter: 100 subscribed sessions already held, viewerCount low
   // (clients that never incremented it) — subscribe still refused, and
@@ -4429,6 +4437,158 @@ test("LIVE viewer cap 100 rechecked at subscribe; Worker slot counter stops view
     assert.equal(res.status, 409);
     assert.equal((await res.json()).code, "LIVE_FULL");
   }
+});
+
+test("LIVE duplicate subscribe/publish lock + one seat per user per stream (reconnect replaces old session)", async () => {
+  const { handler, captured, store } = makeLiveHandler({
+    docs: {
+      "live_streams/stream1": {
+        hostId: "host1", status: "live", visibility: "public",
+        viewerCount: 3, kickedUserIds: [],
+      },
+    },
+  });
+  const env = await liveEnv();
+  const session = async (uid, role) => {
+    const res = await handler(
+      liveRequest("/live/session", uid, { streamId: "stream1", role }),
+      env
+    );
+    assert.equal(res.status, 200);
+    return (await res.json()).sessionId;
+  };
+  const publish = (sessionId) =>
+    handler(
+      liveRequest("/live/publish", "host1", {
+        streamId: "stream1", sessionId, sdp: "v=0\r\nhost-offer",
+        tracks: [{ mid: "0", trackName: "video" }, { mid: "1", trackName: "audio" }],
+      }),
+      env
+    );
+  const subscribe = (uid, sessionId) =>
+    handler(liveRequest("/live/subscribe", uid, { streamId: "stream1", sessionId }), env);
+  const counterCount = (scope) => {
+    for (const [path, fields] of store.docs.entries()) {
+      if (!path.startsWith("worker_daily_counters/")) continue;
+      const plain = decodeMockFields(fields);
+      if (plain.scope === scope) return plain.count;
+    }
+    return 0;
+  };
+  const sfuTracksNew = (sessionId) =>
+    captured.sfu.filter(
+      (c) => c.url.includes(`/sessions/${sessionId}/tracks/new`)
+    ).length;
+  const sfuTracksClose = (sessionId) =>
+    captured.sfu.filter(
+      (c) => c.url.includes(`/sessions/${sessionId}/tracks/close`)
+    );
+
+  // Host publish once; repeat publish is 409 with NO second SFU call and
+  // no second budget unit.
+  const hostSession = await session("host1", "host");
+  assert.equal((await publish(hostSession)).status, 200);
+  const repeatPublish = await publish(hostSession);
+  assert.equal(repeatPublish.status, 409);
+  assert.equal((await repeatPublish.json()).code, "LIVE_ALREADY_PUBLISHED");
+  assert.equal(sfuTracksNew(hostSession), 1);
+  assert.equal(counterCount("live-viewer-joins"), 1);
+
+  // Viewer subscribe once; repeat subscribe is 409, SFU not called again,
+  // budget and seat claimed exactly once.
+  const viewerA = await session("viewer1", "viewer");
+  assert.equal((await subscribe("viewer1", viewerA)).status, 200);
+  const repeatSubscribe = await subscribe("viewer1", viewerA);
+  assert.equal(repeatSubscribe.status, 409);
+  assert.equal((await repeatSubscribe.json()).code, "LIVE_ALREADY_SUBSCRIBED");
+  assert.equal(sfuTracksNew(viewerA), 1);
+  assert.equal(counterCount("live-viewer-joins"), 2);
+  assert.equal(counterCount("live-viewer-slot:stream1"), 1);
+  assert.equal(counterCount("live-viewer-seat:stream1:viewer1"), 1);
+
+  // Same user, fresh session (reconnect): old subscribed session is
+  // terminated (tracks closed with stored mids, doc deleted) and the
+  // seat total stays 1 — one user cannot stack seats.
+  const viewerB = await session("viewer1", "viewer");
+  assert.equal((await subscribe("viewer1", viewerB)).status, 200);
+  assert.equal(store.docs.has(`worker_live_sessions/${viewerA}`), false);
+  assert.equal(sfuTracksClose(viewerA).length, 1);
+  assert.deepEqual(
+    sfuTracksClose(viewerA)[0].body.tracks.map((t) => t.mid),
+    ["0", "1"]
+  );
+  assert.equal(counterCount("live-viewer-slot:stream1"), 1);
+  assert.equal(counterCount("live-viewer-seat:stream1:viewer1"), 1);
+
+  // A different user gets their own seat; viewer1 replacing again still
+  // holds exactly one of the two seats.
+  const viewer2Session = await session("viewer2", "viewer");
+  assert.equal((await subscribe("viewer2", viewer2Session)).status, 200);
+  assert.equal(counterCount("live-viewer-slot:stream1"), 2);
+  const viewerC = await session("viewer1", "viewer");
+  assert.equal((await subscribe("viewer1", viewerC)).status, 200);
+  assert.equal(store.docs.has(`worker_live_sessions/${viewerB}`), false);
+  assert.equal(counterCount("live-viewer-slot:stream1"), 2);
+  assert.equal(counterCount("live-viewer-seat:stream1:viewer1"), 1);
+  assert.equal(counterCount("live-viewer-seat:stream1:viewer2"), 1);
+
+  // Close with no client mids closes the stored mids and returns both
+  // the stream seat and the per-user seat exactly once.
+  const close = await handler(
+    liveRequest("/live/close", "viewer1", {
+      streamId: "stream1", sessionId: viewerC, mids: [],
+    }),
+    env
+  );
+  assert.equal(close.status, 200);
+  assert.equal(sfuTracksClose(viewerC).length, 1);
+  assert.deepEqual(
+    sfuTracksClose(viewerC)[0].body.tracks.map((t) => t.mid),
+    ["0", "1"]
+  );
+  assert.equal(counterCount("live-viewer-slot:stream1"), 1);
+  assert.equal(counterCount("live-viewer-seat:stream1:viewer1"), 0);
+
+  // Concurrent-race proof: the per-user seat counter already claimed
+  // (winner subscribed but its mids not yet visible to the stale-session
+  // query) makes the second subscribe LIVE_FULL with no seat claimed.
+  const seatHashBuffer = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode("live-viewer-seat:stream1:viewer1")
+  );
+  const seatHash = [...new Uint8Array(seatHashBuffer)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+  const raced = makeLiveHandler({
+    docs: {
+      "live_streams/stream1": {
+        hostId: "host1", status: "live", visibility: "public",
+        viewerCount: 3, kickedUserIds: [], sfuSessionId: "hostsession1",
+      },
+      [`worker_daily_counters/live-stream-stream1__${seatHash}`]: {
+        count: 1, dayKey: "live-stream-stream1",
+        scope: "live-viewer-seat:stream1:viewer1",
+      },
+    },
+  });
+  const racedSession = await (
+    await raced.handler(
+      liveRequest("/live/session", "viewer1", { streamId: "stream1", role: "viewer" }),
+      env
+    )
+  ).json();
+  const racedSubscribe = await raced.handler(
+    liveRequest("/live/subscribe", "viewer1", {
+      streamId: "stream1", sessionId: racedSession.sessionId,
+    }),
+    env
+  );
+  assert.equal(racedSubscribe.status, 409);
+  assert.equal((await racedSubscribe.json()).code, "LIVE_FULL");
+  assert.equal(
+    raced.captured.sfu.some((c) => c.url.endsWith("/tracks/new")),
+    false
+  );
 });
 
 // --- Expired Worker-doc self-cleanup (free TTL replacement) ----------------
@@ -5476,20 +5636,127 @@ test("LIVE declared bitrate: b=AS/b=TIAS parse, cap reject, budget weight", asyn
   assert.equal(normal.status, 200);
 });
 
-test("Rate Limiting binding burst rok: AI/push 429, binding na ho to purana rasta", async () => {
-  const handler = createWorkerHandler({
-    verifyToken: async () => ({ uid: "burst-user", emailVerified: true, signInProvider: "google.com" }),
-    fetchFn: async () => { throw new Error("upstream nahi jana chahiye"); },
-  });
-  const blocked = { limit: async () => ({ success: false }) };
-  const ai = await handler(new Request("https://worker.example/ai/chat", {
-    method: "POST", headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
-    body: JSON.stringify({ messages: [{ role: "user", content: "Salam" }] }),
-  }), { AI_RATE_LIMITER: blocked });
-  assert.equal(ai.status, 429);
-  const push = await handler(new Request("https://worker.example/push/send", {
-    method: "POST", headers: { Authorization: "Bearer t", "Content-Type": "application/json" },
-    body: JSON.stringify({}),
-  }), { PUSH_RATE_LIMITER: blocked });
-  assert.equal(push.status, 429);
+test("Rate Limiting binding burst rok: har binding route 429, baseline, error fail-open, LIVE close/kick/renegotiate band nahi", async () => {
+  const makeHandler = () =>
+    createWorkerHandler({
+      verifyToken: async () => ({
+        uid: "burst-user", emailVerified: true, signInProvider: "google.com",
+      }),
+      fetchFn: async () => { throw new Error("upstream nahi jana chahiye"); },
+    });
+  const req = (path, body) =>
+    new Request(`https://worker.example${path}`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  // Every route wired to a binding, with the response it gives when the
+  // binding is absent (baseline: route proceeds to its normal next step).
+  const bindingRoutes = [
+    {
+      path: "/turn-credentials", binding: "TURN_RATE_LIMITER",
+      key: "turn:burst-user", baseline: 503,
+      make: () =>
+        new Request("https://worker.example/turn-credentials", {
+          headers: { Authorization: "Bearer test-token" },
+        }),
+    },
+    {
+      path: "/ai/chat", binding: "AI_RATE_LIMITER", key: "ai:burst-user",
+      baseline: 503,
+      make: () => req("/ai/chat", { messages: [{ role: "user", content: "Salam" }] }),
+    },
+    {
+      path: "/ai/image", binding: "AI_RATE_LIMITER", key: "ai-image:burst-user",
+      baseline: 503,
+      make: () => req("/ai/image", { prompt: "gulab" }),
+    },
+    {
+      path: "/ai/gemini-claim", binding: "AI_RATE_LIMITER",
+      key: "ai-gemini:burst-user", baseline: 400,
+      make: () => req("/ai/gemini-claim", {}),
+    },
+    {
+      path: "/push/send", binding: "PUSH_RATE_LIMITER", key: "push:burst-user",
+      baseline: 400,
+      make: () => req("/push/send", {}),
+    },
+    {
+      path: "/live/session", binding: "LIVE_RATE_LIMITER",
+      key: "live:burst-user", baseline: 503,
+      make: () => req("/live/session", { streamId: "stream1", role: "viewer" }),
+    },
+    {
+      path: "/live/publish", binding: "LIVE_RATE_LIMITER",
+      key: "live:burst-user", baseline: 503,
+      make: () =>
+        req("/live/publish", {
+          streamId: "stream1", sessionId: "sess1", sdp: "v=0\r\nhost-offer",
+          tracks: [{ mid: "0", trackName: "video" }],
+        }),
+    },
+    {
+      path: "/live/subscribe", binding: "LIVE_RATE_LIMITER",
+      key: "live:burst-user", baseline: 503,
+      make: () => req("/live/subscribe", { streamId: "stream1", sessionId: "sess1" }),
+    },
+  ];
+  for (const route of bindingRoutes) {
+    // Blocked binding: 429 before any downstream work, keyed by uid.
+    const seenKeys = [];
+    const blocked = {
+      limit: async ({ key }) => {
+        seenKeys.push(key);
+        return { success: false };
+      },
+    };
+    const blockedRes = await makeHandler()(route.make(), {
+      [route.binding]: blocked,
+    });
+    assert.equal(blockedRes.status, 429, `${route.path} blocked binding`);
+    assert.deepEqual(seenKeys, [route.key], `${route.path} binding key`);
+    // Baseline: no binding at all, route proceeds normally (not 429).
+    const baselineRes = await makeHandler()(route.make(), {});
+    assert.equal(baselineRes.status, route.baseline, `${route.path} baseline`);
+    // Erroring binding: fail-open to the same baseline, never a hard 429
+    // from the binding itself (in-memory limit below still applies).
+    const erroring = {
+      limit: async () => { throw new Error("binding down"); },
+    };
+    const errorRes = await makeHandler()(route.make(), {
+      [route.binding]: erroring,
+    });
+    assert.equal(errorRes.status, route.baseline, `${route.path} error fail-open`);
+  }
+  // In-memory limit still guards when the binding errors: /ai/chat allows
+  // 10/min per uid, the 11th is 429 even with a broken binding.
+  const handler = makeHandler();
+  const erroring = { limit: async () => { throw new Error("binding down"); } };
+  let lastStatus = 0;
+  for (let i = 0; i < 11; i++) {
+    const res = await handler(
+      req("/ai/chat", { messages: [{ role: "user", content: "Salam" }] }),
+      { AI_RATE_LIMITER: erroring }
+    );
+    lastStatus = res.status;
+    if (i < 10) assert.equal(res.status, 503);
+  }
+  assert.equal(lastStatus, 429);
+  // LIVE close/kick/renegotiate are NOT binding-limited: ending or
+  // removing a session must never be rate-limited, even when the LIVE
+  // binding says blocked (they proceed to the 503 not-configured step).
+  const blockedLive = { limit: async () => ({ success: false }) };
+  for (const [path, body] of [
+    ["/live/close", { streamId: "stream1", sessionId: "sess1", mids: [] }],
+    ["/live/kick", { streamId: "stream1", targetUid: "viewer1" }],
+    ["/live/renegotiate", { streamId: "stream1", sessionId: "sess1", sdp: "v=0\r\nviewer-answer" }],
+  ]) {
+    const res = await makeHandler()(req(path, body), {
+      LIVE_RATE_LIMITER: blockedLive,
+    });
+    assert.equal(res.status, 503, `${path} not binding-limited`);
+  }
 });

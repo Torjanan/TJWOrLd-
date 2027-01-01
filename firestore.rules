@@ -2016,7 +2016,23 @@ service cloud.firestore {
                         getAfter(/databases/$(database)/documents/users/$(userId)/private/account).data.get('visibility', 'public') == incoming().get('visibility', 'public')) &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'handle', 'handleLower', 'nameLower', 'bio', 'avatarUrl', 'avatarBase64', 'visibility', 'onlineStatus', 'updatedAt']);
 
-      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      // Handle-squat lock: deleting only the profile while keeping the
+      // handle claim let one account loop profile-delete/recreate and
+      // squat unlimited handles (each recreate claimed a fresh handle
+      // while the old claims stayed theirs). Delete now needs either
+      // the account-delete tombstone (deleted_accounts/{uid}, created
+      // in the same batch by AccountDeleteRepository) or the existing
+      // handleLower claim already released in the same batch, so a
+      // deleted profile never leaves a squatted handle behind. A claim
+      // owned by someone else (legacy inconsistency) does not block.
+      allow delete: if isSignedIn() && isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       (existsAfter(/databases/$(database)/documents/deleted_accounts/$(userId)) ||
+                        !('handleLower' in existing()) ||
+                        !(existing().handleLower is string) ||
+                        existing().handleLower == '' ||
+                        !existsAfter(/databases/$(database)/documents/handles/$(existing().handleLower)) ||
+                        getAfter(/databases/$(database)/documents/handles/$(existing().handleLower)).data.get('uid', '') != userId);
     }
 
     match /users/{userId}/private/{docId} {

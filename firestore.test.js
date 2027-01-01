@@ -5037,10 +5037,15 @@ test("Account delete purge: tombstone + profile gone only, no recreate, others s
   await assertFails(aliceDb.collection("live_reports")
     .doc(`rep_live_purge_${ALICE_UID}`).delete());
 
-  // ATTACK: profile delete ALONE must not unlock purge clauses.
-  // (Old hole: delete profile -> wipe counters -> recreate profile
-  // with same handle -> repeat, spam caps reset forever.)
-  await assertSucceeds(aliceDb.collection("public_profiles").doc(ALICE_UID).delete());
+  // ATTACK: profile delete ALONE must not unlock purge clauses, and
+  // with the handle claim still held it now fails outright
+  // (handle-squat lock: delete + recreate loop squatted handles).
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("handles").doc("@alice").set({
+      uid: ALICE_UID, handle: "@alice", createdAt: new Date(),
+    });
+  });
+  await assertFails(aliceDb.collection("public_profiles").doc(ALICE_UID).delete());
   await assertFails(rateRef.delete());
   await assertFails(walletRef.delete());
   await assertFails(markRef.delete());
@@ -5067,6 +5072,13 @@ test("Account delete purge: tombstone + profile gone only, no recreate, others s
     .update({ userId: ALICE_UID }));
   await assertFails(aliceDb.collection("deleted_accounts").doc(ALICE_UID).delete());
   await assertFails(bobDb.collection("deleted_accounts").doc(ALICE_UID).delete());
+
+  // Tombstone maujood: profile + handle claim ek batch mein delete
+  // (asal AccountDeleteRepository order) pass hota hai.
+  const profileHandleBatch = aliceDb.batch();
+  profileHandleBatch.delete(aliceDb.collection("public_profiles").doc(ALICE_UID));
+  profileHandleBatch.delete(aliceDb.collection("handles").doc("@alice"));
+  await assertSucceeds(profileHandleBatch.commit());
 
   // Tombstone + profile gone: purge deletes unlock, including own
   // feedback/reports and the daily-cap markers.
@@ -5112,12 +5124,16 @@ test("Account delete purge: tombstone + profile gone only, no recreate, others s
         userId: DAVE_UID, count: 3, lastId: "post_dave_1",
         windowStart: new Date(), updatedAt: new Date(),
       });
+    await ctx.firestore().collection("handles").doc("@dave").set({
+      uid: DAVE_UID, handle: "@dave", createdAt: new Date(),
+    });
   });
   const purgeBatch = daveDb.batch();
   purgeBatch.set(daveDb.collection("deleted_accounts").doc(DAVE_UID), {
     userId: DAVE_UID, createdAt: serverTs(),
   });
   purgeBatch.delete(daveDb.collection("public_profiles").doc(DAVE_UID));
+  purgeBatch.delete(daveDb.collection("handles").doc("@dave"));
   purgeBatch.delete(daveDb.collection("users").doc(DAVE_UID)
     .collection("rate_limits").doc("content"));
   await assertSucceeds(purgeBatch.commit());
@@ -5134,6 +5150,50 @@ test("Account delete purge: tombstone + profile gone only, no recreate, others s
   await assertFails(aliceDb.collection("posts").doc("post_bob_1")
     .collection("shares").doc(ALICE_UID).delete());
   await assertSucceeds(bobDb.collection("posts").doc("post_bob_1").get());
+});
+
+test("Handle squat lock: profile delete akela fail, handle release/tombstone batch pass, loop band", async () => {
+  const squatDb = testEnv.authenticatedContext("squat_1").firestore();
+  const createProfile = async (db, uid, name, handle) => {
+    const batch = db.batch();
+    batch.set(db.collection("handles").doc(handle), {
+      uid, handle, createdAt: serverTs(),
+    });
+    batch.set(db.collection("public_profiles").doc(uid),
+      profilePayload(uid, name, handle));
+    return batch.commit();
+  };
+
+  // Pehla handle claim + profile (asal signup flow).
+  await assertSucceeds(createProfile(squatDb, "squat_1", "Squat One", "@squatone"));
+  // Profile delete akela (handle claim bacha hua) FAIL — yahi loop ka
+  // pehla qadam tha jis se unlimited handles jam hote thay.
+  await assertFails(squatDb.collection("public_profiles").doc("squat_1").delete());
+  // Profile + handle ek batch mein delete pass (handle release ho gaya).
+  const releaseBatch = squatDb.batch();
+  releaseBatch.delete(squatDb.collection("public_profiles").doc("squat_1"));
+  releaseBatch.delete(squatDb.collection("handles").doc("@squatone"));
+  await assertSucceeds(releaseBatch.commit());
+  // Purana handle ab doosra user claim kar sakta hai.
+  const otherDb = testEnv.authenticatedContext("other_1").firestore();
+  await assertSucceeds(createProfile(otherDb, "other_1", "Other One", "@squatone"));
+  // Loop ka doosra chakkar: naya handle lo, phir profile akela delete
+  // karke usay bhi jam karne ki koshish phir FAIL.
+  await assertSucceeds(createProfile(squatDb, "squat_1", "Squat One", "@squattwo"));
+  await assertFails(squatDb.collection("public_profiles").doc("squat_1").delete());
+
+  // Tombstone + profile + handle ek batch (asal account delete) pass,
+  // aur us uid ka profile dobara kabhi nahi ban sakta.
+  const tombDb = testEnv.authenticatedContext("tomb_1").firestore();
+  await assertSucceeds(createProfile(tombDb, "tomb_1", "Tomb One", "@tombone"));
+  const tombBatch = tombDb.batch();
+  tombBatch.set(tombDb.collection("deleted_accounts").doc("tomb_1"), {
+    userId: "tomb_1", createdAt: serverTs(),
+  });
+  tombBatch.delete(tombDb.collection("public_profiles").doc("tomb_1"));
+  tombBatch.delete(tombDb.collection("handles").doc("@tombone"));
+  await assertSucceeds(tombBatch.commit());
+  await assertFails(createProfile(tombDb, "tomb_1", "Tomb One", "@tombtwo"));
 });
 
 test("Group delete: sirf akela member, 2+ par creator bhi nahi", async () => {

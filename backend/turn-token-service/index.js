@@ -2316,36 +2316,46 @@ async function deleteLiveSessionAndReleaseViewerSlot(
         doc.subscribedMids &&
         SAFE_TARGET_ID_PATTERN.test(String(doc.streamId || ""));
       if (holdsViewerSlot) {
-        const slotKey = `live-viewer-slot:${doc.streamId}`;
+        // Two counters claimed together at subscribe (claimViewerSlot):
+        // the per-stream seat total and the per-user-per-stream single
+        // seat. Both return in this same transaction. Legacy sessions
+        // subscribed before the per-user seat existed simply have no
+        // second counter (count 0, no write).
         const slotDayKey = `live-stream-${doc.streamId}`;
-        const counterPath = counterDocPath(
-          slotDayKey,
-          slotKey,
-          await sha256Hex(slotKey)
-        );
-        const counter = await firestoreGetDocInTransaction(
-          ctx,
-          counterPath,
-          transaction
-        );
-        const count = Number(counter?.count) || 0;
-        if (count > 0) {
-          writes.push({
-            update: {
-              name: `${firestoreDatabaseRoot(ctx)}/${counterPath}`,
-              fields: encodeFirestoreFields({
-                count: count - 1,
-                dayKey: slotDayKey,
-                scope: slotKey.slice(0, 200),
-                updatedAt: new Date(nowSeconds * 1000),
-                expireAt: counterExpireAt(slotDayKey, nowSeconds),
-              }),
-            },
-            updateMask: {
-              fieldPaths: ["count", "dayKey", "scope", "updatedAt", "expireAt"],
-            },
-          });
-          releasedSlot = true;
+        const slotKeys = [`live-viewer-slot:${doc.streamId}`];
+        if (typeof doc.uid === "string" && doc.uid) {
+          slotKeys.push(`live-viewer-seat:${doc.streamId}:${doc.uid}`);
+        }
+        for (const slotKey of slotKeys) {
+          const counterPath = counterDocPath(
+            slotDayKey,
+            slotKey,
+            await sha256Hex(slotKey)
+          );
+          const counter = await firestoreGetDocInTransaction(
+            ctx,
+            counterPath,
+            transaction
+          );
+          const count = Number(counter?.count) || 0;
+          if (count > 0) {
+            writes.push({
+              update: {
+                name: `${firestoreDatabaseRoot(ctx)}/${counterPath}`,
+                fields: encodeFirestoreFields({
+                  count: count - 1,
+                  dayKey: slotDayKey,
+                  scope: slotKey.slice(0, 200),
+                  updatedAt: new Date(nowSeconds * 1000),
+                  expireAt: counterExpireAt(slotDayKey, nowSeconds),
+                }),
+              },
+              updateMask: {
+                fieldPaths: ["count", "dayKey", "scope", "updatedAt", "expireAt"],
+              },
+            });
+            releasedSlot = true;
+          }
         }
       }
       await firestoreCommit(ctx, writes, transaction);
@@ -5448,8 +5458,19 @@ export function createWorkerHandler({
         // counter per stream, claimed at first successful subscribe path
         // and released exactly once when that session ends (close/kick/
         // access-loss) or its lease expires and the sweep ends it.
+        // Seat claim is two caps in ONE durable transaction: the stream
+        // total (100) and this user's single seat on this stream, so
+        // concurrent subscribes from many sessions of one account
+        // cannot fill the room — exactly one wins the per-user seat,
+        // the rest get LIVE_FULL. Sequential reconnect is handled
+        // before the claim by terminating the old subscribed session.
         const viewerSlotCaps = (amount = 1) => [
           { key: `live-viewer-slot:${streamId}`, limit: LIVE_VIEWER_CAP, amount },
+          {
+            key: `live-viewer-seat:${streamId}:${decoded.uid}`,
+            limit: 1,
+            amount,
+          },
         ];
         const viewerSlotDayKey = `live-stream-${streamId}`;
         // Ends one viewer SFU session for good: close its tracks (stored
@@ -5782,6 +5803,21 @@ export function createWorkerHandler({
           if (stream.hostId !== decoded.uid) {
             return liveError(403, "LIVE_FORBIDDEN", "Only the host can publish to this live stream.");
           }
+          // Duplicate-publish lock: a session that already published
+          // (publishedMids recorded) never calls the SFU again — a
+          // repeat tracks/new would add duplicate tracks on one budget
+          // unit and overwrite the recorded mids, orphaning the first
+          // tracks from close. Reconnect takes a fresh session.
+          if (
+            typeof ownership.doc?.publishedMids === "string" &&
+            ownership.doc.publishedMids
+          ) {
+            return liveError(
+              409,
+              "LIVE_ALREADY_PUBLISHED",
+              "This live session is already publishing. Start a new session to reconnect."
+            );
+          }
 
           // Monthly budget counts a successful publish only: claim now
           // (429 before any SFU spend when exhausted), release on every
@@ -5888,10 +5924,22 @@ export function createWorkerHandler({
             }
             return accessError;
           }
-          // Viewer cap rechecked at subscribe: sessions created while the
-          // room had space must not all subscribe past 100.
-          const capError = await viewerCapError(stream, ownership.doc);
-          if (capError) return capError;
+          // Duplicate-subscribe lock: a session that already subscribed
+          // (subscribedMids recorded) never calls the SFU again — a
+          // repeat tracks/new would stack duplicate tracks on one
+          // budget unit + one seat and overwrite the recorded mids,
+          // orphaning the first tracks from close/kick. No budget or
+          // slot is claimed on this path. Reconnect = fresh session.
+          if (
+            typeof ownership.doc?.subscribedMids === "string" &&
+            ownership.doc.subscribedMids
+          ) {
+            return liveError(
+              409,
+              "LIVE_ALREADY_SUBSCRIBED",
+              "This live session is already subscribed. Start a new session to reconnect."
+            );
+          }
           // Host session comes from the stream doc only — a client-supplied
           // host session id is never read, so viewers cannot subscribe to
           // arbitrary SFU sessions/tracks.
@@ -5908,6 +5956,50 @@ export function createWorkerHandler({
               "LIVE_NOT_PUBLISHING",
               "The host has not started publishing yet. Please retry in a moment."
             );
+          }
+
+          // One subscribed seat per user per stream: terminate this
+          // user's other subscribed sessions on this stream first
+          // (tracks closed + seat returned), so many sessions of one
+          // account cannot fill the 100 seats. Terminating (instead of
+          // 409) keeps the real reconnect flow working — app killed,
+          // old session never closed, fresh session subscribes and the
+          // stale one is ended here. Fail-closed: if the old sessions
+          // cannot be listed or ended, no new seat is claimed.
+          let replacedSeat = false;
+          try {
+            const ownSessions = await firestoreRunQuery(
+              ctx,
+              WORKER_LIVE_SESSIONS_COLLECTION,
+              [["uid", decoded.uid]],
+              200
+            );
+            const staleSubscribed = ownSessions.filter(
+              (doc) =>
+                doc.id !== sessionId &&
+                doc.fields?.streamId === streamId &&
+                doc.fields?.role === "viewer" &&
+                typeof doc.fields?.subscribedMids === "string" &&
+                doc.fields.subscribedMids &&
+                SAFE_SFU_SESSION_ID_PATTERN.test(doc.id)
+            );
+            for (const stale of staleSubscribed) {
+              const result = await terminateViewerSession(stale.id, stale.fields);
+              if (!result.sfuClosed || !result.deleted) {
+                return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+              }
+              replacedSeat = true;
+            }
+          } catch (err) {
+            console.warn(`LIVE stale viewer session check unavailable: ${err.message}`);
+            return liveError(502, "LIVE_UPSTREAM", "Live streaming service error. Please try again.");
+          }
+          // Viewer cap rechecked at subscribe: sessions created while the
+          // room had space must not all subscribe past 100. A viewer
+          // replacing their own seat was already inside, never re-capped.
+          if (!replacedSeat) {
+            const capError = await viewerCapError(stream, ownership.doc);
+            if (capError) return capError;
           }
 
           // Monthly budget counts a successful subscribe only: claim now
