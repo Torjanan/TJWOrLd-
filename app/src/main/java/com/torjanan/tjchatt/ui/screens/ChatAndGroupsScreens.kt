@@ -152,6 +152,10 @@ import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.components.TjGlassPanel
+import com.torjanan.tjchatt.ui.components.TjQuickActionTile
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
+import com.torjanan.tjchatt.ui.components.TjSummaryStat
 import com.torjanan.tjchatt.ui.components.TjGroupMark
 import com.torjanan.tjchatt.ui.components.TjRadialOrbItem
 import com.torjanan.tjchatt.ui.components.TjRadialOrbMenu
@@ -319,6 +323,81 @@ fun InboxScreen(
                 }
             )
 
+            // NAYA STRUCTURE Batch 1 (Chats): header ke neeche summary
+            // + quick-action panel, phir tabs, phir search, phir
+            // section-header wali list. Pehle header ke foran baad
+            // tabs/search thay, koi summary/action hissa nahi tha.
+            val allConversations = (conversationsState as? UiState.Success)?.data.orEmpty()
+            TjGlassPanel(
+                accent = RoyalSapphireDeep,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 700.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                    .testTag("inbox_summary_panel")
+            ) {
+                Column(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        TjSummaryStat(
+                            value = allConversations.size.toString(),
+                            label = strings.allChats,
+                            accent = RoyalSapphireDeep,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TjSummaryStat(
+                            value = unreadByConversation.values.sum().toString(),
+                            label = strings.headerNotifications,
+                            accent = RoseDeep,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TjSummaryStat(
+                            value = allConversations.count { it.groupChat }.toString(),
+                            label = strings.groups,
+                            accent = AquaMintDeep,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        TjQuickActionTile(
+                            icon = Icons.Filled.ChatBubble,
+                            label = strings.newChatLabel,
+                            accent = RoseDeep,
+                            onClick = { showNewChatDialog = true },
+                            modifier = Modifier.weight(1f),
+                            testTag = "inbox_quick_new_chat"
+                        )
+                        TjQuickActionTile(
+                            icon = Icons.Filled.GroupAdd,
+                            label = strings.createGroup,
+                            accent = RoyalSapphireDeep,
+                            onClick = { showCreateGroupDialog = true },
+                            modifier = Modifier.weight(1f),
+                            testTag = "inbox_quick_create_group"
+                        )
+                        TjQuickActionTile(
+                            icon = Icons.Filled.Bookmark,
+                            label = strings.savedMessages,
+                            accent = AquaMintDeep,
+                            onClick = onOpenSavedMessages,
+                            modifier = Modifier.weight(1f),
+                            testTag = "inbox_quick_saved"
+                        )
+                        TjQuickActionTile(
+                            icon = Icons.Filled.Call,
+                            label = strings.tabCalls,
+                            accent = PearlLavenderDeep,
+                            onClick = { selectedTab = 2 },
+                            modifier = Modifier.weight(1f),
+                            testTag = "inbox_quick_calls"
+                        )
+                    }
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -483,6 +562,13 @@ fun InboxScreen(
                                     }
                                 }
 
+                                item(key = "inbox_list_section") {
+                                    TjSectionHeader(
+                                        title = if (selectedTab == 1) strings.groups else strings.allChats,
+                                        accent = PearlLavenderDeep,
+                                        count = list.size
+                                    )
+                                }
                                 if (list.isEmpty()) {
                                     item {
                                         EmptyStateCard(
@@ -526,10 +612,33 @@ fun InboxScreen(
                                             colour = TjScreenColours.Chats,
                                             onClick = { onOpenConversation(conv.id) }
                                         ) {
+                                            // NAYA card structure: left rose-gold
+                                            // accent bar (unread par rose, warna
+                                            // halki), avatar, phir title+time-pill
+                                            // aur preview+unread-badge ki do rows.
                                             Row(
                                                 modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(4.dp)
+                                                        .height(52.dp)
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(
+                                                            Brush.verticalGradient(
+                                                                if (unreadCount > 0) {
+                                                                    listOf(RosePrimary, TjGold)
+                                                                } else {
+                                                                    listOf(
+                                                                        PearlLavenderDeep.copy(alpha = 0.35f),
+                                                                        AquaMintDeep.copy(alpha = 0.35f)
+                                                                    )
+                                                                }
+                                                            )
+                                                        )
+                                                )
+                                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                                 when {
                                                     isSavedMessages -> {
                                                         Box(
@@ -592,38 +701,26 @@ fun InboxScreen(
                                                             overflow = TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f)
                                                         )
-                                                        if (unreadCount > 0) {
-                                                            Surface(
-                                                                color = TjGoldDeep,
-                                                                shape = RoundedCornerShape(50),
-                                                                modifier = Modifier
-                                                                    .padding(end = 8.dp)
-                                                                    .testTag("inbox_unread_badge_${conv.id}")
-                                                            ) {
-                                                                Text(
-                                                                    text = if (unreadCount > 99) {
-                                                                        "99+"
-                                                                    } else {
-                                                                        "$unreadCount"
-                                                                    },
-                                                                    color = Color.White,
-                                                                    style = MaterialTheme.typography.labelMedium,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    modifier = Modifier.padding(
-                                                                        horizontal = TjPremiumTokens.SpaceSm,
-                                                                        vertical = TjPremiumTokens.SpaceXs
-                                                                    )
+                                                        Surface(
+                                                            color = if (unreadCount > 0) RoseDeep else PearlLavenderDeep.copy(alpha = 0.14f),
+                                                            shape = RoundedCornerShape(50)
+                                                        ) {
+                                                            Text(
+                                                                text = formatRelativeTime(conv.lastMessageAt ?: conv.updatedAt),
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = if (unreadCount > 0) Color.White else PearlLavenderDeep,
+                                                                modifier = Modifier.padding(
+                                                                    horizontal = TjPremiumTokens.SpaceSm,
+                                                                    vertical = 2.dp
                                                                 )
-                                                            }
+                                                            )
                                                         }
-                                                        Text(
-                                                            text = formatRelativeTime(conv.lastMessageAt ?: conv.updatedAt),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
                                                     }
                                                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
+                                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Text(
+                                                        modifier = Modifier.weight(1f),
                                                         text = when {
                                                             otherTyping -> strings.typingLabel
                                                             conv.groupChat -> strings.membersCount.format(conv.participantUids.size.toString()) + " • " + localizedChatPreview(conv.lastMessageText, strings)
@@ -642,6 +739,26 @@ fun InboxScreen(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                     )
+                                                    if (unreadCount > 0) {
+                                                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                                                        Surface(
+                                                            color = TjGoldDeep,
+                                                            shape = RoundedCornerShape(50),
+                                                            modifier = Modifier.testTag("inbox_unread_badge_${conv.id}")
+                                                        ) {
+                                                            Text(
+                                                                text = if (unreadCount > 99) "99+" else "$unreadCount",
+                                                                color = Color.White,
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = FontWeight.Bold,
+                                                                modifier = Modifier.padding(
+                                                                    horizontal = TjPremiumTokens.SpaceSm,
+                                                                    vertical = TjPremiumTokens.SpaceXs
+                                                                )
+                                                            )
+                                                        }
+                                                    }
+                                                    }
                                                 }
                                             }
                                         }

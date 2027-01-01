@@ -578,18 +578,26 @@ fun ReelsScreen(
             }
         }
 
-        // Top immersive overlay header
-        Box(
+        // NAYA STRUCTURE Batch 1 (Reels): upar floating glass bar —
+        // pehle poori chaudi gradient patti thi. Back + title + count
+        // left group, Fit/Fill + Create right group, ek hi panel mein.
+        Surface(
+            color = Color.Black.copy(alpha = 0.42f),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            border = BorderStroke(
+                1.dp,
+                Brush.linearGradient(listOf(RosePrimary.copy(alpha = 0.6f), TjGold.copy(alpha = 0.7f)))
+            ),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
-                    )
-                )
                 .statusBarsPadding()
-                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
+                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                .testTag("reels_top_glass_bar")
+        ) {
+        Box(
+            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -701,6 +709,7 @@ fun ReelsScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -1057,15 +1066,27 @@ private fun ReelPagerPage(
             }
         }
 
-        // Right-side vertical interaction rail (adaptively spaced above floating bottom dock)
-        Column(
+        // NAYA rail structure: saare actions ek creamy-rose glass
+        // panel ke andar (pehle khule mein tairte thay) — avatar upar,
+        // phir like/comment/share/favourite/mute/more/disc tartib se.
+        Surface(
+            color = Color.Black.copy(alpha = 0.38f),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            border = BorderStroke(
+                1.dp,
+                Brush.verticalGradient(listOf(RosePrimary.copy(alpha = 0.55f), TjGold.copy(alpha = 0.65f)))
+            ),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .statusBarsPadding()
-                // Bottom 76dp: TJ AI floating pill (44dp + margin) rail ke
-                // aakhri button ko na dhake.
-                .width(58.dp)
-                .padding(top = 74.dp, end = 8.dp, bottom = 24.dp)
+                .padding(top = 74.dp, end = TjPremiumTokens.SpaceSm, bottom = TjPremiumTokens.SpaceLg)
+                .testTag("reel_rail_glass_panel")
+        ) {
+        Column(
+            modifier = Modifier
+                .width(66.dp)
+                .padding(vertical = TjPremiumTokens.SpaceSm)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 8.dp else 12.dp)
@@ -1310,6 +1331,7 @@ private fun ReelPagerPage(
                 )
             }
         }
+        }
 
         // Bottom scrim so caption/rail writing stays readable on
         // bright video (modern TikTok/Facebook standard).
@@ -1325,12 +1347,25 @@ private fun ReelPagerPage(
                 )
         )
 
-        // Bottom-left creator info, caption, and music metadata HUD
-        Column(
+        // NAYA bottom structure: creator + caption + music ek glass
+        // info card ke andar (pehle khula text tha), rail panel ke
+        // sath jagah chhod kar.
+        Surface(
+            color = Color.Black.copy(alpha = 0.42f),
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            border = BorderStroke(
+                1.dp,
+                Brush.linearGradient(listOf(TjGold.copy(alpha = 0.55f), RosePrimary.copy(alpha = 0.5f)))
+            ),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .widthIn(max = 520.dp)
-                .padding(start = 16.dp, end = 84.dp, bottom = 20.dp),
+                .padding(start = TjPremiumTokens.SpaceMd, end = 92.dp, bottom = TjPremiumTokens.SpaceLg)
+                .testTag("reel_info_glass_card")
+        ) {
+        Column(
+            modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
         ) {
             // Creator name, verified badge, and handle
@@ -1408,6 +1443,7 @@ private fun ReelPagerPage(
                     )
                 }
             }
+        }
         }
     }
 }

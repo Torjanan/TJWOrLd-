@@ -31,3 +31,18 @@ IconButton touch target 48dp. Rang jo token se exact match thay
 Sunset Coral, Royal Sapphire, Creamy, gold branding), har screen
 ek rang (`TjScreenColours`), headings Cinzel serif + body Plus
 Jakarta. Detail: `docs/design-redesign-batch1.md`.
+
+2027-01-01 BARA STRUCTURE REDESIGN Batch 1 (Abdul: main structure
+bilkul change nahi hua tha): sirf rang/alfaaz nahi, asal layout
+tartib nayi — shared pieces `ui/components/TjStructure.kt`
+(TjSectionHeader, TjQuickActionTile, TjGlassPanel, TjSummaryStat,
+TjStatePill). Home: hero panel (profile + LIVE/Reels/Story/TJ AI
+tiles) -> stories section -> do-row composer -> feed section header.
+Chats: header -> summary/quick-action panel -> tabs -> search ->
+section-header list, card mein accent bar + time pill + preview
+badge. Reels: floating top glass bar, rail glass panel, bottom
+info glass card. Citizens: hero -> search -> summary stats ->
+online strip -> featured wide card -> grid naye accent-band cards.
+Koi naya text nahi (AppStrings purane alfaaz, paanch zuban safe).
+Baqi structure batches PENDING: Profile/Settings/LIVE/TJ AI/inner
+screens.

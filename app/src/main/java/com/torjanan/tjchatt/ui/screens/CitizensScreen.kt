@@ -72,6 +72,7 @@ import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
 import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
 import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
 import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.LocalAppStrings
@@ -82,6 +83,13 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 import com.torjanan.tjchatt.ui.components.UserAvatar
+import com.torjanan.tjchatt.ui.components.TjGlassPanel
+import com.torjanan.tjchatt.ui.components.TjSectionHeader
+import com.torjanan.tjchatt.ui.components.TjStatePill
+import com.torjanan.tjchatt.ui.components.TjSummaryStat
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items as lazyItems
 import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.EmeraldBright
 import com.torjanan.tjchatt.ui.theme.RoseSoft
@@ -149,6 +157,13 @@ fun CitizensScreen(
                     .thenBy { it.displayName.lowercase() }
             )
     }
+
+    // NAYA STRUCTURE Batch 1 (Citizens): hero ke baad summary stats,
+    // online-now strip, featured citizen wide card, phir section
+    // header ke neeche grid. Pehle hero -> search -> seedha grid tha.
+    val onlineCitizens = citizens.filter { it.isReallyOnline() }
+    val featuredCitizen = if (query.isBlank()) citizens.firstOrNull() else null
+    val gridCitizens = if (featuredCitizen != null) citizens.drop(1) else citizens
 
     Column(
         modifier = Modifier
@@ -319,6 +334,139 @@ fun CitizensScreen(
                         .testTag("citizens_search")
                 )
             }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                TjGlassPanel(
+                    accent = SunsetCoralDeep,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                        .testTag("citizens_summary_panel")
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        TjSummaryStat(
+                            value = citizens.size.toString(),
+                            label = strings.tabExplore,
+                            accent = SunsetCoralDeep,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TjSummaryStat(
+                            value = onlineCitizens.size.toString(),
+                            label = strings.onlineNow,
+                            accent = RoseDeep,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TjSummaryStat(
+                            value = citizens.count { it.verifiedBadge }.toString(),
+                            label = strings.verifiedCreator,
+                            accent = TjGoldDeep,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+            if (onlineCitizens.isNotEmpty() && query.isBlank()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        TjSectionHeader(
+                            title = strings.onlineNow,
+                            accent = RoseDeep,
+                            count = onlineCitizens.size
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd),
+                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
+                        ) {
+                            lazyItems(onlineCitizens, key = { it.userId }) { profile ->
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .width(72.dp)
+                                        .clickable { onOpenProfile(profile.userId) }
+                                        .testTag("citizen_online_${profile.userId}")
+                                ) {
+                                    UserAvatar(
+                                        displayName = profile.displayName,
+                                        avatarUrl = profile.avatarUrl,
+                                        avatarBase64 = profile.avatarBase64,
+                                        size = TjPremiumTokens.AvatarLg,
+                                        isOnline = true,
+                                        showVerifiedBadge = profile.verifiedBadge
+                                    )
+                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
+                                    Text(
+                                        text = profile.displayName.ifBlank { strings.tjUserFallback },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = SunsetCoralInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (featuredCitizen != null) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "citizen_featured") {
+                    Column {
+                        TjSectionHeader(
+                            title = strings.tabExplore,
+                            accent = SunsetCoralDeep,
+                            count = citizens.size
+                        )
+                        TjGlassPanel(
+                            accent = SunsetCoralDeep,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+                                .clickable { onOpenProfile(featuredCitizen.userId) }
+                                .testTag("citizen_featured_${featuredCitizen.userId}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                UserAvatar(
+                                    displayName = featuredCitizen.displayName,
+                                    avatarUrl = featuredCitizen.avatarUrl,
+                                    avatarBase64 = featuredCitizen.avatarBase64,
+                                    size = TjPremiumTokens.AvatarXl,
+                                    isOnline = featuredCitizen.isReallyOnline(),
+                                    showVerifiedBadge = featuredCitizen.verifiedBadge
+                                )
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = featuredCitizen.displayName.ifBlank { strings.tjUserFallback },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = SunsetCoralInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = featuredCitizen.handle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
+                                    if (featuredCitizen.isReallyOnline()) {
+                                        TjStatePill(text = strings.onlineNow, accent = RoseDeep)
+                                    }
+                                }
+                                Icon(
+                                    Icons.Filled.ChevronRight,
+                                    contentDescription = null,
+                                    tint = SunsetCoralDeep
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             if (citizens.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     EmptyStateCard(
@@ -328,7 +476,7 @@ fun CitizensScreen(
                     )
                 }
             } else {
-                gridItemsIndexed(citizens, key = { _, profile -> profile.userId }) { index, profile ->
+                gridItemsIndexed(gridCitizens, key = { _, profile -> profile.userId }) { index, profile ->
                     val accent = CitizenCardColours[index % CitizenCardColours.size]
                     Surface(
                         onClick = { onOpenProfile(profile.userId) },
@@ -341,43 +489,63 @@ fun CitizensScreen(
                             .tjCoralGridTile()
                             .testTag("citizen_${profile.userId}")
                     ) {
-                        Column(
-                            modifier = Modifier.padding(
-                                horizontal = TjPremiumTokens.SpaceSm,
-                                vertical = TjPremiumTokens.SpaceSm
-                            ),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            UserAvatar(
-                                displayName = profile.displayName,
-                                avatarUrl = profile.avatarUrl,
-                                avatarBase64 = profile.avatarBase64,
-                                size = TjPremiumTokens.AvatarSm,
-                                isOnline = profile.isReallyOnline(),
-                                showVerifiedBadge = profile.verifiedBadge
+                        // NAYA grid card: upar accent band, beech mein
+                        // bara avatar, naam, handle, neeche online pill
+                        // ya chevron row.
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(10.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(accent, TjGold, RosePrimary)
+                                        )
+                                    )
                             )
-                            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
-                            Text(
-                                text = profile.displayName.ifBlank { strings.tjUserFallback },
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = SunsetCoralInk,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (profile.isReallyOnline()) strings.onlineNow else profile.handle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (profile.isReallyOnline()) SunsetCoralDeep else accent,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                Icons.Filled.ChevronRight,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.width(TjPremiumTokens.IconSm)
-                            )
+                            Column(
+                                modifier = Modifier.padding(
+                                    horizontal = TjPremiumTokens.SpaceSm,
+                                    vertical = TjPremiumTokens.SpaceMd
+                                ),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                UserAvatar(
+                                    displayName = profile.displayName,
+                                    avatarUrl = profile.avatarUrl,
+                                    avatarBase64 = profile.avatarBase64,
+                                    size = TjPremiumTokens.AvatarLg,
+                                    isOnline = profile.isReallyOnline(),
+                                    showVerifiedBadge = profile.verifiedBadge
+                                )
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                                Text(
+                                    text = profile.displayName.ifBlank { strings.tjUserFallback },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = SunsetCoralInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = profile.handle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                                if (profile.isReallyOnline()) {
+                                    TjStatePill(text = strings.onlineNow, accent = RoseDeep)
+                                } else {
+                                    Icon(
+                                        Icons.Filled.ChevronRight,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.width(TjPremiumTokens.IconSm)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
