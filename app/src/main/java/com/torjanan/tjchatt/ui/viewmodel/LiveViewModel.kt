@@ -4,7 +4,9 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.torjanan.tjchatt.core.AppStrings
 import com.torjanan.tjchatt.core.LiveModerationUtils
+import com.torjanan.tjchatt.core.stringsForLanguage
 import com.torjanan.tjchatt.core.UiState
 import com.torjanan.tjchatt.data.model.LiveComment
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
@@ -51,6 +53,12 @@ class LiveViewModel(
     private val liveRepository: LiveRepository,
     val currentUserId: String
 ) : ViewModel() {
+
+    private var strings: AppStrings = AppStrings()
+
+    fun updateLanguage(language: String) {
+        strings = stringsForLanguage(language)
+    }
 
     private val _activeStreamId = MutableStateFlow<String?>(null)
     private val _statusMessage = MutableStateFlow<String?>(null)
@@ -137,22 +145,22 @@ class LiveViewModel(
             }
         ) { live, ended, friendsLive ->
             (live + friendsLive).distinctBy { it.id } + ended
-        }.toUiStateFlow("Failed to load LIVE streams")
+        }.toUiStateFlow(strings.failedLoadLiveStreams)
 
     val followingIdsState: StateFlow<UiState<Set<String>>> =
         liveRepository.observeFollowingIds(currentUserId)
-            .toUiStateFlow("Failed to load following list")
+            .toUiStateFlow(strings.failedLoadFollowing)
 
     val activeStreamState: StateFlow<UiState<LiveStream?>> =
         _activeStreamId.switchStreamFlow(
             emptyValue = null,
-            fallbackError = "Failed to load LIVE room"
+            fallbackError = strings.failedLoadLiveRoom
         ) { streamId -> liveRepository.observeLiveStream(currentUserId, streamId) }
 
     val activeCommentsState: StateFlow<UiState<List<LiveComment>>> =
         _activeStreamId.switchStreamFlow(
             emptyValue = emptyList(),
-            fallbackError = "Failed to load LIVE comments"
+            fallbackError = strings.failedLoadLiveComments
         ) { streamId -> liveRepository.observeLiveComments(currentUserId, streamId) }
 
     init {
@@ -173,7 +181,7 @@ class LiveViewModel(
                 seenGiftCommentIds = seenGiftCommentIds.orEmpty() + giftComments.map { it.id }
                 fresh.lastOrNull()?.let { comment ->
                     liveGiftFromComment(comment)?.let { gift ->
-                        showGiftBanner(comment.authorName.ifBlank { "TJ Fan" }, gift)
+                        showGiftBanner(comment.authorName.ifBlank { strings.tjUserFallback }, gift)
                     }
                 }
             }
@@ -217,13 +225,13 @@ class LiveViewModel(
     val activeGuestRequestsState: StateFlow<UiState<List<LiveGuestRequest>>> =
         _activeStreamId.switchStreamFlow(
             emptyValue = emptyList(),
-            fallbackError = "Failed to load co-host requests"
+            fallbackError = strings.failedLoadCoHostRequests
         ) { streamId -> liveRepository.observeGuestRequests(currentUserId, streamId) }
 
     val activeViewersState: StateFlow<UiState<List<LiveViewer>>> =
         _activeStreamId.switchStreamFlow(
             emptyValue = emptyList(),
-            fallbackError = "Failed to load room viewers"
+            fallbackError = strings.failedLoadRoomViewers
         ) { streamId -> liveRepository.observeLiveViewers(currentUserId, streamId) }
 
     fun clearStatusMessage() {
@@ -241,16 +249,16 @@ class LiveViewModel(
                             com.torjanan.tjchatt.data.repository.LiveJoinResult.JOINED,
                             com.torjanan.tjchatt.data.repository.LiveJoinResult.HOST -> null
                             com.torjanan.tjchatt.data.repository.LiveJoinResult.ENDED ->
-                                "Yeh LIVE khatam ho chuka hai."
+                                strings.liveEndedMessage
                             com.torjanan.tjchatt.data.repository.LiveJoinResult.KICKED ->
-                                "Host ne aap ko is LIVE se nikaal diya hai."
+                                strings.liveKickedMessage
                             com.torjanan.tjchatt.data.repository.LiveJoinResult.FULL ->
-                                "LIVE room full hai (100 viewers). Thori dair baad try karo."
+                                strings.liveFullMessage
                         }
                     },
                     onFailure = { err ->
                         _statusMessage.value = err.localizedMessage
-                            ?: "LIVE join nahi ho saka."
+                            ?: strings.liveJoinFailed
                     }
                 )
             }
@@ -290,7 +298,7 @@ class LiveViewModel(
             val serverHost = profileResult.getOrNull()
             if (serverHost == null) {
                 _statusMessage.value = profileResult.exceptionOrNull()?.message
-                    ?: "Profile server par confirm nahi hua. Dobara try karo."
+                    ?: strings.liveProfileConfirmFailed
                 return@launch
             }
             // Cover goes to Cloudinary first (coverUrl); if that upload
@@ -302,7 +310,7 @@ class LiveViewModel(
                     onSuccess = { coverUrl = it },
                     onFailure = {
                         _statusMessage.value =
-                            "Cover photo upload nahi hui, LIVE baghair cover start ho raha hai."
+                            strings.liveCoverUploadFailed
                     }
                 )
             }
@@ -326,7 +334,7 @@ class LiveViewModel(
                     onStarted(streamId)
                 },
                 onFailure = { err ->
-                    _statusMessage.value = err.localizedMessage ?: "Unable to start LIVE broadcast."
+                    _statusMessage.value = err.localizedMessage ?: strings.liveStartFailed
                 }
             )
         }
@@ -339,7 +347,7 @@ class LiveViewModel(
             result.fold(
                 onSuccess = { onEnded() },
                 onFailure = { err ->
-                    _statusMessage.value = err.localizedMessage ?: "Unable to end LIVE broadcast."
+                    _statusMessage.value = err.localizedMessage ?: strings.liveEndFailed
                 }
             )
         }
@@ -365,7 +373,7 @@ class LiveViewModel(
                 slowModeSeconds = stream.slowModeSeconds
             )
             if (waitSec > 0) {
-                _statusMessage.value = "Slow mode active. Please wait ${waitSec}s."
+                _statusMessage.value = strings.slowModeWait.format(waitSec)
                 return
             }
         }
@@ -377,7 +385,7 @@ class LiveViewModel(
                     onSent()
                 },
                 onFailure = { err ->
-                    _statusMessage.value = err.localizedMessage ?: "Couldn't send comment."
+                    _statusMessage.value = err.localizedMessage ?: strings.commentSendFailed
                 }
             )
         }
@@ -404,18 +412,18 @@ class LiveViewModel(
 
     fun sendGift(stream: LiveStream, sender: PublicProfile, gift: LiveGiftOption) {
         if (sender.userId == stream.hostId) {
-            _statusMessage.value = "Apni LIVE par khud ko gift nahi bhej sakte."
+            _statusMessage.value = strings.selfGiftNotAllowed
             return
         }
         viewModelScope.launch {
             val result = liveRepository.sendLiveGift(stream, sender, gift)
             result.fold(
                 onSuccess = {
-                    showGiftBanner(sender.displayName.ifBlank { "You" }, gift)
+                    showGiftBanner(sender.displayName.ifBlank { strings.youLabel }, gift)
                     refreshGiftWalletBalance()
                 },
                 onFailure = { err ->
-                    _statusMessage.value = err.localizedMessage ?: "Couldn't send gift."
+                    _statusMessage.value = err.localizedMessage ?: strings.giftSendFailed
                 }
             )
         }
@@ -434,7 +442,7 @@ class LiveViewModel(
         viewModelScope.launch {
             val result = liveRepository.pinLiveComment(streamId, comment)
             if (result.isFailure) {
-                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Couldn't update pinned comment."
+                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: strings.pinnedCommentUpdateFailed
             }
         }
     }
@@ -450,8 +458,8 @@ class LiveViewModel(
                 streamId, slowModeSeconds, bannedWordsEnabled, bannedWords
             )
             _statusMessage.value = result.fold(
-                onSuccess = { "Moderation settings updated." },
-                onFailure = { it.localizedMessage ?: "Failed to update moderation." }
+                onSuccess = { strings.moderationUpdated },
+                onFailure = { it.localizedMessage ?: strings.moderationUpdateFailed }
             )
         }
     }
@@ -460,8 +468,8 @@ class LiveViewModel(
         viewModelScope.launch {
             val result = liveRepository.toggleMuteViewer(stream, targetUserId)
             _statusMessage.value = result.fold(
-                onSuccess = { muted -> if (muted) "$targetName muted." else "$targetName unmuted." },
-                onFailure = { it.localizedMessage ?: "Action failed." }
+                onSuccess = { muted -> if (muted) strings.viewerMuted.format(targetName) else strings.viewerUnmuted.format(targetName) },
+                onFailure = { it.localizedMessage ?: strings.actionFailed }
             )
         }
     }
@@ -470,8 +478,8 @@ class LiveViewModel(
         viewModelScope.launch {
             val result = liveRepository.kickViewer(stream, targetUserId)
             _statusMessage.value = result.fold(
-                onSuccess = { "$targetName removed from room." },
-                onFailure = { it.localizedMessage ?: "Couldn't remove viewer." }
+                onSuccess = { strings.viewerRemoved.format(targetName) },
+                onFailure = { it.localizedMessage ?: strings.viewerRemoveFailed }
             )
         }
     }
@@ -480,8 +488,8 @@ class LiveViewModel(
         viewModelScope.launch {
             val result = liveRepository.requestToJoinAsGuest(stream, requester)
             _statusMessage.value = result.fold(
-                onSuccess = { "Join request sent to ${stream.hostName}." },
-                onFailure = { it.localizedMessage ?: "Couldn't send co-host request." }
+                onSuccess = { strings.joinRequestSent.format(stream.hostName) },
+                onFailure = { it.localizedMessage ?: strings.coHostRequestFailed }
             )
         }
     }
@@ -491,10 +499,10 @@ class LiveViewModel(
             val result = liveRepository.respondToGuestRequest(stream, request, accept)
             _statusMessage.value = result.fold(
                 onSuccess = {
-                    if (accept) "${request.requesterName} joined as co-host."
-                    else "Declined ${request.requesterName}'s request."
+                    if (accept) strings.joinedAsCoHost.format(request.requesterName)
+                    else strings.declinedRequest.format(request.requesterName)
                 },
-                onFailure = { it.localizedMessage ?: "Couldn't update guest request." }
+                onFailure = { it.localizedMessage ?: strings.guestRequestUpdateFailed }
             )
         }
     }
@@ -516,7 +524,7 @@ class LiveViewModel(
         viewModelScope.launch {
             val result = liveRepository.toggleFollowUser(currentUser, targetUserId, targetUserName, currentlyFollowing)
             if (result.isFailure) {
-                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: "Unable to update follow."
+                _statusMessage.value = result.exceptionOrNull()?.localizedMessage ?: strings.followUpdateFailed
             }
         }
     }
@@ -525,8 +533,8 @@ class LiveViewModel(
         viewModelScope.launch {
             val result = liveRepository.submitLiveReport(streamId, reportedUserId, reason, details)
             _statusMessage.value = result.fold(
-                onSuccess = { "Report submitted. Thank you for keeping TJ CHATT safe." },
-                onFailure = { it.localizedMessage ?: "Unable to submit report." }
+                onSuccess = { strings.reportSubmittedSafe },
+                onFailure = { it.localizedMessage ?: strings.reportSubmitFailed }
             )
         }
     }
@@ -541,11 +549,11 @@ class LiveViewModel(
             val result = liveRepository.saveLiveReplayToFeed(stream, author, caption)
             result.fold(
                 onSuccess = { postId ->
-                    _statusMessage.value = "Replay shared to Home Feed!"
+                    _statusMessage.value = strings.replaySharedHome
                     onSaved(postId)
                 },
                 onFailure = { err ->
-                    _statusMessage.value = err.localizedMessage ?: "Failed to save replay."
+                    _statusMessage.value = err.localizedMessage ?: strings.replaySaveFailed
                 }
             )
         }
