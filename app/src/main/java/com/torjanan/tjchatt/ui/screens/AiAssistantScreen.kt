@@ -14,7 +14,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +42,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
@@ -83,24 +81,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.AppCheckDiagnostic
 import com.torjanan.tjchatt.core.DocumentParserHelper
 import com.torjanan.tjchatt.core.UploadedDocFile
 import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.ui.components.EmeraldHeaderBar
 import com.torjanan.tjchatt.ui.theme.EmeraldNeon
-import com.torjanan.tjchatt.ui.theme.RoyalPurple
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
-import com.torjanan.tjchatt.ui.theme.RoseDeep
-import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.viewmodel.AiUiState
 import com.torjanan.tjchatt.ui.viewmodel.LiveAiUiState
@@ -109,6 +102,18 @@ import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.ui.theme.TjSceneDC0B1124
+import androidx.compose.foundation.border
+import com.torjanan.tjchatt.ui.components.TjAiOrb
+import com.torjanan.tjchatt.ui.components.TjPromptBubble
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import com.torjanan.tjchatt.ui.theme.CreamySoft
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 
 /**
  * TJ AI — ONE chat section, WhatsApp Meta AI style. Everything happens in
@@ -210,6 +215,7 @@ fun AiAssistantScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(tjCreamyBackdrop(TjScreenColours.Ai))
             .imePadding()
     ) {
         EmeraldHeaderBar(
@@ -272,6 +278,32 @@ fun AiAssistantScreen(
                 contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
             ) {
+                item(key = "tj_ai_orb_hero") {
+                    // Chamkta pearl orb, gold ring (Design 16) —
+                    // TJ AI ki pehchan, koi naya kaam nahi.
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(118.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(
+                                            TjGold.copy(alpha = 0.35f),
+                                            PearlLavender.copy(alpha = 0.22f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            TjAiOrb(size = 84.dp)
+                        }
+                    }
+                }
                 itemsIndexed(messages, key = { index, msg -> "${msg.id.ifBlank { "ai" }}_$index" }) { _, msg ->
                     AiChatBubble(context = context, msg = msg, isDark = isDark, uiState = uiState)
                 }
@@ -283,47 +315,23 @@ fun AiAssistantScreen(
                     horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     items(suggestionChips) { (label, action) ->
-                        Surface(
-                            onClick = action,
+                        TjPromptBubble(
+                            label = label,
                             enabled = !isGenerating,
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.35f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AutoAwesome,
-                                    contentDescription = label,
-                                    tint = YellowHeartGold,
-                                    modifier = Modifier.size(TjPremiumTokens.IconSm)
-                                )
-                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
+                            onClick = action
+                        )
                     }
                 }
             }
         }
 
         Surface(
-            color = if (isDark) TjSceneDC0B1124 else MaterialTheme.colorScheme.surface,
+            color = if (isDark) TjSceneDC0B1124 else CreamySoft.copy(alpha = 0.97f),
             border = BorderStroke(
-                0.9.dp,
+                1.dp,
                 Brush.verticalGradient(
-                    if (isDark) listOf(SpecularWhiteHigh, RoseDeep.copy(alpha = 0.30f), SpecularWhiteLow)
-                    else listOf(
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-                    )
+                    if (isDark) listOf(SpecularWhiteHigh, PearlLavender.copy(alpha = 0.4f), SpecularWhiteLow)
+                    else listOf(PearlLavender.copy(alpha = 0.65f), TjGold.copy(alpha = 0.5f))
                 )
             ),
             shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
@@ -345,8 +353,8 @@ fun AiAssistantScreen(
                         if (attachedDoc != null) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = RoyalPurple.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.45f))
+                                color = PearlLavenderSoft.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -355,7 +363,7 @@ fun AiAssistantScreen(
                                     Icon(
                                         Icons.Filled.Description,
                                         contentDescription = null,
-                                        tint = RoseDeep,
+                                        tint = PearlLavenderDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -382,8 +390,8 @@ fun AiAssistantScreen(
                         if (imageModeNext) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = RoyalPurple.copy(alpha = 0.16f),
-                                border = BorderStroke(1.dp, RoyalPurple.copy(alpha = 0.45f))
+                                color = PearlLavenderSoft.copy(alpha = 0.85f),
+                                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f))
                             ) {
                                 Row(
                                     modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -392,7 +400,7 @@ fun AiAssistantScreen(
                                     Icon(
                                         Icons.Filled.Image,
                                         contentDescription = null,
-                                        tint = RoseDeep,
+                                        tint = PearlLavenderDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -427,7 +435,7 @@ fun AiAssistantScreen(
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = strings.attachLabel,
-                                tint = RoseDeep
+                                tint = TjGoldDeep
                             )
                         }
                         DropdownMenu(
@@ -476,10 +484,10 @@ fun AiAssistantScreen(
                         maxLines = 4,
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = RoseDeep.copy(alpha = 0.85f),
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                            focusedContainerColor = PearlLavenderSoft.copy(alpha = 0.55f),
+                            unfocusedContainerColor = PearlLavenderSoft.copy(alpha = 0.4f),
+                            focusedBorderColor = PearlLavenderDeep,
+                            unfocusedBorderColor = PearlLavender.copy(alpha = 0.7f)
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -512,7 +520,7 @@ fun AiAssistantScreen(
                         Icon(
                             imageVector = Icons.Filled.Mic,
                             contentDescription = strings.voiceInputLabel,
-                            tint = RoseDeep
+                            tint = PearlLavenderDeep
                         )
                     }
 
@@ -523,11 +531,21 @@ fun AiAssistantScreen(
                             .clip(CircleShape)
                             .background(
                                 when {
-                                    isGenerating -> MaterialTheme.colorScheme.error
-                                    canSend -> RoyalPurple
-                                    else -> MaterialTheme.colorScheme.surfaceVariant
+                                    isGenerating -> Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.error,
+                                            MaterialTheme.colorScheme.error
+                                        )
+                                    )
+                                    canSend -> Brush.linearGradient(
+                                        listOf(PearlLavenderDeep, PearlLavenderInk)
+                                    )
+                                    else -> Brush.linearGradient(
+                                        listOf(PearlLavenderSoft, PearlLavenderSoft)
+                                    )
                                 }
-                            ),
+                            )
+                            .border(1.2.dp, TjGold.copy(alpha = 0.75f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         TjGlassIconButton(
@@ -612,38 +630,38 @@ private fun AiChatBubble(
         verticalAlignment = Alignment.Bottom
     ) {
         if (!msg.fromUser) {
-            Surface(
-                shape = CircleShape,
-                border = BorderStroke(1.dp, RoseDeep.copy(alpha = 0.65f)),
-                modifier = Modifier.size(34.dp)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_ai_studio_orb),
-                    contentDescription = strings.tabAi,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            TjAiOrb(size = 36.dp, contentDescription = strings.tabAi)
             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
         }
         Surface(
             color = when {
                 msg.fromUser -> Color.Transparent
                 isDark -> UniverseGlassDark
-                else -> MaterialTheme.colorScheme.surface
+                else -> CreamySoft.copy(alpha = 0.94f)
             },
             shape = bubbleShape,
-            border = if (msg.fromUser) null else BorderStroke(
-                0.9.dp,
-                Brush.verticalGradient(listOf(SpecularWhiteHigh, RoseDeep.copy(alpha = 0.35f), SpecularWhiteLow))
+            border = BorderStroke(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        PearlLavender.copy(alpha = 0.65f),
+                        TjGold.copy(alpha = 0.5f),
+                        PearlLavenderSoft
+                    )
+                )
             ),
+            shadowElevation = 7.dp,
             modifier = Modifier
                 .widthIn(max = 315.dp)
                 .then(
                     if (msg.fromUser) {
                         Modifier
                             .clip(bubbleShape)
-                            .background(Brush.linearGradient(listOf(RoyalPurple, RoseDeep)))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(PearlLavenderDeep, PearlLavenderInk)
+                                )
+                            )
                     } else {
                         Modifier
                     }
@@ -676,7 +694,7 @@ private fun AiChatBubble(
                 } else if (msg.streaming && msg.text.isBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
-                            color = RoseDeep,
+                            color = PearlLavenderDeep,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
@@ -703,7 +721,7 @@ private fun AiChatBubble(
                     if (msg.streaming) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(
-                                color = RoseDeep,
+                                color = PearlLavenderDeep,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
@@ -734,7 +752,7 @@ private fun AiChatBubble(
                                     Toast.makeText(context, strings.copied, Toast.LENGTH_SHORT).show()
                                 },
                                 shape = RoundedCornerShape(50),
-                                color = RoyalPurple.copy(alpha = 0.12f)
+                                color = PearlLavenderSoft.copy(alpha = 0.9f)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
@@ -743,14 +761,14 @@ private fun AiChatBubble(
                                     Icon(
                                         imageVector = Icons.Filled.ContentCopy,
                                         contentDescription = strings.copyLabel,
-                                        tint = RoseDeep,
+                                        tint = PearlLavenderDeep,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                     Text(
                                         text = strings.copyLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = RoseDeep
+                                        color = PearlLavenderDeep
                                     )
                                 }
                             }
@@ -767,7 +785,7 @@ private fun AiChatBubble(
                                         )
                                     },
                                     shape = RoundedCornerShape(50),
-                                    color = RoyalPurple.copy(alpha = 0.12f)
+                                    color = PearlLavenderSoft.copy(alpha = 0.9f)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs),
@@ -776,14 +794,14 @@ private fun AiChatBubble(
                                         Icon(
                                             imageVector = Icons.Filled.Share,
                                             contentDescription = strings.shareImageLabel,
-                                            tint = RoseDeep,
+                                            tint = PearlLavenderDeep,
                                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                                         )
                                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                         Text(
                                             text = strings.shareLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = RoseDeep
+                                            color = PearlLavenderDeep
                                         )
                                     }
                                 }

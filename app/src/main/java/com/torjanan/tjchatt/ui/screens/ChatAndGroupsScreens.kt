@@ -16,6 +16,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,11 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.ChatBubble
@@ -179,6 +185,14 @@ import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.components.TjGroupMark
+import com.torjanan.tjchatt.ui.components.TjRadialOrbItem
+import com.torjanan.tjchatt.ui.components.TjRadialOrbMenu
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.isDark
 import com.torjanan.tjchatt.ui.theme.AquaMint
 import com.torjanan.tjchatt.ui.theme.AquaMintDeep
 import com.torjanan.tjchatt.ui.theme.CreamySoft
@@ -573,19 +587,10 @@ fun InboxScreen(
                                                         }
                                                     }
                                                     conv.groupChat -> {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(50.dp)
-                                                                .clip(CircleShape)
-                                                                .background(RoyalSapphireSoft),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Filled.Group,
-                                                                contentDescription = displayTitle,
-                                                                tint = RoyalSapphireDeep
-                                                            )
-                                                        }
+                                                        TjGroupMark(
+                                                            size = 50.dp,
+                                                            contentDescription = displayTitle
+                                                        )
                                                     }
                                                     else -> {
                                                         Box(
@@ -880,6 +885,7 @@ fun ChatDetailScreen(
     BackHandler { if (showSearchBar) showSearchBar = false else onBack() }
     var messageSearchQuery by rememberSaveable { mutableStateOf("") }
     var showGroupInfoDialog by remember { mutableStateOf(false) }
+    var showAttachOrbs by remember { mutableStateOf(false) }
     var micNotice by remember { mutableStateOf<String?>(null) }
     var isUploadingPhoto by remember { mutableStateOf(false) }
     var photoUploadJob by remember { mutableStateOf<Job?>(null) }
@@ -1093,16 +1099,31 @@ fun ChatDetailScreen(
         else -> strings.offlineLabel
     }
 
+    val chatDark = MaterialTheme.colorScheme.isDark
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(tjCreamyBackdrop(TjScreenColours.ChatDetail))
             .imePadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.linearGradient(listOf(RoseDeep, RosePrimary, RoseDeep))
+                    Brush.verticalGradient(
+                        if (chatDark) {
+                            listOf(
+                                PearlLavenderInk.copy(alpha = 0.92f),
+                                PearlLavenderDeep.copy(alpha = 0.85f)
+                            )
+                        } else {
+                            listOf(
+                                PearlLavenderSoft.copy(alpha = 0.97f),
+                                CreamySoft.copy(alpha = 0.97f),
+                                PearlLavenderSoft.copy(alpha = 0.9f)
+                            )
+                        }
+                    )
                 )
         ) {
             Row(
@@ -1115,14 +1136,17 @@ fun ChatDetailScreen(
                 Surface(
                     onClick = onBack,
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.11f),
-                    modifier = Modifier.size(40.dp)
+                    color = if (chatDark) Color.White.copy(alpha = 0.14f)
+                    else CreamySoft.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f)),
+                    shadowElevation = 5.dp,
+                    modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = strings.backLabel,
-                            tint = Color.White,
+                            tint = if (chatDark) CreamySoft else PearlLavenderInk,
                             modifier = Modifier.size(TjPremiumTokens.IconMd)
                         )
                     }
@@ -1145,24 +1169,25 @@ fun ChatDetailScreen(
                         isSavedMessages -> {
                             Box(
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(42.dp)
                                     .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(RoseDeep, RosePrimary))),
+                                    .background(
+                                        Brush.radialGradient(
+                                            listOf(CreamySoft, AquaMint.copy(alpha = 0.65f))
+                                        )
+                                    )
+                                    .border(1.2.dp, TjGold.copy(alpha = 0.7f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.Bookmark, contentDescription = title, tint = Color.White)
+                                Icon(
+                                    Icons.Filled.Bookmark,
+                                    contentDescription = title,
+                                    tint = AquaMintDeep
+                                )
                             }
                         }
                         conversation?.groupChat == true -> {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(Brush.linearGradient(listOf(RoseDeep, RosePrimary))),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.Group, contentDescription = title, tint = Color.White)
-                            }
+                            TjGroupMark(size = 42.dp, contentDescription = title)
                         }
                         else -> {
                             UserAvatar(
@@ -1179,14 +1204,21 @@ fun ChatDetailScreen(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
+                            color = if (chatDark) CreamySoft else PearlLavenderInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelSmall,
-                            color = SkyCyan
+                            color = if (otherTyping) {
+                                TjGoldDeep
+                            } else if (chatDark) {
+                                PearlLavenderSoft
+                            } else {
+                                PearlLavenderDeep
+                            },
+                            fontWeight = if (otherTyping) FontWeight.Bold else FontWeight.Normal
                         )
                     }
                 }
@@ -1244,24 +1276,22 @@ fun ChatDetailScreen(
                     onValueChange = { messageSearchQuery = it },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Search),
-                    placeholder = { Text(strings.headerSearch, color = Color.White.copy(alpha = 0.8f)) },
+                    placeholder = { Text(strings.headerSearch, color = MaterialTheme.colorScheme.onSurfaceVariant) },
                     leadingIcon = {
-                        Icon(Icons.Filled.Search, contentDescription = null, tint = RoseSoft)
+                        Icon(Icons.Filled.Search, contentDescription = null, tint = PearlLavenderDeep)
                     },
                     trailingIcon = {
                         if (messageSearchQuery.isNotBlank()) {
                             IconButton(onClick = { messageSearchQuery = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = strings.clearLabel, tint = Color.White)
+                                Icon(Icons.Filled.Close, contentDescription = strings.clearLabel, tint = PearlLavenderDeep)
                             }
                         }
                     },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = RoseSoft,
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
-                        focusedContainerColor = Color.Black.copy(alpha = 0.2f),
-                        unfocusedContainerColor = Color.Black.copy(alpha = 0.2f)
+                        focusedBorderColor = PearlLavenderDeep,
+                        unfocusedBorderColor = PearlLavender.copy(alpha = 0.7f),
+                        focusedContainerColor = CreamySoft.copy(alpha = 0.9f),
+                        unfocusedContainerColor = CreamySoft.copy(alpha = 0.75f)
                     ),
                     shape = RoundedCornerShape(50),
                     modifier = Modifier
@@ -1275,7 +1305,13 @@ fun ChatDetailScreen(
                     .height(1.dp)
                     .background(
                         Brush.horizontalGradient(
-                            listOf(Color.Transparent, NeonCyan.copy(alpha = 0.45f), Color.Transparent)
+                            listOf(
+                                Color.Transparent,
+                                PearlLavender.copy(alpha = 0.7f),
+                                TjGold.copy(alpha = 0.8f),
+                                PearlLavender.copy(alpha = 0.7f),
+                                Color.Transparent
+                            )
                         )
                     )
             )
@@ -1288,7 +1324,7 @@ fun ChatDetailScreen(
         if (pinnedId.isNotBlank()) {
             val pinnedMsg = messages.firstOrNull { it.id == pinnedId }
             Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                color = PearlLavenderSoft.copy(alpha = 0.75f),
                 modifier = Modifier.fillMaxWidth().testTag("pinned_message_banner")
             ) {
                 Row(
@@ -1296,7 +1332,7 @@ fun ChatDetailScreen(
                         .background(
                             Brush.horizontalGradient(
                                 listOf(
-                                    RosePrimary.copy(alpha = 0.18f),
+                                    TjGold.copy(alpha = 0.22f),
                                     Color.Transparent
                                 )
                             )
@@ -1330,7 +1366,7 @@ fun ChatDetailScreen(
                     Icon(
                         Icons.Filled.PushPin,
                         contentDescription = strings.pinnedMessage,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = TjGoldDeep,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -1339,7 +1375,7 @@ fun ChatDetailScreen(
                             text = strings.pinnedMessage,
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = PearlLavenderDeep
                         )
                         Text(
                             text = pinnedMsg?.let {
@@ -1378,7 +1414,7 @@ fun ChatDetailScreen(
             when (messagesState) {
                 is UiState.Loading -> {
                     CircularProgressIndicator(
-                        color = RoseDeep,
+                        color = PearlLavenderDeep,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }
@@ -1407,7 +1443,7 @@ fun ChatDetailScreen(
                             icon = Icons.AutoMirrored.Filled.Chat,
                             title = if (messageSearchQuery.isNotBlank()) strings.noMatchingMessages else if (isSavedMessages) strings.savedMessages else strings.sayHelloLabel,
                             description = if (messageSearchQuery.isNotBlank()) strings.tryAnotherKeyword else strings.messagesSyncDesc,
-                            accentColor = RosePrimary,
+                            accentColor = PearlLavenderDeep,
                             modifier = Modifier.align(Alignment.Center)
                         )
                     } else {
@@ -1457,7 +1493,7 @@ fun ChatDetailScreen(
                             }
                             itemsIndexed(pendingVoiceDurations, key = { i, d -> "pending_voice_${i}_$d" }) { _, duration ->
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    Surface(shape = RoundedCornerShape(TjPremiumTokens.RadiusMd), color = MaterialTheme.colorScheme.primaryContainer) {
+                                    Surface(shape = RoundedCornerShape(24.dp), color = PearlLavenderSoft, border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)), shadowElevation = 5.dp) {
                                         Row(modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm), verticalAlignment = Alignment.CenterVertically) {
                                             CircularProgressIndicator(modifier = Modifier.size(TjPremiumTokens.IconSm), strokeWidth = 2.dp)
                                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -1500,7 +1536,7 @@ fun ChatDetailScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(PearlLavenderSoft.copy(alpha = 0.65f))
                     .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
             ) {
@@ -1529,7 +1565,7 @@ fun ChatDetailScreen(
                             modifier = Modifier
                                 .size(52.dp)
                                 .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
-                                .background(EmeraldDeep),
+                                .background(PearlLavenderInk),
                             contentAlignment = Alignment.Center
                         ) {
                             if (videoThumbBitmap != null) {
@@ -1543,7 +1579,7 @@ fun ChatDetailScreen(
                                 Icon(
                                     imageVector = Icons.Filled.Videocam,
                                     contentDescription = strings.pendingVideo,
-                                    tint = EmeraldNeon
+                                    tint = PearlLavenderSoft
                                 )
                             }
                         }
@@ -1561,7 +1597,7 @@ fun ChatDetailScreen(
                                 Text(
                                     text = strings.inspectingVideo,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = EmeraldPrimary
+                                    color = PearlLavenderDeep
                                 )
                             } else if (meta != null) {
                                 Text(
@@ -1656,8 +1692,8 @@ fun ChatDetailScreen(
 
         replyingToMessage?.let { replyTarget ->
             Surface(
-                color = RoseDeep.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, RoseDeep.copy(alpha = 0.35f)),
+                color = PearlLavenderSoft.copy(alpha = 0.8f),
+                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1667,7 +1703,7 @@ fun ChatDetailScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Reply,
                         contentDescription = strings.replyingLabel,
-                        tint = NeonCyan,
+                        tint = PearlLavenderDeep,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -1675,7 +1711,7 @@ fun ChatDetailScreen(
                         Text(
                             text = strings.replyingTo.format(replyTarget.senderName),
                             style = MaterialTheme.typography.labelSmall,
-                            color = SkyCyan,
+                            color = PearlLavenderDeep,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
@@ -1701,12 +1737,12 @@ fun ChatDetailScreen(
 
         val isDark = MaterialTheme.colorScheme.background.red < 0.2f
         Surface(
-            color = if (isDark) TjSceneDC0B1124 else MaterialTheme.colorScheme.surface,
+            color = if (isDark) TjSceneDC0B1124 else CreamySoft.copy(alpha = 0.97f),
             border = BorderStroke(
-                0.9.dp,
+                1.dp,
                 Brush.verticalGradient(
-                    if (isDark) listOf(SpecularWhiteHigh, RoseDeep.copy(alpha = 0.28f), SpecularWhiteLow)
-                    else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                    if (isDark) listOf(SpecularWhiteHigh, PearlLavender.copy(alpha = 0.4f), SpecularWhiteLow)
+                    else listOf(PearlLavender.copy(alpha = 0.65f), TjGold.copy(alpha = 0.5f))
                 )
             ),
             shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
@@ -1757,7 +1793,7 @@ fun ChatDetailScreen(
                         modifier = Modifier
                             .size(46.dp)
                             .clip(CircleShape)
-                            .background(RoseDeep)
+                            .background(Brush.linearGradient(listOf(PearlLavenderDeep, PearlLavenderInk)))
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
@@ -1770,42 +1806,87 @@ fun ChatDetailScreen(
                 // Typing is never blocked while an old chat loads;
                 // only sending waits for the conversation document.
                 val canCompose = !isUploadingVideo
+                AnimatedVisibility(
+                    visible = showAttachOrbs,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    TjRadialOrbMenu(
+                        items = listOf(
+                            TjRadialOrbItem(
+                                label = strings.attachPhoto,
+                                icon = Icons.Filled.Image,
+                                colour = TjScreenColour.PEARL_LAVENDER,
+                                testTag = "attach_photo_button",
+                                enabled = canCompose
+                            ) {
+                                showAttachOrbs = false
+                                photoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            TjRadialOrbItem(
+                                label = strings.attachVideo,
+                                icon = Icons.Filled.VideoLibrary,
+                                colour = TjScreenColour.ROYAL_SAPPHIRE,
+                                testTag = "attach_video_button",
+                                enabled = canCompose
+                            ) {
+                                showAttachOrbs = false
+                                videoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                )
+                            },
+                            TjRadialOrbItem(
+                                label = strings.recordVoiceNote,
+                                icon = Icons.Filled.Mic,
+                                colour = TjScreenColour.SUNSET_CORAL,
+                                testTag = "attach_voice_button",
+                                enabled = canCompose && conversation != null
+                            ) {
+                                showAttachOrbs = false
+                                val granted = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.RECORD_AUDIO
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (granted) {
+                                    beginVoiceRecording()
+                                } else {
+                                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            }
+                        )
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TjGlassIconButton(
-                        enabled = canCompose,
-                        onClick = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    // Gold + orb: radial attachment menu kholta/band karta hai.
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    listOf(CreamySoft, PearlLavenderSoft, TjGold.copy(alpha = 0.55f))
+                                )
                             )
-                        },
-                        modifier = Modifier.testTag("attach_photo_button")
+                            .border(1.3.dp, TjGold.copy(alpha = 0.85f), CircleShape)
+                            .clickable(enabled = canCompose) { showAttachOrbs = !showAttachOrbs }
+                            .testTag("attach_orb_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Image,
-                            contentDescription = strings.attachPhoto,
-                            tint = if (canCompose) RoseDeep else MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = if (showAttachOrbs) Icons.Filled.Close else Icons.Filled.Add,
+                            contentDescription = strings.attachLabel,
+                            tint = if (canCompose) TjGoldDeep
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TjGlassIconButton(
-                        enabled = canCompose,
-                        onClick = {
-                            videoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
-                            )
-                        },
-                        modifier = Modifier.testTag("attach_video_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.VideoLibrary,
-                            contentDescription = strings.attachVideo,
-                            tint = if (canCompose) RoseDeep else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                     OutlinedTextField(
                         value = messageInput,
                         // Rules had 2000: input wahi rukta hai, counter
@@ -1829,10 +1910,10 @@ fun ChatDetailScreen(
                         maxLines = 4,
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                            focusedBorderColor = RoseDeep.copy(alpha = 0.8f),
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                            focusedContainerColor = PearlLavenderSoft.copy(alpha = 0.55f),
+                            unfocusedContainerColor = PearlLavenderSoft.copy(alpha = 0.4f),
+                            focusedBorderColor = PearlLavenderDeep,
+                            unfocusedBorderColor = PearlLavender.copy(alpha = 0.7f)
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -1856,12 +1937,13 @@ fun ChatDetailScreen(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(CircleShape)
-                                .background(RoseDeep.copy(alpha = 0.16f))
+                                .background(Brush.radialGradient(listOf(CreamySoft, PearlLavenderSoft)))
+                                .border(1.2.dp, TjGold.copy(alpha = 0.7f), CircleShape)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Mic,
                                 contentDescription = strings.recordVoiceNote,
-                                tint = RoseDeep
+                                tint = SunsetCoralDeep
                             )
                         }
                     } else {
@@ -1948,7 +2030,21 @@ fun ChatDetailScreen(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(CircleShape)
-                                .background(if (sendReady) RoseDeep else MaterialTheme.colorScheme.outline)
+                                .background(
+                                    if (sendReady) {
+                                        Brush.linearGradient(
+                                            listOf(PearlLavenderDeep, PearlLavenderInk)
+                                        )
+                                    } else {
+                                        Brush.linearGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.outline,
+                                                MaterialTheme.colorScheme.outline
+                                            )
+                                        )
+                                    }
+                                )
+                                .border(1.2.dp, TjGold.copy(alpha = 0.75f), CircleShape)
                                 .testTag("send_message_button")
                         ) {
                             Icon(
@@ -2001,8 +2097,8 @@ fun ChatDetailScreen(
                             val mine = msg.reactions[currentUserId] == emoji
                             Surface(
                                 shape = CircleShape,
-                                color = if (mine) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                color = if (mine) PearlLavenderSoft
+                                    else CreamySoft,
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clickable {
@@ -2031,7 +2127,7 @@ fun ChatDetailScreen(
                             .testTag("pin_message_option"),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Filled.PushPin, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Filled.PushPin, contentDescription = null, tint = TjGoldDeep)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(
                             if (conversation?.pinnedMessageId == msg.id) strings.unpinMessage else strings.pinMessage,
@@ -2049,7 +2145,7 @@ fun ChatDetailScreen(
                             .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = strings.reply, tint = RoseDeep)
+                        Icon(Icons.AutoMirrored.Filled.Reply, contentDescription = strings.reply, tint = PearlLavenderDeep)
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                         Text(strings.reply, style = MaterialTheme.typography.titleSmall)
                     }
@@ -2107,7 +2203,7 @@ fun ChatDetailScreen(
                             Icon(
                                 Icons.Filled.Download,
                                 contentDescription = null,
-                                tint = EmeraldPrimary
+                                tint = AquaMintDeep
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Column {
@@ -2132,7 +2228,7 @@ fun ChatDetailScreen(
                                 .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = NeonCyan)
+                            Icon(Icons.AutoMirrored.Filled.Forward, contentDescription = null, tint = PearlLavenderDeep)
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                             Text(strings.forwardToChat, style = MaterialTheme.typography.titleSmall)
                         }
@@ -2187,7 +2283,11 @@ fun ChatDetailScreen(
     forwardCandidateMessage?.let { msg ->
         val profileMap = remember(allProfiles) { allProfiles.associateBy { it.userId } }
         Dialog(onDismissRequest = { forwardCandidateMessage = null }) {
-            Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
+            Card(
+                shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+                colors = CardDefaults.cardColors(containerColor = CreamySoft),
+                border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f))
+            ) {
                 Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
                     Text(strings.forwardMessageLabel, style = MaterialTheme.typography.titleLarge)
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -2220,12 +2320,16 @@ fun ChatDetailScreen(
                                     .padding(vertical = TjPremiumTokens.SpaceSm, horizontal = TjPremiumTokens.SpaceSm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = if (conv.groupChat) Icons.Filled.Group else Icons.AutoMirrored.Filled.Chat,
-                                    contentDescription = null,
-                                    tint = RoseDeep,
-                                    modifier = Modifier.size(TjPremiumTokens.IconMd)
-                                )
+                                if (conv.groupChat) {
+                                    TjGroupMark(size = 36.dp)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Chat,
+                                        contentDescription = null,
+                                        tint = PearlLavenderDeep,
+                                        modifier = Modifier.size(TjPremiumTokens.IconMd)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                 Text(label, style = MaterialTheme.typography.titleSmall)
                             }

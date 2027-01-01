@@ -3,7 +3,6 @@ package com.torjanan.tjchatt.ui.screens
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Sensors
@@ -34,16 +32,12 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,19 +60,24 @@ import com.torjanan.tjchatt.ui.components.EmptyStateCard
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
-import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
-import com.torjanan.tjchatt.ui.theme.CoralWarm
-import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
-import com.torjanan.tjchatt.ui.theme.FriendsIndigo
-import com.torjanan.tjchatt.ui.theme.SkyCyan
-import com.torjanan.tjchatt.ui.theme.SunsetOrange
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
-import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
+import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.RoseDeep
+import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoral
+import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
+import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 
 /**
  * Sunset Orange & Coral Notifications screen with Yellow Heart likes,
@@ -126,7 +124,11 @@ fun NotificationsScreen(
         }
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(tjCreamyBackdrop(TjScreenColours.Notifications))
+    ) {
         EmeraldHeaderBar(
             title = strings.headerNotifications,
             subtitle = strings.notifSubtitle,
@@ -139,7 +141,7 @@ fun NotificationsScreen(
                         Icon(
                             imageVector = Icons.Filled.DoneAll,
                             contentDescription = strings.markAllReadDesc,
-                            tint = CoralWarm,
+                            tint = SunsetCoralDeep,
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
@@ -163,7 +165,7 @@ fun NotificationsScreen(
                 ),
                 selectedIndex = filterTab,
                 onSelectTab = { filterTab = it },
-                activeColor = SunsetOrange
+                activeColor = SunsetCoralDeep
             )
 
             PullToRefreshBox(
@@ -189,7 +191,7 @@ fun NotificationsScreen(
                             icon = Icons.Filled.NotificationsNone,
                             title = strings.notifLoadError,
                             description = notificationsState.message,
-                            accentColor = SunsetOrange,
+                            accentColor = SunsetCoralDeep,
                             actionLabel = strings.retrySync,
                             onAction = onRetry
                         )
@@ -204,7 +206,7 @@ fun NotificationsScreen(
                                 } else {
                                     strings.notifEmptyAllDesc
                                 },
-                                accentColor = SunsetOrange,
+                                accentColor = SunsetCoralDeep,
                                 actionLabel = if (filterTab == 1) strings.showAll else null,
                                 onAction = { filterTab = 0 }
                             )
@@ -212,19 +214,19 @@ fun NotificationsScreen(
                             LazyColumn(
                                 state = notificationsListState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(12.dp),
+                                contentPadding = PaddingValues(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceMd),
                                 verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                             ) {
                                 itemsIndexed(filteredList, key = { _, notif -> "${notif.id.ifBlank { "notif" }}" }) { _, notif ->
                                     val (icon, tint) = when (notif.type) {
-                                        "friend_request" -> Icons.Filled.PersonAdd to FriendsIndigo
-                                        "friend_accepted" -> Icons.Filled.CheckCircle to EmeraldPrimary
-                                        "follow" -> Icons.Filled.PersonAdd to CoralWarm
-                                        "like", "video_like", "reel_like" -> Icons.Filled.Favorite to YellowHeartGold
-                                        "comment", "video_comment", "reel_comment" -> Icons.Filled.ChatBubble to SkyCyan
-                                        "call" -> Icons.Filled.Call to AquaTeal
+                                        "friend_request" -> Icons.Filled.PersonAdd to SunsetCoralDeep
+                                        "friend_accepted" -> Icons.Filled.CheckCircle to AquaMintDeep
+                                        "follow" -> Icons.Filled.PersonAdd to SunsetCoralDeep
+                                        "like", "video_like", "reel_like" -> Icons.Filled.Favorite to RoseDeep
+                                        "comment", "video_comment", "reel_comment" -> Icons.Filled.ChatBubble to PearlLavenderDeep
+                                        "call" -> Icons.Filled.Call to RoyalSapphireDeep
                                         "live_started", "live_cohost" -> Icons.Filled.Sensors to LiveCrimson
-                                        else -> Icons.Filled.Forum to SunsetOrange
+                                        else -> Icons.Filled.Forum to TjGoldDeep
                                     }
                                     // Receiver-language title/body by type; stored
                                     // English text is only a fallback for unknown types.
@@ -263,26 +265,9 @@ fun NotificationsScreen(
                                         "call" -> strings.notifBodyCallingYou.format(sender)
                                         else -> notif.body
                                     }
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onNotificationClick(notif) },
-                                        shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (notif.read) {
-                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                            } else {
-                                                SunsetOrange.copy(alpha = 0.55f)
-                                            }
-                                        ),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor = if (notif.read) {
-                                                MaterialTheme.colorScheme.surface
-                                            } else {
-                                                SunsetOrange.copy(alpha = 0.12f)
-                                            }
-                                        )
+                                    TjGlassBubbleCard(
+                                        colour = TjScreenColours.Notifications,
+                                        onClick = { onNotificationClick(notif) }
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
@@ -291,10 +276,10 @@ fun NotificationsScreen(
                                             val senderProfile = profileById[notif.senderId]
                                             Box(
                                                 modifier = Modifier
-                                                    .size(46.dp)
+                                                    .size(48.dp)
                                                     .clip(CircleShape)
-                                                    .background(tint.copy(alpha = 0.16f))
-                                                    .border(1.dp, tint.copy(alpha = 0.35f), CircleShape)
+                                                    .background(SunsetCoralSoft.copy(alpha = 0.9f))
+                                                    .border(1.2.dp, TjGold.copy(alpha = 0.65f), CircleShape)
                                                     .clickable(enabled = notif.senderId.isNotBlank()) {
                                                         onAuthorClick(notif.senderId)
                                                     }
@@ -354,9 +339,10 @@ fun NotificationsScreen(
                                             if (!notif.read) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(10.dp)
+                                                        .size(12.dp)
                                                         .clip(CircleShape)
-                                                        .background(SunsetOrange)
+                                                        .background(TjGold)
+                                                        .border(1.5.dp, SunsetCoral, CircleShape)
                                                 )
                                             }
                                         }

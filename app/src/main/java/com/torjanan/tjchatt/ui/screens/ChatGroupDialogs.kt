@@ -181,6 +181,15 @@ import com.torjanan.tjchatt.ui.components.rememberBase64Bitmap
 import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
+import androidx.compose.foundation.border
+import androidx.compose.material3.CheckboxDefaults
+import com.torjanan.tjchatt.ui.components.TjGroupMark
+import com.torjanan.tjchatt.ui.theme.CreamySoft
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
 
 @Composable
 internal fun CreateGroupDialog(
@@ -193,9 +202,21 @@ internal fun CreateGroupDialog(
     val selectedUids = remember { mutableStateListOf<String>() }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
+        Card(
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            colors = CardDefaults.cardColors(containerColor = CreamySoft),
+            border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f))
+        ) {
             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                Text(strings.createGroup, style = MaterialTheme.typography.titleLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TjGroupMark(size = 48.dp, contentDescription = strings.createGroup)
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                    Text(
+                        strings.createGroup,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = PearlLavenderInk
+                    )
+                }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 OutlinedTextField(
                     value = title,
@@ -203,6 +224,13 @@ internal fun CreateGroupDialog(
                     label = { Text(strings.groupNameHint) },
                     supportingText = { TjLengthCounter(title.trim().length, 80) },
                     singleLine = true,
+                    shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = PearlLavenderDeep,
+                        unfocusedBorderColor = PearlLavender.copy(alpha = 0.7f),
+                        focusedContainerColor = PearlLavenderSoft.copy(alpha = 0.5f),
+                        unfocusedContainerColor = PearlLavenderSoft.copy(alpha = 0.35f)
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
@@ -221,23 +249,46 @@ internal fun CreateGroupDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+                                    .background(
+                                        if (checked) PearlLavenderSoft.copy(alpha = 0.85f)
+                                        else Color.Transparent
+                                    )
                                     .clickable {
                                         if (checked) selectedUids.remove(user.userId)
                                         else if (selectedUids.size < 5) selectedUids.add(user.userId)
                                     }
-                                    .padding(vertical = TjPremiumTokens.SpaceXs),
+                                    .padding(
+                                        horizontal = TjPremiumTokens.SpaceSm,
+                                        vertical = TjPremiumTokens.SpaceXs
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                UserAvatar(
+                                    displayName = user.displayName,
+                                    avatarUrl = user.avatarUrl,
+                                    avatarBase64 = user.avatarBase64,
+                                    size = TjPremiumTokens.AvatarSm
+                                )
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                                Text(
+                                    user.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 Checkbox(
                                     checked = checked,
                                     enabled = checked || selectedUids.size < 5,
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = PearlLavenderDeep,
+                                        uncheckedColor = PearlLavender
+                                    ),
                                     onCheckedChange = { isChecked ->
                                         if (isChecked) {
                                             if (selectedUids.size < 5) selectedUids.add(user.userId)
                                         } else selectedUids.remove(user.userId)
                                     }
                                 )
-                                Text(user.displayName, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -286,15 +337,33 @@ internal fun GroupInfoDialog(
     val selectedNew = remember { mutableStateListOf<String>() }
 
     Dialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(TjPremiumTokens.RadiusLg)) {
+        Card(
+            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            colors = CardDefaults.cardColors(containerColor = CreamySoft),
+            border = BorderStroke(1.dp, TjGold.copy(alpha = 0.6f))
+        ) {
             Column(modifier = Modifier.padding(TjPremiumTokens.SpaceLg)) {
-                Text(conversation.title.ifBlank { strings.groupChatLabel }, style = MaterialTheme.typography.titleLarge)
-                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                Text(
-                    strings.membersTapProfile.format(conversation.participantUids.size),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TjGroupMark(
+                        size = 52.dp,
+                        contentDescription = conversation.title.ifBlank { strings.groupChatLabel }
+                    )
+                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                    Column {
+                        Text(
+                            conversation.title.ifBlank { strings.groupChatLabel },
+                            style = MaterialTheme.typography.titleLarge,
+                            color = PearlLavenderInk,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            strings.membersTapProfile.format(conversation.participantUids.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = PearlLavenderDeep
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 LazyColumn(modifier = Modifier.height(140.dp)) {
                     itemsIndexed(conversation.participantUids.distinct(), key = { _, uid -> "${uid.ifBlank { "uid" }}" }) { _, uid ->
@@ -312,6 +381,14 @@ internal fun GroupInfoDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(vertical = TjPremiumTokens.SpaceXs)
+                                .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+                                .background(PearlLavenderSoft.copy(alpha = 0.55f))
+                                .border(
+                                    0.8.dp,
+                                    TjGold.copy(alpha = 0.4f),
+                                    RoundedCornerShape(TjPremiumTokens.RadiusMd)
+                                )
                                 .then(
                                     if (isBlocked) Modifier
                                     else Modifier.clickable {
@@ -319,7 +396,10 @@ internal fun GroupInfoDialog(
                                         onAuthorClick(uid)
                                     }
                                 )
-                                .padding(vertical = TjPremiumTokens.SpaceSm)
+                                .padding(
+                                    horizontal = TjPremiumTokens.SpaceSm,
+                                    vertical = TjPremiumTokens.SpaceSm
+                                )
                                 .testTag("group_member_profile")
                         ) {
                             UserAvatar(
@@ -353,19 +433,43 @@ internal fun GroupInfoDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
+                                    .background(
+                                        if (checked) PearlLavenderSoft.copy(alpha = 0.85f)
+                                        else Color.Transparent
+                                    )
                                     .clickable {
                                         if (checked) selectedNew.remove(user.userId)
                                         else if (conversation.participantUids.size + selectedNew.size < 6) {
                                             selectedNew.add(user.userId)
                                         }
                                     }
-                                    .padding(vertical = TjPremiumTokens.SpaceXs),
+                                    .padding(
+                                        horizontal = TjPremiumTokens.SpaceSm,
+                                        vertical = TjPremiumTokens.SpaceXs
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                UserAvatar(
+                                    displayName = user.displayName,
+                                    avatarUrl = user.avatarUrl,
+                                    avatarBase64 = user.avatarBase64,
+                                    size = TjPremiumTokens.AvatarSm
+                                )
+                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                                Text(
+                                    user.displayName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
                                 Checkbox(
                                     checked = checked,
                                     enabled = checked ||
                                         conversation.participantUids.size + selectedNew.size < 6,
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = PearlLavenderDeep,
+                                        uncheckedColor = PearlLavender
+                                    ),
                                     onCheckedChange = { c ->
                                         if (c) {
                                             if (conversation.participantUids.size + selectedNew.size < 6) {
@@ -374,7 +478,6 @@ internal fun GroupInfoDialog(
                                         } else selectedNew.remove(user.userId)
                                     }
                                 )
-                                Text(user.displayName, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }

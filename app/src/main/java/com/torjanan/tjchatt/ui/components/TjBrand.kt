@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,6 +55,7 @@ import com.torjanan.tjchatt.ui.theme.AquaMint
 import com.torjanan.tjchatt.ui.theme.AquaMintSoft
 import com.torjanan.tjchatt.ui.theme.CreamySoft
 import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
 import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
 import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
@@ -585,6 +587,212 @@ private fun TjOrbDockButton(item: TjOrbDockItem, modifier: Modifier = Modifier) 
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/**
+ * Creamy bunyad (Design 1) screen ke pehchan rang ki naram chamak
+ * ke saath — Batch 2 screens (chat/group/TJ AI/notifications) ki
+ * pas-e-manzar. Dark mein Design 2 dark royal gold (garam).
+ */
+@Composable
+fun tjCreamyBackdrop(colour: TjScreenColour): Modifier {
+    val family = colour.family()
+    val dark = MaterialTheme.colorScheme.isDark
+    return Modifier.background(
+        Brush.verticalGradient(
+            if (dark) {
+                listOf(TjDarkRoyalTop, TjDarkRoyalMid, TjDarkRoyalBottom)
+            } else {
+                listOf(CreamySoft, family.soft.copy(alpha = 0.55f), CreamySoft)
+            }
+        )
+    )
+}
+
+/**
+ * Group ka naya logo/nishan (Batch 2 group colour/logo designs):
+ * pearl lavender glass orb, gold ring, beech mein group icon aur
+ * chhota gold TJ harf — har group jagah (list, chat header, info,
+ * create, forward) ek hi pehchan.
+ */
+@Composable
+fun TjGroupMark(
+    size: Dp = 50.dp,
+    contentDescription: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .shadow(8.dp, CircleShape)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    listOf(CreamySoft, PearlLavenderSoft, PearlLavender.copy(alpha = 0.65f))
+                )
+            )
+            .border(1.4.dp, TjGoldBrush, CircleShape)
+            .semantics {
+                if (contentDescription != null) this.contentDescription = contentDescription
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Group,
+            contentDescription = null,
+            tint = PearlLavenderDeep,
+            modifier = Modifier.size((size.value * 0.52f).dp)
+        )
+        Text(
+            text = "TJ",
+            style = TextStyle(
+                brush = TjGoldBrush,
+                fontFamily = TjBrandFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = (size.value * 0.2f).sp,
+                letterSpacing = 0.4.sp
+            ),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = (size.value * 0.04f).dp)
+        )
+    }
+}
+
+/** Radial orb menu ka ek option (Design 16 attachment menu). */
+data class TjRadialOrbItem(
+    val label: String,
+    val icon: ImageVector,
+    val colour: TjScreenColour,
+    val testTag: String,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit
+)
+
+/**
+ * Radial orb menu (Design 16): composer ke upar qaus (arc) mein
+ * tairte glass orb, har orb apne rang mein, gold kinari, neeche
+ * label. Sirf maujooda attach kaam yahan ate hain — naya feature
+ * Abdul ki ijazat ke baghair nahi.
+ */
+@Composable
+fun TjRadialOrbMenu(
+    items: List<TjRadialOrbItem>,
+    modifier: Modifier = Modifier
+) {
+    val dark = MaterialTheme.colorScheme.isDark
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.Bottom
+    ) {
+        items.forEachIndexed { index, item ->
+            val family = item.colour.family()
+            // Qaus: beech wala orb sab se upar, kinare wale neeche.
+            val lift = when {
+                items.size <= 1 -> 0.dp
+                index == 0 || index == items.lastIndex -> 0.dp
+                else -> 14.dp
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .padding(bottom = lift)
+                    .width(84.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .shadow(12.dp, CircleShape)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                listOf(
+                                    CreamySoft,
+                                    family.soft,
+                                    family.main.copy(alpha = if (item.enabled) 0.75f else 0.3f)
+                                )
+                            )
+                        )
+                        .border(1.3.dp, TjGoldBrush, CircleShape)
+                        .clickable(enabled = item.enabled, role = Role.Button) { item.onClick() }
+                        .semantics { contentDescription = item.label }
+                        .testTag(item.testTag)
+                ) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = null,
+                        tint = if (item.enabled) family.deep
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(TjPremiumTokens.IconLg)
+                    )
+                }
+                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
+                Text(
+                    text = item.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (dark) CreamySoft else family.ink,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Prompt bubble (TJ AI Design 16): pearl glass gubbara, gold
+ * kinari — TJ AI suggestion chips isi shakl mein.
+ */
+@Composable
+fun TjPromptBubble(
+    label: String,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val family = TjScreenColour.PEARL_LAVENDER.family()
+    val dark = MaterialTheme.colorScheme.isDark
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(50),
+        color = if (dark) UniverseGlassDark else family.soft.copy(alpha = 0.75f),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(family.main.copy(alpha = 0.6f), TjGold.copy(alpha = 0.55f))
+            )
+        ),
+        shadowElevation = 5.dp,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                horizontal = TjPremiumTokens.SpaceMd,
+                vertical = TjPremiumTokens.SpaceSm
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AutoAwesome,
+                contentDescription = null,
+                tint = TjGoldDeep,
+                modifier = Modifier.size(TjPremiumTokens.IconSm)
+            )
+            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (dark) CreamySoft else family.ink
+            )
+        }
     }
 }
 

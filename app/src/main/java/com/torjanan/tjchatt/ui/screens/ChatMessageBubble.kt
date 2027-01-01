@@ -184,6 +184,13 @@ import com.torjanan.tjchatt.ui.components.tjUploadPhoto
 import com.torjanan.tjchatt.data.repository.PushNotifyClient
 import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.ui.theme.TjSceneFF0096C7
+import com.torjanan.tjchatt.ui.theme.AquaMint
+import com.torjanan.tjchatt.ui.theme.CreamySoft
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
+import com.torjanan.tjchatt.ui.theme.TjGold
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -218,30 +225,47 @@ internal fun ChatMessageBubble(
             VideoUtils.parseChatVideoText(message.text)
         } else null
     }
+    // Design 16 floating bubbles, Pearl Lavender (Design 11):
+    // apna bubble gehra pearl (safed writing), doosre ka creamy
+    // pearl glass, gold kinari, tairti parchaai.
     val bubbleShape = RoundedCornerShape(
-        topStart = 20.dp,
-        topEnd = 20.dp,
-        bottomStart = if (isMine) 20.dp else 6.dp,
-        bottomEnd = if (isMine) 6.dp else 20.dp
+        topStart = 24.dp,
+        topEnd = 24.dp,
+        bottomStart = if (isMine) 24.dp else 8.dp,
+        bottomEnd = if (isMine) 8.dp else 24.dp
     )
+    val isDarkBubble = MaterialTheme.colorScheme.background.red < 0.2f
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
     ) {
         Surface(
-            color = if (isMine) Color.Transparent else MaterialTheme.colorScheme.surface,
+            color = if (isMine) Color.Transparent
+            else if (isDarkBubble) UniverseGlassDark
+            else CreamySoft.copy(alpha = 0.92f),
             shape = bubbleShape,
-            border = if (isMine) null else BorderStroke(
+            border = BorderStroke(
                 1.dp,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                Brush.linearGradient(
+                    listOf(
+                        PearlLavender.copy(alpha = 0.65f),
+                        TjGold.copy(alpha = 0.5f),
+                        PearlLavenderSoft
+                    )
+                )
             ),
+            shadowElevation = 7.dp,
             modifier = Modifier
                 .widthIn(max = 300.dp)
                 .then(
                     if (isMine) {
                         Modifier
                             .clip(bubbleShape)
-                            .background(Brush.linearGradient(listOf(RoseDeep, RosePrimary)))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(PearlLavenderDeep, PearlLavenderInk)
+                                )
+                            )
                     } else {
                         Modifier
                     }
@@ -260,7 +284,7 @@ internal fun ChatMessageBubble(
                     Text(
                         text = message.senderName,
                         style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldPrimary,
+                        color = PearlLavenderDeep,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clickable(enabled = message.senderId.isNotBlank()) {
@@ -311,7 +335,7 @@ internal fun ChatMessageBubble(
                     Surface(
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
                         color = if (isMine) Color.White.copy(alpha = 0.18f)
-                            else MaterialTheme.colorScheme.surfaceVariant,
+                            else PearlLavenderSoft.copy(alpha = 0.7f),
                         modifier = Modifier.fillMaxWidth().testTag("shared_content_card")
                             .combinedClickable(
                                 // Locked/loading card is not a button:
@@ -358,7 +382,7 @@ internal fun ChatMessageBubble(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isMine) Color.White
-                                            else EmeraldPrimary
+                                            else PearlLavenderDeep
                                     )
                                 }
                             }
@@ -386,7 +410,7 @@ internal fun ChatMessageBubble(
                                     .clip(CircleShape)
                                     .background(
                                         if (isMine) Color.White.copy(alpha = 0.22f)
-                                        else EmeraldPrimary.copy(alpha = 0.14f)
+                                        else PearlLavenderSoft
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -397,7 +421,7 @@ internal fun ChatMessageBubble(
                                         else -> Icons.Filled.PlayArrow
                                     },
                                     contentDescription = if (isPlayingAudio) strings.pauseVoiceNote else strings.playVoiceNote,
-                                    tint = if (isMine) Color.White else EmeraldPrimary,
+                                    tint = if (isMine) Color.White else PearlLavenderDeep,
                                     modifier = Modifier.size(TjPremiumTokens.IconMd)
                                 )
                             }
@@ -428,7 +452,7 @@ internal fun ChatMessageBubble(
                             Icon(
                                 imageVector = Icons.Filled.Call,
                                 contentDescription = strings.callLogDesc,
-                                tint = if (isMine) Color.White else EmeraldPrimary,
+                                tint = if (isMine) Color.White else PearlLavenderDeep,
                                 modifier = Modifier.size(TjPremiumTokens.IconSm)
                             )
                             Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
@@ -447,7 +471,7 @@ internal fun ChatMessageBubble(
                                         .fillMaxWidth()
                                         .height(176.dp)
                                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusMd))
-                                        .background(EmeraldDeep)
+                                        .background(PearlLavenderInk)
                                         .combinedClickable(
                                             onClick = { onVideoClick(videoPayload) },
                                             onLongClick = onLongClick
@@ -478,7 +502,7 @@ internal fun ChatMessageBubble(
                                     }
                                     if (videoPayload.hd) {
                                         Surface(
-                                            color = EmeraldPrimary,
+                                            color = PearlLavenderDeep,
                                             shape = RoundedCornerShape(TjPremiumTokens.RadiusSm),
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
@@ -558,7 +582,7 @@ internal fun ChatMessageBubble(
                             },
                             tint = when {
                                 message.hasPendingWrites -> Color.White.copy(alpha = 0.65f)
-                                isSeen -> EmeraldNeon
+                                isSeen -> AquaMint
                                 else -> Color.White.copy(alpha = 0.72f)
                             },
                             modifier = Modifier.size(TjPremiumTokens.IconSm)
@@ -572,7 +596,7 @@ internal fun ChatMessageBubble(
                                     else -> "Sent/Delivered"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (isSeen) EmeraldNeon else Color.White.copy(alpha = 0.72f)
+                                color = if (isSeen) AquaMint else Color.White.copy(alpha = 0.72f)
                             )
                         }
                     }
@@ -586,8 +610,9 @@ internal fun ChatMessageBubble(
         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
         Surface(
             shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
+            color = PearlLavenderSoft.copy(alpha = 0.9f),
+            border = BorderStroke(1.dp, TjGold.copy(alpha = 0.55f)),
+            shadowElevation = 4.dp,
             modifier = Modifier.testTag("chat_reactions_pill")
         ) {
             Row(
