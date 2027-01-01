@@ -679,13 +679,13 @@ fun ReelsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.AspectRatio,
-                                    contentDescription = if (zoomToFill) "Fit video to screen" else "Fill video screen",
+                                    contentDescription = if (zoomToFill) strings.fitVideoScreen else strings.fillVideoScreen,
                                     tint = if (zoomToFill) YellowHeartGold else EmeraldNeon,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                                 Text(
-                                    text = if (zoomToFill) "Fill" else "Fit",
+                                    text = if (zoomToFill) strings.fillLabel else strings.fitLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = Color.White
@@ -774,7 +774,7 @@ fun ReelsScreen(
                     )
                 }
                 pendingExternalShareReel = target
-                launchReelShareChooser(shareIntent, "Share Reel")
+                launchReelShareChooser(shareIntent, strings.shareReel)
                 shareTargetReel = null
             },
             onShareToConversation = { conv ->
@@ -928,7 +928,7 @@ private fun ReelPagerPage(
         if (reel.thumbnailUrl.isNotBlank()) {
             AsyncImage(
                 model = reel.thumbnailUrl,
-                contentDescription = "Reel cover for ${reel.caption}",
+                contentDescription = strings.reelCoverFor.format(reel.caption),
                 contentScale = if (zoomToFill) ContentScale.Crop else ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
@@ -1013,13 +1013,13 @@ private fun ReelPagerPage(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.ErrorOutline,
-                        contentDescription = "Reel playback error",
+                        contentDescription = strings.reelPlaybackError,
                         tint = Color.White,
                         modifier = Modifier.size(34.dp)
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = "Unable to play this Reel",
+                        text = strings.unablePlayReel,
                         style = MaterialTheme.typography.titleSmall,
                         color = Color.White
                     )
@@ -1068,7 +1068,7 @@ private fun ReelPagerPage(
             ) {
                 Icon(
                     imageVector = if (isUserPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                    contentDescription = if (isUserPaused) "Paused" else "Playing",
+                    contentDescription = if (isUserPaused) strings.pausedLabel else strings.playingLabel,
                     tint = Color.White,
                     modifier = Modifier.size(40.dp)
                 )
@@ -1136,7 +1136,7 @@ private fun ReelPagerPage(
                 icon = Icons.Filled.ChatBubble,
                 iconTint = GlassSkyLight,
                 countText = formatCompactCount(reel.commentsCount),
-                contentDescription = "Comments",
+                contentDescription = strings.comments,
                 testTag = "reel_comment_button_${reel.id}",
                 bareIcon = true,
                 onClick = onCommentClick
@@ -1148,7 +1148,7 @@ private fun ReelPagerPage(
                 icon = Icons.AutoMirrored.Filled.Reply,
                 iconTint = OptionShare,
                 countText = formatCompactCount(reel.sharesCount),
-                contentDescription = "Share Reel",
+                contentDescription = strings.shareReel,
                 testTag = "reel_share_button_${reel.id}",
                 bareIcon = true,
                 onClick = onShareClick
@@ -1160,7 +1160,7 @@ private fun ReelPagerPage(
                     icon = if (isFavourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
                     iconTint = YellowHeartGold,
                     countText = strings.savedPosts,
-                    contentDescription = if (isFavourite) "Remove from Favourites" else "Add to Favourites",
+                    contentDescription = if (isFavourite) strings.removeFavourites else strings.addFavourites,
                     testTag = "favourite_reel_${reel.id}",
                     bareIcon = true,
                     onClick = onFavouriteClick
@@ -1171,8 +1171,8 @@ private fun ReelPagerPage(
             ReelRailActionButton(
                 icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
                 iconTint = if (isMuted) AquaTeal.copy(alpha = 0.55f) else AquaTeal,
-                countText = if (isMuted) "Muted" else "Sound",
-                contentDescription = if (isMuted) "Unmute Reel" else "Mute Reel",
+                countText = if (isMuted) strings.mutedLabel else strings.soundLabel,
+                contentDescription = if (isMuted) strings.unmuteReel else strings.muteReel,
                 testTag = "reel_mute_button_${reel.id}",
                 bareIcon = true,
                 onClick = onToggleMute
@@ -1190,13 +1190,13 @@ private fun ReelPagerPage(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.MoreVert,
-                            contentDescription = "More Reel options",
+                            contentDescription = strings.moreReelOptions,
                             tint = EmeraldBright,
                             modifier = Modifier.size(30.dp)
                         )
                     }
                     Text(
-                        text = "More",
+                        text = strings.moreLabel,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
@@ -1211,7 +1211,7 @@ private fun ReelPagerPage(
                     onDismissRequest = { menuExpanded = false }
                 ) {
                     if ((isOwnReel || reel.allowShare) && reel.videoUrl.isNotBlank()) {
-                        TjDownloadMenuItem(label = "Download Reel") {
+                        TjDownloadMenuItem(label = strings.downloadReelLabel) {
                             menuExpanded = false
                             downloadMedia(
                                 TjDownloadRequest(
@@ -1321,7 +1321,7 @@ private fun ReelPagerPage(
             ) {
                 Icon(
                     imageVector = Icons.Filled.MusicNote,
-                    contentDescription = "Reel music disc",
+                    contentDescription = strings.reelMusicDisc,
                     tint = Color.White,
                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                 )
@@ -1370,7 +1370,7 @@ private fun ReelPagerPage(
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
                     Icon(
                         imageVector = Icons.Filled.Verified,
-                        contentDescription = "Verified creator",
+                        contentDescription = strings.verifiedCreator,
                         tint = YellowHeartGold,
                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                     )

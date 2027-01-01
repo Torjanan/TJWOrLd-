@@ -154,6 +154,7 @@ private val RopeHighlight = TjSceneFFFFE49E
  */
 @Composable
 fun SplashScreen(onSkip: () -> Unit = {}) {
+    val strings = LocalAppStrings.current
     // Unpredictable dream entry: fresh variant every launch (aurora palette,
     // shooting-star timing/path, fireflies, portal jitter), all inside the
     // 3.3s splash budget, tap anywhere skips, no sound, TJ identity kept.
@@ -270,7 +271,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
             // mein woh chhota lagta tha aur ghaira kata hua mehsoos hota tha.
             Image(
                 painter = painterResource(id = R.drawable.rose_full),
-                contentDescription = "TJ CHATT pink rose",
+                contentDescription = strings.pinkRoseDesc,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .width(228.dp)
@@ -315,6 +316,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
 fun AuthScreen(
     onAuthSuccess: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -358,7 +360,7 @@ fun AuthScreen(
         // 1. Enchanted tree softened under the creamy wash (dream entry kept)
         Image(
             painter = painterResource(id = R.drawable.img_enchanted_tree_bg),
-            contentDescription = "Enchanted Digital Universe Tree",
+            contentDescription = strings.universeTreeDesc,
             contentScale = ContentScale.Crop,
             alpha = 1f,
             modifier = Modifier.fillMaxSize()
@@ -556,7 +558,7 @@ fun AuthScreen(
                         .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 22.dp)
                 ) {
                     Text(
-                        text = "Enter the Living Universe",
+                        text = strings.enterLivingUniverse,
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = TjPremiumTokens.TypeBrandTitle,
@@ -631,7 +633,7 @@ fun AuthScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
-                                    contentDescription = "Sign-in error",
+                                    contentDescription = strings.signInErrorDesc,
                                     tint = RoseDeep,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
@@ -703,7 +705,8 @@ private fun IlluminatedPersonalMedallion(
     showSuspensionRing: Boolean = true,
     showFlower: Boolean = false,
     modifier: Modifier = Modifier
-) {
+ ) {
+    val strings = LocalAppStrings.current
     Box(
         modifier = modifier
             .size(size)
@@ -771,14 +774,14 @@ private fun IlluminatedPersonalMedallion(
             // and the system splash, so startup is one continuous entry).
             Image(
                 painter = painterResource(id = R.drawable.rose_full),
-                contentDescription = "TJ CHATT pink rose",
+                contentDescription = strings.pinkRoseDesc,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(size * 0.96f)
             )
         } else {
             Image(
                 painter = painterResource(id = R.drawable.tj_creator_photo),
-                contentDescription = "TJWOrLd Personal Creator Logo",
+                contentDescription = strings.creatorLogoDesc,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(size * 0.80f)
@@ -867,6 +870,7 @@ private fun SpatialGlassGoogleSignInPill(
     isLoading: Boolean,
     onClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -951,7 +955,7 @@ private fun SpatialGlassGoogleSignInPill(
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Text(
-                        text = "Connecting...",
+                        text = strings.connectingLabel,
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = TjPremiumTokens.TypeStatusLabel,
@@ -976,7 +980,7 @@ private fun SpatialGlassGoogleSignInPill(
                     }
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Text(
-                        text = "Continue with Google",
+                        text = strings.continueWithGoogle,
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = TjPremiumTokens.TypeButtonLabel,
