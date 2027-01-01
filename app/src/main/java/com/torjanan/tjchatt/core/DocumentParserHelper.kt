@@ -52,6 +52,7 @@ object DocumentParserHelper {
     )
 
     fun loadFromUri(context: Context, uri: Uri): UploadedDocFile {
+        val strings = stringsForContext(context)
         val resolver = context.contentResolver
         var displayName = ""
         var reportedSize = -1L
@@ -76,28 +77,25 @@ object DocumentParserHelper {
 
         val mimeType = resolver.getType(uri).orEmpty().lowercase(Locale.US)
         val extension = resolveSupportedDocExtension(displayName, mimeType)
-            ?: throw IllegalArgumentException(
-                "Unsupported file format. Please choose a PDF (.pdf), Word (.docx), Excel (.xlsx), or PowerPoint (.pptx) file."
-            )
+            ?: throw IllegalArgumentException(strings.aiDocUnsupportedFile)
 
         if (reportedSize > MAX_RAW_FILE_BYTES) {
-            throw IllegalArgumentException(
-                "File is too large (${formatFileSize(reportedSize)}). Please choose a document under 18 MB."
-            )
+            throw IllegalArgumentException(strings.aiDocTooLarge.format(formatFileSize(reportedSize)))
         }
 
         val rawBytes = resolver.openInputStream(uri)?.use { stream ->
             readBoundedBytes(stream, MAX_RAW_FILE_BYTES)
-        } ?: throw IllegalStateException("Unable to open the selected file. Please try selecting it again.")
+        } ?: throw IllegalStateException(strings.aiDocOpenFailed)
 
         if (rawBytes.isEmpty()) {
-            throw IllegalArgumentException("The selected file is empty.")
+            throw IllegalArgumentException(strings.aiDocEmptyFile)
         }
 
         return prepareUploadedDoc(
             uriString = uri.toString(),
             fileName = displayName,
             mimeType = mimeType,
+            strings = strings,
             extension = extension,
             rawBytes = rawBytes
         )
@@ -108,13 +106,14 @@ object DocumentParserHelper {
         fileName: String,
         mimeType: String,
         extension: String,
-        rawBytes: ByteArray
+        rawBytes: ByteArray,
+        strings: AppStrings = AppStrings()
     ): UploadedDocFile {
         val (inlineBytes, sendMimeType, previewNote) = when (extension) {
             "pdf" -> Triple(
                 rawBytes,
                 "application/pdf",
-                "PDF loaded natively for full visual & text analysis"
+                strings.aiDocPdfNote
             )
             "docx" -> {
                 val text = parseDocxBytes(rawBytes)
@@ -122,7 +121,7 @@ object DocumentParserHelper {
                 Triple(
                     bytes,
                     "text/plain",
-                    "Word document text extracted (${text.lineSequence().count()} lines)"
+                    strings.aiDocWordNote.format(text.lineSequence().count())
                 )
             }
             "xlsx" -> {
@@ -131,7 +130,7 @@ object DocumentParserHelper {
                 Triple(
                     bytes,
                     "text/plain",
-                    "Spreadsheet rows extracted (${text.lineSequence().count()} lines)"
+                    strings.aiDocSheetNote.format(text.lineSequence().count())
                 )
             }
             "pptx" -> {
@@ -140,10 +139,10 @@ object DocumentParserHelper {
                 Triple(
                     bytes,
                     "text/plain",
-                    "PowerPoint slides extracted (${text.lineSequence().count()} lines)"
+                    strings.aiDocSlidesNote.format(text.lineSequence().count())
                 )
             }
-            else -> throw IllegalArgumentException("Unsupported format: .$extension")
+            else -> throw IllegalArgumentException(strings.aiDocUnsupportedFormat.format(extension))
         }
 
         return UploadedDocFile(

@@ -128,6 +128,7 @@ import coil.compose.AsyncImage
 import com.torjanan.tjchatt.core.AudioNotePlayer
 import com.torjanan.tjchatt.core.AudioNoteRecorder
 import com.torjanan.tjchatt.core.RecordedAudioNote
+import com.torjanan.tjchatt.core.AppStrings
 import com.torjanan.tjchatt.core.ChatVideoPayload
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.core.TjDownloadKind
@@ -191,6 +192,27 @@ import com.torjanan.tjchatt.data.repository.TjPush
 import com.torjanan.tjchatt.ui.theme.TjSceneDC0B1124
 import com.torjanan.tjchatt.ui.theme.TjSceneFF0A2A66
 import com.torjanan.tjchatt.ui.theme.RoseDeep
+
+/**
+ * Stored chat-list preview canonical English mein hota hai (sender jo bhi ho);
+ * receiver ko us ki apni zuban mein dikhao, asal message text waisa hi.
+ */
+private fun localizedChatPreview(raw: String, strings: AppStrings): String {
+    val voice = Regex("^🎤 Voice Note \((\d+)s\)$").matchEntire(raw)
+    if (voice != null) {
+        return strings.voiceNotePreview.format(voice.groupValues[1].toLongOrNull() ?: 0L)
+    }
+    return when (raw) {
+        "Message deleted" -> strings.messageDeletedPreview
+        "Group created" -> strings.groupCreatedPreview
+        "Start chatting on TJ CHATT" -> strings.startChattingPreview
+        "Personal cloud notes & voice memos" -> strings.personalNotesPreview
+        "📷 Photo" -> strings.photoPreviewLabel
+        "🎥 Video" -> strings.videoPreviewLabel
+        "🎥 [HD] Video" -> strings.videoHdPreviewLabel
+        else -> raw
+    }
+}
 
 /**
  * TikTok-style unified Inbox merging Messages, Groups, and Activity Notifications.
@@ -625,8 +647,8 @@ fun InboxScreen(
                                                     Text(
                                                         text = when {
                                                             otherTyping -> strings.typingLabel
-                                                            conv.groupChat -> "${conv.participantUids.size} members • ${conv.lastMessageText}"
-                                                            else -> conv.lastMessageText.ifBlank { strings.tapStartChatting }
+                                                            conv.groupChat -> strings.membersCount.format(conv.participantUids.size.toString()) + " • " + localizedChatPreview(conv.lastMessageText, strings)
+                                                            else -> if (conv.lastMessageText.isBlank()) strings.tapStartChatting else localizedChatPreview(conv.lastMessageText, strings)
                                                         },
                                                         style = MaterialTheme.typography.bodySmall,
                                                         // Deleted preview naram italic —
@@ -1309,14 +1331,12 @@ fun ChatDetailScreen(
                         )
                         Text(
                             text = pinnedMsg?.let {
-                                it.text.ifBlank {
-                                    when (it.messageType) {
-                                        "voice_note" -> "🎤 Voice message"
-                                        "image" -> "📷 Photo"
-                                        else -> "Attachment"
-                                    }
+                                when (it.messageType) {
+                                    "voice_note" -> strings.voiceMessageWithDuration.format(it.durationSec.coerceAtLeast(1L))
+                                    "image" -> it.text.ifBlank { strings.photoPreviewLabel }
+                                    else -> it.text.ifBlank { strings.attachmentLabel }
                                 }
-                            } ?: "Purana message — tap karke load karo",
+                            } ?: strings.pinnedOldMessage,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -1647,8 +1667,10 @@ fun ChatDetailScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = replyTarget.text.ifBlank {
-                                if (replyTarget.messageType == "voice_note") "🎤 Voice message" else "📷 Attachment"
+                            text = if (replyTarget.messageType == "voice_note") {
+                                strings.voiceMessageWithDuration.format(replyTarget.durationSec.coerceAtLeast(1L))
+                            } else {
+                                replyTarget.text.ifBlank { strings.attachmentLabel }
                             },
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,

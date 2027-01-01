@@ -726,25 +726,16 @@ Text(strings.accountPrivacyNote)
                     verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm)
                 ) {
                     Text(
-                        "TJ CHATT tumhara data sirf app chalane ke liye istemal karta hai: " +
-                            "Google sign-in, profile, posts, chat, calls, LIVE aur notifications. " +
-                            "Private/friends content sirf unhi logon ko dikhta hai jin ko tum ijazat do. " +
-                            "Don't-share lock wali cheez doosre download/share nahi kar sakte. " +
-                            "TJ AI ko bheja gaya text/image jawab banane ke liye AI service ko jata hai; " +
-                            "password, CNIC ya bank detail TJ AI ko mat bhejo. " +
-                            "Coins/gifts sirf app ke andar score hain, cash ka koi promise nahi.",
+                        strings.privacyPolicyBody,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(strings.termsOfUse, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        "Doosron ko tang karna, fake account, spam, ghalat/abusive content aur " +
-                            "kisi ki private cheez baghair ijazat share karna mana hai. " +
-                            "Aisa content report/block/delete ho sakta hai. " +
-                            "Apna account aur phone apni zimmedari hai; password kisi ko mat do.",
+                        strings.termsOfUseBody,
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
-                        "Sawal ya masla ho to app ke andar Feedback se bhejo.",
+                        strings.policyFeedbackNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -771,40 +762,40 @@ Text(strings.accountPrivacyNote)
                 ) {
                     Text(
                         text = if (turnConfigured) {
-                            "• WebRTC TURN Broker: Configured"
+                            strings.turnBrokerConfigured
                         } else {
-                            "• WebRTC TURN Broker: NOT CONFIGURED (using STUN only). Deploy backend/turn-token-service and set TURN_CREDENTIALS_ENDPOINT in Secrets/.env."
+                            strings.turnBrokerNotConfigured
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        text = "• TURN Relay-Only Test Mode: ${if (localPrefs.turnRelayOnlyTest) "ENABLED (RELAY)" else "OFF (ALL)"}",
+                        text = strings.turnRelayTestMode.format(if (localPrefs.turnRelayOnlyTest) strings.turnRelayEnabled else strings.turnRelayOff),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
                         text = if (diag == null) {
-                            "• Firebase App Check: Checking..."
+                            strings.firebaseAppCheckChecking
                         } else {
-                            "• Firebase App Check (${diag.providerName}): ${diag.statusMessage}"
+                            strings.firebaseAppCheckStatus.format(diag.providerName, diag.statusMessage)
                         },
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (diag != null) {
                         Text(
-                            text = "• Firebase Project: ${diag.firebaseProjectId}\n• Android App ID: ${diag.firebaseAppId}",
+                            text = "• " + strings.firebaseProjectLabel.format(diag.firebaseProjectId) + "\n• " + strings.androidAppIdLabel.format(diag.firebaseAppId),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (!diag?.debugTokenUuid.isNullOrBlank()) {
                         Text(
-                            text = "Debug Token UUID: ${diag?.debugTokenUuid}",
+                            text = strings.debugTokenUuidLabel.format(diag?.debugTokenUuid),
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
                     HorizontalDivider()
                     Text(
-                        text = "• Last Recorded Crash:",
+                        text = strings.lastRecordedCrash,
                         style = MaterialTheme.typography.labelLarge
                     )
                     Text(

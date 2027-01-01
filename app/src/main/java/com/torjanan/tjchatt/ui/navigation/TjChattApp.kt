@@ -438,6 +438,7 @@ private fun AuthenticatedTjShell(
 
     LaunchedEffect(accountPrefs.language) {
         liveViewModel.updateLanguage(accountPrefs.language)
+        aiViewModel.updateLanguage(accountPrefs.language)
     }
     val liveStreamsState by liveViewModel.liveStreamsState.collectAsStateWithLifecycle()
     val followingIdsUiState by liveViewModel.followingIdsState.collectAsStateWithLifecycle()

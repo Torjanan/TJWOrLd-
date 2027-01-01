@@ -192,17 +192,17 @@ fun AiAssistantScreen(
 
     val suggestionChips: List<Pair<String, () -> Unit>> = when {
         attachedDoc != null -> listOf(
-            strings.aiMakeSummary to { onSendPrompt("Is document ki short summary banao.", false) },
-            strings.aiKeyPoints to { onSendPrompt("Is document ke top 5 key points batao.", false) },
-            strings.aiDatesNumbers to { onSendPrompt("Is file mein jo important dates aur numbers hain, woh batao.", false) },
+            strings.aiMakeSummary to { onSendPrompt(strings.aiPromptSummary, false) },
+            strings.aiKeyPoints to { onSendPrompt(strings.aiPromptKeyPoints, false) },
+            strings.aiDatesNumbers to { onSendPrompt(strings.aiPromptDates, false) },
             strings.aiExtractData to { onExtractDocData() }
         )
         messages.size <= 2 -> listOf(
             strings.makeImage to { imageModeNext = true },
-            strings.aiWritePost to { onSendPrompt("Mere liye ek achi si social post likho.", false) },
-            strings.aiTranslate to { onSendPrompt("'Hello my friend, how are you?' ko Urdu aur Pashto mein translate karo.", false) },
-            strings.aiWriteCode to { onSendPrompt("Ek simple Kotlin function likho jo list ke numbers ka sum nikale, samjha kar.", false) },
-            strings.aiGiveIdeas to { onSendPrompt("Aaj ke liye 3 creative post ideas do.", false) }
+            strings.aiWritePost to { onSendPrompt(strings.aiPromptWritePost, false) },
+            strings.aiTranslate to { onSendPrompt(strings.aiPromptTranslate, false) },
+            strings.aiWriteCode to { onSendPrompt(strings.aiPromptWriteCode, false) },
+            strings.aiGiveIdeas to { onSendPrompt(strings.aiPromptGiveIdeas, false) }
         )
         else -> emptyList()
     }
@@ -840,14 +840,14 @@ internal fun AiErrorBanner(
             if (isAppCheckError && !firebaseProjectId.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                 Text(
-                    text = "Firebase Project: $firebaseProjectId",
+                    text = strings.firebaseProjectLabel.format(firebaseProjectId),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (isAppCheckError && !firebaseAppId.isNullOrBlank()) {
                 Text(
-                    text = "Android App ID: $firebaseAppId",
+                    text = strings.androidAppIdLabel.format(firebaseAppId),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -856,7 +856,7 @@ internal fun AiErrorBanner(
             if (!debugTokenUuid.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
-                    text = "Device Debug Token: $debugTokenUuid",
+                    text = strings.deviceDebugTokenLabel.format(debugTokenUuid),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -867,7 +867,7 @@ internal fun AiErrorBanner(
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
                 Text(
                     text = if (appCheckDiagnostic.tokenVerified) {
-                        "App Check Verified (${appCheckDiagnostic.providerName}) — tap Retry."
+                        strings.appCheckVerifiedRetry.format(appCheckDiagnostic.providerName)
                     } else {
                         appCheckDiagnostic.statusMessage
                     },

@@ -114,6 +114,7 @@ suspend fun diagnoseAppCheck(
     context: Context,
     forceRefresh: Boolean = false
 ): AppCheckDiagnostic {
+    val strings = stringsForContext(context)
     val provider = if (BuildConfig.DEBUG) "DebugAppCheckProvider" else "Play Integrity"
     val (projectId, appId) = getFirebaseAppIdentity(context)
     return try {
@@ -142,9 +143,9 @@ suspend fun diagnoseAppCheck(
             firebaseProjectId = projectId,
             firebaseAppId = appId,
             statusMessage = if (verified) {
-                "App Check attestation verified ($provider)."
+                strings.appCheckAttestationVerified.format(provider)
             } else {
-                "App Check returned an empty token."
+                strings.appCheckEmptyToken
             }
         )
     } catch (e: CancellationException) {
@@ -157,7 +158,7 @@ suspend fun diagnoseAppCheck(
                 debugTokenUuid = localSecret,
                 firebaseProjectId = projectId,
                 firebaseAppId = appId,
-                statusMessage = "App Check token request timed out. Check network connection and try again."
+                statusMessage = strings.appCheckTokenTimeout
             )
         } else {
             throw e
@@ -166,11 +167,11 @@ suspend fun diagnoseAppCheck(
         val localSecret = getLocalAppCheckDebugTokenOrNull(context)
         val raw = e.localizedMessage ?: e.javaClass.simpleName
         val hint = if (raw.contains("too many attempts", ignoreCase = true)) {
-            "App Check temporarily rate-limited token exchange. Wait 1 minute and ensure this device's debug token is registered under Project $projectId (App ID $appId)."
+            strings.appCheckRateLimitedHint.format(projectId, appId)
         } else if (BuildConfig.DEBUG) {
-            "Register this Device Debug Token in Firebase Console ($projectId -> App Check -> Apps -> $appId -> Manage debug tokens), then tap Verify Token or Retry."
+            strings.appCheckRegisterDebugHint.format(projectId, appId)
         } else {
-            "Verify SHA-256 certificate & recaptcha_site_key in Firebase Console -> App Check ($projectId)."
+            strings.appCheckVerifyShaHint.format(projectId)
         }
         AppCheckDiagnostic(
             isDebugBuild = BuildConfig.DEBUG,

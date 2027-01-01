@@ -10,12 +10,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.torjanan.tjchatt.BuildConfig
 import com.torjanan.tjchatt.core.AppCheckDiagnostic
+import com.torjanan.tjchatt.core.AppStrings
 import com.torjanan.tjchatt.core.AudioNotePlayer
 import com.torjanan.tjchatt.core.DocumentParserHelper
 import com.torjanan.tjchatt.core.UploadedDocFile
 import com.torjanan.tjchatt.core.diagnoseAppCheck
 import com.torjanan.tjchatt.core.getFirebaseAppIdentity
 import com.torjanan.tjchatt.core.getLocalAppCheckDebugTokenOrNull
+import com.torjanan.tjchatt.core.stringsForLanguage
 import com.torjanan.tjchatt.data.model.AiChatMessage
 import com.torjanan.tjchatt.data.repository.AiAssistantRepository
 import com.google.firebase.ai.type.LiveSession
@@ -42,7 +44,7 @@ import kotlinx.coroutines.withTimeout
 
 sealed interface AiUiState {
     data object Idle : AiUiState
-    data class Generating(val statusText: String = "Thinking...") : AiUiState
+    data class Generating(val statusText: String = "") : AiUiState
     data class Error(
         val message: String,
         val isAppCheckError: Boolean = false,
@@ -86,14 +88,34 @@ class AiAssistantViewModel(
     private val repository: AiAssistantRepository = AiAssistantRepository()
 ) : ViewModel() {
 
+    private var strings: AppStrings = AppStrings()
+
+    /** Account language se alfaaz; welcome bubble bhi nayi zuban mein. */
+    fun updateLanguage(language: String) {
+        strings = stringsForLanguage(language)
+        _messages.update { list ->
+            list.map { msg ->
+                if (msg.id == "welcome") msg.copy(text = strings.aiGreeting) else msg
+            }
+        }
+    }
+
+    /** Repository status alfaaz receiver zuban mein (canonical English pehchan). */
+    private fun localizedStatus(status: String): String = when {
+        status == "Thinking..." -> strings.aiThinking
+        status == "Switching to fast doc analyzer..." -> strings.aiSwitchingFastDoc
+        status == "Doc model busy, switching to fast model..." -> strings.aiDocModelBusySwitching
+        status.startsWith("Analyzing ") && status.endsWith("...") ->
+            strings.aiAnalyzingFile.format(status.removePrefix("Analyzing ").removeSuffix("..."))
+        else -> status
+    }
+
     private val _messages = MutableStateFlow(
         listOf(
             AiChatMessage(
                 id = "welcome",
                 fromUser = false,
-                text = "Salam! Main TJ AI hoon. Yahi ek chat mein sab kaam hoga — sawal poochho, " +
-                    "\"image banao\" likho to tasveer bana dunga, + se document lagao to samjha dunga, " +
-                    "aur upar wale button se Live Voice par baat bhi kar sakte ho."
+                text = strings.aiGreeting
             )
         )
     )
@@ -176,7 +198,7 @@ class AiAssistantViewModel(
 
     fun attachDocumentFromUri(context: Context, uri: Uri) {
         if (_uiState.value is AiUiState.Generating) return
-        _uiState.value = AiUiState.Generating("File parh raha hoon...")
+        _uiState.value = AiUiState.Generating(strings.aiReadingFile)
         generationJob = viewModelScope.launch {
             try {
                 val loadedDoc = withContext(Dispatchers.IO) {
@@ -191,9 +213,7 @@ class AiAssistantViewModel(
                     it + AiChatMessage(
                         id = UUID.randomUUID().toString(),
                         fromUser = false,
-                        text = "File mil gayi: ${loadedDoc.fileName}. ${loadedDoc.previewNote}. " +
-                            "Ab is ke baare mein kuch bhi poochho — summary, key points, dates, sab yahi chat mein milega. " +
-                            "Normal chat ke liye upar file wale chip se file hata do."
+                        text = strings.aiFileReceived.format(loadedDoc.fileName, loadedDoc.previewNote)
                     )
                 }
                 _uiState.value = AiUiState.Idle
@@ -203,7 +223,7 @@ class AiAssistantViewModel(
             } catch (e: Throwable) {
                 Log.e(TAG, "Failed to read document URI", e)
                 _uiState.value = AiUiState.Error(
-                    message = e.localizedMessage ?: "Ye file nahi parh saka. Doosri file try karo."
+                    message = e.localizedMessage ?: strings.aiFileReadFailed
                 )
             }
         }
@@ -240,7 +260,7 @@ class AiAssistantViewModel(
         val priorHistory = _messages.value
         appendUserBubble(trimmed)
         val assistantMsgId = appendAssistantPlaceholder()
-        _uiState.value = AiUiState.Generating("Thinking...")
+        _uiState.value = AiUiState.Generating(strings.aiThinking)
         val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
         generationJob = viewModelScope.launch {
             try {
@@ -250,7 +270,7 @@ class AiAssistantViewModel(
                     forceRefreshAppCheck = shouldForceRefresh,
                     onStatus = { status ->
                         if (_uiState.value is AiUiState.Generating) {
-                            _uiState.value = AiUiState.Generating(status)
+                            _uiState.value = AiUiState.Generating(localizedStatus(status))
                         }
                     },
                     onChunk = { partialText ->
@@ -260,7 +280,7 @@ class AiAssistantViewModel(
                 if (finalReply.isBlank()) {
                     removeAssistantBubble(assistantMsgId)
                     _uiState.value = AiUiState.Error(
-                        message = "TJ AI returned an empty response. Please try again.",
+                        message = strings.aiEmptyResponse,
                         failedPrompt = trimmed,
                         failedKind = "chat"
                     )
@@ -273,7 +293,7 @@ class AiAssistantViewModel(
                 Log.e(TAG, "AI generation timed out", e)
                 removeAssistantBubble(assistantMsgId)
                 _uiState.value = AiUiState.Error(
-                    message = "Request timed out. Check your internet connection and tap Retry.",
+                    message = strings.aiRequestTimeout,
                     failedPrompt = trimmed,
                     failedKind = "chat"
                 )
@@ -298,15 +318,15 @@ class AiAssistantViewModel(
     private fun generateAiImage(context: Context, trimmed: String, forceRefreshAppCheck: Boolean) {
         appendUserBubble(trimmed)
         val assistantMsgId = appendAssistantPlaceholder()
-        updateAssistantBubble(assistantMsgId, "Image bana raha hoon, thoda intezaar karo...", streaming = true)
-        _uiState.value = AiUiState.Generating("Image bana raha hoon...")
+        updateAssistantBubble(assistantMsgId, strings.aiMakingImageWait, streaming = true)
+        _uiState.value = AiUiState.Generating(strings.aiMakingImage)
         generationJob = viewModelScope.launch {
             try {
                 val imageUrl = repository.generateImage(prompt = trimmed)
                 lastAttemptFailedAppCheck = false
                 updateAssistantBubble(
                     assistantMsgId,
-                    "Ye lo, image tayyar hai.",
+                    strings.aiImageReady,
                     streaming = false,
                     imageUrl = imageUrl
                 )
@@ -315,7 +335,7 @@ class AiAssistantViewModel(
                 Log.e(TAG, "Image generation timed out", e)
                 removeAssistantBubble(assistantMsgId)
                 _uiState.value = AiUiState.Error(
-                    message = "Image banne mein zyada time lag gaya. Thodi dair baad dobara try karo.",
+                    message = strings.aiImageTimeout,
                     failedPrompt = trimmed,
                     failedKind = "image"
                 )
@@ -340,7 +360,7 @@ class AiAssistantViewModel(
         val priorHistory = _messages.value
         appendUserBubble(trimmed)
         val assistantMsgId = appendAssistantPlaceholder()
-        _uiState.value = AiUiState.Generating("Analyzing ${doc.fileName}...")
+        _uiState.value = AiUiState.Generating(strings.aiAnalyzingFile.format(doc.fileName))
         val shouldForceRefresh = forceRefreshAppCheck || lastAttemptFailedAppCheck
         generationJob = viewModelScope.launch {
             try {
@@ -351,7 +371,7 @@ class AiAssistantViewModel(
                     forceRefreshAppCheck = shouldForceRefresh,
                     onStatus = { status ->
                         if (_uiState.value is AiUiState.Generating) {
-                            _uiState.value = AiUiState.Generating(status)
+                            _uiState.value = AiUiState.Generating(localizedStatus(status))
                         }
                     },
                     onChunk = { partialText ->
@@ -361,7 +381,7 @@ class AiAssistantViewModel(
                 if (finalReply.isBlank()) {
                     removeAssistantBubble(assistantMsgId)
                     _uiState.value = AiUiState.Error(
-                        message = "TJ AI returned an empty response for this document.",
+                        message = strings.aiDocEmptyResponse,
                         failedPrompt = trimmed,
                         failedKind = "doc"
                     )
@@ -374,7 +394,7 @@ class AiAssistantViewModel(
                 Log.e(TAG, "Document analysis timed out", e)
                 removeAssistantBubble(assistantMsgId)
                 _uiState.value = AiUiState.Error(
-                    message = "Document analysis timed out. Check your connection and tap Retry.",
+                    message = strings.aiDocTimeout,
                     failedPrompt = trimmed,
                     failedKind = "doc"
                 )
@@ -398,13 +418,13 @@ class AiAssistantViewModel(
 
     fun extractStructuredDataFromDocument(context: Context) {
         val doc = _attachedDocument.value ?: run {
-            _uiState.value = AiUiState.Error("Pehle + se ek document lagao, phir data nikalo.")
+            _uiState.value = AiUiState.Error(strings.aiAttachDocFirst)
             return
         }
         if (_uiState.value is AiUiState.Generating) return
-        appendUserBubble("Is file ka data nikalo")
+        appendUserBubble(strings.aiExtractDataPrompt)
         val assistantMsgId = appendAssistantPlaceholder()
-        _uiState.value = AiUiState.Generating("Data nikaal raha hoon...")
+        _uiState.value = AiUiState.Generating(strings.aiExtractingData)
         val shouldForceRefresh = lastAttemptFailedAppCheck
         generationJob = viewModelScope.launch {
             try {
@@ -418,15 +438,15 @@ class AiAssistantViewModel(
                     if (data.documentType.isNotBlank()) append(" (").append(data.documentType).append(")")
                     if (data.executiveSummary.isNotBlank()) append("\n\n").append(data.executiveSummary)
                     if (data.keyPoints.isNotEmpty()) {
-                        append("\n\nKey points:")
+                        append("\n\n").append(strings.aiKeyPointsHeading)
                         data.keyPoints.forEach { append("\n• ").append(it) }
                     }
                     if (data.entitiesAndMetrics.isNotEmpty()) {
-                        append("\n\nImportant data:")
+                        append("\n\n").append(strings.aiImportantDataHeading)
                         data.entitiesAndMetrics.forEach { append("\n• ").append(it.label).append(": ").append(it.value) }
                     }
                     if (data.actionItems.isNotEmpty()) {
-                        append("\n\nAction items:")
+                        append("\n\n").append(strings.aiActionItemsHeading)
                         data.actionItems.forEach { append("\n• ").append(it) }
                     }
                 }
@@ -439,7 +459,7 @@ class AiAssistantViewModel(
             } catch (e: Throwable) {
                 Log.e(TAG, "Structured extraction failed", e)
                 removeAssistantBubble(assistantMsgId)
-                val mapped = mapErrorToUiState(context, e, "Is file ka data nikalo")
+                val mapped = mapErrorToUiState(context, e, strings.aiExtractDataPrompt)
                 lastAttemptFailedAppCheck = mapped.isAppCheckError
                 _uiState.value = mapped.copy(failedKind = "doc")
             } finally {
@@ -471,7 +491,7 @@ class AiAssistantViewModel(
         val failed = error.failedPrompt ?: return
         if (error.failedKind == "doc" && _attachedDocument.value == null) {
             _uiState.value = AiUiState.Error(
-                message = "File hat gayi hai. Dobara file lagao, phir sawal poochho."
+                message = strings.aiFileRemovedRetry
             )
             return
         }
@@ -511,7 +531,7 @@ class AiAssistantViewModel(
         if (_liveState.value is LiveAiUiState.Connecting || _liveState.value is LiveAiUiState.Active) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             _liveState.value = LiveAiUiState.Error(
-                message = "Microphone permission is required for Live Voice. Please allow microphone access and try again."
+                message = strings.aiMicPermissionLive
             )
             return
         }
@@ -524,8 +544,7 @@ class AiAssistantViewModel(
         val liveKey = AiAssistantRepository.liveUsageKey(liveUid, liveDay)
         if (AiAssistantRepository.isLiveDailyCapReached(livePrefs.getInt(liveKey, 0))) {
             _liveState.value = LiveAiUiState.Error(
-                message = "Aaj ki Live Voice limit poori ho gayi hai " +
-                    "(${AiAssistantRepository.LIVE_DAILY_SESSION_CAP} sessions). Kal dobara try karo."
+                message = strings.aiLiveDailyLimit.format(AiAssistantRepository.LIVE_DAILY_SESSION_CAP)
             )
             return
         }
@@ -564,9 +583,7 @@ class AiAssistantViewModel(
                         liveSessionJob = null
                         cleanupLiveSessionInternal()
                         _liveState.value = LiveAiUiState.Error(
-                            message = "Live Voice session ki max muddat " +
-                                "(${AiAssistantRepository.LIVE_SESSION_MAX_MS / 60000} minute) poori ho gayi. " +
-                                "Chaho to dobara start kar lo."
+                            message = strings.aiLiveMaxDuration.format(AiAssistantRepository.LIVE_SESSION_MAX_MS / 60000)
                         )
                     }
                 }
@@ -622,7 +639,7 @@ class AiAssistantViewModel(
         val session = activeLiveSession
         if (trimmed.isEmpty()) return
         if (session == null || session.isClosed() || _liveState.value !is LiveAiUiState.Active) {
-            _liveState.value = LiveAiUiState.Error("Start a Live Voice session first to send real-time messages.")
+            _liveState.value = LiveAiUiState.Error(strings.aiLiveStartFirst)
             return
         }
         viewModelScope.launch {
@@ -748,9 +765,9 @@ class AiAssistantViewModel(
 
         if (lower.contains("too many attempts")) {
             val msg = if (BuildConfig.DEBUG) {
-                "App Check rate-limited token exchange ('Too many attempts'). Wait ~1 minute, verify the Device Debug Token below is saved under Project $projectId -> App Check -> Apps -> $appId, then tap Verify Token or Retry."
+                strings.aiAppCheckRateLimitedDetail.format(projectId, appId)
             } else {
-                "Security verification was temporarily rate-limited. Wait about 1 minute and tap Retry."
+                strings.aiSecurityRateLimited
             }
             return AiUiState.Error(
                 message = msg,
@@ -770,7 +787,7 @@ class AiAssistantViewModel(
             lower.contains("ai logic api")
         if (isApiOrBillingIssue) {
             return AiUiState.Error(
-                message = "Firebase AI service reported a project configuration/billing restriction: ${raw.take(200)}",
+                message = strings.aiFirebaseConfigRestriction.format(raw.take(200)),
                 isAppCheckError = false,
                 debugTokenUuid = null,
                 failedPrompt = prompt
@@ -787,9 +804,9 @@ class AiAssistantViewModel(
         if (isExplicitAppCheck || is403AppCheck) {
             val detail = raw.take(160)
             val msg = if (BuildConfig.DEBUG) {
-                "App Check attestation did not pass ($detail). Register this Device Debug Token under Firebase Project $projectId (App ID $appId), then tap Verify Token or Retry."
+                strings.aiAppCheckAttestationFailed.format(detail, projectId, appId)
             } else {
-                "App Check verification failed ($detail). Ensure reCAPTCHA / Play Integrity App Check is enabled for this signed build."
+                strings.aiAppCheckFailed.format(detail)
             }
             return AiUiState.Error(
                 message = msg,
@@ -803,34 +820,34 @@ class AiAssistantViewModel(
 
         if (lower.contains("429") || lower.contains("quota") || lower.contains("resource_exhausted") || lower.contains("resource exhausted")) {
             return AiUiState.Error(
-                message = "TJ AI quota limit reached temporarily. Please wait a minute and tap Retry.",
+                message = strings.aiQuotaLimit,
                 failedPrompt = prompt
             )
         }
 
         if (lower.contains("overloaded") || lower.contains("high demand") || lower.contains("503") || lower.contains("504") || lower.contains("try again later")) {
             return AiUiState.Error(
-                message = "TJ AI servers are experiencing high demand right now. Please wait a few seconds and tap Retry.",
+                message = strings.aiHighDemand,
                 failedPrompt = prompt
             )
         }
 
         if (lower.contains("401") || lower.contains("unauthenticated") || lower.contains("sign in")) {
             return AiUiState.Error(
-                message = "Authentication required. Please sign out and sign in with Google again.",
+                message = strings.aiAuthRequired,
                 failedPrompt = prompt
             )
         }
 
         if (e is IOException || lower.contains("unable to resolve host") || lower.contains("network") || lower.contains("failed to connect")) {
             return AiUiState.Error(
-                message = "Network connection unavailable. Check Wi-Fi or mobile data and tap Retry.",
+                message = strings.aiNetworkUnavailable,
                 failedPrompt = prompt
             )
         }
 
         return AiUiState.Error(
-            message = raw.ifBlank { "Unable to reach TJ AI right now." },
+            message = raw.ifBlank { strings.aiUnableReach },
             failedPrompt = prompt
         )
     }
