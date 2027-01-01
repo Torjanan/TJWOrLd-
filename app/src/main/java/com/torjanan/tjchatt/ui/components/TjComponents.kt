@@ -285,7 +285,7 @@ fun TjBrandOrb(
         }
         Image(
             painter = painterResource(id = R.drawable.tj_creator_photo),
-            contentDescription = "TJ CHATT creator emblem",
+            contentDescription = LocalAppStrings.current.creatorEmblemDesc,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(photoSize)

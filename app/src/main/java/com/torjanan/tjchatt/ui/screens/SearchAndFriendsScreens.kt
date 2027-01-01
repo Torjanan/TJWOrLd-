@@ -1345,16 +1345,16 @@ private fun FriendCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(profile.displayName, style = MaterialTheme.typography.titleSmall)
                 Text(
-                    if (profile.isReallyOnline()) "Online • ${profile.handle}" else profile.handle,
+                    if (profile.isReallyOnline()) "${strings.onlineLabel} • ${profile.handle}" else profile.handle,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (profile.isReallyOnline()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             TjGlassIconButton(onClick = onVoiceCall) {
-                Icon(Icons.Filled.Call, contentDescription = "Voice call ${profile.displayName}", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.Call, contentDescription = strings.voiceCallName.format(profile.displayName), tint = MaterialTheme.colorScheme.primary)
             }
             TjGlassIconButton(onClick = onVideoCall) {
-                Icon(Icons.Filled.Videocam, contentDescription = "Video call ${profile.displayName}", tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Filled.Videocam, contentDescription = strings.videoCallName.format(profile.displayName), tint = MaterialTheme.colorScheme.primary)
             }
             TjGlassButton(tone = TjGlassTone.PRIMARY,
                 onClick = onMessage,
@@ -1365,7 +1365,7 @@ private fun FriendCard(
             }
             Box {
                 TjGlassIconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "More options")
+                    Icon(Icons.Filled.MoreVert, contentDescription = strings.moreOptions)
                 }
                 DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                     DropdownMenuItem(

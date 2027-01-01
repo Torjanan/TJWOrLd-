@@ -631,13 +631,13 @@ fun ReelsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back from Reels",
+                            contentDescription = strings.backFromReels,
                             tint = Color.White
                         )
                     }
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = "Reels",
+                        text = strings.openReels,
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,

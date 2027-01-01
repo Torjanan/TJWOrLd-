@@ -387,7 +387,7 @@ fun VideoFeedCard(
                     if (video.thumbnailUrl.isNotBlank()) {
                         AsyncImage(
                             model = video.thumbnailUrl,
-                            contentDescription = "Thumbnail for ${video.caption}",
+                            contentDescription = strings.thumbnailFor.format(video.caption),
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1518,7 +1518,7 @@ fun VideoCommentsBottomSheet(
                 .padding(horizontal = TjPremiumTokens.ScreenPadding, vertical = TjPremiumTokens.SpaceSm)
         ) {
             Text(
-                text = "Comments on \"${video.caption}\"",
+                text = strings.commentsOn.format(video.caption),
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

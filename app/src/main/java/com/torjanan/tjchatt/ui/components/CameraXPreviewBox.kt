@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.model.LiveFilterPreset
 import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.RosePrimary
@@ -219,7 +220,7 @@ fun LiveStageFallbackBackdrop(
             TjPhotoImage(
                 photoUrl = coverUrl,
                 photoBase64 = coverBase64,
-                contentDescription = "LIVE cover backdrop",
+                contentDescription = LocalAppStrings.current.liveCoverBackdropDesc,
                 modifier = Modifier.fillMaxSize()
             )
             Box(
