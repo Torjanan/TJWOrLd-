@@ -42,7 +42,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.PersonRemove
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -690,7 +690,7 @@ fun LiveGuestsAndViewersSheet(
                                     modifier = Modifier.testTag("mute_viewer_${viewer.userId}")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.VolumeOff,
+                                        imageVector = Icons.AutoMirrored.Filled.VolumeOff,
                                         contentDescription = if (isMuted) strings.unmuteViewerLabel else strings.muteViewerLabel,
                                         tint = if (isMuted) LiveCrimson else MaterialTheme.colorScheme.onSurfaceVariant
                                     )

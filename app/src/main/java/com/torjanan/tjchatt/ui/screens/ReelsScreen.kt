@@ -12,6 +12,8 @@ import android.content.Intent
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -930,7 +932,7 @@ private fun ReelPagerPage(
             AndroidView(
                 factory = { ctx ->
                     val view = LayoutInflater.from(ctx)
-                        .inflate(R.layout.view_reel_player, null, false) as PlayerView
+                        .inflate(R.layout.view_reel_player, FrameLayout(ctx), false) as PlayerView
                     view.apply {
                         useController = false
                         resizeMode = if (zoomToFill) {
@@ -1070,26 +1072,26 @@ private fun ReelPagerPage(
         // panel ke andar (pehle khule mein tairte thay) — avatar upar,
         // phir like/comment/share/favourite/mute/more/disc tartib se.
         Surface(
-            color = Color.Black.copy(alpha = 0.38f),
-            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            color = Color.Black.copy(alpha = 0.24f),
+            shape = RoundedCornerShape(32.dp),
             border = BorderStroke(
-                1.dp,
-                Brush.verticalGradient(listOf(RosePrimary.copy(alpha = 0.55f), TjGold.copy(alpha = 0.65f)))
+                0.8.dp,
+                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.28f), TjGold.copy(alpha = 0.32f)))
             ),
-            shadowElevation = 12.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .statusBarsPadding()
-                .padding(top = 60.dp, end = TjPremiumTokens.SpaceXs, bottom = TjPremiumTokens.SpaceSm)
+                .padding(top = 60.dp, end = 6.dp, bottom = TjPremiumTokens.SpaceSm)
                 .testTag("reel_rail_glass_panel")
         ) {
         Column(
             modifier = Modifier
-                .width(56.dp)
-                .padding(vertical = TjPremiumTokens.SpaceXs)
+                .width(70.dp)
+                .padding(vertical = 8.dp, horizontal = 2.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 6.dp)
+            verticalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 7.dp)
         ) {
             // Creator avatar button
             Box(
@@ -1137,11 +1139,11 @@ private fun ReelPagerPage(
             // Comment action + count
             ReelRailActionButton(
                 icon = Icons.Filled.ChatBubble,
-                iconTint = CreamySoft,
+                iconTint = Color(0xFF2B2335),
                 countText = formatCompactCount(reel.commentsCount),
                 contentDescription = strings.comments,
                 testTag = "reel_comment_button_${reel.id}",
-                bareIcon = true,
+                bareIcon = false,
                 onClick = onCommentClick
             )
 
@@ -1153,7 +1155,7 @@ private fun ReelPagerPage(
                 countText = formatCompactCount(reel.sharesCount),
                 contentDescription = strings.shareReel,
                 testTag = "reel_share_button_${reel.id}",
-                bareIcon = true,
+                bareIcon = false,
                 onClick = onShareClick
             )
             }
@@ -1161,11 +1163,11 @@ private fun ReelPagerPage(
             if (onFavouriteClick != null) {
                 ReelRailActionButton(
                     icon = if (isFavourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    iconTint = YellowHeartGold,
-                    countText = strings.savedPosts,
+                    iconTint = TjGoldDeep,
+                    countText = if (isFavourite) "Saved" else "Save",
                     contentDescription = if (isFavourite) strings.removeFavourites else strings.addFavourites,
                     testTag = "favourite_reel_${reel.id}",
-                    bareIcon = true,
+                    bareIcon = false,
                     onClick = onFavouriteClick
                 )
             }
@@ -1173,11 +1175,11 @@ private fun ReelPagerPage(
             // Mute / Unmute toggle
             ReelRailActionButton(
                 icon = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                iconTint = if (isMuted) AquaTeal.copy(alpha = 0.55f) else AquaTeal,
-                countText = if (isMuted) strings.mutedLabel else strings.soundLabel,
+                iconTint = if (isMuted) Color(0xFF6B7785) else AquaTeal,
+                countText = if (isMuted) "Muted" else "Sound",
                 contentDescription = if (isMuted) strings.unmuteReel else strings.muteReel,
                 testTag = "reel_mute_button_${reel.id}",
-                bareIcon = true,
+                bareIcon = false,
                 onClick = onToggleMute
             )
 
@@ -1187,6 +1189,17 @@ private fun ReelPagerPage(
                     Box(
                         modifier = Modifier
                             .size(48.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.verticalGradient(
+                                    listOf(
+                                        CreamySoft.copy(alpha = 0.90f),
+                                        Creamy.copy(alpha = 0.80f),
+                                        CreamyDeep.copy(alpha = 0.76f)
+                                    )
+                                )
+                            )
+                            .border(1.2.dp, TjGold.copy(alpha = 0.82f), CircleShape)
                             .clickable { menuExpanded = true }
                             .testTag("reel_more_button_${reel.id}"),
                         contentAlignment = Alignment.Center
@@ -1194,21 +1207,23 @@ private fun ReelPagerPage(
                         Icon(
                             imageVector = Icons.Filled.MoreVert,
                             contentDescription = strings.moreReelOptions,
-                            tint = TjGold,
-                            modifier = Modifier.size(24.dp)
+                            tint = TjGoldDeep,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = strings.moreLabel,
-                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        lineHeight = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(TjGold.copy(alpha = 0.55f))
-                            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .padding(horizontal = 6.dp, vertical = 1.dp)
                     )
                 }
                 DropdownMenu(
@@ -1353,17 +1368,17 @@ private fun ReelPagerPage(
         // info card ke andar (pehle khula text tha), rail panel ke
         // sath jagah chhod kar.
         Surface(
-            color = Color.Black.copy(alpha = 0.42f),
-            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
+            color = Color.Black.copy(alpha = 0.36f),
+            shape = RoundedCornerShape(20.dp),
             border = BorderStroke(
-                1.dp,
-                Brush.linearGradient(listOf(TjGold.copy(alpha = 0.55f), RosePrimary.copy(alpha = 0.5f)))
+                0.7.dp,
+                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.25f), TjGold.copy(alpha = 0.30f)))
             ),
-            shadowElevation = 12.dp,
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .widthIn(max = 520.dp)
-                .padding(start = TjPremiumTokens.SpaceSm, end = 68.dp, bottom = TjPremiumTokens.SpaceSm)
+                .padding(start = TjPremiumTokens.SpaceSm, end = 84.dp, bottom = TjPremiumTokens.SpaceSm)
                 .testTag("reel_info_glass_card")
         ) {
         Column(
@@ -1502,15 +1517,16 @@ private fun ReelRailActionButton(
         }
         Text(
             text = countText,
-            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White,
             maxLines = 1,
             softWrap = false,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
-                .background(iconTint.copy(alpha = 0.78f))
-                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
+                .background(Color.Black.copy(alpha = 0.58f))
+                .padding(horizontal = 6.dp, vertical = 1.dp)
         )
     }
 }

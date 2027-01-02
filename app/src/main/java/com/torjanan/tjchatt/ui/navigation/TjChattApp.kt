@@ -796,7 +796,9 @@ private fun AuthenticatedTjShell(
                 TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
                     onClick = {
                         showNotifRationale = false
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
                     }
                 ) {
                     Text("Continue")
@@ -932,7 +934,7 @@ private fun AuthenticatedTjShell(
                 val ringing = currentActiveCall
                 val callAlreadyVisible = ringing != null &&
                     (link.callId.isBlank() || ringing.id == link.callId)
-                if (callAlreadyVisible && link.action == "accept" && ringing?.status == "ringing") {
+                if (callAlreadyVisible && link.action == "accept" && ringing.status == "ringing") {
                     mainViewModel.updateCallStatus(ringing, "accepted")
                 } else if (link.action == "accept" && !callAlreadyVisible) {
                     // Cold start: listener has not emitted yet. Keep the

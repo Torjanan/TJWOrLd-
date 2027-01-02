@@ -1008,8 +1008,8 @@ class WebRtcCallManager(
                         syncRemoteVideoTrackFromTransceivers("afterSetRemoteOffer", activePc)
                         val constraints = buildSdpConstraints(iceRestart = false)
                         activePc.createAnswer(object : SimpleSdpObserver() {
-                            override fun onCreateSuccess(answerDesc: SessionDescription?) {
-                                val sdp = answerDesc ?: run {
+                            override fun onCreateSuccess(desc: SessionDescription?) {
+                                val sdp = desc ?: run {
                                     runOnWebRtc { negotiationInProgress = false }
                                     return
                                 }

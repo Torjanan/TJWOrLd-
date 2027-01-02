@@ -54,7 +54,7 @@ object RateLimitMarker {
         } catch (_: Exception) {
             null
         }
-        val windowStartMs = (snap?.getTimestamp("windowStart") as? Timestamp)
+        val windowStartMs = snap?.getTimestamp("windowStart")
             ?.toDate()?.time
         val nowMs = System.currentTimeMillis()
         val inWindow = snap != null && snap.exists() &&
@@ -109,7 +109,7 @@ object RateLimitMarker {
         val ref = db.collection("users").document(uid)
             .collection("rate_limits").document(bucket)
         val snap = tx.get(ref)
-        val windowStartMs = (snap.getTimestamp("windowStart") as? Timestamp)
+        val windowStartMs = snap.getTimestamp("windowStart")
             ?.toDate()?.time
         val nowMs = System.currentTimeMillis()
         val inWindow = snap.exists() &&

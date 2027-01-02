@@ -213,7 +213,7 @@ fun LiveSummaryScreen(
                             }
                         }
 
-                        if (isHost && currentUser != null) {
+                        if (isHost) {
                             TjSectionHeader(title = strings.saveShareReplay, accent = LiveGold)
                             TjDockPanel(accent = LiveGold, modifier = Modifier.fillMaxWidth()) {
                                 Column(

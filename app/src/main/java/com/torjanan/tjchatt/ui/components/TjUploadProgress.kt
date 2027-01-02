@@ -116,7 +116,7 @@ fun TjUploadProgressCard(
         is VideoUploadState.Preparing -> strings.uploadPreparing
         is VideoUploadState.Uploading -> tjUploadEasyStage(state.stageLabel, title)
         is VideoUploadState.Error -> strings.uploadFailStage
-        else -> title
+        is VideoUploadState.Idle, is VideoUploadState.Success -> title
     }
     val bytesLabel = (state as? VideoUploadState.Uploading)
         ?.let { tjUploadBytesLabel(it.bytesTransferred, it.totalBytes) }
@@ -249,7 +249,7 @@ fun TjUploadProgressCard(
                         color = CallDeclineRedOnLight
                     )
                 }
-                else -> {}
+                is VideoUploadState.Idle, is VideoUploadState.Success -> Unit
             }
 
             if (!isError) {

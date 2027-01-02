@@ -358,9 +358,7 @@ class CallAudioRouter(
         val inspectList = (commDevices + outputDevices).distinctBy { it.id }
         for (dev in inspectList) {
             when (dev.type) {
-                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-                AudioDeviceInfo.TYPE_BLE_HEADSET,
-                AudioDeviceInfo.TYPE_HEARING_AID -> {
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> {
                     routes.add(CallAudioRoute.BLUETOOTH)
                     if (btName == null) {
                         btName = safeDeviceName(dev)
@@ -386,6 +384,14 @@ class CallAudioRouter(
                 AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> {
                     routes.add(CallAudioRoute.SPEAKER)
                 }
+                else -> {
+                    if (isBluetoothCommType(dev.type)) {
+                        routes.add(CallAudioRoute.BLUETOOTH)
+                        if (btName == null) {
+                            btName = safeDeviceName(dev)
+                        }
+                    }
+                }
             }
         }
 
@@ -409,9 +415,10 @@ class CallAudioRouter(
     }
 
     private fun isBluetoothCommType(type: Int): Boolean {
-        return type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-            type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
-            type == AudioDeviceInfo.TYPE_HEARING_AID
+        if (type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && type == AudioDeviceInfo.TYPE_BLE_HEADSET) return true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && type == AudioDeviceInfo.TYPE_HEARING_AID) return true
+        return false
     }
 
     private fun applyCurrentRouteToSystem() {

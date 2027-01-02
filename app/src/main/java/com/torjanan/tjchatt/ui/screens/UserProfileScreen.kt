@@ -272,9 +272,10 @@ fun UserProfileScreen(
     // TikTok-style tabs, visibility-filtered like the rules: public
     // for everyone, friends only for an accepted friend, private
     // only for the author (see ProfileContentLogic).
-    val isAcceptedFriend = friendship?.status == "accepted" &&
-        currentUserId in (friendship?.participantUids ?: emptyList()) &&
-        targetUserId in (friendship?.participantUids ?: emptyList())
+    val activeFriendship = friendship
+    val isAcceptedFriend = activeFriendship?.status == "accepted" &&
+        currentUserId in activeFriendship.participantUids &&
+        targetUserId in activeFriendship.participantUids
     val tabPosts = remember(userPosts, currentUserId, isAcceptedFriend) {
         ProfileContentLogic.visiblePosts(userPosts, currentUserId, isAcceptedFriend)
     }

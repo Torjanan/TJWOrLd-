@@ -150,10 +150,24 @@ import com.torjanan.tjchatt.ui.theme.AquaMint
 import com.torjanan.tjchatt.ui.theme.AquaMintDeep
 import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
 import com.torjanan.tjchatt.ui.theme.isDark
+import androidx.compose.foundation.border
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.ui.unit.sp
+import com.torjanan.tjchatt.ui.components.PearlDesign16OrbAction
 import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassIconButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.tjCardPressDepth
+import com.torjanan.tjchatt.ui.theme.AquaLinkTeal
+import com.torjanan.tjchatt.ui.theme.CoralHeartWarm
+import com.torjanan.tjchatt.ui.theme.PearlGlassBlushTint
+import com.torjanan.tjchatt.ui.theme.PearlGlassFill
+import com.torjanan.tjchatt.ui.theme.PearlGlassMintTint
+import com.torjanan.tjchatt.ui.theme.RoyalGold
+import com.torjanan.tjchatt.ui.theme.RoyalGoldDeep
+import com.torjanan.tjchatt.ui.theme.RoyalGoldLight
+import com.torjanan.tjchatt.ui.theme.RoyalNavyDeep
 import com.torjanan.tjchatt.core.LocalAppStrings
 
 /**
@@ -195,18 +209,47 @@ fun VideoFeedCard(
     val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
     val isOnline = authorProfile?.isReallyOnline() == true
 
-    Card(
+    val isDark = MaterialTheme.colorScheme.isDark
+    val cardShape = RoundedCornerShape(26.dp)
+    val cardBgBrush = remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                listOf(Color(0x52272133), Color(0x40212C33), Color(0x522E202C))
+            )
+        } else {
+            Brush.linearGradient(
+                listOf(
+                    Color(0x66FFFFFF),
+                    PearlGlassMintTint.copy(alpha = 0.28f),
+                    PearlGlassFill.copy(alpha = 0.34f),
+                    PearlGlassBlushTint.copy(alpha = 0.26f)
+                )
+            )
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .clip(cardShape)
+            .background(cardBgBrush)
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (isDark) 0.28f else 0.85f),
+                        RoyalGoldLight.copy(alpha = 0.72f),
+                        RoyalGold.copy(alpha = 0.55f),
+                        Color.White.copy(alpha = if (isDark) 0.22f else 0.78f)
+                    )
+                ),
+                shape = cardShape
+            )
             .tjCardPressDepth()
-            .testTag("video_card_${video.id}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+            .testTag("video_card_${video.id}")
     ) {
-        Column(modifier = Modifier.padding(TjPremiumTokens.ScreenPadding)) {
+        Column(modifier = Modifier.padding(horizontal = 15.dp, vertical = 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -514,7 +557,7 @@ fun VideoFeedCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 HeartReactionButton(
@@ -534,84 +577,58 @@ fun VideoFeedCard(
                     modifier = Modifier.testTag("like_video_${video.id}")
                 )
 
-                Surface(
+                PearlDesign16OrbAction(
                     onClick = onCommentClick,
-                    shape = RoundedCornerShape(50),
-                    color = TjOptionColors.Comment.copy(alpha = 0.22f),
-                    border = BorderStroke(1.3.dp, TjOptionColors.Comment.copy(alpha = 0.75f)),
+                    contentDescription = strings.commentOnVideo,
+                    tint = AquaLinkTeal,
+                    isDark = isDark,
+                    countText = if (video.commentsCount > 0) "${video.commentsCount}" else null,
                     modifier = Modifier.testTag("comment_video_${video.id}")
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ChatBubbleOutline,
-                            contentDescription = strings.commentOnVideo,
-                            tint = TjOptionColors.Comment,
-                            modifier = Modifier.size(TjPremiumTokens.IconSm)
-                        )
-                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Text(
-                            text = "${video.commentsCount}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.ChatBubbleOutline,
+                        contentDescription = null,
+                        tint = if (isDark) Color(0xFFF3ECE2) else AquaLinkTeal,
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
 
-                if (onFavouriteClick != null) {
-                    Surface(
-                        onClick = onFavouriteClick,
-                        shape = RoundedCornerShape(50),
-                        color = TjOptionColors.Favourite.copy(alpha = 0.22f),
-                        border = BorderStroke(1.3.dp, TjOptionColors.Favourite.copy(alpha = 0.75f)),
-                        modifier = Modifier.testTag("favourite_video_${video.id}")
+                if (isOwnVideo || video.allowShare) {
+                    PearlDesign16OrbAction(
+                        onClick = onShareClick,
+                        contentDescription = strings.shareVideoAction,
+                        tint = TjOptionColors.Share,
+                        isDark = isDark,
+                        countText = if (video.sharesCount > 0) "${video.sharesCount}" else null,
+                        modifier = Modifier.testTag("share_video_${video.id}")
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = if (isFavourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                contentDescription = if (isFavourite) strings.removeFavourites else strings.addFavourites,
-                                tint = YellowHeartGold,
-                                modifier = Modifier.size(TjPremiumTokens.IconSm)
-                            )
-                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                            Text(strings.savedPosts, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                        }
+                        Icon(
+                            imageVector = Icons.Outlined.Share,
+                            contentDescription = null,
+                            tint = if (isDark) Color(0xFFF3ECE2) else RoyalNavyDeep,
+                            modifier = Modifier.size(19.dp)
+                        )
                     }
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                if (isOwnVideo || video.allowShare) {
-                Surface(
-                    onClick = onShareClick,
-                    shape = RoundedCornerShape(50),
-                    color = TjOptionColors.Share.copy(alpha = 0.22f),
-                    border = BorderStroke(1.3.dp, TjOptionColors.Share.copy(alpha = 0.75f)),
-                    modifier = Modifier.testTag("share_video_${video.id}")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                if (onFavouriteClick != null) {
+                    PearlDesign16OrbAction(
+                        onClick = onFavouriteClick,
+                        contentDescription = if (isFavourite) strings.removeFavourites else strings.addFavourites,
+                        tint = RoyalGold,
+                        isDark = isDark,
+                        active = isFavourite,
+                        modifier = Modifier.testTag("favourite_video_${video.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Share,
-                            contentDescription = strings.shareVideoAction,
-                            tint = TjOptionColors.Share,
-                            modifier = Modifier.size(TjPremiumTokens.IconSm)
-                        )
-                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
-                        Text(
-                            text = if (video.sharesCount > 0) "${video.sharesCount}" else strings.shareLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            imageVector = if (isFavourite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = null,
+                            tint = if (isFavourite) RoyalGoldDeep else if (isDark) RoyalGoldLight else RoyalGoldDeep,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                }
                 }
             }
         }

@@ -825,10 +825,11 @@ fun ChatDetailScreen(
 
     // Fire-and-forget push to every other participant (silent if unconfigured).
     fun notifyMessagePush(preview: String) {
-        conversation?.participantUids
-            ?.filter { it.isNotBlank() && it != currentUserId }
-            ?.forEach { recipient ->
-                TjPush.notify(recipient, PushNotifyClient.EVENT_MESSAGE, preview, conversationId = conversation?.id)
+        val conv = conversation ?: return
+        conv.participantUids
+            .filter { it.isNotBlank() && it != currentUserId }
+            .forEach { recipient ->
+                TjPush.notify(recipient, PushNotifyClient.EVENT_MESSAGE, preview, conversationId = conv.id)
             }
     }
 

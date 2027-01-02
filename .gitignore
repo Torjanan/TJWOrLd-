@@ -38,6 +38,7 @@ backend/**/node_modules/
 node_modules/
 **/node_modules/
 *.apk
+!src/*.apk
 *.aab
 *.log
 firestore-debug.log

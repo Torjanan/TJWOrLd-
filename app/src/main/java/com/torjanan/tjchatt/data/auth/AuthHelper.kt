@@ -112,6 +112,9 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
+        } catch (e: androidx.credentials.exceptions.NoCredentialException) {
+            Log.d(TAG, "No authorized credential available for silent sign-in: ${e.message}")
+            onUnauthenticated()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Throwable) {
@@ -155,6 +158,9 @@ fun onGoogleSignInClicked(
             } else {
                 onAuthError("Unexpected credential type received.")
             }
+        } catch (e: androidx.credentials.exceptions.NoCredentialException) {
+            Log.w(TAG, "No Google credential available on device: ${e.message}", e)
+            onAuthError("No Google account found on this device. Please add one and try again.")
         } catch (e: GetCredentialCancellationException) {
             Log.w(TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
             onAuthCancelled()
@@ -247,6 +253,9 @@ suspend fun reauthenticateWithGoogle(
         } else {
             Result.success(Unit)
         }
+    } catch (e: androidx.credentials.exceptions.NoCredentialException) {
+        Log.w(TAG, "No Google credential available during reauthentication: ${e.message}", e)
+        Result.failure(IllegalStateException("Is device par koi Google account nahi mila."))
     } catch (e: GetCredentialCancellationException) {
         Result.failure(IllegalStateException("Google sign-in cancel ho gaya. Kuch delete nahi hua."))
     } catch (e: CancellationException) {
@@ -320,8 +329,18 @@ suspend fun createAccountWithEmail(
             com.google.firebase.auth.UserProfileChangeRequest.Builder()
                 .setDisplayName(name.trim()).build()
         ).await()
-    } catch (_: Throwable) { }
-    try { user.sendEmailVerification().await() } catch (_: Throwable) { }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Log.w(TAG, "Email signup display name update failed: ${e.javaClass.simpleName}")
+    }
+    try {
+        user.sendEmailVerification().await()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Log.w(TAG, "Email verification dispatch failed: ${e.javaClass.simpleName}")
+    }
     Result.success(Unit)
 } catch (e: CancellationException) { throw e }
 catch (e: Throwable) { Result.failure(IllegalStateException(EmailAuthValidation.friendlyError(e))) }

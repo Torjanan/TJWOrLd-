@@ -259,7 +259,8 @@ fun LiveRoomScreen(
     // Firestore (the buttons below also poke the manager for instant effect).
     LaunchedEffect(rtcManager, stream?.cameraEnabled, stream?.micEnabled) {
         if (isHost) {
-            stream?.let { liveStream ->
+            val liveStream = stream
+            if (liveStream != null) {
                 rtcManager?.setCameraEnabled(liveStream.cameraEnabled)
                 rtcManager?.setMicEnabled(liveStream.micEnabled)
             }
@@ -301,7 +302,8 @@ fun LiveRoomScreen(
     }
 
     val handleBackOrClose: () -> Unit = {
-        if (isHost && stream?.status == "live") {
+        val currentStream = stream
+        if (isHost && currentStream != null && currentStream.status == "live") {
             showEndDialog = true
         } else {
             onExitToFeed()

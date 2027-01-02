@@ -1170,7 +1170,7 @@ private fun DrawScope.drawLuminousOrbPendant(
     glowColor: Color,
     shimmerPhase: Float
 ) {
-    val sway = sin(shimmerPhase).toFloat() * (radius * 0.35f)
+    val sway = sin(shimmerPhase) * (radius * 0.35f)
     val orbCenter = Offset(center.x + sway, center.y)
     drawRealisticVerticalRope(
         top = branchAnchor,
@@ -1216,8 +1216,8 @@ private fun DrawScope.drawAmbientFireflies(shimmerPhase: Float) {
         Triple(0.62f, 0.84f, RoseDeep)
     )
     motes.forEachIndexed { idx, (fx, fy, color) ->
-        val driftX = sin(shimmerPhase + idx * 1.4f).toFloat() * (w * 0.018f)
-        val driftY = cos(shimmerPhase * 0.85f + idx).toFloat() * (h * 0.014f)
+        val driftX = sin(shimmerPhase + idx * 1.4f) * (w * 0.018f)
+        val driftY = cos(shimmerPhase * 0.85f + idx) * (h * 0.014f)
         val alpha = 0.35f + 0.55f * ((sin(shimmerPhase * 1.6f + idx * 1.1f) + 1f) / 2f)
         val pt = Offset(w * fx + driftX, h * fy + driftY)
         drawCircle(
@@ -1275,7 +1275,7 @@ private fun DrawScope.drawDreamAurora(
     phase: Float
 ) {
     val colors = dreamPaletteColors(variant.palette)
-    val drift = sin(phase * variant.auroraSpeed).toFloat() * size.width * 0.05f
+    val drift = sin(phase * variant.auroraSpeed) * size.width * 0.05f
     val tilt = variant.auroraTiltDegrees / 90f
     colors.forEachIndexed { idx, color ->
         val bandY = size.height * (0.10f + idx * 0.11f)
@@ -1306,8 +1306,8 @@ private fun DrawScope.drawVariantFireflies(
 ) {
     val colors = dreamPaletteColors(variant.palette)
     variant.fireflies.forEach { fly ->
-        val driftX = sin(shimmerPhase + fly.phaseRadians).toFloat() * (size.width * 0.018f)
-        val driftY = cos(shimmerPhase * 0.85f + fly.phaseRadians).toFloat() * (size.height * 0.014f)
+        val driftX = sin(shimmerPhase + fly.phaseRadians) * (size.width * 0.018f)
+        val driftY = cos(shimmerPhase * 0.85f + fly.phaseRadians) * (size.height * 0.014f)
         val alpha = 0.35f + 0.55f * ((sin(shimmerPhase * 1.6f + fly.phaseRadians) + 1f) / 2f)
         val pt = Offset(size.width * fly.xFraction + driftX, size.height * fly.yFraction + driftY)
         val glowRadius = 12f * fly.scale

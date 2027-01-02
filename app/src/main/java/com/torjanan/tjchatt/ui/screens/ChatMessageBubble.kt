@@ -251,9 +251,10 @@ internal fun ChatMessageBubble(
                                     style = MaterialTheme.typography.titleSmall,
                                     color = if (isMine) Color.White else MaterialTheme.colorScheme.onSurface
                                 )
-                                if (!preview?.subtitle.isNullOrBlank()) {
+                                val previewSubtitle = preview?.subtitle
+                                if (!previewSubtitle.isNullOrBlank()) {
                                     Text(
-                                        text = preview?.subtitle.orEmpty(),
+                                        text = previewSubtitle,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (isMine) Color.White.copy(alpha = 0.85f)
                                             else MaterialTheme.colorScheme.onSurfaceVariant,

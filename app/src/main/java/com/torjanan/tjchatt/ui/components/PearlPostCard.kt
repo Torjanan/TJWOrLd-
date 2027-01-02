@@ -26,9 +26,9 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.People
-import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -148,15 +148,15 @@ fun PearlPostCard(
     val cardBgBrush = remember(isDark) {
         if (isDark) {
             Brush.linearGradient(
-                listOf(Color(0xD8272133), Color(0xCC212C33), Color(0xD82E202C))
+                listOf(Color(0x52272133), Color(0x40212C33), Color(0x522E202C))
             )
         } else {
             Brush.linearGradient(
                 listOf(
-                    Color(0xD4FDF9F3),
-                    PearlGlassMintTint.copy(alpha = 0.72f),
-                    PearlGlassFill,
-                    PearlGlassBlushTint.copy(alpha = 0.65f)
+                    Color(0x66FFFFFF),
+                    PearlGlassMintTint.copy(alpha = 0.28f),
+                    PearlGlassFill.copy(alpha = 0.34f),
+                    PearlGlassBlushTint.copy(alpha = 0.26f)
                 )
             )
         }
@@ -165,23 +165,17 @@ fun PearlPostCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .shadow(
-                elevation = if (isDark) 8.dp else 10.dp,
-                shape = cardShape,
-                ambientColor = RoyalGold.copy(alpha = 0.22f),
-                spotColor = Color(0xFF426265).copy(alpha = 0.16f)
-            )
+            .padding(horizontal = 10.dp, vertical = 6.dp)
             .clip(cardShape)
             .background(cardBgBrush)
             .border(
-                width = 1.15.dp,
+                width = 1.dp,
                 brush = Brush.linearGradient(
                     listOf(
-                        Color.White.copy(alpha = if (isDark) 0.35f else 0.96f),
-                        RoyalGoldLight.copy(alpha = 0.9f),
-                        RoyalGold.copy(alpha = 0.72f),
-                        Color.White.copy(alpha = if (isDark) 0.25f else 0.90f)
+                        Color.White.copy(alpha = if (isDark) 0.28f else 0.85f),
+                        RoyalGoldLight.copy(alpha = 0.72f),
+                        RoyalGold.copy(alpha = 0.55f),
+                        Color.White.copy(alpha = if (isDark) 0.22f else 0.78f)
                     )
                 ),
                 shape = cardShape
@@ -314,7 +308,8 @@ fun PearlPostCard(
                                 fontSize = 12.sp,
                                 color = subtitleColor,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
@@ -425,6 +420,8 @@ fun PearlPostCard(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 11.sp,
                                 color = if (isDark) RoyalGoldLight else Color(0xFF8B6B40),
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 3.dp)
                             )
                         }
@@ -480,30 +477,30 @@ fun PearlPostCard(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Engagement Row: Coral Heart, Navy Comment, Navy Paper-Plane Share, Gold Bookmark
+            // Engagement Row: Design 16 Orb buttons — Coral Heart, Navy Comment, Navy Paper-Plane Share, Gold Bookmark
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Heart / Reaction Button
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .clickable {
-                            val target = if (currentReaction != null || isLiked) null else HeartReaction.RED
-                            onReact(target)
-                            if (target != null && !isOwnPost) {
-                                TjPush.notify(
-                                    recipientUid = post.authorId,
-                                    eventType = PushNotifyClient.EVENT_REACTION,
-                                    preview = "${target.flowerEmoji} on your post"
-                                )
-                            }
+                PearlDesign16OrbAction(
+                    onClick = {
+                        val target = if (currentReaction != null || isLiked) null else HeartReaction.RED
+                        onReact(target)
+                        if (target != null && !isOwnPost) {
+                            TjPush.notify(
+                                recipientUid = post.authorId,
+                                eventType = PushNotifyClient.EVENT_REACTION,
+                                preview = "${target.flowerEmoji} on your post"
+                            )
                         }
-                        .padding(end = 14.dp, start = 2.dp)
-                        .testTag("pearl_post_like_${post.id}")
+                    },
+                    contentDescription = if (isLiked) "Unlike post" else "Like post",
+                    tint = CoralHeartWarm,
+                    isDark = isDark,
+                    active = isLiked || currentReaction != null,
+                    countText = formatCompactCount(post.likesCount),
+                    modifier = Modifier.testTag("pearl_post_like_${post.id}")
                 ) {
                     Icon(
                         imageVector = if (isLiked || currentReaction != null) {
@@ -511,92 +508,64 @@ fun PearlPostCard(
                         } else {
                             Icons.Outlined.FavoriteBorder
                         },
-                        contentDescription = if (isLiked) "Unlike post" else "Like post",
+                        contentDescription = null,
                         tint = CoralHeartWarm,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = formatCompactCount(post.likesCount),
-                        fontFamily = PlusJakartaFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.5.sp,
-                        color = titleColor
+                        modifier = Modifier.size(19.dp)
                     )
                 }
 
-                // Comment Button
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .clickable(onClick = onCommentClick)
-                        .padding(horizontal = 10.dp)
-                        .testTag("pearl_post_comment_${post.id}")
+                PearlDesign16OrbAction(
+                    onClick = onCommentClick,
+                    contentDescription = "Comment on post",
+                    tint = AquaLinkTeal,
+                    isDark = isDark,
+                    countText = formatCompactCount(post.commentsCount),
+                    modifier = Modifier.testTag("pearl_post_comment_${post.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.ChatBubbleOutline,
-                        contentDescription = "Comment on post",
+                        contentDescription = null,
                         tint = titleColor,
-                        modifier = Modifier.size(21.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = formatCompactCount(post.commentsCount),
-                        fontFamily = PlusJakartaFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.5.sp,
-                        color = titleColor
+                        modifier = Modifier.size(18.dp)
                     )
                 }
 
-                // Share Button (paper plane)
                 if (canSharePost) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(24.dp))
-                            .clickable(onClick = onShareClick)
-                            .padding(horizontal = 10.dp)
-                            .testTag("pearl_post_share_${post.id}")
+                    PearlDesign16OrbAction(
+                        onClick = onShareClick,
+                        contentDescription = "Share post",
+                        tint = RoyalGold,
+                        isDark = isDark,
+                        countText = formatCompactCount(post.sharesCount),
+                        modifier = Modifier.testTag("pearl_post_share_${post.id}")
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Send,
-                            contentDescription = "Share post",
+                            imageVector = Icons.AutoMirrored.Outlined.Send,
+                            contentDescription = null,
                             tint = titleColor,
                             modifier = Modifier
-                                .size(20.dp)
-                                .rotate(-24f)
-                                .offset(y = (-1).dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = formatCompactCount(post.sharesCount),
-                            fontFamily = PlusJakartaFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.5.sp,
-                            color = titleColor
+                                .size(18.dp)
+                                .rotate(-20f)
                         )
                     }
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // Bookmark Icon in Royal Gold
                 if (onSaveClick != null) {
-                    IconButton(
+                    PearlDesign16OrbAction(
                         onClick = onSaveClick,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("pearl_post_bookmark_${post.id}")
+                        contentDescription = if (isSaved) "Remove bookmark" else "Bookmark post",
+                        tint = RoyalGold,
+                        isDark = isDark,
+                        active = isSaved,
+                        modifier = Modifier.testTag("pearl_post_bookmark_${post.id}")
                     ) {
                         Icon(
                             imageVector = if (isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                            contentDescription = if (isSaved) "Remove bookmark" else "Bookmark post",
+                            contentDescription = null,
                             tint = RoyalGoldDeep,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -647,7 +616,7 @@ fun PearlPostCard(
                         fontWeight = FontWeight.Medium,
                         fontSize = 12.sp,
                         color = if (isDark) Color(0xFFDCD3C8) else RoyalNavyDeep.copy(alpha = 0.85f),
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }

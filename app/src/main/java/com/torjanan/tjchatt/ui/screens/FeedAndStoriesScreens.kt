@@ -143,6 +143,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.core.graphics.toColorInt
+import com.torjanan.tjchatt.ui.components.PearlDesign16OrbAction
 import coil.compose.AsyncImage
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.AudioNotePlayer
@@ -557,12 +558,12 @@ UiState.Success(fresh)
                         val heroEntry = mergedFeed.first()
                         val remainingFeed = mergedFeed.drop(1)
 
-                        // Hero glass-effect post card with floating TJ AI rose orb overlapping bottom-right corner
+                        // Hero glass-effect post card (no overlapping orb on Share/Bookmark buttons)
                         item(key = "home_hero_card") {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(bottom = 12.dp)
+                                    .padding(bottom = 4.dp)
                             ) {
                                 when (heroEntry) {
                                     is Post -> {
@@ -615,32 +616,26 @@ UiState.Success(fresh)
                                         onFavouriteClick = onToggleSavePost?.let { toggle -> { toggle("video:${heroEntry.id}") } }
                                     )
                                 }
-
-                                TjAiRoseOrbFab(
-                                    onClick = onOpenAi,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(end = 6.dp)
-                                        .offset(y = 26.dp)
-                                )
                             }
                         }
 
-                        // "More from Citizens" + "See all" section header matching exact reference positioning
+                        // "More from Citizens" + "See all" row with floating TJ AI rose orb in clean open corner (never overlaps card actions)
                         item(key = "home_more_citizens_header") {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 18.dp, end = 10.dp, top = 8.dp, bottom = 4.dp)
+                                    .padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 2.dp)
                             ) {
                                 Text(
                                     text = "More from Citizens",
                                     fontFamily = OutfitFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 17.5.sp,
-                                    color = if (isDarkTheme) Color(0xFFF6EFE6) else RoyalNavyDeep
+                                    fontSize = 16.5.sp,
+                                    color = if (isDarkTheme) Color(0xFFF6EFE6) else RoyalNavyDeep,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Box(
                                     contentAlignment = Alignment.Center,
@@ -648,43 +643,51 @@ UiState.Success(fresh)
                                         .height(48.dp)
                                         .clip(RoundedCornerShape(24.dp))
                                         .clickable(onClick = onOpenExplore)
-                                        .padding(horizontal = 10.dp)
+                                        .padding(horizontal = 8.dp)
                                         .testTag("home_see_all_citizens")
                                 ) {
                                     Text(
                                         text = "See all",
                                         fontFamily = PlusJakartaFontFamily,
                                         fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp,
-                                        color = if (isDarkTheme) Color(0xFF7BE8DE) else AquaLinkTeal
+                                        fontSize = 13.5.sp,
+                                        color = if (isDarkTheme) Color(0xFF7BE8DE) else AquaLinkTeal,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
+                                TjAiRoseOrbFab(onClick = onOpenAi)
                             }
                         }
 
-                        // Quick Post / Video / Go LIVE Composer Card cleanly placed under "More from Citizens"
+                        // Quick Post / Video Composer sitting lightly on the Pearl backdrop with Design 16 orb buttons
                         item(key = "home_quick_composer") {
-                            Card(
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                                    .clickable { showCreatePostDialog = true }
-                                    .testTag("quick_create_post_card"),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (isDarkTheme) UniverseGlassDark else Color(0xCFFFFFFB)
-                                ),
-                                border = BorderStroke(
-                                    1.dp,
-                                    Brush.linearGradient(
-                                        listOf(Color.White.copy(alpha = 0.9f), RoyalGoldLight, RoyalGold.copy(alpha = 0.55f))
+                                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .background(
+                                        if (isDarkTheme) Color(0x4D272133) else Color(0x5CFFFFFF)
                                     )
-                                ),
-                                shape = RoundedCornerShape(22.dp)
+                                    .border(
+                                        1.dp,
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color.White.copy(alpha = 0.85f),
+                                                RoyalGoldLight.copy(alpha = 0.78f),
+                                                RoyalGold.copy(alpha = 0.45f)
+                                            )
+                                        ),
+                                        RoundedCornerShape(26.dp)
+                                    )
+                                    .clickable { showCreatePostDialog = true }
+                                    .testTag("quick_create_post_card")
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = 10.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     UserAvatar(
@@ -698,44 +701,48 @@ UiState.Success(fresh)
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Surface(
                                         shape = RoundedCornerShape(50),
-                                        color = if (isDarkTheme) Color(0x44FFFFFF) else Color(0xFFF3ECE4),
+                                        color = if (isDarkTheme) Color(0x38FFFFFF) else Color(0x66FFFDF9),
+                                        border = BorderStroke(0.8.dp, RoyalGold.copy(alpha = 0.35f)),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(
                                             text = strings.whatsOnYourMind,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = if (isDarkTheme) Color(0xFFDCD3C8) else RoyalNavyDeep.copy(alpha = 0.65f),
+                                            color = if (isDarkTheme) Color(0xFFDCD3C8) else RoyalNavyDeep.copy(alpha = 0.72f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    IconButton(
+                                    PearlDesign16OrbAction(
                                         onClick = { showCreatePostDialog = true },
-                                        modifier = Modifier.size(48.dp)
+                                        contentDescription = "Add photo post",
+                                        tint = AquaLinkTeal,
+                                        isDark = isDarkTheme
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Image,
-                                            contentDescription = "Add photo post",
+                                            contentDescription = null,
                                             tint = if (isDarkTheme) Color(0xFF7BE8DE) else AquaLinkTeal,
-                                            modifier = Modifier.size(21.dp)
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
-                                    IconButton(
+                                    PearlDesign16OrbAction(
                                         onClick = {
                                             onResetVideoUploadState()
                                             showUploadVideoDialog = true
                                         },
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("quick_upload_video_button")
+                                        contentDescription = "Upload video",
+                                        tint = RoyalGold,
+                                        isDark = isDarkTheme,
+                                        modifier = Modifier.testTag("quick_upload_video_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Filled.Videocam,
-                                            contentDescription = "Upload video",
+                                            contentDescription = null,
                                             tint = if (isDarkTheme) RoyalGoldLight else RoyalNavyDeep,
-                                            modifier = Modifier.size(21.dp)
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
                                 }

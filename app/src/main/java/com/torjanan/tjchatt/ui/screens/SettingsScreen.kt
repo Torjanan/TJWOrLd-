@@ -738,9 +738,10 @@ Text(strings.accountPrivacyNote)
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    if (!diag?.debugTokenUuid.isNullOrBlank()) {
+                    val debugToken = diag?.debugTokenUuid
+                    if (!debugToken.isNullOrBlank()) {
                         Text(
-                            text = strings.debugTokenUuidLabel.format(diag?.debugTokenUuid),
+                            text = strings.debugTokenUuidLabel.format(debugToken),
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
@@ -787,18 +788,21 @@ Text(strings.accountPrivacyNote)
                                 lastCrashReport = null
                             }
                         ) { Text(strings.clearLog) }
-                    } else if (!diag?.debugTokenUuid.isNullOrBlank()) {
-                        TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
-                            onClick = {
-                                try {
-                                    com.torjanan.tjchatt.core.copySensitiveText(
-                                        context, "App Check Debug Token", diag?.debugTokenUuid
-                                    )
-                                    android.widget.Toast.makeText(context, strings.copied, android.widget.Toast.LENGTH_SHORT).show()
-                                } catch (_: Throwable) {
+                    } else {
+                        val debugToken = diag?.debugTokenUuid
+                        if (!debugToken.isNullOrBlank()) {
+                            TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true,
+                                onClick = {
+                                    try {
+                                        com.torjanan.tjchatt.core.copySensitiveText(
+                                            context, "App Check Debug Token", debugToken
+                                        )
+                                        android.widget.Toast.makeText(context, strings.copied, android.widget.Toast.LENGTH_SHORT).show()
+                                    } catch (_: Throwable) {
+                                    }
                                 }
-                            }
-                        ) { Text(strings.copyToken) }
+                            ) { Text(strings.copyToken) }
+                        }
                     }
                     TjGlassButton(tone = TjGlassTone.NEUTRAL, compact = true, onClick = { showDiagnosticsDialog = false }) { Text(strings.close) }
                 }

@@ -1190,8 +1190,8 @@ object TjNotificationHelper {
             .lockscreenPrivacy(context, CHANNEL_DOWNLOADS)
             .setAutoCancel(true)
             .setShowWhen(true)
-        if (MediaDownloadHelper.isSafeViewUri(uri)) {
-            val viewIntent = MediaDownloadHelper.viewIntent(uri!!, mimeType)
+        if (uri != null && MediaDownloadHelper.isSafeViewUri(uri)) {
+            val viewIntent = MediaDownloadHelper.viewIntent(uri, mimeType)
             builder.setContentIntent(
                 PendingIntent.getActivity(
                     context,

@@ -393,15 +393,17 @@ fun TjCrownLogoMark(
                 style = TextStyle(
                     fontFamily = CinzelFontFamily,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    letterSpacing = 4.2.sp,
+                    fontSize = 12.5.sp,
+                    letterSpacing = 2.4.sp,
                     brush = goldBrush
-                )
+                ),
+                maxLines = 1,
+                softWrap = false
             )
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Box(
                 modifier = Modifier
-                    .width(12.dp)
+                    .width(9.dp)
                     .height(0.8.dp)
                     .background(RoyalGold.copy(alpha = 0.75f))
             )
@@ -411,11 +413,12 @@ fun TjCrownLogoMark(
             style = TextStyle(
                 fontFamily = PlusJakartaFontFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 6.2.sp,
-                letterSpacing = 1.0.sp,
+                fontSize = 5.6.sp,
+                letterSpacing = 0.45.sp,
                 color = taglineColor.copy(alpha = 0.88f)
             ),
             maxLines = 1,
+            softWrap = false,
             modifier = Modifier.offset(y = (-2).dp)
         )
     }
@@ -511,7 +514,9 @@ fun PearlGlassOrbIconButton(
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.5.sp,
-                        lineHeight = 10.sp
+                        lineHeight = 10.sp,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -556,13 +561,13 @@ fun HomePearlHeaderBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        // Left: Avatar + greeting + name + crown
+        // Left: Avatar + greeting + name + crown (gets generous weight so "Good afternoon," never truncates)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .weight(1.12f)
+                .weight(1f)
                 .clip(RoundedCornerShape(24.dp))
                 .clickable(onClick = onProfileClick)
                 .padding(vertical = 2.dp, horizontal = 2.dp)
@@ -571,35 +576,36 @@ fun HomePearlHeaderBar(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(45.dp)
+                    .size(40.dp)
                     .clip(CircleShape)
                     .border(
-                        width = 1.6.dp,
+                        width = 1.5.dp,
                         brush = Brush.linearGradient(listOf(RoyalGoldLight, RoyalGold, RoyalGoldDeep)),
                         shape = CircleShape
                     )
-                    .padding(2.dp)
+                    .padding(1.8.dp)
                     .background(Color.White.copy(alpha = 0.9f), CircleShape)
-                    .padding(1.5.dp)
+                    .padding(1.2.dp)
             ) {
                 UserAvatar(
                     displayName = displayName,
                     avatarUrl = avatarUrl,
                     avatarBase64 = avatarBase64,
-                    size = 38.dp,
+                    size = 34.dp,
                     ringColors = listOf(Color.Transparent, Color.Transparent)
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Column(modifier = Modifier.weight(1f, fill = false)) {
                 Text(
                     text = greeting,
                     fontFamily = PlusJakartaFontFamily,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 9.5.sp,
-                    lineHeight = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
                     color = mutedText,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -607,32 +613,30 @@ fun HomePearlHeaderBar(
                         text = shortName,
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.5.sp,
-                        lineHeight = 17.sp,
+                        fontSize = 14.sp,
+                        lineHeight = 16.sp,
                         color = primaryText,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.width(3.dp))
-                    RoyalCrownMark(modifier = Modifier.size(width = 13.dp, height = 9.dp))
+                    RoyalCrownMark(modifier = Modifier.size(width = 12.dp, height = 8.5.dp))
                 }
             }
         }
 
-        // Center: TJ CHATT golden crown monogram logo
+        // Center: TJ CHATT golden crown monogram logo (fits full tagline cleanly on 360dp)
         TjCrownLogoMark(
             isDark = isDark,
-            modifier = Modifier
-                .weight(1.0f)
-                .padding(horizontal = 2.dp)
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
 
-        // Right: Search & Notifications pearl orb buttons
+        // Right: Search & Notifications pearl orb buttons (fixed 96.dp for two 48.dp touch targets)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-            modifier = Modifier.weight(1.0f)
+            horizontalArrangement = Arrangement.End
         ) {
             PearlGlassOrbIconButton(
                 onClick = onSearchClick,
@@ -824,13 +828,96 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSparkleStar(
 ) {
     val path = Path().apply {
         moveTo(center.x, center.y - radius)
-        quadraticBezierTo(center.x, center.y, center.x + radius, center.y)
-        quadraticBezierTo(center.x, center.y, center.x, center.y + radius)
-        quadraticBezierTo(center.x, center.y, center.x - radius, center.y)
-        quadraticBezierTo(center.x, center.y, center.x, center.y - radius)
+        quadraticTo(center.x, center.y, center.x + radius, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y + radius)
+        quadraticTo(center.x, center.y, center.x - radius, center.y)
+        quadraticTo(center.x, center.y, center.x, center.y - radius)
         close()
     }
     drawPath(path = path, color = color, style = Fill)
+}
+
+/**
+ * Reusable Design 16 floating crystal orb action button (48dp touch target,
+ * crisp metallic gold rim, specular dome, optional compact count label).
+ */
+@Composable
+fun PearlDesign16OrbAction(
+    onClick: () -> Unit,
+    contentDescription: String,
+    tint: Color,
+    isDark: Boolean,
+    countText: String? = null,
+    active: Boolean = false,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit
+) {
+    val labelColor = if (isDark) Color(0xFFF3ECE2) else RoyalNavyDeep
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
+            .padding(horizontal = 2.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(38.dp)
+                .shadow(
+                    elevation = if (active) 7.dp else 4.dp,
+                    shape = CircleShape,
+                    ambientColor = tint.copy(alpha = 0.28f),
+                    spotColor = RoyalGold.copy(alpha = 0.22f)
+                )
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        colors = if (isDark) {
+                            listOf(
+                                tint.copy(alpha = if (active) 0.48f else 0.24f),
+                                Color(0xCC241D2E)
+                            )
+                        } else {
+                            listOf(
+                                Color(0xF0FFFFFF),
+                                tint.copy(alpha = if (active) 0.28f else 0.14f),
+                                PearlAquaMint.copy(alpha = 0.20f)
+                            )
+                        },
+                        center = Offset(16f, 14f),
+                        radius = 70f
+                    )
+                )
+                .border(
+                    width = if (active) 1.5.dp else 1.1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.92f),
+                            if (active) RoyalGold else RoyalGoldLight.copy(alpha = 0.85f),
+                            tint.copy(alpha = 0.60f)
+                        )
+                    ),
+                    shape = CircleShape
+                )
+        ) {
+            icon()
+        }
+        if (!countText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = countText,
+                fontFamily = PlusJakartaFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = labelColor,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
 }
 
 enum class PearlOrbTabKind { HOME, CHATS, REELS, CITIZENS }
@@ -855,24 +942,46 @@ fun PearlBottomNavOrbRow(
     onTabSelected: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.SpaceEvenly,
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 10.dp)
-            .padding(top = 6.dp, bottom = 8.dp)
-    ) {
-        tabs.forEach { tab ->
-            val selected = selectedRoute == tab.route
-            PearlNavOrbButton(
-                spec = tab,
-                selected = selected,
-                isDark = isDark,
-                onClick = { onTabSelected(tab.route) },
-                modifier = Modifier.weight(1f)
+            .background(
+                Brush.verticalGradient(
+                    colors = if (isDark) {
+                        listOf(
+                            Color.Transparent,
+                            PearlDarkBase.copy(alpha = 0.72f),
+                            PearlDarkBase.copy(alpha = 0.94f)
+                        )
+                    } else {
+                        listOf(
+                            Color.Transparent,
+                            PearlCream.copy(alpha = 0.78f),
+                            PearlCream.copy(alpha = 0.96f)
+                        )
+                    }
+                )
             )
+    ) {
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp)
+                .padding(top = 12.dp, bottom = 8.dp)
+        ) {
+            tabs.forEach { tab ->
+                val selected = selectedRoute == tab.route
+                PearlNavOrbButton(
+                    spec = tab,
+                    selected = selected,
+                    isDark = isDark,
+                    onClick = { onTabSelected(tab.route) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
     }
 }
@@ -1018,6 +1127,7 @@ private fun PearlNavOrbButton(
             fontSize = 12.sp,
             color = labelColor,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.scale(labelScale)
         )
