@@ -2509,6 +2509,46 @@ service cloud.firestore {
                      accountPurgingNow();
     }
 
+    // Same collection-group purge enumeration for the other four
+    // AccountDeleteRepository cleanup queries (guest_requests
+    // requesterId==uid, viewers userId==uid, shares userId==uid,
+    // comments authorId==uid + orderBy createdAt). The specific-path
+    // matches for these subcollections do NOT authorise a
+    // collection-group query, so without these recursive-wildcard
+    // blocks every one of those purge queries was denied outright
+    // and swallowed by the client's runCatching, leaving the
+    // deleter's guest requests (with SDP), viewer marks, share
+    // markers and comments behind. List only, owner field must be
+    // the caller (provable from the query's equality constraint),
+    // and only while the caller's own account purge is running
+    // (tombstone exists + profile gone). In normal state these
+    // grant nobody anything: no collectionGroup read of anyone's
+    // guest requests/viewers/shares/comments outside purge, and
+    // direct-path ops stay governed by the specific matches.
+    match /{path=**}/guest_requests/{guestId} {
+      allow list: if isSignedIn() &&
+                     existing().requesterId == request.auth.uid &&
+                     accountPurgingNow();
+    }
+
+    match /{path=**}/viewers/{viewerId} {
+      allow list: if isSignedIn() &&
+                     existing().userId == request.auth.uid &&
+                     accountPurgingNow();
+    }
+
+    match /{path=**}/shares/{shareUid} {
+      allow list: if isSignedIn() &&
+                     existing().userId == request.auth.uid &&
+                     accountPurgingNow();
+    }
+
+    match /{path=**}/comments/{commentId} {
+      allow list: if isSignedIn() &&
+                     existing().authorId == request.auth.uid &&
+                     accountPurgingNow();
+    }
+
     match /users/{userId}/fcm_tokens/{tokenId} {
       allow get: if isSignedIn() && isValidId(tokenId) && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
@@ -2571,7 +2611,14 @@ service cloud.firestore {
         // profile is gone (the parent itself is being deleted).
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
                          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid &&
-                         (accountPurging() || get(/databases/$(database)/documents/posts/$(postId)).data.get('deleting', false) == true) || (shareUid == request.auth.uid && accountPurging());
+                         (accountPurging() || get(/databases/$(database)/documents/posts/$(postId)).data.get('deleting', false) == true);
+        // Purge only: own comment may be deleted without the counter
+        // dance while the account itself is being deleted (parent
+        // may already be gone; a stale counter on someone else's
+        // content is the accepted cost, tombstone is permanent).
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
+                         existing().authorId == request.auth.uid &&
+                         accountPurging();
         allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid) &&
@@ -2600,6 +2647,14 @@ service cloud.firestore {
         allow delete: if isSignedIn() &&
                          get(/databases/$(database)/documents/posts/$(postId)).data.authorId == request.auth.uid &&
                          (accountPurging() || get(/databases/$(database)/documents/posts/$(postId)).data.get('deleting', false) == true);
+        // Purge only: the share owner may remove their own marker
+        // from someone else's content while deleting their account
+        // (collectionGroup shares userId==uid cleanup). Normal state
+        // stays create-only, so the marker still cannot be reset to
+        // re-share for +1; sharesCount is not decremented in purge.
+        allow delete: if isSignedIn() && shareUid == request.auth.uid &&
+                         existing().userId == request.auth.uid &&
+                         accountPurging();
       }
     }
 
@@ -2652,6 +2707,13 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
                          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
                          (accountPurging() || get(/databases/$(database)/documents/videos/$(videoId)).data.get('deleting', false) == true);
+        // Purge only: own comment may be deleted without the counter
+        // dance while the account itself is being deleted (parent
+        // may already be gone; a stale counter on someone else's
+        // content is the accepted cost, tombstone is permanent).
+        allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
+                         existing().authorId == request.auth.uid &&
+                         accountPurging();
         allow delete: if isSignedIn() && isValidId(videoId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid) &&
@@ -2680,6 +2742,14 @@ service cloud.firestore {
         allow delete: if isSignedIn() &&
                          get(/databases/$(database)/documents/videos/$(videoId)).data.authorId == request.auth.uid &&
                          (accountPurging() || get(/databases/$(database)/documents/videos/$(videoId)).data.get('deleting', false) == true);
+        // Purge only: the share owner may remove their own marker
+        // from someone else's content while deleting their account
+        // (collectionGroup shares userId==uid cleanup). Normal state
+        // stays create-only, so the marker still cannot be reset to
+        // re-share for +1; sharesCount is not decremented in purge.
+        allow delete: if isSignedIn() && shareUid == request.auth.uid &&
+                         existing().userId == request.auth.uid &&
+                         accountPurging();
       }
     }
 
@@ -2732,6 +2802,13 @@ service cloud.firestore {
         allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
                          get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid &&
                          (accountPurging() || get(/databases/$(database)/documents/reels/$(reelId)).data.get('deleting', false) == true);
+        // Purge only: own comment may be deleted without the counter
+        // dance while the account itself is being deleted (parent
+        // may already be gone; a stale counter on someone else's
+        // content is the accepted cost, tombstone is permanent).
+        allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
+                         existing().authorId == request.auth.uid &&
+                         accountPurging();
         allow delete: if isSignedIn() && isValidId(reelId) && isValidId(commentId) &&
                          (existing().authorId == request.auth.uid ||
                           get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid) &&
@@ -2760,6 +2837,14 @@ service cloud.firestore {
         allow delete: if isSignedIn() &&
                          get(/databases/$(database)/documents/reels/$(reelId)).data.authorId == request.auth.uid &&
                          (accountPurging() || get(/databases/$(database)/documents/reels/$(reelId)).data.get('deleting', false) == true);
+        // Purge only: the share owner may remove their own marker
+        // from someone else's content while deleting their account
+        // (collectionGroup shares userId==uid cleanup). Normal state
+        // stays create-only, so the marker still cannot be reset to
+        // re-share for +1; sharesCount is not decremented in purge.
+        allow delete: if isSignedIn() && shareUid == request.auth.uid &&
+                         existing().userId == request.auth.uid &&
+                         accountPurging();
       }
     }
 
@@ -2822,6 +2907,11 @@ service cloud.firestore {
         allow delete: if isSignedIn() &&
                          get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid &&
                          (accountPurging() || get(/databases/$(database)/documents/stories/$(storyId)).data.get('deleting', false) == true);
+        // Purge only: own viewer mark on someone else's story
+        // (collectionGroup viewers userId==uid cleanup).
+        allow delete: if isSignedIn() && viewerUid == request.auth.uid &&
+                         existing().userId == request.auth.uid &&
+                         accountPurging();
       }
     }
 
@@ -3457,6 +3547,12 @@ service cloud.firestore {
           (liveViewerDeleteOk(streamId) ||
            (accountPurging() &&
             get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid));
+        // Purge only: own viewer doc on someone else's still-live
+        // stream, without the viewerCount dance (collectionGroup
+        // viewers userId==uid cleanup plain batch delete).
+        allow delete: if isSignedIn() && isValidId(streamId) && isValidId(viewerId) &&
+          existing().userId == request.auth.uid &&
+          accountPurging();
       }
 
       // Per-user LIVE like marker: count only grows, by at most 25 per

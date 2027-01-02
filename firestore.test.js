@@ -5798,3 +5798,219 @@ test("Notification read state: sender ko aam halat mein kuch nahi, purge mein sa
     throw new Error("recipient inbox after purge cleanup is wrong");
   }
 });
+
+test("Purge collectionGroup: guest_requests/viewers/shares/comments aam halat band, purge mein sirf apni safai pass", async () => {
+  // Step label wala assertSucceeds: CI fail ho to exact step naam se
+  // mile (local emulator is VM par toota hai, CI hi oracle hai).
+  const mustPass = async (label, promise) => {
+    try { return await assertSucceeds(promise); }
+    catch (e) { throw new Error(`STEP ${label}: ${e && e.message}`); }
+  };
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  // Seed seedha (rules band karke): Alice ke content/stream par Bob ke
+  // guest request (accepted, SDP ke sath), viewer nishan (story + live
+  // stream jo abhi live hai viewerCount 5 ke sath), share marker
+  // (post/video/reel) aur comment (post/video/reel/live). Charlie ke
+  // wahi docs bhi, taake purge list mein doosre ka doc na aye sabit ho.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("posts").doc("post_purge_a").set({
+      authorId: ALICE_UID, visibility: "public",
+      commentsCount: 2, sharesCount: 2, createdAt: new Date(),
+    });
+    await db.collection("videos").doc("video_purge_a").set({
+      authorId: ALICE_UID, visibility: "public",
+      commentsCount: 1, sharesCount: 1, createdAt: new Date(),
+    });
+    await db.collection("reels").doc("reel_purge_a").set({
+      authorId: ALICE_UID, visibility: "public",
+      commentsCount: 1, sharesCount: 1, createdAt: new Date(),
+    });
+    await db.collection("stories").doc("story_purge_a").set({
+      authorId: ALICE_UID, visibility: "public",
+      viewersCount: 2, createdAt: new Date(),
+    });
+    await db.collection("live_streams").doc("stream_purge_a").set({
+      hostId: ALICE_UID, status: "live", visibility: "public",
+      viewerCount: 5, peakViewerCount: 5, commentsCount: 1,
+      createdAt: new Date(),
+    });
+    await db.collection("live_streams").doc("stream_purge_b").set({
+      hostId: ALICE_UID, status: "ended", visibility: "public",
+      viewerCount: 0, peakViewerCount: 3, commentsCount: 0,
+      createdAt: new Date(),
+    });
+    const guest = (streamId, requesterId) => ({
+      streamId, hostId: ALICE_UID, requesterId,
+      status: "accepted", offerSdp: "sdp-secret",
+      createdAt: new Date(), updatedAt: new Date(),
+    });
+    await db.collection("live_streams").doc("stream_purge_a")
+      .collection("guest_requests").doc(BOB_UID)
+      .set(guest("stream_purge_a", BOB_UID));
+    await db.collection("live_streams").doc("stream_purge_b")
+      .collection("guest_requests").doc(BOB_UID)
+      .set(guest("stream_purge_b", BOB_UID));
+    await db.collection("live_streams").doc("stream_purge_a")
+      .collection("guest_requests").doc(CHARLIE_UID)
+      .set(guest("stream_purge_a", CHARLIE_UID));
+    await db.collection("stories").doc("story_purge_a")
+      .collection("viewers").doc(BOB_UID)
+      .set({ userId: BOB_UID, createdAt: new Date() });
+    await db.collection("stories").doc("story_purge_a")
+      .collection("viewers").doc(CHARLIE_UID)
+      .set({ userId: CHARLIE_UID, createdAt: new Date() });
+    await db.collection("live_streams").doc("stream_purge_a")
+      .collection("viewers").doc(BOB_UID)
+      .set({ userId: BOB_UID, streamId: "stream_purge_a" });
+    const share = (uid) => ({ userId: uid, createdAt: new Date() });
+    await db.collection("posts").doc("post_purge_a")
+      .collection("shares").doc(BOB_UID).set(share(BOB_UID));
+    await db.collection("posts").doc("post_purge_a")
+      .collection("shares").doc(CHARLIE_UID).set(share(CHARLIE_UID));
+    await db.collection("videos").doc("video_purge_a")
+      .collection("shares").doc(BOB_UID).set(share(BOB_UID));
+    await db.collection("reels").doc("reel_purge_a")
+      .collection("shares").doc(BOB_UID).set(share(BOB_UID));
+    const comment = (uid, text) => ({
+      authorId: uid, text, createdAt: new Date(),
+    });
+    await db.collection("posts").doc("post_purge_a")
+      .collection("comments").doc("c_bob_post")
+      .set(comment(BOB_UID, "bob post comment"));
+    await db.collection("posts").doc("post_purge_a")
+      .collection("comments").doc("c_charlie_post")
+      .set(comment(CHARLIE_UID, "charlie post comment"));
+    await db.collection("videos").doc("video_purge_a")
+      .collection("comments").doc("c_bob_video")
+      .set(comment(BOB_UID, "bob video comment"));
+    await db.collection("reels").doc("reel_purge_a")
+      .collection("comments").doc("c_bob_reel")
+      .set(comment(BOB_UID, "bob reel comment"));
+    await db.collection("live_streams").doc("stream_purge_a")
+      .collection("comments").doc("c_bob_live")
+      .set(comment(BOB_UID, "bob live comment"));
+  });
+
+  // AccountDeleteRepository wali exact queries.
+  const purgeQueries = (db, uid) => ({
+    guest_requests: () => db.collectionGroup("guest_requests")
+      .where("requesterId", "==", uid).get(),
+    viewers: () => db.collectionGroup("viewers")
+      .where("userId", "==", uid).get(),
+    shares: () => db.collectionGroup("shares")
+      .where("userId", "==", uid).get(),
+    comments: () => db.collectionGroup("comments")
+      .where("authorId", "==", uid).orderBy("createdAt").get(),
+  });
+  const collNames = ["guest_requests", "viewers", "shares", "comments"];
+
+  // Aam halat: chaaron collectionGroup queries band -- khud Bob ko
+  // bhi (purge se pehle), ajnabi Charlie ko Bob ke field par bhi aur
+  // apne field par bhi, anonymous ko bhi. Privacy leak nahi.
+  for (const name of collNames) {
+    await assertFails(purgeQueries(bobDb, BOB_UID)[name]());
+    await assertFails(purgeQueries(charlieDb, BOB_UID)[name]());
+    await assertFails(purgeQueries(charlieDb, CHARLIE_UID)[name]());
+    await assertFails(purgeQueries(unauthDb, BOB_UID)[name]());
+  }
+  // Aam halat plain delete bhi band: accepted guest request, story
+  // viewer, live stream (abhi live, viewerCount 5) viewer, share
+  // marker, post comment counter dance ke baghair.
+  await assertFails(bobDb.collection("live_streams").doc("stream_purge_a")
+    .collection("guest_requests").doc(BOB_UID).delete());
+  await assertFails(bobDb.collection("stories").doc("story_purge_a")
+    .collection("viewers").doc(BOB_UID).delete());
+  await assertFails(bobDb.collection("live_streams").doc("stream_purge_a")
+    .collection("viewers").doc(BOB_UID).delete());
+  await assertFails(bobDb.collection("posts").doc("post_purge_a")
+    .collection("shares").doc(BOB_UID).delete());
+  await assertFails(bobDb.collection("posts").doc("post_purge_a")
+    .collection("comments").doc("c_bob_post").delete());
+
+  // Sirf tombstone hai, profile abhi maujood: phir bhi chaaron band
+  // -- dono shartein lazmi hain.
+  await mustPass("bob-tombstone-create",
+    bobDb.collection("deleted_accounts").doc(BOB_UID).set({
+      userId: BOB_UID, createdAt: serverTs(),
+    }));
+  for (const name of collNames) {
+    await assertFails(purgeQueries(bobDb, BOB_UID)[name]());
+  }
+
+  // Asal account-delete order: profile gaya, ab purge safai chalti
+  // hai -- har query sirf Bob ke apne docs deti hai, Charlie ka ek
+  // bhi nahi.
+  await mustPass("bob-profile-delete",
+    bobDb.collection("public_profiles").doc(BOB_UID).delete());
+  const expectedSizes = {
+    guest_requests: 2, viewers: 2, shares: 3, comments: 4,
+  };
+  const purgeLists = {};
+  for (const name of collNames) {
+    purgeLists[name] = await mustPass(
+      `purge-${name}-list`, purgeQueries(bobDb, BOB_UID)[name]());
+    if (purgeLists[name].size !== expectedSizes[name]) {
+      throw new Error(
+        `purge ${name} size ${purgeLists[name].size}, ` +
+        `expected ${expectedSizes[name]}`);
+    }
+    for (const d of purgeLists[name].docs) {
+      if (d.ref.path.includes(CHARLIE_UID) ||
+          d.id === "c_charlie_post") {
+        throw new Error(`purge ${name} list leaked Charlie doc ${d.ref.path}`);
+      }
+    }
+  }
+  // Purge ke doran bhi ajnabi/anonymous ko kuch nahi, aur Bob
+  // Charlie ke docs delete nahi kar sakta.
+  for (const name of collNames) {
+    await assertFails(purgeQueries(charlieDb, BOB_UID)[name]());
+    await assertFails(purgeQueries(unauthDb, BOB_UID)[name]());
+  }
+  await assertFails(bobDb.collection("live_streams").doc("stream_purge_a")
+    .collection("guest_requests").doc(CHARLIE_UID).delete());
+  await assertFails(bobDb.collection("stories").doc("story_purge_a")
+    .collection("viewers").doc(CHARLIE_UID).delete());
+  await assertFails(bobDb.collection("posts").doc("post_purge_a")
+    .collection("shares").doc(CHARLIE_UID).delete());
+  await assertFails(bobDb.collection("posts").doc("post_purge_a")
+    .collection("comments").doc("c_charlie_post").delete());
+
+  // deleteQueryPages jaisa plain batch delete har collection ka pass,
+  // phir dobara list khaali.
+  for (const name of collNames) {
+    const batch = bobDb.batch();
+    purgeLists[name].docs.forEach((d) => batch.delete(d.ref));
+    await mustPass(`purge-${name}-batch-delete`, batch.commit());
+    const after = await mustPass(
+      `purge-${name}-list-after`, purgeQueries(bobDb, BOB_UID)[name]());
+    if (after.size !== 0) {
+      throw new Error(`purge ${name} after size ${after.size}, expected 0`);
+    }
+  }
+  // Charlie ke docs safai ke baad bhi maujood hain.
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    const checks = [
+      db.collection("live_streams").doc("stream_purge_a")
+        .collection("guest_requests").doc(CHARLIE_UID),
+      db.collection("stories").doc("story_purge_a")
+        .collection("viewers").doc(CHARLIE_UID),
+      db.collection("posts").doc("post_purge_a")
+        .collection("shares").doc(CHARLIE_UID),
+      db.collection("posts").doc("post_purge_a")
+        .collection("comments").doc("c_charlie_post"),
+    ];
+    for (const ref of checks) {
+      const snap = await ref.get();
+      if (!snap.exists) {
+        throw new Error(`Charlie doc wrongly deleted: ${ref.path}`);
+      }
+    }
+  });
+});
