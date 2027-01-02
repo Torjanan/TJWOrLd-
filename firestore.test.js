@@ -5150,9 +5150,12 @@ test("Account delete purge: tombstone + profile gone only, no recreate, others s
     .collection("shares").doc(BOB_UID).delete());
   await assertSucceeds(aliceDb.collection("posts").doc("post_purge_1").delete());
 
-  // Bob's post and Alice's share marker under it stay untouched.
+  // Bob's post stays untouched. Alice's OWN share marker under it
+  // may now be removed in purge (collectionGroup shares cleanup);
+  // normal state create-only lock is covered by the purge
+  // collectionGroup test below.
   await assertFails(aliceDb.collection("posts").doc("post_bob_1").delete());
-  await assertFails(aliceDb.collection("posts").doc("post_bob_1")
+  await assertSucceeds(aliceDb.collection("posts").doc("post_bob_1")
     .collection("shares").doc(ALICE_UID).delete());
   await assertSucceeds(bobDb.collection("posts").doc("post_bob_1").get());
 });
