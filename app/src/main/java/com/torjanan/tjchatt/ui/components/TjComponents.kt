@@ -120,9 +120,12 @@ import com.torjanan.tjchatt.ui.theme.RosePrimary
 import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.UniverseGlassLight
+import com.torjanan.tjchatt.ui.theme.family
 import com.torjanan.tjchatt.ui.theme.AquaLinkTeal
 import com.torjanan.tjchatt.ui.theme.PearlAquaMint
 import com.torjanan.tjchatt.ui.theme.PearlBlushPink
@@ -476,9 +479,22 @@ fun EmeraldHeaderBar(
     showLogo: Boolean = true,
     onBack: () -> Unit = {},
     section: TjUniverseSection = TjUniverseSection.HOME,
+    colour: TjScreenColour? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     val isDarkHeader = MaterialTheme.colorScheme.background.red < 0.2f
+    if (colour != null) {
+        TjGlassTopBar(
+            title = title,
+            subtitle = subtitle,
+            colour = colour,
+            showBack = showBack,
+            showLogo = showLogo,
+            onBack = onBack,
+            actions = actions
+        )
+        return
+    }
     val themeAccent = section.accent(isDark = isDarkHeader)
     Column(
         modifier = Modifier
@@ -570,7 +586,8 @@ fun TjSegmentedTabs(
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier,
     testTags: List<String> = emptyList(),
-    activeColor: Color = MaterialTheme.colorScheme.primary
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    colours: List<TjScreenColour>? = null
 ) {
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     Surface(
@@ -596,8 +613,10 @@ fun TjSegmentedTabs(
         ) {
             tabs.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
+                val tabFamily = colours?.getOrNull(index)?.family()
                 val bgColor by animateColorAsState(
                     targetValue = when {
+                        selected && tabFamily != null -> tabFamily.deep
                         selected && isDark -> RoyalSapphire
                         selected -> RoyalNavyDeep
                         isDark -> Color.Transparent
@@ -609,6 +628,7 @@ fun TjSegmentedTabs(
                     targetValue = when {
                         selected -> Color(0xFFFFF8E8)
                         isDark -> Color(0xFFDCD3C8)
+                        tabFamily != null -> tabFamily.ink
                         else -> RoyalNavyDeep.copy(alpha = 0.80f)
                     },
                     label = "tab_fg_$index"
@@ -639,8 +659,9 @@ fun TjSegmentedTabs(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                             color = textColor,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm)
+                            modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceXs)
                         )
                     }
                 }
@@ -1177,7 +1198,8 @@ fun PostCard(
     // False where the viewer must not save this media (e.g. blocked author
     // profile); the Download item is then not offered at all.
     canDownloadMedia: Boolean = true,
-    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null
+    onChangePrivacy: ((String, String, String, Boolean) -> Unit)? = null,
+    colour: TjScreenColour? = null
 ) {
     val strings = LocalAppStrings.current
     val downloadMedia = rememberTjMediaDownloader()
@@ -1199,6 +1221,7 @@ fun PostCard(
     val resolvedAvatarBase64 = authorProfile?.avatarBase64.orEmpty()
     val isOnline = authorProfile?.isReallyOnline() == true
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val cardFamily = colour?.family()
 
     Card(
         modifier = Modifier
@@ -1206,19 +1229,27 @@ fun PostCard(
             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
             .tjCardPressDepth(),
         colors = CardDefaults.cardColors(
-            containerColor = if (isDark) Color(0xDC272133) else PearlGlassFill
+            containerColor = when {
+                isDark -> Color(0xDC272133)
+                cardFamily != null -> cardFamily.soft.copy(alpha = 0.62f)
+                else -> PearlGlassFill
+            }
         ),
         border = BorderStroke(
             width = 1.1.dp,
             brush = Brush.linearGradient(
-                if (isDark) {
-                    listOf(
+                when {
+                    isDark -> listOf(
                         Color.White.copy(alpha = 0.30f),
                         RoyalGoldLight.copy(alpha = 0.55f),
                         RoyalGold.copy(alpha = 0.35f)
                     )
-                } else {
-                    listOf(
+                    cardFamily != null -> listOf(
+                        cardFamily.main.copy(alpha = 0.65f),
+                        RoyalGoldLight.copy(alpha = 0.85f),
+                        cardFamily.soft
+                    )
+                    else -> listOf(
                         Color.White.copy(alpha = 0.95f),
                         RoyalGoldLight.copy(alpha = 0.90f),
                         RoyalGold.copy(alpha = 0.65f)
@@ -1603,6 +1634,7 @@ fun FullScreenPhotoDialog(
 ) {
     val downloadMedia = rememberTjMediaDownloader()
     val context = LocalContext.current
+    val strings = LocalAppStrings.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Dialog(
         onDismissRequest = onDismiss,
@@ -1665,7 +1697,7 @@ fun FullScreenPhotoDialog(
                                     } else {
                                         android.widget.Toast.makeText(
                                             context,
-                                            TJ_DOWNLOAD_LOCKED_MESSAGE,
+                                            strings.downloadLocked,
                                             android.widget.Toast.LENGTH_SHORT
                                         ).show()
                                     }
@@ -2060,3 +2092,25 @@ fun rememberExternalShareChooser(
         }
     }
 }
+
+/** Compact character-length supporting counter for text inputs. */
+@Composable
+fun TjLengthCounter(
+    current: Int,
+    max: Int,
+    modifier: Modifier = Modifier
+) {
+    val isNearLimit = current >= (max * 0.9f).toInt()
+    val isOverLimit = current > max
+    Text(
+        text = "$current / $max",
+        style = MaterialTheme.typography.labelSmall,
+        color = when {
+            isOverLimit -> MaterialTheme.colorScheme.error
+            isNearLimit -> TjGoldDeep
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = modifier
+    )
+}
+

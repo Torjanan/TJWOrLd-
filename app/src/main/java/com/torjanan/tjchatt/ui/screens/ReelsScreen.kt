@@ -1186,7 +1186,7 @@ private fun ReelPagerPage(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(48.dp)
                             .clickable { menuExpanded = true }
                             .testTag("reel_more_button_${reel.id}"),
                         contentAlignment = Alignment.Center
@@ -1204,10 +1204,11 @@ private fun ReelPagerPage(
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
                         maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(TjGold.copy(alpha = 0.45f))
-                            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
+                            .background(TjGold.copy(alpha = 0.55f))
+                            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 2.dp)
                     )
                 }
                 DropdownMenu(
@@ -1470,7 +1471,7 @@ private fun ReelRailActionButton(
         // circle, bold white glyph, readable on any video frame.
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .then(
                     if (bareIcon) Modifier else Modifier
                         .clip(CircleShape)

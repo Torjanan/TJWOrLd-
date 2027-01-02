@@ -150,12 +150,19 @@ import com.torjanan.tjchatt.ui.components.chatMessageDownloadRequest
 import com.torjanan.tjchatt.ui.components.rememberTjMediaDownloader
 import com.torjanan.tjchatt.ui.components.HdQualityToggleChip
 import com.torjanan.tjchatt.ui.components.OnlineSyncPill
+import com.torjanan.tjchatt.ui.components.TjGlassBubbleCard
+import com.torjanan.tjchatt.ui.components.TjGroupMark
 import com.torjanan.tjchatt.ui.components.TjSegmentedTabs
 import com.torjanan.tjchatt.ui.components.UserAvatar
 import com.torjanan.tjchatt.ui.components.formatRelativeTime
+import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
+import com.torjanan.tjchatt.ui.theme.AquaMintDeep
+import com.torjanan.tjchatt.ui.theme.AquaMintInk
+import com.torjanan.tjchatt.ui.theme.AquaMintSoft
 import com.torjanan.tjchatt.ui.theme.AquaTeal
 import com.torjanan.tjchatt.ui.theme.CallDeclineRed
 import com.torjanan.tjchatt.ui.theme.CoralWarm
+import com.torjanan.tjchatt.ui.theme.CreamySoft
 import com.torjanan.tjchatt.ui.theme.ElectricBlue
 import com.torjanan.tjchatt.ui.theme.ElectricBlueDeep
 import com.torjanan.tjchatt.ui.theme.EmeraldDark
@@ -165,14 +172,23 @@ import com.torjanan.tjchatt.ui.theme.EmeraldPrimary
 import com.torjanan.tjchatt.ui.theme.EmeraldTeal
 import com.torjanan.tjchatt.ui.theme.InfoBlue
 import com.torjanan.tjchatt.ui.theme.NeonCyan
+import com.torjanan.tjchatt.ui.theme.PearlLavender
+import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
+import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
+import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
 import com.torjanan.tjchatt.ui.theme.RoseSoft
 import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteHigh
 import com.torjanan.tjchatt.ui.theme.SpecularWhiteLow
 import com.torjanan.tjchatt.ui.theme.SunsetOrange
+import com.torjanan.tjchatt.ui.theme.TjGold
+import com.torjanan.tjchatt.ui.theme.TjGoldDeep
+import com.torjanan.tjchatt.ui.theme.TjScreenColour
+import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseGlassDark
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
+import com.torjanan.tjchatt.ui.theme.isDark
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -254,13 +270,19 @@ fun InboxScreen(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(tjCreamyBackdrop(TjScreenColours.Chats))
+    ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            // Mix 1 + 16: Royal Sapphire top, Pearl Lavender bubbles, creamy foundation.
             EmeraldHeaderBar(
                 title = strings.tabInbox,
                 subtitle = if (selectedTab == 2) "Voice & video calls" else "Chats & Groups",
                 showLogo = true,
                 section = activeSection,
+                colour = TjScreenColour.ROYAL_SAPPHIRE,
                 actions = {
                     OnlineSyncPill(isOffline = isOffline, isSyncing = isRefreshing)
                     TjGlassIconButton(onClick = onOpenSearch) {
@@ -293,11 +315,17 @@ fun InboxScreen(
                     tabs = listOf(strings.allChats, strings.groups, strings.tabCalls),
                     selectedIndex = selectedTab,
                     onSelectTab = { selectedTab = it },
-                    activeColor = activeAccent,
+                    activeColor = PearlLavenderDeep,
+                    colours = listOf(
+                        TjScreenColour.PEARL_LAVENDER,
+                        TjScreenColour.PEARL_LAVENDER,
+                        TjScreenColour.ROYAL_SAPPHIRE
+                    ),
                     testTags = listOf("inbox_tab_messages", "inbox_tab_groups", "inbox_tab_calls")
                 )
 
                 if (selectedTab != 2) {
+                    val isDarkInput = MaterialTheme.colorScheme.isDark
                     OutlinedTextField(
                         value = chatFilterQuery,
                         onValueChange = { chatFilterQuery = it },
@@ -308,7 +336,7 @@ fun InboxScreen(
                             Icon(
                                 imageVector = Icons.Filled.Search,
                                 contentDescription = "Filter chats",
-                                tint = ElectricBlue
+                                tint = PearlLavenderDeep
                             )
                         },
                         trailingIcon = {
@@ -320,8 +348,10 @@ fun InboxScreen(
                         },
                         shape = RoundedCornerShape(50),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ElectricBlue,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                            focusedContainerColor = if (isDarkInput) MaterialTheme.colorScheme.surface else CreamySoft,
+                            unfocusedContainerColor = if (isDarkInput) MaterialTheme.colorScheme.surface else CreamySoft.copy(alpha = 0.92f),
+                            focusedBorderColor = PearlLavenderDeep,
+                            unfocusedBorderColor = TjGold.copy(alpha = 0.45f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -360,7 +390,7 @@ fun InboxScreen(
                     when (conversationsState) {
                         is UiState.Loading -> {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(color = ElectricBlue)
+                                CircularProgressIndicator(color = PearlLavenderDeep)
                             }
                         }
                         is UiState.Error -> {
@@ -368,7 +398,7 @@ fun InboxScreen(
                                 icon = Icons.AutoMirrored.Filled.Chat,
                                 title = "Unable to load messages",
                                 description = conversationsState.message,
-                                accentColor = ElectricBlue
+                                accentColor = PearlLavenderDeep
                             )
                         }
                         is UiState.Success -> {
@@ -403,18 +433,10 @@ fun InboxScreen(
                             ) {
                                 if (selectedTab == 0 && !hasSavedThread) {
                                     item(key = "saved_messages_shortcut") {
-                                        Card(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onOpenSavedMessages() },
-                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                                            border = BorderStroke(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                                            ),
-                                            colors = CardDefaults.cardColors(
-                                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                                            )
+                                        val isDarkSaved = MaterialTheme.colorScheme.isDark
+                                        TjGlassBubbleCard(
+                                            colour = TjScreenColour.AQUA_MINT,
+                                            onClick = { onOpenSavedMessages() }
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
@@ -422,26 +444,36 @@ fun InboxScreen(
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(48.dp)
+                                                        .size(44.dp)
                                                         .clip(CircleShape)
                                                         .background(
-                                                            Brush.linearGradient(listOf(EmeraldPrimary, EmeraldTeal))
+                                                            Brush.linearGradient(listOf(AquaMintDeep, AquaTeal))
                                                         ),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Filled.Bookmark,
                                                         contentDescription = strings.savedMessages,
-                                                        tint = Color.White
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(20.dp)
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                                                 Column(modifier = Modifier.weight(1f)) {
-                                                    Text(strings.savedMessages, style = MaterialTheme.typography.titleSmall)
+                                                    Text(
+                                                        strings.savedMessages,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isDarkSaved) MaterialTheme.colorScheme.onSurface else AquaMintInk,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
                                                     Text(
                                                         "Personal cloud notes, photos & voice memos synced across devices",
                                                         style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                             }
@@ -488,59 +520,36 @@ fun InboxScreen(
                                             partner != null -> partner.displayName
                                             else -> "TJ Friend"
                                         }
-                                        val isDark = MaterialTheme.colorScheme.background.red < 0.2f
-                                        Card(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onOpenConversation(conv.id) },
-                                            shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
-                                            border = BorderStroke(
-                                                0.9.dp,
-                                                Brush.verticalGradient(
-                                                    if (isDark) listOf(SpecularWhiteHigh, RoseSoft.copy(alpha = 0.30f), SpecularWhiteLow)
-                                                    else listOf(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                                                )
-                                            ),
-                                            colors = CardDefaults.cardColors(
-                                                containerColor = if (isDark) UniverseGlassDark else MaterialTheme.colorScheme.surface
-                                            )
+                                        val isDark = MaterialTheme.colorScheme.isDark
+                                        TjGlassBubbleCard(
+                                            colour = if (isSavedMessages) TjScreenColour.AQUA_MINT else TjScreenColours.Chats,
+                                            onClick = { onOpenConversation(conv.id) }
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(TjPremiumTokens.SpaceMd),
+                                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm + 2.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 when {
                                                     isSavedMessages -> {
                                                         Box(
                                                             modifier = Modifier
-                                                                .size(50.dp)
+                                                                .size(46.dp)
                                                                 .clip(CircleShape)
                                                                 .background(
-                                                                    Brush.linearGradient(listOf(EmeraldPrimary, EmeraldTeal))
+                                                                    Brush.linearGradient(listOf(AquaMintDeep, AquaTeal))
                                                                 ),
                                                             contentAlignment = Alignment.Center
                                                         ) {
                                                             Icon(
                                                                 imageVector = Icons.Filled.Bookmark,
                                                                 contentDescription = displayTitle,
-                                                                tint = Color.White
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(20.dp)
                                                             )
                                                         }
                                                     }
                                                     conv.groupChat -> {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(50.dp)
-                                                                .clip(CircleShape)
-                                                                .background(MaterialTheme.colorScheme.primaryContainer),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Filled.Group,
-                                                                contentDescription = displayTitle,
-                                                                tint = MaterialTheme.colorScheme.primary
-                                                            )
-                                                        }
+                                                        TjGroupMark(size = 46.dp)
                                                     }
                                                     else -> {
                                                         Box(
@@ -555,7 +564,7 @@ fun InboxScreen(
                                                                 displayName = displayTitle,
                                                                 avatarUrl = partner?.avatarUrl.orEmpty(),
                                                                 avatarBase64 = partner?.avatarBase64.orEmpty(),
-                                                                size = TjPremiumTokens.AvatarMd,
+                                                                size = 46.dp,
                                                                 isOnline = partner?.isReallyOnline() == true
                                                             )
                                                         }
@@ -571,21 +580,22 @@ fun InboxScreen(
                                                         Text(
                                                             text = displayTitle,
                                                             style = MaterialTheme.typography.titleSmall,
+                                                            color = if (isDark) MaterialTheme.colorScheme.onSurface else PearlLavenderInk,
                                                             fontWeight = if (unreadCount > 0) {
                                                                 FontWeight.Bold
                                                             } else {
                                                                 FontWeight.SemiBold
                                                             },
-                                                            maxLines = 1,
+                                                            maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis,
                                                             modifier = Modifier.weight(1f)
                                                         )
                                                         if (unreadCount > 0) {
                                                             Surface(
-                                                                color = SunsetOrange,
+                                                                color = TjGoldDeep,
                                                                 shape = RoundedCornerShape(50),
                                                                 modifier = Modifier
-                                                                    .padding(end = 8.dp)
+                                                                    .padding(horizontal = 6.dp)
                                                                     .testTag("inbox_unread_badge_${conv.id}")
                                                             ) {
                                                                 Text(
@@ -595,11 +605,11 @@ fun InboxScreen(
                                                                         "$unreadCount"
                                                                     },
                                                                     color = Color.White,
-                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    style = MaterialTheme.typography.labelSmall,
                                                                     fontWeight = FontWeight.Bold,
                                                                     modifier = Modifier.padding(
                                                                         horizontal = TjPremiumTokens.SpaceSm,
-                                                                        vertical = TjPremiumTokens.SpaceXs
+                                                                        vertical = 2.dp
                                                                     )
                                                                 )
                                                             }
@@ -607,7 +617,9 @@ fun InboxScreen(
                                                         Text(
                                                             text = formatRelativeTime(conv.lastMessageAt ?: conv.updatedAt),
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            softWrap = false
                                                         )
                                                     }
                                                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))

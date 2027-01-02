@@ -133,6 +133,18 @@ object TjOptionColors {
         Home, Chats, Reels, Citizens, Comment, Favourite, Ai, Calls
     )
 
+    /** Deep twins matching [cycle] for selected chips with white text (WCAG >= 4.5:1). */
+    val selectedCycle: List<Color> = listOf(
+        Color(0xFF1C3273), // RoyalSapphireDeep
+        Color(0xFF146B60), // AquaMintDeep
+        Color(0xFF6B56A6), // PearlLavenderDeep
+        Color(0xFF8A5E14), // TjGoldDeep
+        Color(0xFF1A275A), // RoyalNavyDeep
+        Color(0xFF4A310A), // TjGoldDark
+        Color(0xFF3B2C66), // PearlLavenderInk
+        Color(0xFF0E4942)  // AquaMintInk
+    )
+
     fun forIndex(index: Int): Color = cycle[((index % cycle.size) + cycle.size) % cycle.size]
 
     /** Settings/menu row ka rang title se pakka (har dafa wahi rang). */

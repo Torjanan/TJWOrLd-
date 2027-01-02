@@ -114,6 +114,7 @@ fun LiveFeedScreen(
             title = strings.tabLive,
             subtitle = strings.liveFeedSubtitle,
             section = TjUniverseSection.LIVE,
+            colour = TjScreenColours.Live,
             actions = {
                 TjGlassIconButton(
                     onClick = {
@@ -508,7 +509,7 @@ private fun FeaturedLiveCard(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(

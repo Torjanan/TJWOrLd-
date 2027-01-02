@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 // TJ CHATT premium violet & obsidian palette (single identity, phase-2 redo)
 val EmeraldDeep = Color(0xFF14092E)
 val EmeraldDark = Color(0xFF1E1042)
-val EmeraldPrimary = Color(0xFF7C3AED)
+val EmeraldPrimary = Color(0xFF1C3273)
 val EmeraldBright = Color(0xFFA78BFA)
 val EmeraldNeon = Color(0xFFC4B5FD)
 val EmeraldTeal = Color(0xFF6D28D9)
@@ -24,7 +24,7 @@ val SpecularWhiteLow = Color(0x0DFFFFFF)
 
 // Royal Purple & Violet (TJ AI & Reels)
 val VioletDeep = Color(0xFF1B0B38)
-val RoyalPurple = Color(0xFF7C3AED)
+val RoyalPurple = Color(0xFF6B56A6)
 val VioletNeon = Color(0xFFB79CFF)
 val VioletSoft = Color(0xFFEDE9FE)
 
@@ -223,4 +223,141 @@ fun TjUniverseSection.accent(isDark: Boolean = false): TjSectionAccent {
         }
     )
 }
+
+// ---------------------------------------------------------------------------
+// Merged GitHub Batch 1-5 redesign tokens (6 approved families + Gold).
+// Appended without modifying existing Studio tokens above so both sides of
+// the Studio/GitHub merge compile cleanly together.
+// ---------------------------------------------------------------------------
+
+// Creamy (Design 1 foundation)
+val Creamy = Color(0xFFFFF6E8)
+val CreamySoft = Color(0xFFFFFBF2)
+val CreamyDeep = Color(0xFF8C6B43)
+val CreamyInk = Color(0xFF3A2A1A)
+
+// Aqua Mint (Design 8: Home, Search, Story)
+val AquaMintSoft = Color(0xFFD6F2EB)
+val AquaMintDeep = Color(0xFF146B60)
+val AquaMintInk = Color(0xFF0E4942)
+
+// Sunset Coral (Design 9: Profile, Post, Citizens, Friends, Notifications, Create)
+val SunsetCoralSoft = Color(0xFFFDE6E2)
+val SunsetCoralInk = Color(0xFF7A2420)
+
+// Pearl Lavender (Design 11: Chats, Groups, Comments, TJ AI)
+val PearlLavenderInk = Color(0xFF3B2C66)
+
+// Royal Sapphire (Design 10: LIVE top, Chats top, Calls, Settings top)
+val RoyalSapphireSoft = Color(0xFFE1E8F8)
+val RoyalSapphireDeep = Color(0xFF1C3273)
+val RoyalSapphireInk = Color(0xFF12214F)
+
+// Royal Gold (Design 2: branding, wordmark, TJ AI orb, rims)
+val TjGold = Color(0xFFD5A94E)
+val TjGoldSoft = Color(0xFFF7E2AE)
+val TjGoldDeep = Color(0xFF8A5E14)
+val TjGoldDark = Color(0xFF4A310A)
+val TjGoldInk = Color(0xFF3F2806)
+
+// Dark Royal Gold backdrop (dark mode)
+val TjDarkRoyalTop = Color(0xFF181122)
+val TjDarkRoyalMid = Color(0xFF23172B)
+val TjDarkRoyalBottom = Color(0xFF16101D)
+
+// Named helper tokens referenced by merged screens/components
+val GlassPink = Color(0xFFF8DCE4)
+val OptionShare = Color(0xFF233A7E)
+val DownloadInk = Color(0xFF1B4F4A)
+val ReportOrange = Color(0xFFB45309)
+
+// Scene tint constants referenced by merged screens/components
+val TjScene12F97316 = Color(0x12F97316)
+val TjScene16F472B6 = Color(0x16F472B6)
+val TjScene181E293B = Color(0x181E293B)
+val TjScene28FFF3E0 = Color(0x28FFF3E0)
+val TjScene3304060E = Color(0x3304060E)
+val TjScene331E1205 = Color(0x331E1205)
+val TjScene38090B1A = Color(0x38090B1A)
+val TjScene4D04060E = Color(0x4D04060E)
+val TjScene90101730 = Color(0x90101730)
+val TjSceneDC0B1124 = Color(0xDC0B1124)
+val TjSceneFF0E1428 = Color(0xFF0E1428)
+val TjSceneFF1A0812 = Color(0xFF1A0812)
+val TjSceneFF1A1424 = Color(0xFF1A1424)
+val TjSceneFF1D071D = Color(0xFF1D071D)
+val TjSceneFF33061F = Color(0xFF33061F)
+val TjSceneFF45303A = Color(0xFF45303A)
+val TjSceneFF6E4A55 = Color(0xFF6E4A55)
+
+/** 4-stop colour family matching Batch 1-5 contract (soft/main/deep/ink). */
+data class TjColourFamily(
+    val soft: Color,
+    val main: Color,
+    val deep: Color,
+    val ink: Color
+)
+
+/** Per-screen single identity colour (6 approved families). */
+enum class TjScreenColour {
+    CREAMY,
+    AQUA_MINT,
+    SUNSET_CORAL,
+    PEARL_LAVENDER,
+    ROYAL_SAPPHIRE,
+    GOLD
+}
+
+fun TjScreenColour.family(): TjColourFamily = when (this) {
+    TjScreenColour.CREAMY -> TjColourFamily(CreamySoft, Creamy, CreamyDeep, CreamyInk)
+    TjScreenColour.AQUA_MINT -> TjColourFamily(AquaMintSoft, AquaMint, AquaMintDeep, AquaMintInk)
+    TjScreenColour.SUNSET_CORAL -> TjColourFamily(SunsetCoralSoft, SunsetCoral, SunsetCoralDeep, SunsetCoralInk)
+    TjScreenColour.PEARL_LAVENDER -> TjColourFamily(PearlLavenderSoft, PearlLavender, PearlLavenderDeep, PearlLavenderInk)
+    TjScreenColour.ROYAL_SAPPHIRE -> TjColourFamily(RoyalSapphireSoft, RoyalSapphire, RoyalSapphireDeep, RoyalSapphireInk)
+    TjScreenColour.GOLD -> TjColourFamily(TjGoldSoft, TjGold, TjGoldDeep, TjGoldInk)
+}
+
+/** Canonical per-screen colour map (Batch 1 & Batch 5 docs). */
+object TjScreenColours {
+    val Home = TjScreenColour.AQUA_MINT
+    val Search = TjScreenColour.AQUA_MINT
+    val StoryCreate = TjScreenColour.AQUA_MINT
+    val StoryTray = TjScreenColour.AQUA_MINT
+    val StoryViewer = TjScreenColour.ROYAL_SAPPHIRE
+    val Language = TjScreenColour.AQUA_MINT
+
+    val Chats = TjScreenColour.PEARL_LAVENDER
+    val Ai = TjScreenColour.PEARL_LAVENDER
+    val TjAiLiveVoice = TjScreenColour.PEARL_LAVENDER
+    val Feedback = TjScreenColour.PEARL_LAVENDER
+    val NewChat = TjScreenColour.PEARL_LAVENDER
+
+    val Profile = TjScreenColour.SUNSET_CORAL
+    val Post = TjScreenColour.SUNSET_CORAL
+    val Notifications = TjScreenColour.SUNSET_CORAL
+    val EditProfile = TjScreenColour.SUNSET_CORAL
+    val Report = TjScreenColour.SUNSET_CORAL
+    val AccountDelete = TjScreenColour.SUNSET_CORAL
+    val Music = TjScreenColour.SUNSET_CORAL
+    val PrivateLocked = TjScreenColour.SUNSET_CORAL
+    val FollowRequests = TjScreenColour.SUNSET_CORAL
+
+    val Live = TjScreenColour.ROYAL_SAPPHIRE
+    val CoHost = TjScreenColour.ROYAL_SAPPHIRE
+    val Blocked = TjScreenColour.ROYAL_SAPPHIRE
+    val Privacy = TjScreenColour.ROYAL_SAPPHIRE
+
+    val Reels = TjScreenColour.CREAMY
+    val MediaViewer = TjScreenColour.CREAMY
+    val HelpAbout = TjScreenColour.CREAMY
+    val TermsPolicy = TjScreenColour.CREAMY
+    val Diagnostics = TjScreenColour.CREAMY
+
+    val Splash = TjScreenColour.GOLD
+    val Favourites = TjScreenColour.GOLD
+    val GiftsWallet = TjScreenColour.GOLD
+    val CoinPacks = TjScreenColour.GOLD
+    val EmailVerification = TjScreenColour.GOLD
+}
+
 
