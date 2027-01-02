@@ -153,10 +153,10 @@ fun PearlPostCard(
         } else {
             Brush.linearGradient(
                 listOf(
-                    Color(0x66FFFFFF),
-                    PearlGlassMintTint.copy(alpha = 0.28f),
-                    PearlGlassFill.copy(alpha = 0.34f),
-                    PearlGlassBlushTint.copy(alpha = 0.26f)
+                    Color(0x8AFFFFFF),
+                    PearlGlassMintTint.copy(alpha = 0.34f),
+                    PearlGlassFill.copy(alpha = 0.42f),
+                    PearlGlassBlushTint.copy(alpha = 0.30f)
                 )
             )
         }
@@ -586,6 +586,7 @@ fun PearlPostCard(
                                         .offset(x = (idx * 14).dp)
                                         .size(24.dp)
                                         .clip(CircleShape)
+                                        .background(if (isDark) Color(0xFF282234) else Color(0xFFFBF5EE))
                                         .border(1.4.dp, Color.White, CircleShape)
                                 ) {
                                     UserAvatar(

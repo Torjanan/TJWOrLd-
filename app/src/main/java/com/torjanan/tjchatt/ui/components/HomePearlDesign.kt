@@ -561,7 +561,7 @@ fun HomePearlHeaderBar(
         modifier = modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
     ) {
         // Left: Avatar + greeting + name + crown (gets generous weight so "Good afternoon," never truncates)
         Row(
@@ -570,7 +570,7 @@ fun HomePearlHeaderBar(
                 .weight(1f)
                 .clip(RoundedCornerShape(24.dp))
                 .clickable(onClick = onProfileClick)
-                .padding(vertical = 2.dp, horizontal = 2.dp)
+                .padding(vertical = 2.dp, horizontal = 1.dp)
                 .testTag("home_profile_button")
         ) {
             Box(
@@ -595,14 +595,14 @@ fun HomePearlHeaderBar(
                     ringColors = listOf(Color.Transparent, Color.Transparent)
                 )
             }
-            Spacer(modifier = Modifier.width(5.dp))
+            Spacer(modifier = Modifier.width(4.dp))
             Column(modifier = Modifier.weight(1f, fill = false)) {
                 Text(
                     text = greeting,
                     fontFamily = PlusJakartaFontFamily,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 8.5.sp,
-                    lineHeight = 10.sp,
+                    fontSize = 8.sp,
+                    lineHeight = 9.5.sp,
                     color = mutedText,
                     maxLines = 1,
                     softWrap = false,

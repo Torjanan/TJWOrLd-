@@ -219,10 +219,10 @@ fun VideoFeedCard(
         } else {
             Brush.linearGradient(
                 listOf(
-                    Color(0x66FFFFFF),
-                    PearlGlassMintTint.copy(alpha = 0.28f),
-                    PearlGlassFill.copy(alpha = 0.34f),
-                    PearlGlassBlushTint.copy(alpha = 0.26f)
+                    Color(0x8AFFFFFF),
+                    PearlGlassMintTint.copy(alpha = 0.34f),
+                    PearlGlassFill.copy(alpha = 0.42f),
+                    PearlGlassBlushTint.copy(alpha = 0.30f)
                 )
             )
         }

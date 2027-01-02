@@ -1454,14 +1454,17 @@ private fun StoriesStrip(
                         shape = RoundedCornerShape(50),
                         color = LiveCrimson,
                         border = BorderStroke(1.2.dp, Color.White),
-                        modifier = Modifier.align(Alignment.BottomCenter)
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(top = 4.dp)
                     ) {
                         Text(
                             text = "LIVE",
                             color = Color.White,
-                            fontSize = 8.5.sp,
+                            fontSize = 7.5.sp,
+                            lineHeight = 9.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
                 }
