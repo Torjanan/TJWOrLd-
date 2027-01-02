@@ -1587,7 +1587,7 @@ class SocialRepository(
             }
             val batch = db.batch()
             batch.set(db.collection("posts").document(docId), payload)
-            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, docId)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, "post/$docId")
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -1910,7 +1910,7 @@ class SocialRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
-            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_COMMENT, commentId)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_COMMENT, "post/${post.id}/$commentId")
             batch.commit().await()
 
             if (post.authorId != uid && post.authorId.isNotBlank()) {
@@ -2132,7 +2132,7 @@ class SocialRepository(
             }
             val batch = db.batch()
             batch.set(db.collection("stories").document(storyId), payload)
-            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, storyId)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, "story/$storyId")
             batch.commit().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -2271,7 +2271,7 @@ class SocialRepository(
 
             val batch = db.batch()
             batch.set(db.collection("stories").document(storyId), payload)
-            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, storyId)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, "story/$storyId")
             batch.commit().await()
             Result.success(storyId)
         } catch (e: CancellationException) {

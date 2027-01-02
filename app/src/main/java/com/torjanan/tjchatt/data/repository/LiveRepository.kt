@@ -1347,16 +1347,50 @@ class LiveRepository(
         val reportId = "rep_${streamId.take(80)}_$uid"
         val path = "live_reports/$reportId"
         return try {
-            db.collection("live_reports").document(reportId).set(
-                mapOf(
-                    "reporterId" to uid,
-                    "streamId" to streamId.take(128),
-                    "reportedUserId" to reportedUserId.take(128),
-                    "reason" to reason.trim().ifBlank { "Safety concern" }.take(80),
-                    "details" to details.trim().take(500),
-                    "createdAt" to FieldValue.serverTimestamp()
+            // Roz ki had: wahi report_limits 20/day counter jo content
+            // reports use karte hain, usi transaction mein lastReportId
+            // is exact report se bandha (rules bhi yahi mangte hain) --
+            // content+live mila kar 20/day se zyada report nahi ja sakti.
+            val reportRef = db.collection("live_reports").document(reportId)
+            val limitRef = db.collection("report_limits").document(uid)
+            val day = FeedbackLogic.utcDayKey(System.currentTimeMillis())
+            db.runTransaction { tx ->
+                if (tx.get(reportRef).exists()) {
+                    throw AlreadyReportedException(
+                        "Tum ye pehle hi report kar chuke ho. Admin dekh lega."
+                    )
+                }
+                val limitSnap = tx.get(limitRef)
+                val sameDay = limitSnap.exists() && limitSnap.getString("day") == day
+                val countToday = if (sameDay) (limitSnap.getLong("count") ?: 0L) else 0L
+                if (countToday >= ReportLogic.MAX_PER_DAY) {
+                    throw ReportLimitException(
+                        "Aaj ki ${ReportLogic.MAX_PER_DAY} reports ho gayi hain. Kal phir karna."
+                    )
+                }
+                tx.set(
+                    limitRef,
+                    mapOf(
+                        "userId" to uid,
+                        "day" to day,
+                        "count" to countToday + 1,
+                        "lastReportId" to reportId,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+                tx.set(
+                    reportRef,
+                    mapOf(
+                        "reporterId" to uid,
+                        "streamId" to streamId.take(128),
+                        "reportedUserId" to reportedUserId.take(128),
+                        "reason" to reason.trim().ifBlank { "Safety concern" }.take(80),
+                        "details" to details.trim().take(500),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                null
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1422,7 +1456,7 @@ class LiveRepository(
 
             val batch = db.batch()
             batch.set(db.collection("posts").document(postId), postPayload)
-            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, postId)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, "post/$postId")
             batch.update(
                 db.collection("live_streams").document(stream.id),
                 mapOf(

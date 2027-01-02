@@ -611,7 +611,7 @@ class VideoFeedRepository(
 
             val batch = db.batch()
             batch.set(db.collection("videos").document(videoId), payload)
-            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, videoId)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, "video/$videoId")
             batch.commit().await()
             Result.success(videoId)
         } catch (e: CancellationException) {
@@ -745,7 +745,7 @@ class VideoFeedRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
-            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_COMMENT, commentId)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_COMMENT, "video/${video.id}/$commentId")
             batch.commit().await()
 
             if (video.authorId != uid && video.authorId.isNotBlank()) {

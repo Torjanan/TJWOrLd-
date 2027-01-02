@@ -916,7 +916,10 @@ service cloud.firestore {
 
     // Spam rate limit: every content/comment/message create must bump
     // users/{uid}/rate_limits/{bucket} in the same batch, tied by
-    // lastId to the exact new doc. The marker itself only moves
+    // lastId to the exact new doc AND its full place (scoped id:
+    // 'post/<id>', 'post/<postId>/<commentId>', '<conversationId>/<messageId>'),
+    // so one marker step cannot mint the same doc id in many places
+    // in a single batch (batch amplification). The marker itself only moves
     // count+1 inside its 1-hour window (or resets to 1 after it), so a
     // modified client cannot reset, delete, or forge the counter.
     function rateLimitFor(bucket) {
@@ -2080,7 +2083,7 @@ service cloud.firestore {
                        incoming().count == 1 &&
                        incoming().lastId is string &&
                        incoming().lastId.size() >= 1 &&
-                       incoming().lastId.size() <= 128 &&
+                       incoming().lastId.size() <= 400 &&
                        incoming().windowStart == request.time &&
                        incoming().updatedAt == request.time &&
                        incoming().keys().hasAll(['userId', 'count', 'lastId', 'windowStart', 'updatedAt']) &&
@@ -2091,7 +2094,7 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().lastId is string &&
                        incoming().lastId.size() >= 1 &&
-                       incoming().lastId.size() <= 128 &&
+                       incoming().lastId.size() <= 400 &&
                        (incoming().lastId != existing().lastId ||
                         bucket in ['guest', 'friend', 'follow', 'conversation']) &&
                        incoming().updatedAt == request.time &&
@@ -2479,7 +2482,7 @@ service cloud.firestore {
                        incoming().keys().hasAll(['authorId', 'authorName', 'authorHandle', 'content', 'visibility', 'likesCount', 'commentsCount', 'sharesCount', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'content', 'photoUrl', 'photoBase64', 'visibility', 'allowShare', 'searchTokens', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        noNewBase64(incoming(), 'photoBase64') &&
-                       rateMarkerAfterOk('content', postId) &&
+                       rateMarkerAfterOk('content', 'post/' + postId) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidPost(incoming());
 
@@ -2503,7 +2506,7 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidComment(incoming()) &&
                          exists(/databases/$(database)/documents/posts/$(postId)) &&
-                         rateMarkerAfterOk('comment', commentId) &&
+                         rateMarkerAfterOk('comment', 'post/' + postId + '/' + commentId) &&
                          postCommentParentOk(postId, commentId);
 
         // Account-delete purge: parent author may delete comments
@@ -2557,7 +2560,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'description', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'searchTokens', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
                        isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
-                       rateMarkerAfterOk('content', videoId) &&
+                       rateMarkerAfterOk('content', 'video/' + videoId) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidVideoPost(incoming());
 
@@ -2583,7 +2586,7 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidVideoComment(incoming()) &&
                          exists(/databases/$(database)/documents/videos/$(videoId)) &&
-                         rateMarkerAfterOk('comment', commentId) &&
+                         rateMarkerAfterOk('comment', 'video/' + videoId + '/' + commentId) &&
                          videoCommentParentOk(videoId, commentId);
 
         // Account-delete purge: parent author may delete comments
@@ -2637,7 +2640,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['authorId', 'authorName', 'authorHandle', 'authorAvatarUrl', 'caption', 'musicTitle', 'musicArtist', 'videoUrl', 'thumbnailUrl', 'storagePath', 'thumbnailStoragePath', 'mimeType', 'fileSizeBytes', 'durationMs', 'visibility', 'allowShare', 'searchTokens', 'likesCount', 'reactionCounts', 'commentsCount', 'sharesCount', 'lastCommentId', 'lastDeletedCommentId', 'createdAt', 'updatedAt']) &&
                        !('lastCommentId' in incoming()) && !('lastDeletedCommentId' in incoming()) &&
                        isValidOwnVideoUrl(incoming()) && isValidOwnThumbnailUrl(incoming()) &&
-                       rateMarkerAfterOk('content', reelId) &&
+                       rateMarkerAfterOk('content', 'reel/' + reelId) &&
                        ownIdentityMatches(incoming().authorName, incoming().authorHandle, incoming().get('authorAvatarUrl', '')) &&
                        isValidReel(incoming());
 
@@ -2663,7 +2666,7 @@ service cloud.firestore {
                          ownIdentityMatches(incoming().authorName, incoming().authorHandle, '') &&
                          isValidReelComment(incoming()) &&
                          exists(/databases/$(database)/documents/reels/$(reelId)) &&
-                         rateMarkerAfterOk('comment', commentId) &&
+                         rateMarkerAfterOk('comment', 'reel/' + reelId + '/' + commentId) &&
                          reelCommentParentOk(reelId, commentId);
 
         // Account-delete purge: parent author may delete comments
@@ -2730,7 +2733,7 @@ service cloud.firestore {
                        (!('videoUrl' in incoming()) || incoming().videoUrl == '' ||
                         isValidOwnVideoUrl(incoming())) &&
                        isValidOwnThumbnailUrl(incoming()) &&
-                       rateMarkerAfterOk('content', storyId) &&
+                       rateMarkerAfterOk('content', 'story/' + storyId) &&
                        ownIdentityMatches(incoming().authorName, '', incoming().get('authorAvatarUrl', '')) &&
                        isValidStory(incoming());
 
@@ -2980,7 +2983,7 @@ service cloud.firestore {
                          incoming().keys().hasOnly(['conversationId', 'senderId', 'senderName', 'text', 'messageType', 'photoUrl', 'photoBase64', 'audioUrl', 'audioBase64', 'durationSec', 'participantUids', 'seenBy', 'sharedContentType', 'sharedContentId', 'reactions', 'createdAt']) &&
                          incoming().get('reactions', {}).size() == 0 &&
                          sharedContentForwardOk(incoming()) &&
-                         rateMarkerAfterOk('message', messageId) &&
+                         rateMarkerAfterOk('message', conversationId + '/' + messageId) &&
                          noNewBase64(incoming(), 'photoBase64') &&
                          noNewBase64(incoming(), 'audioBase64') &&
                          // seenBy starts with only the sender; nobody can
@@ -3705,6 +3708,16 @@ service cloud.firestore {
                        incoming().keys().hasAll(['reporterId', 'streamId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
                        incoming().keys().hasOnly(['reporterId', 'streamId', 'reportedUserId', 'reason', 'details', 'createdAt']) &&
                        incoming().createdAt == request.time &&
+                       // Roz ki had: wahi report_limits 20/day counter jo
+                       // content_reports use karta hai, lastReportId is
+                       // exact report se bandha -- content+live mila kar
+                       // 20/day se zyada nahi, ek counter step se kai
+                       // live reports nahi ban saktein.
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.day == feedbackToday() &&
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.updatedAt == request.time &&
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.count >= 1 &&
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.count <= 20 &&
+                       getAfter(/databases/$(database)/documents/report_limits/$(request.auth.uid)).data.lastReportId == reportId &&
                        isValidLiveReport(incoming());
 
       // Reporter delete only during account-delete purge; admin as before.

@@ -64,10 +64,43 @@ async function addRateMarker(batch, db, uid, bucket, lastId) {
     });
   }
 }
+// Rules marker lastId ko poori jagah se bandhte hain (scoped id):
+// content "post/<id>" waghera, comment "<type>/<parentId>/<commentId>",
+// message "<conversationId>/<messageId>". ratedSet wohi shakal ref.path
+// se banata hai, bilkul app ke callers ki tarah.
+function scopedRateId(ref, id) {
+  const seg = ref.path.split("/");
+  const type = { posts: "post", videos: "video", reels: "reel", stories: "story" }[seg[0]];
+  if (type && seg.length === 2) return `${type}/${seg[1]}`;
+  if (type && seg.length === 4 && seg[2] === "comments") return `${type}/${seg[1]}/${seg[3]}`;
+  if (seg[0] === "conversations" && seg.length === 4 && seg[2] === "messages") {
+    return `${seg[1]}/${seg[3]}`;
+  }
+  return id;
+}
 async function ratedSet(db, uid, bucket, id, ref, payload) {
   const batch = db.batch();
   batch.set(ref, payload);
-  await addRateMarker(batch, db, uid, bucket, id);
+  await addRateMarker(batch, db, uid, bucket, scopedRateId(ref, id));
+  return batch.commit();
+}
+// LIVE report + report_limits 20/day counter ek batch mein, bilkul
+// app ki tarah (lastReportId exact report se bandha).
+async function liveReportSet(db, uid, streamId, reportedUserId, reason, details) {
+  const reportId = `rep_${streamId}_${uid}`;
+  const limitRef = db.collection("report_limits").doc(uid);
+  const snap = await limitRef.get();
+  const day = new Date().toISOString().slice(0, 10);
+  const countToday = snap.exists && snap.data().day === day ? snap.data().count : 0;
+  const batch = db.batch();
+  batch.set(limitRef, {
+    userId: uid, day, count: countToday + 1,
+    lastReportId: reportId, updatedAt: serverTs(),
+  });
+  batch.set(db.collection("live_reports").doc(reportId), {
+    reporterId: uid, streamId, reportedUserId, reason, details,
+    createdAt: serverTs(),
+  });
   return batch.commit();
 }
 // Notification + sender resurrection marker in one batch, exactly as
@@ -388,7 +421,7 @@ test("Posts, Likes & Comments: creation, public list query, engagement updates, 
     lastCommentId: "c_1",
     updatedAt: serverTs(),
   });
-  await addRateMarker(commentBatch, bobDb, BOB_UID, "comment", "c_1");
+  await addRateMarker(commentBatch, bobDb, BOB_UID, "comment", "post/post_1/c_1");
   await assertSucceeds(commentBatch.commit());
   await assertSucceeds(
     aliceDb.collection("posts").doc("post_1").collection("comments").where("postVisibility", "==", "public").get()
@@ -1214,7 +1247,7 @@ test("Video Feed: upload metadata validation, likes, comments, shares, notificat
     lastCommentId: "vc_1",
     updatedAt: serverTs(),
   });
-  await addRateMarker(commentBatch, bobDb, BOB_UID, "comment", "vc_1");
+  await addRateMarker(commentBatch, bobDb, BOB_UID, "comment", "video/vid_1/vc_1");
   await assertSucceeds(commentBatch.commit());
   await assertSucceeds(
     aliceDb.collection("videos").doc("vid_1").collection("comments").where("videoVisibility", "==", "public").get()
@@ -1410,7 +1443,7 @@ test("Reels: short-video metadata validation, music fields, likes, comments, sha
     lastCommentId: "rc_1",
     updatedAt: serverTs(),
   });
-  await addRateMarker(commentBatch, bobDb, BOB_UID, "comment", "rc_1");
+  await addRateMarker(commentBatch, bobDb, BOB_UID, "comment", "reel/reel_1/rc_1");
   await assertSucceeds(commentBatch.commit());
   await assertSucceeds(
     aliceDb.collection("reels").doc("reel_1").collection("comments").where("reelVisibility", "==", "public").get()
@@ -2134,14 +2167,7 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
   // Safety report framing lock: reportedUserId must be the stream's
   // actual host (Alice), not an innocent third user (Charlie).
   await assertFails(
-    bobDb.collection("live_reports").doc(`rep_live_1_${BOB_UID}`).set({
-      reporterId: BOB_UID,
-      streamId: "live_1",
-      reportedUserId: CHARLIE_UID,
-      reason: "Harassment",
-      details: "Framing attempt",
-      createdAt: serverTs(),
-    })
+liveReportSet(bobDb, BOB_UID, "live_1", CHARLIE_UID, "Harassment", "Framing attempt")
   );
   // A private stream a stranger cannot view cannot be reported either,
   // even naming its real host.
@@ -2149,26 +2175,12 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
     hostId: ALICE_UID, visibility: "private", status: "live",
   });
   await assertFails(
-    bobDb.collection("live_reports").doc(`rep_live_priv_${BOB_UID}`).set({
-      reporterId: BOB_UID,
-      streamId: "live_priv",
-      reportedUserId: ALICE_UID,
-      reason: "Harassment",
-      details: "Private stream, stranger reporter",
-      createdAt: serverTs(),
-    })
+liveReportSet(bobDb, BOB_UID, "live_priv", ALICE_UID, "Harassment", "Private stream, stranger reporter")
   );
   // Safety report: deterministic dedup id rep_<streamId>_<reporterUid>;
   // Bob cannot read Charlie's report
   await assertSucceeds(
-    charlieDb.collection("live_reports").doc(`rep_live_1_${CHARLIE_UID}`).set({
-      reporterId: CHARLIE_UID,
-      streamId: "live_1",
-      reportedUserId: ALICE_UID,
-      reason: "Harassment",
-      details: "Test report details",
-      createdAt: serverTs(),
-    })
+liveReportSet(charlieDb, CHARLIE_UID, "live_1", ALICE_UID, "Harassment", "Test report details")
   );
   await assertFails(bobDb.collection("live_reports").doc(`rep_live_1_${CHARLIE_UID}`).get());
 
@@ -2200,14 +2212,7 @@ test("LIVE Streams: lifecycle, viewer engagement bounds, co-host requests, moder
   );
   // Ended stream stays reportable by a viewer naming the real host.
   await assertSucceeds(
-    bobDb.collection("live_reports").doc(`rep_live_1_${BOB_UID}`).set({
-      reporterId: BOB_UID,
-      streamId: "live_1",
-      reportedUserId: ALICE_UID,
-      reason: "Harassment",
-      details: "Report after stream ended",
-      createdAt: serverTs(),
-    })
+liveReportSet(bobDb, BOB_UID, "live_1", ALICE_UID, "Harassment", "Report after stream ended")
   );
 });
 
@@ -2469,7 +2474,7 @@ test("Post counters: share/comment/per-heart ties", async (t) => {
   commentBatch.update(postRef, {
     commentsCount: 1, lastCommentId: "cmt_1", updatedAt: serverTs(),
   });
-  await addRateMarker(commentBatch, bobDb, BOB_UID, "comment", "cmt_1");
+  await addRateMarker(commentBatch, bobDb, BOB_UID, "comment", "post/post_counters/cmt_1");
   await assertSucceeds(commentBatch.commit());
   // Comment without the counter move fails.
   await assertFails(postRef.collection("comments").doc("cmt_2").set({
@@ -2786,7 +2791,7 @@ test("S4 block lock: comments, group create/add, group message", async (t) => {
     batch.update(db.collection(coll).doc(id), {
       commentsCount: count, lastCommentId: cmtId, updatedAt: serverTs(),
     });
-    await addRateMarker(batch, db, uid, "comment", cmtId);
+    await addRateMarker(batch, db, uid, "comment", `${coll.slice(0, -1)}/${id}/${cmtId}`);
     return batch.commit();
   };
   await assertFails(commentOn(bobDb, "posts", "post_s4", "postId", "postVisibility", BOB_UID, "Bob", "@bob", "c_bob", 1));
@@ -3405,7 +3410,7 @@ test("Message batch: notification rides send batch; delete-for-everyone clears i
     typingUids: FieldValue.arrayRemove(BOB_UID),
     lastMessageAt: serverTs(), updatedAt: serverTs(),
   });
-  await addRateMarker(sendBatch, bobDb, BOB_UID, "message", "msg_batch_1");
+  await addRateMarker(sendBatch, bobDb, BOB_UID, "message", `${DM}/msg_batch_1`);
   sendBatch.set(notifRef, {
     recipientId: ALICE_UID, senderId: BOB_UID, senderName: "Bob",
     type: "message", title: "New Message", body: "Bob sent you a message",
@@ -3836,7 +3841,7 @@ test("Privacy posts: get/list query shapes, comments and likes follow parent vis
       lastCommentId: commentId,
       updatedAt: serverTs(),
     });
-    await addRateMarker(batch, db, uid, "comment", commentId);
+    await addRateMarker(batch, db, uid, "comment", `post/post_friends/${commentId}`);
     return batch.commit();
   };
   await assertFails(commentBatch(
@@ -5515,4 +5520,167 @@ test("SadaPay approve wallet-read lock + rejected txn release", async () => {
       updatedAt: serverTs(),
     });
   await assertSucceeds(bobBatch.commit());
+});
+
+test("Rate marker scoped id: batch amplification band, asal single pass; LIVE report roz cap", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const day = new Date().toISOString().slice(0, 10);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const conv of ["conv_amp_a", "conv_amp_b", "conv_amp_c"]) {
+      await db.collection("conversations").doc(conv).set({
+        title: "", groupChat: false, participantUids: [ALICE_UID, BOB_UID],
+        createdBy: ALICE_UID, lastMessageText: "", lastMessageSenderId: ALICE_UID,
+        typingUids: [], createdAt: new Date(), updatedAt: new Date(),
+      });
+    }
+    for (const postId of ["post_amp_a", "post_amp_b", "post_amp_c"]) {
+      await db.collection("posts").doc(postId).set({
+        authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+        content: "amp parent", visibility: "public", likesCount: 0,
+        commentsCount: 0, sharesCount: 0,
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+    }
+    for (const streamId of ["live_cap_a", "live_cap_b", "live_cap_c"]) {
+      await db.collection("live_streams").doc(streamId).set({
+        hostId: ALICE_UID, visibility: "public", status: "live",
+      });
+    }
+  });
+
+  // (1) Same messageId, 3 conversations, ek batch, marker sirf ek
+  // jagah se bandha -> baqi do scoped id match nahi, poora batch fail.
+  const msgAmp = aliceDb.batch();
+  for (const conv of ["conv_amp_a", "conv_amp_b", "conv_amp_c"]) {
+    msgAmp.set(
+      aliceDb.collection("conversations").doc(conv).collection("messages").doc("msg_amp_1"),
+      {
+        conversationId: conv, senderId: ALICE_UID, senderName: "Alice Khan",
+        text: "blast", messageType: "text",
+        participantUids: [ALICE_UID, BOB_UID], seenBy: [ALICE_UID],
+        createdAt: serverTs(),
+      }
+    );
+  }
+  await addRateMarker(msgAmp, aliceDb, ALICE_UID, "message", "conv_amp_a/msg_amp_1");
+  await assertFails(msgAmp.commit());
+  // Asal single message scoped marker ke sath pass.
+  await assertSucceeds(ratedSet(
+    aliceDb, ALICE_UID, "message", "msg_single_1",
+    aliceDb.collection("conversations").doc("conv_amp_a").collection("messages").doc("msg_single_1"),
+    {
+      conversationId: "conv_amp_a", senderId: ALICE_UID, senderName: "Alice Khan",
+      text: "salam", messageType: "text",
+      participantUids: [ALICE_UID, BOB_UID], seenBy: [ALICE_UID],
+      createdAt: serverTs(),
+    }
+  ));
+
+  // (2) Same commentId, 3 parents, ek batch -> fail.
+  const cmtAmp = bobDb.batch();
+  for (const postId of ["post_amp_a", "post_amp_b", "post_amp_c"]) {
+    cmtAmp.set(
+      bobDb.collection("posts").doc(postId).collection("comments").doc("c_amp_1"),
+      {
+        postId, postVisibility: "public", authorId: BOB_UID,
+        authorName: "Bob", authorHandle: "@bob", text: "blast",
+        createdAt: serverTs(),
+      }
+    );
+    cmtAmp.update(bobDb.collection("posts").doc(postId), {
+      commentsCount: 1, lastCommentId: "c_amp_1", updatedAt: serverTs(),
+    });
+  }
+  await addRateMarker(cmtAmp, bobDb, BOB_UID, "comment", "post/post_amp_a/c_amp_1");
+  await assertFails(cmtAmp.commit());
+  // Asal single comment scoped marker ke sath pass.
+  const cmtSingle = bobDb.batch();
+  cmtSingle.set(
+    bobDb.collection("posts").doc("post_amp_a").collection("comments").doc("c_single_1"),
+    {
+      postId: "post_amp_a", postVisibility: "public", authorId: BOB_UID,
+      authorName: "Bob", authorHandle: "@bob", text: "nice",
+      createdAt: serverTs(),
+    }
+  );
+  cmtSingle.update(bobDb.collection("posts").doc("post_amp_a"), {
+    commentsCount: 1, lastCommentId: "c_single_1", updatedAt: serverTs(),
+  });
+  await addRateMarker(cmtSingle, bobDb, BOB_UID, "comment", "post/post_amp_a/c_single_1");
+  await assertSucceeds(cmtSingle.commit());
+
+  // (3) Same id post+story ek batch, marker sirf post se bandha -> fail.
+  const contentAmp = aliceDb.batch();
+  contentAmp.set(aliceDb.collection("posts").doc("amp_same_1"), {
+    authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+    content: "same id post", visibility: "public", likesCount: 0,
+    commentsCount: 0, sharesCount: 0, createdAt: serverTs(), updatedAt: serverTs(),
+  });
+  contentAmp.set(aliceDb.collection("stories").doc("amp_same_1"), {
+    authorId: ALICE_UID, authorName: "Alice Khan", caption: "same id story",
+    backgroundHex: "#0E9F4C", visibility: "public", viewersCount: 0,
+    createdAt: serverTs(),
+  });
+  await addRateMarker(contentAmp, aliceDb, ALICE_UID, "content", "post/amp_same_1");
+  await assertFails(contentAmp.commit());
+  // Asal single post aur single story scoped marker ke sath pass.
+  await assertSucceeds(ratedSet(
+    aliceDb, ALICE_UID, "content", "amp_post_1",
+    aliceDb.collection("posts").doc("amp_post_1"),
+    {
+      authorId: ALICE_UID, authorName: "Alice Khan", authorHandle: "@alice",
+      content: "single post", visibility: "public", likesCount: 0,
+      commentsCount: 0, sharesCount: 0, createdAt: serverTs(), updatedAt: serverTs(),
+    }
+  ));
+  await assertSucceeds(ratedSet(
+    aliceDb, ALICE_UID, "content", "amp_story_1",
+    aliceDb.collection("stories").doc("amp_story_1"),
+    {
+      authorId: ALICE_UID, authorName: "Alice Khan", caption: "single story",
+      backgroundHex: "#0E9F4C", visibility: "public", viewersCount: 0,
+      createdAt: serverTs(),
+    }
+  ));
+
+  // (4) LIVE report roz cap: pehli live report pass (count 1), phir
+  // counter ko aaj ke 20 par seed karke (content reports se bhara hua
+  // samjho -- counter ek hi hai) agli live report 21st ban kar fail.
+  // Had saaf: 1..19 asal reports nahi chalayi, counter seed hai; 20th
+  // ki sarhad neeche charlie par asal pass se sabit hai.
+  await assertSucceeds(
+    liveReportSet(bobDb, BOB_UID, "live_cap_a", ALICE_UID, "scam", "first")
+  );
+  await seedDoc("report_limits", BOB_UID, {
+    userId: BOB_UID, day, count: 20,
+    lastReportId: `rep_post_post_amp_a_${BOB_UID}`, updatedAt: new Date(),
+  });
+  await assertFails(
+    liveReportSet(bobDb, BOB_UID, "live_cap_b", ALICE_UID, "scam", "21st")
+  );
+  // Bina counter badhaye seedha live report bhi fail (cap bandhan).
+  await assertFails(
+    charlieDb.collection("live_reports").doc(`rep_live_cap_a_${CHARLIE_UID}`).set({
+      reporterId: CHARLIE_UID, streamId: "live_cap_a",
+      reportedUserId: ALICE_UID, reason: "scam", details: "no counter",
+      createdAt: serverTs(),
+    })
+  );
+  // 20th live report pass (counter 19 seed), 21st fail: content+live
+  // mila cap 20 se zyada nahi.
+  await seedDoc("report_limits", CHARLIE_UID, {
+    userId: CHARLIE_UID, day, count: 19,
+    lastReportId: "rep_seed_19", updatedAt: new Date(),
+  });
+  await assertSucceeds(
+    liveReportSet(charlieDb, CHARLIE_UID, "live_cap_a", ALICE_UID, "scam", "20th")
+  );
+  await assertFails(
+    liveReportSet(charlieDb, CHARLIE_UID, "live_cap_c", ALICE_UID, "scam", "21st")
+  );
 });

@@ -12,7 +12,14 @@ import kotlinx.coroutines.tasks.await
  * Spam rate-limit marker writer. Firestore rules require every
  * content/comment/message create to bump
  * users/{uid}/rate_limits/{bucket} in the same batch, tied by lastId
- * to the exact new doc; the marker only moves count+1 inside its
+ * to the exact new doc AND its full place. Callers must pass the
+ * SCOPED id rules expect: content "post/<id>" / "video/<id>" /
+ * "reel/<id>" / "story/<id>", comment "<type>/<parentId>/<commentId>",
+ * message "<conversationId>/<messageId>" (top-level buckets friend /
+ * conversation / call / follow / live keep their unique doc id, guest
+ * is "<streamId>_<uid>"). An unscoped id lets one batch mint the same
+ * doc id in many places for a single count+1, so rules reject it.
+ * The marker only moves count+1 inside its
  * 1-hour window or resets after it. This helper reads the current
  * marker (cache first, so offline sends still work) and adds the
  * correct transition to the caller's batch.

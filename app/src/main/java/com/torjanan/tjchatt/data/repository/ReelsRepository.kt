@@ -620,7 +620,7 @@ class ReelsRepository(
 
             val batch = db.batch()
             batch.set(db.collection("reels").document(reelId), payload)
-            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, reelId)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_CONTENT, "reel/$reelId")
             batch.commit().await()
             Result.success(reelId)
         } catch (e: CancellationException) {
@@ -754,7 +754,7 @@ class ReelsRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
-            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_COMMENT, commentId)
+            RateLimitMarker.addToBatch(db, batch, uid, RateLimitMarker.BUCKET_COMMENT, "reel/${reel.id}/$commentId")
             batch.commit().await()
 
             if (reel.authorId != uid && reel.authorId.isNotBlank()) {
