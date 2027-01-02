@@ -8,7 +8,10 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.test.runTest
 
 class ReportAndAccountDeleteUnitTest {
 
@@ -88,6 +91,52 @@ class ReportAndAccountDeleteUnitTest {
         assertTrue(chunks.all { it.size <= AccountDeleteLogic.BATCH_LIMIT })
         assertEquals(items, chunks.flatten())
         assertTrue(AccountDeleteLogic.chunks(emptyList<Int>()).isEmpty())
+    }
+
+    @Test
+    fun purgeWithFallbackPrimarySuccessSkipsFallback() = runTest {
+        var fallbackRan = false
+        val removed = AccountDeleteLogic.purgeWithFallback(
+            primary = { },
+            fallback = { fallbackRan = true }
+        )
+        assertTrue(removed)
+        assertFalse(fallbackRan)
+    }
+
+    @Test
+    fun purgeWithFallbackPrimaryFailureUsesPlainDelete() = runTest {
+        var fallbackRan = false
+        val removed = AccountDeleteLogic.purgeWithFallback(
+            primary = { throw IllegalStateException("parent private") },
+            fallback = { fallbackRan = true }
+        )
+        assertTrue(removed)
+        assertTrue(fallbackRan)
+    }
+
+    @Test
+    fun purgeWithFallbackBothFailReturnsFalse() = runTest {
+        val removed = AccountDeleteLogic.purgeWithFallback(
+            primary = { throw IllegalStateException("counter denied") },
+            fallback = { throw IllegalStateException("plain denied") }
+        )
+        assertFalse(removed)
+    }
+
+    @Test
+    fun purgeWithFallbackCancellationPropagates() = runTest {
+        var fallbackRan = false
+        try {
+            AccountDeleteLogic.purgeWithFallback(
+                primary = { throw CancellationException("cancelled") },
+                fallback = { fallbackRan = true }
+            )
+            fail("CancellationException must propagate")
+        } catch (_: CancellationException) {
+            // Expected: purge stops, fallback must not run.
+        }
+        assertFalse(fallbackRan)
     }
 
     @Test

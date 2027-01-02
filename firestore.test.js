@@ -5822,15 +5822,15 @@ test("Purge collectionGroup: guest_requests/viewers/shares/comments aam halat ba
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await db.collection("posts").doc("post_purge_a").set({
-      authorId: ALICE_UID, visibility: "public",
+      authorId: ALICE_UID, visibility: "public", likesCount: 1,
       commentsCount: 2, sharesCount: 2, createdAt: new Date(),
     });
     await db.collection("videos").doc("video_purge_a").set({
-      authorId: ALICE_UID, visibility: "public",
+      authorId: ALICE_UID, visibility: "public", likesCount: 1,
       commentsCount: 1, sharesCount: 1, createdAt: new Date(),
     });
     await db.collection("reels").doc("reel_purge_a").set({
-      authorId: ALICE_UID, visibility: "public",
+      authorId: ALICE_UID, visibility: "public", likesCount: 1,
       commentsCount: 1, sharesCount: 1, createdAt: new Date(),
     });
     await db.collection("stories").doc("story_purge_a").set({
@@ -5879,6 +5879,24 @@ test("Purge collectionGroup: guest_requests/viewers/shares/comments aam halat ba
       .collection("shares").doc(BOB_UID).set(share(BOB_UID));
     await db.collection("reels").doc("reel_purge_a")
       .collection("shares").doc(BOB_UID).set(share(BOB_UID));
+    // Bob ke liked markers Alice ke content par (purge plain-delete
+    // fallback), Charlie ka ek marker bhi.
+    await db.collection("users").doc(BOB_UID).collection("liked_posts")
+      .doc("post_purge_a").set({
+        postId: "post_purge_a", reaction: "red", createdAt: new Date(),
+      });
+    await db.collection("users").doc(BOB_UID).collection("liked_videos")
+      .doc("video_purge_a").set({
+        videoId: "video_purge_a", reaction: "red", createdAt: new Date(),
+      });
+    await db.collection("users").doc(BOB_UID).collection("liked_reels")
+      .doc("reel_purge_a").set({
+        reelId: "reel_purge_a", reaction: "red", createdAt: new Date(),
+      });
+    await db.collection("users").doc(CHARLIE_UID).collection("liked_posts")
+      .doc("post_purge_a").set({
+        postId: "post_purge_a", reaction: "red", createdAt: new Date(),
+      });
     const comment = (uid, text) => ({
       authorId: uid, text, createdAt: new Date(),
     });
@@ -5934,6 +5952,14 @@ test("Purge collectionGroup: guest_requests/viewers/shares/comments aam halat ba
     .collection("shares").doc(BOB_UID).delete());
   await assertFails(bobDb.collection("posts").doc("post_purge_a")
     .collection("comments").doc("c_bob_post").delete());
+  // Liked marker plain delete bhi aam halat band: likesCount
+  // decrement ke baghair marker reset karke dobara +1 nahi mil sakta.
+  await assertFails(bobDb.collection("users").doc(BOB_UID)
+    .collection("liked_posts").doc("post_purge_a").delete());
+  await assertFails(bobDb.collection("users").doc(BOB_UID)
+    .collection("liked_videos").doc("video_purge_a").delete());
+  await assertFails(bobDb.collection("users").doc(BOB_UID)
+    .collection("liked_reels").doc("reel_purge_a").delete());
 
   // Sirf tombstone hai, profile abhi maujood: phir bhi chaaron band
   // -- dono shartein lazmi hain.
@@ -5983,6 +6009,35 @@ test("Purge collectionGroup: guest_requests/viewers/shares/comments aam halat ba
     .collection("shares").doc(CHARLIE_UID).delete());
   await assertFails(bobDb.collection("posts").doc("post_purge_a")
     .collection("comments").doc("c_charlie_post").delete());
+  await assertFails(bobDb.collection("users").doc(CHARLIE_UID)
+    .collection("liked_posts").doc("post_purge_a").delete());
+  // Purge fallback: counter transaction fail ho (parent private/
+  // blocked) to sirf apna liked marker plain delete pass, teeno
+  // collections mein. Parent likesCount stale 1 rehta hai.
+  await mustPass("purge-liked-posts-plain-delete",
+    bobDb.collection("users").doc(BOB_UID)
+      .collection("liked_posts").doc("post_purge_a").delete());
+  await mustPass("purge-liked-videos-plain-delete",
+    bobDb.collection("users").doc(BOB_UID)
+      .collection("liked_videos").doc("video_purge_a").delete());
+  await mustPass("purge-liked-reels-plain-delete",
+    bobDb.collection("users").doc(BOB_UID)
+      .collection("liked_reels").doc("reel_purge_a").delete());
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    for (const [coll, doc] of [["posts", "post_purge_a"],
+      ["videos", "video_purge_a"], ["reels", "reel_purge_a"]]) {
+      const snap = await db.collection(coll).doc(doc).get();
+      if (!snap.exists || snap.data().likesCount !== 1) {
+        throw new Error(`stale likesCount expected 1 on ${coll}/${doc}`);
+      }
+    }
+    const charlieMark = await db.collection("users").doc(CHARLIE_UID)
+      .collection("liked_posts").doc("post_purge_a").get();
+    if (!charlieMark.exists) {
+      throw new Error("Charlie liked marker wrongly deleted");
+    }
+  });
 
   // deleteQueryPages jaisa plain batch delete har collection ka pass,
   // phir dobara list khaali.

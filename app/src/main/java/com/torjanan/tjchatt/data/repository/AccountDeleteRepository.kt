@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.CancellationException
@@ -35,7 +36,11 @@ import kotlinx.coroutines.tasks.await
  *    retry can still find and remove the file; the purge stops with
  *    a clear message instead of orphaning a public media link.
  * 3. Own comments/likes on other people's content (counter-correct
- *    transactions, same as the normal unlike/delete-comment paths).
+ *    transactions, same as the normal unlike/delete-comment paths;
+ *    if a parent is no longer viewable the own comment/marker is
+ *    plain-deleted under the purge-only rules branch and that
+ *    parent's counter stays stale — see purgeOwnCommentsElsewhere
+ *    and purgeOwnLikes).
  * 4. Friendships, follows, feedback + reports filed by the user.
  * 5. users/{uid} subcollections: liked_*, notifications, fcm_tokens,
  *    wallet, rate_limits, notif_marks; feedback/report daily caps;
@@ -71,6 +76,41 @@ object AccountDeleteLogic {
     /** Split doc refs into Firestore-safe batch chunks. */
     fun <T> chunks(items: List<T>, size: Int = BATCH_LIMIT): List<List<T>> =
         if (items.isEmpty()) emptyList() else items.chunked(size.coerceAtLeast(1))
+
+    /**
+     * Account-delete purge only: try the counter-correct [primary]
+     * write first; if it fails (for example the parent content has
+     * since become private/friends-only or its author blocked this
+     * user, so the parent can no longer be read or counter-updated),
+     * fall back to the plain own-doc delete in [fallback], which
+     * firestore.rules only allows while accountPurging() holds
+     * (tombstone present + profile gone). Returns true when either
+     * write removed the doc, false when both failed — the caller
+     * then moves on to the remaining docs instead of letting one
+     * unreachable parent stop the whole purge. Cancellation is
+     * never swallowed.
+     */
+    suspend fun purgeWithFallback(
+        primary: suspend () -> Unit,
+        fallback: suspend () -> Unit
+    ): Boolean {
+        try {
+            primary()
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Fall through to the purge-only plain delete below.
+        }
+        return try {
+            fallback()
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /** Cloudinary image id from an own-folder image URL, or null. */
     fun ownImageId(url: String, uid: String): String? {
@@ -440,8 +480,25 @@ class AccountDeleteRepository(
      * Own comments under other people's posts/videos/reels, deleted
      * with the same counter transaction as the normal delete path.
      * Comments under own content are already gone with the content.
+     *
+     * If the counter transaction fails — the parent has since become
+     * private/friends-only or its author blocked this user, so the
+     * parent get / contentCounterUpdateOk canViewDoc check is denied
+     * — the comment is removed with a plain delete instead. That
+     * plain delete is purge-only: this function runs solely inside
+     * the account-delete flow, after step 1 created the tombstone
+     * and deleted the profile, and the rules branch additionally
+     * requires accountPurging() plus own authorship, so a living
+     * account still cannot plain-delete a comment and skip the
+     * counter. Accepted cost of the fallback: the parent's
+     * commentsCount stays stale (one too high) because the counter
+     * could not be touched; a leftover own comment after account
+     * deletion would be worse. Cursor paging (not re-querying the
+     * first page) means one comment that fails both writes cannot
+     * block the comments behind it.
      */
     private suspend fun purgeOwnCommentsElsewhere(uid: String) {
+        var lastDoc: DocumentSnapshot? = null
         while (true) {
             val page = try {
                 // Composite COLLECTION_GROUP index
@@ -452,11 +509,12 @@ class AccountDeleteRepository(
                 // EXIT:1), only composite indexes in the indexes
                 // array. orderBy matches the index exactly; every
                 // comment doc carries createdAt (rules require it).
-                db.collectionGroup("comments")
+                var query = db.collectionGroup("comments")
                     .whereEqualTo("authorId", uid)
                     .orderBy("createdAt")
                     .limit(50)
-                    .get().await()
+                lastDoc?.let { query = query.startAfter(it) }
+                query.get().await()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -465,21 +523,25 @@ class AccountDeleteRepository(
                 return
             }
             if (page.isEmpty) return
-            var progressed = false
+            lastDoc = page.documents.last()
             for (doc in page.documents) {
                 val parentRef = doc.reference.parent.parent ?: continue
                 when (parentRef.parent.id) {
-                    "posts", "videos", "reels" -> {
-                        runCatching { deleteCommentWithCounter(parentRef, doc.id) }
-                            .onSuccess { progressed = true }
-                    }
-                    "live_streams" -> {
-                        runCatching { doc.reference.delete().await() }
-                            .onSuccess { progressed = true }
+                    "posts", "videos", "reels" ->
+                        AccountDeleteLogic.purgeWithFallback(
+                            primary = { deleteCommentWithCounter(parentRef, doc.id) },
+                            fallback = { doc.reference.delete().await() }
+                        )
+                    "live_streams" -> try {
+                        doc.reference.delete().await()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Leave it; remaining comments still purge.
                     }
                 }
             }
-            if (!progressed) return
+            if (page.size() < 50) return
         }
     }
 
@@ -511,46 +573,71 @@ class AccountDeleteRepository(
      * Own liked_* markers: unlike properly (likesCount/reactionCounts
      * decremented in the same transaction) so other people's counts
      * stay honest. If the parent is already gone, just drop the marker.
+     *
+     * If the transaction fails — the parent has since become
+     * private/friends-only or its author blocked this user, so the
+     * parent get / counter update is denied — only the own liked
+     * marker is plain-deleted instead (purge-only rules branch:
+     * own marker + accountPurging(); a living account still cannot
+     * drop a marker without the counter decrement). Accepted cost:
+     * the parent's likesCount/reactionCounts stay stale (one too
+     * high). If even the plain marker delete fails, the marker is
+     * left for step 6, whose plain batch delete of liked_* is a
+     * second attempt under the same purge rule; if that also fails
+     * the flow stops before the Auth delete and can be re-run, so
+     * nothing is orphaned silently. Cursor paging means one bad
+     * parent cannot block the remaining markers or collections.
      */
     private suspend fun purgeOwnLikes(uid: String, likedCollection: String, parentCollection: String) {
         val likedRef = db.collection("users").document(uid).collection(likedCollection)
+        var lastDoc: DocumentSnapshot? = null
         while (true) {
-            val page = likedRef.limit(50).get().await()
+            var query = likedRef.orderBy(FieldPath.documentId()).limit(50)
+            lastDoc?.let { query = query.startAfter(it) }
+            val page = query.get().await()
             if (page.isEmpty) return
+            lastDoc = page.documents.last()
             for (doc in page.documents) {
                 val parentRef = db.collection(parentCollection).document(doc.id)
                 val reaction = doc.getString("reaction").orEmpty()
-                db.runTransaction { tx ->
-                    val parentSnap = tx.get(parentRef)
-                    tx.delete(doc.reference)
-                    if (parentSnap.exists() &&
-                        parentSnap.getString("authorId") != uid
-                    ) {
-                        val likes = parentSnap.getLong("likesCount") ?: 0L
-                        val updates = mutableMapOf<String, Any>(
-                            "updatedAt" to FieldValue.serverTimestamp()
-                        )
-                        if (likes > 0L) {
-                            updates["likesCount"] = FieldValue.increment(-1)
-                        }
-                        if (reaction.isNotBlank()) {
-                            @Suppress("UNCHECKED_CAST")
-                            val counts = (parentSnap.get("reactionCounts")
-                                as? Map<String, Any>).orEmpty()
-                            val current = (counts[reaction] as? Number)?.toLong() ?: 0L
-                            if (current > 0L) {
-                                val next = counts.toMutableMap()
-                                next[reaction] = current - 1
-                                updates["reactionCounts"] = next
+                AccountDeleteLogic.purgeWithFallback(
+                    primary = {
+                        db.runTransaction { tx ->
+                            val parentSnap = tx.get(parentRef)
+                            tx.delete(doc.reference)
+                            if (parentSnap.exists() &&
+                                parentSnap.getString("authorId") != uid
+                            ) {
+                                val likes = parentSnap.getLong("likesCount") ?: 0L
+                                val updates = mutableMapOf<String, Any>(
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                                if (likes > 0L) {
+                                    updates["likesCount"] = FieldValue.increment(-1)
+                                }
+                                if (reaction.isNotBlank()) {
+                                    @Suppress("UNCHECKED_CAST")
+                                    val counts = (parentSnap.get("reactionCounts")
+                                        as? Map<String, Any>).orEmpty()
+                                    val current =
+                                        (counts[reaction] as? Number)?.toLong() ?: 0L
+                                    if (current > 0L) {
+                                        val next = counts.toMutableMap()
+                                        next[reaction] = current - 1
+                                        updates["reactionCounts"] = next
+                                    }
+                                }
+                                if (updates.size > 1) {
+                                    tx.update(parentRef, updates)
+                                }
                             }
-                        }
-                        if (updates.size > 1) {
-                            tx.update(parentRef, updates)
-                        }
-                    }
-                    null
-                }.await()
+                            null
+                        }.await()
+                    },
+                    fallback = { doc.reference.delete().await() }
+                )
             }
+            if (page.size() < 50) return
         }
     }
 

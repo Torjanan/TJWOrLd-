@@ -2237,6 +2237,16 @@ service cloud.firestore {
                        incoming().get('updatedAt', request.time) == request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
+      // Purge only: the owner may plain-delete their own liked
+      // marker while deleting their account, without the counter
+      // decrement, when the parent can no longer be read or
+      // counter-updated (parent turned private/friends-only or its
+      // author blocked them). likesCount/reactionCounts on that
+      // parent stay stale; the tombstone is permanent, so the
+      // marker can never be reset to re-like for +1. No isValidId
+      // here: a legacy marker id must not block account deletion.
+      allow delete: if isSignedIn() && request.auth.uid == userId &&
+                       accountPurging();
       allow delete: if isSignedIn() && isValidId(postId) && request.auth.uid == userId &&
                        (!exists(/databases/$(database)/documents/posts/$(postId)) ||
                         getAfter(/databases/$(database)/documents/posts/$(postId)).data.likesCount ==
@@ -2274,6 +2284,16 @@ service cloud.firestore {
                        incoming().get('updatedAt', request.time) == request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
+      // Purge only: the owner may plain-delete their own liked
+      // marker while deleting their account, without the counter
+      // decrement, when the parent can no longer be read or
+      // counter-updated (parent turned private/friends-only or its
+      // author blocked them). likesCount/reactionCounts on that
+      // parent stay stale; the tombstone is permanent, so the
+      // marker can never be reset to re-like for +1. No isValidId
+      // here: a legacy marker id must not block account deletion.
+      allow delete: if isSignedIn() && request.auth.uid == userId &&
+                       accountPurging();
       allow delete: if isSignedIn() && isValidId(videoId) && request.auth.uid == userId &&
                        (!exists(/databases/$(database)/documents/videos/$(videoId)) ||
                         getAfter(/databases/$(database)/documents/videos/$(videoId)).data.likesCount ==
@@ -2311,6 +2331,16 @@ service cloud.firestore {
                        incoming().get('updatedAt', request.time) == request.time &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['reaction', 'updatedAt']);
 
+      // Purge only: the owner may plain-delete their own liked
+      // marker while deleting their account, without the counter
+      // decrement, when the parent can no longer be read or
+      // counter-updated (parent turned private/friends-only or its
+      // author blocked them). likesCount/reactionCounts on that
+      // parent stay stale; the tombstone is permanent, so the
+      // marker can never be reset to re-like for +1. No isValidId
+      // here: a legacy marker id must not block account deletion.
+      allow delete: if isSignedIn() && request.auth.uid == userId &&
+                       accountPurging();
       allow delete: if isSignedIn() && isValidId(reelId) && request.auth.uid == userId &&
                        (!exists(/databases/$(database)/documents/reels/$(reelId)) ||
                         getAfter(/databases/$(database)/documents/reels/$(reelId)).data.likesCount ==
