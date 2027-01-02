@@ -5684,3 +5684,111 @@ test("Rate marker scoped id: batch amplification band, asal single pass; LIVE re
     liveReportSet(charlieDb, CHARLIE_UID, "live_cap_c", ALICE_UID, "scam", "21st")
   );
 });
+
+test("Notification read state: sender ko aam halat mein kuch nahi, purge mein safai pass", async () => {
+  await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  // Seed notifications seedha (rules band karke): Bob -> Alice (read
+  // ho chuki), Bob -> Charlie, Charlie -> Alice, Alice -> Bob.
+  // Deterministic id sender ko pehle se maloom hota hai, yahi woh
+  // rasta tha jis se read haal poll ho sakta tha.
+  const notifDoc = (recipientId, senderId, senderName, read) => ({
+    recipientId, senderId, senderName, type: "like", title: "New Like",
+    body: `${senderName} reacted to your post`, targetId: "post_read_1",
+    eventId: "post_read_1", read, createdAt: new Date(),
+  });
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("users").doc(ALICE_UID).collection("notifications")
+      .doc("n_like_post_read_1").set(notifDoc(ALICE_UID, BOB_UID, "Bob", true));
+    await db.collection("users").doc(CHARLIE_UID).collection("notifications")
+      .doc("n_like_post_read_1").set(notifDoc(CHARLIE_UID, BOB_UID, "Bob", false));
+    await db.collection("users").doc(ALICE_UID).collection("notifications")
+      .doc("n_like_post_read_2").set({
+        ...notifDoc(ALICE_UID, CHARLIE_UID, "Charlie", false),
+        targetId: "post_read_2", eventId: "post_read_2",
+      });
+    await db.collection("users").doc(BOB_UID).collection("notifications")
+      .doc("n_like_post_read_1").set(notifDoc(BOB_UID, ALICE_UID, "Alice Khan", false));
+  });
+  const aliceNotifFromBob = (db) => db.collection("users").doc(ALICE_UID)
+    .collection("notifications").doc("n_like_post_read_1");
+
+  // Aam halat: sender (Bob) apni bheji notification get/list nahi kar
+  // sakta -- na deterministic id se, na senderId-filter list se, na
+  // collectionGroup se. Recipient pehle jaisa parh sakta hai.
+  await assertFails(aliceNotifFromBob(bobDb).get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("notifications")
+      .where("senderId", "==", BOB_UID).get()
+  );
+  await assertFails(
+    bobDb.collectionGroup("notifications").where("senderId", "==", BOB_UID).get()
+  );
+  // Sender aam halat mein delete bhi nahi kar sakta (purge-only tha,
+  // waisa hi hai).
+  await assertFails(aliceNotifFromBob(bobDb).delete());
+  await assertSucceeds(aliceNotifFromBob(aliceDb).get());
+  const aliceInbox = await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notifications").get()
+  );
+  if (aliceInbox.size !== 2) {
+    throw new Error(`recipient inbox size ${aliceInbox.size}, expected 2`);
+  }
+  // Ajnabi aur anonymous har haal mein band.
+  await assertFails(aliceNotifFromBob(charlieDb).get());
+  await assertFails(
+    charlieDb.collectionGroup("notifications").where("senderId", "==", BOB_UID).get()
+  );
+  await assertFails(aliceNotifFromBob(unauthDb).get());
+  await assertFails(
+    unauthDb.collectionGroup("notifications").where("senderId", "==", BOB_UID).get()
+  );
+
+  // Sirf profile gaya, tombstone nahi (Charlie): phir bhi sender ko
+  // kuch nahi -- dono shartein lazmi hain.
+  await assertSucceeds(charlieDb.collection("public_profiles").doc(CHARLIE_UID).delete());
+  await assertFails(
+    charlieDb.collection("users").doc(ALICE_UID).collection("notifications")
+      .doc("n_like_post_read_2").get()
+  );
+  await assertFails(
+    charlieDb.collectionGroup("notifications").where("senderId", "==", CHARLIE_UID).get()
+  );
+
+  // Sirf tombstone hai, profile abhi maujood (Bob): phir bhi band.
+  await assertSucceeds(bobDb.collection("deleted_accounts").doc(BOB_UID).set({
+    userId: BOB_UID, createdAt: serverTs(),
+  }));
+  await assertFails(aliceNotifFromBob(bobDb).get());
+  await assertFails(
+    bobDb.collectionGroup("notifications").where("senderId", "==", BOB_UID).get()
+  );
+
+  // Asal account-delete order: tombstone ke baad profile gaya, ab
+  // purge safai chalti hai -- collectionGroup senderId==uid list
+  // sirf Bob ki bheji 2 notifications deti hai (Alice -> Bob wali
+  // nahi), phir batch delete (deleteQueryPages jaisa) pass.
+  await assertSucceeds(bobDb.collection("public_profiles").doc(BOB_UID).delete());
+  await assertSucceeds(aliceNotifFromBob(bobDb).get());
+  const purgeList = await assertSucceeds(
+    bobDb.collectionGroup("notifications").where("senderId", "==", BOB_UID).get()
+  );
+  if (purgeList.size !== 2) {
+    throw new Error(`purge collectionGroup size ${purgeList.size}, expected 2`);
+  }
+  const purgeBatch = bobDb.batch();
+  purgeList.docs.forEach((d) => purgeBatch.delete(d.ref));
+  await assertSucceeds(purgeBatch.commit());
+  // Safai ke baad recipient ke paas sirf Charlie wali bachi.
+  const aliceAfter = await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("notifications").get()
+  );
+  if (aliceAfter.size !== 1 || aliceAfter.docs[0].id !== "n_like_post_read_2") {
+    throw new Error("recipient inbox after purge cleanup is wrong");
+  }
+});

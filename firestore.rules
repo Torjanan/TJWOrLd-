@@ -169,6 +169,21 @@ service cloud.firestore {
              !existsAfter(/databases/$(database)/documents/public_profiles/$(request.auth.uid));
     }
 
+    // Read-side twin of accountPurging(): same two facts, but as they
+    // stand NOW (exists, not existsAfter -- a read has no "after"
+    // state). AccountDeleteRepository creates the tombstone and
+    // deletes the profile in its first batch, then enumerates the
+    // notifications it sent with a collectionGroup senderId query, so
+    // by the time any purge read happens both facts are already true
+    // in the stored data. Outside that purge a sender must not read
+    // a recipient's notification doc: the id is deterministic
+    // (n_<type>_<eventId>) and the doc carries the recipient's read
+    // state, which the app never shows the sender.
+    function accountPurgingNow() {
+      return exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid)) &&
+             !exists(/databases/$(database)/documents/public_profiles/$(request.auth.uid));
+    }
+
     // Content/user report framing lock (same shape as the LIVE one):
     // reportedUserId must be the target's real author and the
     // reporter must be able to view the target. Without this a
@@ -2336,8 +2351,23 @@ service cloud.firestore {
     }
 
     match /users/{userId}/notifications/{notificationId} {
-      allow get: if isSignedIn() && isValidId(notificationId) && (request.auth.uid == userId || existing().senderId == request.auth.uid);
-      allow list: if isSignedIn() && (request.auth.uid == userId || existing().senderId == request.auth.uid);
+      // Recipient reads own inbox as before. The sender may read a
+      // notification they sent ONLY while their own account purge is
+      // running (tombstone exists + profile gone): that is the one
+      // sender-side read in the app (AccountDeleteRepository
+      // collectionGroup senderId==uid cleanup, after the tombstone
+      // batch). In normal state the sender gets nothing, so the
+      // recipient's read/cleared state cannot be polled through the
+      // deterministic notification id. The sender branch stays
+      // provable from a senderId==uid query constraint (rules are
+      // not filters); accountPurgingNow() depends only on the
+      // caller's own two docs, never on the listed docs.
+      allow get: if isSignedIn() && isValidId(notificationId) &&
+                    (request.auth.uid == userId ||
+                     (existing().senderId == request.auth.uid && accountPurgingNow()));
+      allow list: if isSignedIn() &&
+                     (request.auth.uid == userId ||
+                      (existing().senderId == request.auth.uid && accountPurgingNow()));
 
       allow create: if isSignedIn() && isValidId(notificationId) &&
                        incoming().senderId == request.auth.uid &&
