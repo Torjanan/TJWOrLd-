@@ -1,8 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
-import androidx.compose.runtime.setValue
-import com.torjanan.tjchatt.ui.theme.family
-import com.torjanan.tjchatt.ui.theme.Creamy
-import androidx.compose.runtime.getValue
+
+import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -53,9 +51,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -88,17 +88,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.torjanan.tjchatt.R
-import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.auth.onGoogleSignInClicked
-import com.torjanan.tjchatt.data.auth.createAccountWithEmail
-import com.torjanan.tjchatt.data.auth.signInWithEmail
-import com.torjanan.tjchatt.data.auth.sendPasswordReset
-import com.torjanan.tjchatt.data.auth.EmailAuthValidation
-import com.torjanan.tjchatt.data.model.ProfileSearchKeys
-import kotlinx.coroutines.launch
 import com.torjanan.tjchatt.ui.components.DreamEntryPlanner
-import com.torjanan.tjchatt.ui.components.TjPremiumTokens
-import com.torjanan.tjchatt.ui.theme.BrandBrown
 import com.torjanan.tjchatt.ui.theme.CinzelFontFamily
 import com.torjanan.tjchatt.ui.theme.OutfitFontFamily
 import com.torjanan.tjchatt.ui.theme.PlusJakartaFontFamily
@@ -107,52 +98,24 @@ import com.torjanan.tjchatt.ui.theme.CreamSoft
 import com.torjanan.tjchatt.ui.theme.GoldDeep
 import com.torjanan.tjchatt.ui.theme.RoseDeep
 import com.torjanan.tjchatt.ui.theme.RosePrimary
-import com.torjanan.tjchatt.ui.theme.TjGold
-import com.torjanan.tjchatt.ui.theme.TjGoldDeep
-import com.torjanan.tjchatt.ui.theme.TjGoldInk
-import com.torjanan.tjchatt.ui.theme.TjGoldSoft
-import com.torjanan.tjchatt.ui.components.TjWordmark
-import com.torjanan.tjchatt.ui.components.tjAuthGoldFrame
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
-import com.torjanan.tjchatt.ui.theme.TjScene0AFFF6E8
-import com.torjanan.tjchatt.ui.theme.TjScene14FFF6E8
-import com.torjanan.tjchatt.ui.theme.TjScene26FFF3E0
-import com.torjanan.tjchatt.ui.theme.TjScene73FFEFDB
-import com.torjanan.tjchatt.ui.theme.TjScene8CFFF6E8
-import com.torjanan.tjchatt.ui.theme.TjSceneD9FFF3E0
-import com.torjanan.tjchatt.ui.theme.TjSceneD9FFFBF2
-import com.torjanan.tjchatt.ui.theme.TjSceneF2FDE8EC
-import com.torjanan.tjchatt.ui.theme.TjSceneF7FFFBF2
-import com.torjanan.tjchatt.ui.theme.TjSceneFF2C1909
-import com.torjanan.tjchatt.ui.theme.TjSceneFF33231A
-import com.torjanan.tjchatt.ui.theme.TjSceneFF34A853
-import com.torjanan.tjchatt.ui.theme.TjSceneFF4285F4
-import com.torjanan.tjchatt.ui.theme.TjSceneFF4A2C36
-import com.torjanan.tjchatt.ui.theme.TjSceneFF8C5B28
-import com.torjanan.tjchatt.ui.theme.TjSceneFFC98A2D
-import com.torjanan.tjchatt.ui.theme.TjSceneFFD6336C
-import com.torjanan.tjchatt.ui.theme.TjSceneFFD99E52
-import com.torjanan.tjchatt.ui.theme.TjSceneFFEA4335
-import com.torjanan.tjchatt.ui.theme.TjSceneFFFBBC05
-import com.torjanan.tjchatt.ui.theme.TjSceneFFFFE49E
-import com.torjanan.tjchatt.ui.theme.TjSceneFFFFF3E0
 
 // Creamy dream-entry palette: soft cream wash over the enchanted tree,
 // rose/gold aurora and ornaments, warm dark writing. No dark blue void.
-private val CreamWashTop = TjScene8CFFF6E8
-private val CreamWashMid = TjScene73FFEFDB
-private val CreamWashBottom = TjSceneD9FFF3E0
-private val InkWarm = TjSceneFF33231A
-private val VividMagenta = TjSceneFFD6336C
-private val VividGold = TjSceneFFC98A2D
+private val CreamWashTop = Color(0x8CFFF6E8)
+private val CreamWashMid = Color(0x73FFEFDB)
+private val CreamWashBottom = Color(0xD9FFF3E0)
+private val InkWarm = Color(0xFF33231A)
+private val VividMagenta = Color(0xFFD6336C)
+private val VividGold = Color(0xFFC98A2D)
 
-private val RopeShadow = TjSceneFF2C1909
-private val RopeCore = TjSceneFF8C5B28
-private val RopeStrand = TjSceneFFD99E52
-private val RopeHighlight = TjSceneFFFFE49E
+private val RopeShadow = Color(0xFF2C1909)
+private val RopeCore = Color(0xFF8C5B28)
+private val RopeStrand = Color(0xFFD99E52)
+private val RopeHighlight = Color(0xFFFFE49E)
 
 /**
  * Next-Generation Cinematic Enchanted Tree Splash Screen.
@@ -161,7 +124,6 @@ private val RopeHighlight = TjSceneFFFFE49E
  */
 @Composable
 fun SplashScreen(onSkip: () -> Unit = {}) {
-    val strings = LocalAppStrings.current
     // Unpredictable dream entry: fresh variant every launch (aurora palette,
     // shooting-star timing/path, fireflies, portal jitter), all inside the
     // 3.3s splash budget, tap anywhere skips, no sound, TJ identity kept.
@@ -278,7 +240,7 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
             // mein woh chhota lagta tha aur ghaira kata hua mehsoos hota tha.
             Image(
                 painter = painterResource(id = R.drawable.rose_full),
-                contentDescription = strings.pinkRoseDesc,
+                contentDescription = "TJ CHATT pink rose",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .width(228.dp)
@@ -294,20 +256,18 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
             EnchantedPrismUnderline(modifier = Modifier.width(172.dp))
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-            TjWordmark(showMark = false)
-            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
             Text(
-                text = strings.splashDigitalUniverse,
+                text = "TJ CHATT • CONNECT • SHARE • BELONG",
                 fontFamily = PlusJakartaFontFamily,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = TjPremiumTokens.TypeBrandEyebrow,
-                color = TjGoldDeep,
-                letterSpacing = 2.4.sp
+                fontSize = 11.sp,
+                color = com.torjanan.tjchatt.ui.theme.RoyalNavyDeep.copy(alpha = 0.88f),
+                letterSpacing = 1.8.sp
             )
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXl))
             CircularProgressIndicator(
-                color = VividGold,
-                trackColor = RoseDeep.copy(alpha = 0.18f),
+                color = com.torjanan.tjchatt.ui.theme.RoyalGold,
+                trackColor = com.torjanan.tjchatt.ui.theme.RoyalNavyDeep.copy(alpha = 0.14f),
                 strokeWidth = 2.6.dp,
                 modifier = Modifier.size(28.dp)
             )
@@ -325,7 +285,6 @@ fun SplashScreen(onSkip: () -> Unit = {}) {
 fun AuthScreen(
     onAuthSuccess: () -> Unit
 ) {
-    val strings = LocalAppStrings.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -369,7 +328,7 @@ fun AuthScreen(
         // 1. Enchanted tree softened under the creamy wash (dream entry kept)
         Image(
             painter = painterResource(id = R.drawable.img_enchanted_tree_bg),
-            contentDescription = strings.universeTreeDesc,
+            contentDescription = "Enchanted Digital Universe Tree",
             contentScale = ContentScale.Crop,
             alpha = 1f,
             modifier = Modifier.fillMaxSize()
@@ -381,9 +340,9 @@ fun AuthScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to TjScene14FFF6E8,
-                        0.45f to TjScene0AFFF6E8,
-                        1.0f to TjScene26FFF3E0
+                        0.0f to Color(0x14FFF6E8),
+                        0.45f to Color(0x0AFFF6E8),
+                        1.0f to Color(0x26FFF3E0)
                     )
                 )
         )
@@ -540,11 +499,11 @@ fun AuthScreen(
                     EnchantedPrismUnderline(modifier = Modifier.width(titleWidth * 0.72f))
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = strings.nextGenDigitalUniverse,
+                        text = "NEXT-GEN DIGITAL UNIVERSE",
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = TjPremiumTokens.TypeBrandEyebrowSmall,
-                        color = TjGoldDeep,
+                        fontSize = 11.sp,
+                        color = RoseDeep.copy(alpha = 0.92f),
                         letterSpacing = 1.8.sp,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -562,50 +521,33 @@ fun AuthScreen(
                         .fillMaxWidth()
                         .padding(horizontal = TjPremiumTokens.SpaceLg)
                         .clip(RoundedCornerShape(TjPremiumTokens.RadiusLg))
-                        .background(TjSceneF7FFFBF2)
-                        .tjAuthGoldFrame()
+                        .background(Color(0xF7FFFBF2))
+                        .border(1.dp, VividGold.copy(alpha = 0.55f), RoundedCornerShape(TjPremiumTokens.RadiusLg))
                         .padding(horizontal = TjPremiumTokens.SpaceLg, vertical = 22.dp)
                 ) {
-                    // Login/Create/Forgot original 4: gold branding,
-                    // creamy card (colour-swapped rejected).
-                    TjWordmark()
-                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = strings.enterLivingUniverse,
+                        text = "Enter the Living Universe",
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = TjPremiumTokens.TypeBrandTitle,
+                        fontSize = 18.sp,
                         color = InkWarm,
                         letterSpacing = 0.3.sp,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
                     Text(
-                        text = strings.spatialChatsLine,
+                        text = "Spatial Chats  •  HD Calls  •  Reels  •  TJ AI",
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.Medium,
-                        fontSize = TjPremiumTokens.TypeBrandCaption,
-                        color = BrandBrown,
+                        fontSize = 12.sp,
+                        color = Color(0xFF6B3A14),
                         letterSpacing = 0.5.sp,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-
-                    EmailAuthSection(
-                        onAuthSuccess = onAuthSuccess,
-                        onError = { errorMessage = it }
-                    )
-
-                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
-                    Text(
-                        text = strings.authOrDivider,
-                        color = BrandBrown,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
+                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceLg))
 
                     SpatialGlassGoogleSignInPill(
                         isLoading = isLoading,
@@ -634,7 +576,7 @@ fun AuthScreen(
                     if (!errorMessage.isNullOrBlank()) {
                         Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
                         Surface(
-                            color = TjSceneF2FDE8EC,
+                            color = Color(0xF2FDE8EC),
                             shape = RoundedCornerShape(50),
                             border = BorderStroke(1.dp, VividMagenta.copy(alpha = 0.78f)),
                             modifier = Modifier.fillMaxWidth()
@@ -646,7 +588,7 @@ fun AuthScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.ErrorOutline,
-                                    contentDescription = strings.signInErrorDesc,
+                                    contentDescription = "Sign-in error",
                                     tint = RoseDeep,
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
@@ -664,7 +606,7 @@ fun AuthScreen(
 
                 // Minimal Frosted Capsule Signature Near Forest Roots (Zero Version Labels)
                 Surface(
-                    color = TjSceneD9FFFBF2,
+                    color = Color(0xD9FFFBF2),
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(
                         width = 0.9.dp,
@@ -693,10 +635,10 @@ fun AuthScreen(
                         )
                         Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                         Text(
-                            text = strings.byTorJananSecured,
+                            text = "By TOR JANAN  •  Secured with Google",
                             fontFamily = PlusJakartaFontFamily,
                             fontWeight = FontWeight.Medium,
-                            fontSize = TjPremiumTokens.TypeBrandFooter,
+                            fontSize = 11.5.sp,
                             color = InkWarm.copy(alpha = 0.88f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -718,8 +660,7 @@ private fun IlluminatedPersonalMedallion(
     showSuspensionRing: Boolean = true,
     showFlower: Boolean = false,
     modifier: Modifier = Modifier
- ) {
-    val strings = LocalAppStrings.current
+) {
     Box(
         modifier = modifier
             .size(size)
@@ -748,7 +689,7 @@ private fun IlluminatedPersonalMedallion(
 
             // Deep shadow rim for 3D detachment
             drawCircle(
-                color = TjSceneFF4A2C36.copy(alpha = 0.55f),
+                color = Color(0xFF4A2C36).copy(alpha = 0.55f),
                 radius = radius * 0.91f,
                 center = Offset(center.x, center.y + 3f)
             )
@@ -787,14 +728,14 @@ private fun IlluminatedPersonalMedallion(
             // and the system splash, so startup is one continuous entry).
             Image(
                 painter = painterResource(id = R.drawable.rose_full),
-                contentDescription = strings.pinkRoseDesc,
+                contentDescription = "TJ CHATT pink rose",
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.size(size * 0.96f)
             )
         } else {
             Image(
                 painter = painterResource(id = R.drawable.tj_creator_photo),
-                contentDescription = strings.creatorLogoDesc,
+                contentDescription = "TJWOrLd Personal Creator Logo",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(size * 0.80f)
@@ -883,7 +824,6 @@ private fun SpatialGlassGoogleSignInPill(
     isLoading: Boolean,
     onClick: () -> Unit
 ) {
-    val strings = LocalAppStrings.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -910,9 +850,9 @@ private fun SpatialGlassGoogleSignInPill(
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            TjGoldSoft.copy(alpha = 0.35f),
-                            TjGold.copy(alpha = 0.30f),
-                            RosePrimary.copy(alpha = 0.16f),
+                            RoseDeep.copy(alpha = 0.12f),
+                            RosePrimary.copy(alpha = 0.30f),
+                            VividMagenta.copy(alpha = 0.24f),
                             GoldDeep.copy(alpha = 0.24f)
                         )
                     )
@@ -925,13 +865,13 @@ private fun SpatialGlassGoogleSignInPill(
                 .fillMaxWidth()
                 .height(58.dp)
                 .minimumInteractiveComponentSize()
-                .shadow(18.dp, RoundedCornerShape(50), ambientColor = TjGoldDeep, spotColor = TjGold)
+                .shadow(18.dp, RoundedCornerShape(50), ambientColor = RoseDeep, spotColor = RosePrimary)
                 .clip(RoundedCornerShape(50))
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White,
-                            TjSceneFFFFF3E0
+                            Color(0xFFFFFFFF),
+                            Color(0xFFFFF3E0)
                         )
                     )
                 )
@@ -939,10 +879,10 @@ private fun SpatialGlassGoogleSignInPill(
                     width = 1.35.dp,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            TjGoldDeep,
-                            TjGold,
-                            TjGoldSoft,
-                            TjGoldDeep
+                            VividGold.copy(alpha = 0.72f),
+                            RoseDeep.copy(alpha = 0.88f),
+                            RosePrimary.copy(alpha = 0.85f),
+                            VividGold.copy(alpha = 0.78f)
                         )
                     ),
                     shape = RoundedCornerShape(50)
@@ -950,7 +890,7 @@ private fun SpatialGlassGoogleSignInPill(
                 .clickable(
                     enabled = !isLoading,
                     interactionSource = interactionSource,
-                    indication = ripple(color = TjGoldDeep),
+                    indication = ripple(color = RoseDeep),
                     role = Role.Button,
                     onClick = onClick
                 )
@@ -968,10 +908,10 @@ private fun SpatialGlassGoogleSignInPill(
                     )
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Text(
-                        text = strings.connectingLabel,
+                        text = "Connecting...",
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = TjPremiumTokens.TypeStatusLabel,
+                        fontSize = 15.sp,
                         color = InkWarm
                     )
                 }
@@ -993,10 +933,10 @@ private fun SpatialGlassGoogleSignInPill(
                     }
                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
                     Text(
-                        text = strings.continueWithGoogle,
+                        text = "Continue with Google",
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = TjPremiumTokens.TypeButtonLabel,
+                        fontSize = 15.5.sp,
                         color = InkWarm,
                         letterSpacing = 0.25.sp
                     )
@@ -1015,7 +955,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
         val topLeft = Offset(pad, pad)
 
         drawArc(
-            color = TjSceneFFEA4335,
+            color = Color(0xFFEA4335),
             startAngle = 212f,
             sweepAngle = 116f,
             useCenter = false,
@@ -1024,7 +964,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
             style = Stroke(width = stroke, cap = StrokeCap.Butt)
         )
         drawArc(
-            color = TjSceneFFFBBC05,
+            color = Color(0xFFFBBC05),
             startAngle = 138f,
             sweepAngle = 76f,
             useCenter = false,
@@ -1033,7 +973,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
             style = Stroke(width = stroke, cap = StrokeCap.Butt)
         )
         drawArc(
-            color = TjSceneFF34A853,
+            color = Color(0xFF34A853),
             startAngle = 42f,
             sweepAngle = 98f,
             useCenter = false,
@@ -1042,7 +982,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
             style = Stroke(width = stroke, cap = StrokeCap.Butt)
         )
         drawArc(
-            color = TjSceneFF4285F4,
+            color = Color(0xFF4285F4),
             startAngle = -5f,
             sweepAngle = 50f,
             useCenter = false,
@@ -1051,7 +991,7 @@ private fun OfficialGoogleGLogo(modifier: Modifier = Modifier) {
             style = Stroke(width = stroke, cap = StrokeCap.Butt)
         )
         drawLine(
-            color = TjSceneFF4285F4,
+            color = Color(0xFF4285F4),
             start = Offset(size.width * 0.50f, size.height * 0.50f),
             end = Offset(size.width - stroke * 0.15f, size.height * 0.50f),
             strokeWidth = stroke,
@@ -1416,161 +1356,4 @@ private fun DrawScope.drawVariantShootingStar(
         cap = StrokeCap.Round
     )
     drawCircle(RoseDeep.copy(alpha = alpha), radius = 2.6f, center = Offset(headX, headY))
-}
-
-/** Email auth: Create profile / Login / Forgot password —
- *  original 4 gold/creamy (swapped colours rejected). */
-@Composable
-private fun EmailAuthSection(onAuthSuccess: () -> Unit, onError: (String?) -> Unit) {
-    val strings = LocalAppStrings.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var mode by remember { mutableStateOf(0) } // 0 login, 1 create, 2 forgot
-    var name by remember { mutableStateOf("") }
-    var handle by remember { mutableStateOf("") }
-    var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirm by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var info by remember { mutableStateOf<String?>(null) }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            listOf(strings.authLogin, strings.authCreateProfile, strings.authForgot).forEachIndexed { index, label ->
-                Surface(
-                    color = if (mode == index) TjGoldDeep else CreamSoft,
-                    shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.dp, TjGold),
-                    modifier = Modifier.clickable { mode = index; info = null; onError(null) }
-                        .testTag("auth_mode_$index")
-                ) {
-                    Text(
-                        label,
-                        color = if (mode == index) Color.White else TjGoldInk,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-        if (mode == 1) {
-            AuthField(name, { name = it }, strings.authName, "auth_name")
-            AuthField(handle, { handle = it }, strings.authHandle, "auth_handle")
-        }
-        AuthField(email, { email = it }, strings.authEmail, "auth_email")
-        if (mode != 2) {
-            AuthField(password, { password = it }, strings.authPassword, "auth_password", isPassword = true)
-        }
-        if (mode == 1) {
-            AuthField(confirm, { confirm = it }, strings.authPasswordAgain, "auth_confirm", isPassword = true)
-        }
-        if (info != null) {
-            Text(info.orEmpty(), color = TjGoldDeep, style = MaterialTheme.typography.bodySmall)
-            Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-        }
-        Surface(
-            color = TjGoldDeep,
-            shape = RoundedCornerShape(50),
-            border = BorderStroke(1.2.dp, TjGold),
-            shadowElevation = 10.dp,
-            modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) {
-                onError(null); info = null
-                val emailErr = EmailAuthValidation.emailError(email)
-                if (emailErr != null) { onError(emailErr); return@clickable }
-                scope.launch {
-                    busy = true
-                    try {
-                        when (mode) {
-                            2 -> info = sendPasswordReset(email).getOrElse {
-                                EmailAuthValidation.RESET_SENT_MESSAGE
-                            }
-                            1 -> {
-                                val normalized = ProfileSearchKeys.normalizeHandle(handle)
-                                when {
-                                    name.trim().length !in 1..60 ->
-                                        onError("Naam 1 se 60 harf ka rakho.")
-                                    ProfileSearchKeys.isReservedDisplayName(name) ->
-                                        onError("Ye naam reserved hai, dusra naam rakho.")
-                                    normalized == null ->
-                                        onError("Handle sahi likho, masalan @ali123")
-                                    ProfileSearchKeys.isReservedHandle(normalized) ->
-                                        onError("Ye handle reserved hai, dusra handle rakho.")
-                                    EmailAuthValidation.passwordError(password) != null ->
-                                        onError(EmailAuthValidation.passwordError(password))
-                                    password != confirm ->
-                                        onError("Dono password ek jaisay nahi hain.")
-                                    else -> {
-                                        val r = createAccountWithEmail(
-                                            context, name, normalized, email, password
-                                        )
-                                        if (r.isSuccess) {
-                                            info = "Account ban gaya. Email par verification " +
-                                                "link bhej diya hai, woh bhi confirm kar lena."
-                                            onAuthSuccess()
-                                        } else onError(r.exceptionOrNull()?.message)
-                                    }
-                                }
-                            }
-                            else -> {
-                                if (password.isEmpty()) onError("Password likho.")
-                                else {
-                                    val r = signInWithEmail(email, password)
-                                    if (r.isSuccess) onAuthSuccess()
-                                    else onError(r.exceptionOrNull()?.message)
-                                }
-                            }
-                        }
-                    } finally { busy = false }
-                }
-            }.testTag("auth_submit")
-        ) {
-            Text(
-                when {
-                    busy -> strings.authWait
-                    mode == 1 -> "🌸 Create profile"
-                    mode == 2 -> strings.authResetSend
-                    else -> "🌸 Login"
-                },
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(vertical = 12.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun AuthField(
-    value: String,
-    onChange: (String) -> Unit,
-    label: String,
-    tag: String,
-    isPassword: Boolean = false
-) {
-    androidx.compose.material3.OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        singleLine = true,
-        visualTransformation = if (isPassword)
-            androidx.compose.ui.text.input.PasswordVisualTransformation()
-        else androidx.compose.ui.text.input.VisualTransformation.None,
-        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-            keyboardType = when {
-                isPassword -> androidx.compose.ui.text.input.KeyboardType.Password
-                tag == "auth_email" -> androidx.compose.ui.text.input.KeyboardType.Email
-                else -> androidx.compose.ui.text.input.KeyboardType.Text
-            }
-        ),
-        shape = RoundedCornerShape(50),
-        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = TjGoldDeep,
-            unfocusedBorderColor = TjGold.copy(alpha = 0.65f),
-            focusedLabelColor = TjGoldDeep,
-            cursorColor = TjGoldDeep
-        ),
-        modifier = Modifier.fillMaxWidth().padding(bottom = TjPremiumTokens.SpaceSm).testTag(tag)
-    )
 }

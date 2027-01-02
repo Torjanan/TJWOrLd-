@@ -1,14 +1,6 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import com.torjanan.tjchatt.ui.theme.family
-import com.torjanan.tjchatt.ui.theme.RoyalSapphire
-import com.torjanan.tjchatt.ui.theme.PearlLavender
-import com.torjanan.tjchatt.ui.theme.Creamy
-import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
-import com.torjanan.tjchatt.ui.theme.PearlLavenderSoft
-import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
-import com.torjanan.tjchatt.ui.theme.RoyalSapphireSoft
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,19 +43,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.torjanan.tjchatt.ui.theme.DustyRose
-import com.torjanan.tjchatt.ui.theme.GlassGoldDeep
-import com.torjanan.tjchatt.ui.theme.GlassGoldLight
-import com.torjanan.tjchatt.ui.theme.GlassOrange
-import com.torjanan.tjchatt.ui.theme.GlassOrangeDeep
-import com.torjanan.tjchatt.ui.theme.GlassOrangeLight
-import com.torjanan.tjchatt.ui.theme.GlassPink
-import com.torjanan.tjchatt.ui.theme.GlassPinkDeep
-import com.torjanan.tjchatt.ui.theme.GlassPinkLight
-import com.torjanan.tjchatt.ui.theme.GlassSuccessDeep
-import com.torjanan.tjchatt.ui.theme.GlassSuccessLight
-import com.torjanan.tjchatt.ui.theme.GlassTeal
-import com.torjanan.tjchatt.ui.theme.GlassTealDeep
-import com.torjanan.tjchatt.ui.theme.GlassTealLight
 import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.GoldWarm
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
@@ -76,19 +55,16 @@ import com.torjanan.tjchatt.ui.theme.CoralWarm
 enum class TjGlassTone { PRIMARY, SUCCESS, DANGER, GOLD, NEUTRAL, SKY, VIOLET, TEAL, ORANGE, PINK }
 
 internal fun TjGlassTone.gradient(): List<Color> = when (this) {
-    // Creamy soft glass (rose/gold, Abdul's rose identity) instead of the old
-    // violet/blue. Fills composite over the surface scrim at tjGlassFillAlpha,
-    // keeping onSurface writing above 5:1 in both light and dark modes.
     TjGlassTone.PRIMARY -> listOf(RoseSoft, RosePrimary, GoldSoft)
-    TjGlassTone.SUCCESS -> listOf(GlassSuccessLight, GlassSuccessDeep)
+    TjGlassTone.SUCCESS -> listOf(Color(0xFF9BE4D7), Color(0xFF39A99B))
     TjGlassTone.DANGER -> listOf(CoralWarm, LiveCrimson)
-    TjGlassTone.GOLD -> listOf(GlassGoldLight, YellowHeartGold, GlassGoldDeep)
+    TjGlassTone.GOLD -> listOf(Color(0xFFFBE9B4), Color(0xFFD9AE54), Color(0xFFA97826))
     TjGlassTone.NEUTRAL -> listOf(GoldWarm, DustyRose)
-    TjGlassTone.SKY -> listOf(RoyalSapphireSoft, RoyalSapphire, RoyalSapphireDeep)
-    TjGlassTone.VIOLET -> listOf(PearlLavenderSoft, PearlLavender, PearlLavenderDeep)
-    TjGlassTone.TEAL -> listOf(GlassTealLight, GlassTeal, GlassTealDeep)
-    TjGlassTone.ORANGE -> listOf(GlassOrangeLight, GlassOrange, GlassOrangeDeep)
-    TjGlassTone.PINK -> listOf(GlassPinkLight, GlassPink, GlassPinkDeep)
+    TjGlassTone.SKY -> listOf(Color(0xFFB7E4EA), Color(0xFF4CA5B6), Color(0xFF287283))
+    TjGlassTone.VIOLET -> listOf(Color(0xFFE3D8F5), Color(0xFF9B83CA), Color(0xFF6B56A6))
+    TjGlassTone.TEAL -> listOf(Color(0xFFBCE8DF), Color(0xFF3DA79F), Color(0xFF1B7B76))
+    TjGlassTone.ORANGE -> listOf(Color(0xFFF9D3B4), Color(0xFFE39E60), Color(0xFFB76E2E))
+    TjGlassTone.PINK -> listOf(Color(0xFFF7CCD5), Color(0xFFE78D9B), Color(0xFFC25C71))
 }
 
 /** Glass fill strength: backdrop stays visible, label stays readable. */
@@ -131,21 +107,21 @@ fun TjGlassButton(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .tjPressDepth(source)
             .shadow(
-                if (enabled && selected) 14.dp else if (enabled) 10.dp else 0.dp, shape,
+                if (enabled) 10.dp else 0.dp, shape,
                 ambientColor = colors[1], spotColor = colors[1]
             )
             .clip(shape)
             // Readability scrim under the glass tint: writing stays clear
             // over any backdrop while the colourised glass look remains.
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = if (selected) 0.86f else 0.68f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.68f))
             .background(
                 Brush.linearGradient(
-                    colors.map { it.copy(alpha = tjGlassFillAlpha(enabled, compact) + if (selected) 0.16f else 0f) }
+                    colors.map { it.copy(alpha = tjGlassFillAlpha(enabled, compact) + if (selected) 0.26f else 0f) }
                 )
             )
             .border(
                 BorderStroke(
-                    if (selected) 2.dp else 1.5.dp,
+                    1.5.dp,
                     Brush.horizontalGradient(
                         colors.map { it.copy(alpha = if (enabled) 0.95f else 0.35f) }
                     )
@@ -233,7 +209,7 @@ fun TjGlassIconButton(
     modifier: Modifier = Modifier,
     tone: TjGlassTone = TjGlassTone.NEUTRAL,
     enabled: Boolean = true,
-    size: Dp = 44.dp,
+    size: Dp = 48.dp,
     shape: Shape = CircleShape
 ) {
     val source = remember { MutableInteractionSource() }
@@ -293,7 +269,7 @@ fun TjGlassIconButton(
     modifier: Modifier = Modifier,
     tone: TjGlassTone = TjGlassTone.NEUTRAL,
     enabled: Boolean = true,
-    size: Dp = 44.dp,
+    size: Dp = 48.dp,
     shape: Shape = CircleShape,
     contentDescription: String? = null,
     content: @Composable () -> Unit

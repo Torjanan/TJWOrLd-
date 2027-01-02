@@ -1,16 +1,6 @@
 package com.torjanan.tjchatt.ui.components
 
 import androidx.compose.animation.core.LinearEasing
-import com.torjanan.tjchatt.ui.theme.TjGold
-import com.torjanan.tjchatt.ui.theme.PearlLavenderInk
-import com.torjanan.tjchatt.ui.theme.RoyalSapphireDeep
-import com.torjanan.tjchatt.ui.theme.AquaMintDeep
-import com.torjanan.tjchatt.ui.theme.SunsetCoral
-import com.torjanan.tjchatt.ui.theme.PearlLavenderDeep
-import com.torjanan.tjchatt.ui.theme.PearlLavender
-import com.torjanan.tjchatt.ui.theme.RoyalSapphire
-import androidx.compose.runtime.getValue
-import com.torjanan.tjchatt.ui.theme.TjGoldDeep
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -36,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,27 +38,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import com.torjanan.tjchatt.core.LocalAppStrings
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.torjanan.tjchatt.ui.theme.CreamSoft
-import com.torjanan.tjchatt.ui.theme.LiveCrimson as ThemeLiveCrimson
-import com.torjanan.tjchatt.ui.theme.OptionCalls
-import com.torjanan.tjchatt.ui.theme.OptionCallsDeep
-import com.torjanan.tjchatt.ui.theme.OptionChats
-import com.torjanan.tjchatt.ui.theme.OptionChatsDeep
-import com.torjanan.tjchatt.ui.theme.OptionCitizens
-import com.torjanan.tjchatt.ui.theme.OptionCitizensDeep
-import com.torjanan.tjchatt.ui.theme.OptionFavourite
-import com.torjanan.tjchatt.ui.theme.OptionFavouriteDeep
-import com.torjanan.tjchatt.ui.theme.OptionHome
-import com.torjanan.tjchatt.ui.theme.OptionHomeDeep
-import com.torjanan.tjchatt.ui.theme.OptionNotifications
-import com.torjanan.tjchatt.ui.theme.OptionSettings
-import com.torjanan.tjchatt.ui.theme.OptionShare
-import com.torjanan.tjchatt.ui.theme.OptionSound
 import com.torjanan.tjchatt.ui.theme.GoldSoft
 import com.torjanan.tjchatt.ui.theme.LiveCrimson
 import com.torjanan.tjchatt.ui.theme.RoseDeep
@@ -99,38 +72,25 @@ object TjPremiumTokens {
     val SpaceXs: Dp = 4.dp
     val SpaceSm: Dp = 8.dp
     val SpaceMd: Dp = 12.dp
-    val ScreenPadding: Dp = 12.dp
+    val ScreenPadding: Dp = 16.dp
     val SpaceLg: Dp = 20.dp
     val SpaceXl: Dp = 24.dp
     val RadiusSm: Dp = 12.dp
     val RadiusMd: Dp = 20.dp
-    val RadiusLg: Dp = 20.dp
+    val RadiusLg: Dp = 28.dp
     val RadiusPill: Dp = 50.dp
     val IconSm: Dp = 17.dp
     val IconMd: Dp = 20.dp
     val IconLg: Dp = 24.dp
     val AvatarSm: Dp = 32.dp
     val AvatarMd: Dp = 44.dp
-    val AvatarLg: Dp = 48.dp
-    val AvatarXl: Dp = 72.dp
+    val AvatarLg: Dp = 56.dp
+    val AvatarXl: Dp = 88.dp
     val TouchTarget: Dp = 48.dp
-    val ButtonHeight: Dp = 44.dp
+    val ButtonHeight: Dp = 48.dp
     val ChipHeight: Dp = 32.dp
-    // Selected/segmented chips keep a real touch target even though the
-    // visible pill stays small and premium (easy use, Abdul VVIP order).
-    val ChipTouchHeight: Dp = 40.dp
-    // Brand/type stops outside Material typography (splash, badges):
-    // one named scale instead of scattered fontSize literals.
-    val TypeBrandEyebrow: TextUnit = 12.sp
-    val TypeBrandEyebrowSmall: TextUnit = 11.sp
-    val TypeBrandTitle: TextUnit = 18.sp
-    val TypeBrandCaption: TextUnit = 12.sp
-    val TypeBrandFooter: TextUnit = 11.5.sp
-    val TypeButtonLabel: TextUnit = 15.5.sp
-    val TypeStatusLabel: TextUnit = 15.sp
-    val TypeBadge: TextUnit = 11.sp
-    val RailButton: Dp = 42.dp
-    val HeaderIconButton: Dp = 38.dp
+    val RailButton: Dp = 46.dp
+    val HeaderIconButton: Dp = 40.dp
     const val MotionFastMs: Int = 160
     const val MotionMediumMs: Int = 280
     const val ShimmerMs: Int = 1300
@@ -151,22 +111,22 @@ object TjPremiumTokens {
  * orange, comment sky, share pink, favourite gold, sound teal.
  */
 object TjOptionColors {
-    val Home: Color = OptionHome
-    val Chats: Color = OptionChats
-    val Reels: Color = TjGold
-    val Citizens: Color = OptionCitizens
-    val Comment: Color = RoyalSapphire
-    val Share: Color = OptionShare
-    val Favourite: Color = OptionFavourite
-    val Sound: Color = OptionSound
-    val More: Color = PearlLavender
-    val Live: Color = ThemeLiveCrimson
-    val Ai: Color = PearlLavenderDeep
-    val Friends: Color = SunsetCoral
-    val Search: Color = AquaMintDeep
-    val Settings: Color = OptionSettings
-    val Calls: Color = OptionCalls
-    val Notifications: Color = OptionNotifications
+    val Home: Color = Color(0xFF233A7E)         // Royal Sapphire
+    val Chats: Color = Color(0xFF1B8F8A)        // Aqua Mint Teal
+    val Reels: Color = Color(0xFF6B56A6)        // Pearl Lavender Deep
+    val Citizens: Color = Color(0xFFA37322)     // Royal Gold Deep
+    val Comment: Color = Color(0xFF1A275A)      // Deep Royal Navy
+    val Share: Color = Color(0xFFD65E58)        // Sunset Coral Deep
+    val Favourite: Color = Color(0xFFD5A94E)    // Royal Gold
+    val Sound: Color = Color(0xFF2BA8A0)        // Aqua Mint
+    val More: Color = Color(0xFF7B6C8F)         // Muted Lavender
+    val Live: Color = Color(0xFFFF1744)         // LIVE Crimson
+    val Ai: Color = Color(0xFF8167BE)           // Pearl Lavender Royal
+    val Friends: Color = Color(0xFF283C85)      // Royal Sapphire
+    val Search: Color = Color(0xFF1B8F8A)       // Aqua Mint Teal
+    val Settings: Color = Color(0xFF566082)     // Royal Navy Muted
+    val Calls: Color = Color(0xFF1E8E78)        // Emerald Mint
+    val Notifications: Color = Color(0xFFD65E58)// Sunset Coral Deep
 
     /** Tab/row cycle: har agli row ko agla rang, koi do sath wali ek jaisi nahi. */
     val cycle: List<Color> = listOf(
@@ -175,51 +135,12 @@ object TjOptionColors {
 
     fun forIndex(index: Int): Color = cycle[((index % cycle.size) + cycle.size) % cycle.size]
 
-    /** Deep twin of [cycle]: selected chip fill behind white writing. */
-    val selectedCycle: List<Color> = listOf(
-        OptionHomeDeep, OptionChatsDeep, TjGoldDeep, OptionCitizensDeep,
-        RoyalSapphireDeep, OptionFavouriteDeep, PearlLavenderInk, OptionCallsDeep
-    )
-
-    fun selectedForIndex(index: Int): Color =
-        selectedCycle[((index % selectedCycle.size) + selectedCycle.size) % selectedCycle.size]
-
     /** Settings/menu row ka rang title se pakka (har dafa wahi rang). */
     fun forTitle(title: String): Color =
         forIndex(title.fold(0) { acc, ch -> acc + ch.code })
 
     fun brush(color: Color): Brush =
         Brush.linearGradient(listOf(color.copy(alpha = 0.85f), color, color.copy(alpha = 0.65f)))
-}
-
-/**
- * TJ creamy-rose length counter (🌸 x/max). One look everywhere a
- * lambai had hai — post, story, profile, comment, chat, group — taake
- * user ko had pehle dikhe, server rejection baad mein nahi. Had ke
- * qareeb gold, had se zyada crimson; text kabhi khud clear nahi hota.
- */
-@Composable
-fun TjLengthCounter(current: Int, max: Int, modifier: Modifier = Modifier) {
-    val strings = LocalAppStrings.current
-    val over = current > max
-    val near = !over && max > 0 && current >= (max * 9) / 10
-    Text(
-        text = "🌸 $current/$max" + if (over) strings.tooLongShorten else "",
-        style = MaterialTheme.typography.labelSmall,
-        color = when {
-            over -> LiveCrimson
-            near -> RoseDeep
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        modifier = modifier
-            .clip(RoundedCornerShape(TjPremiumTokens.RadiusPill))
-            .background(
-                if (over) LiveCrimson.copy(alpha = 0.12f)
-                else RoseSoft.copy(alpha = 0.35f)
-            )
-            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
-            .semantics { contentDescription = strings.lengthOf.format(current, max) }
-    )
 }
 
 /** Soft pulsing halo behind an empty-state / feature icon. */
@@ -273,12 +194,11 @@ fun TjPremiumIconHalo(
 @Composable
 fun TjPremiumLoadingDots(
     modifier: Modifier = Modifier,
-    color: Color = TjGoldDeep // Loading: creamy/gold
+    color: Color = RosePrimary
 ) {
-    val strings = LocalAppStrings.current
     val transition = rememberInfiniteTransition(label = "tjDots")
     Row(
-        modifier = modifier.semantics { contentDescription = strings.loadingLabel },
+        modifier = modifier.semantics { contentDescription = "Loading" },
         horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceSm),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -314,13 +234,12 @@ fun TjPremiumSkeletonRows(
 ) {
     // One shimmer implementation for the whole app (TjGlassEffects):
     // skeleton rows reuse it instead of a second copy drifting apart.
-    val strings = LocalAppStrings.current
     val brush = rememberShimmerBrush()
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-            .semantics { contentDescription = strings.loadingLabel },
+            .semantics { contentDescription = "Loading" },
         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
     ) {
         repeat(rows.coerceIn(1, 8)) {
@@ -421,7 +340,6 @@ fun TjPremiumGoalBar(
     milestones: List<Long> = listOf(100L, 500L, 1000L, 5000L, 10000L, 20000L),
     modifier: Modifier = Modifier
 ) {
-    val strings = LocalAppStrings.current
     val safeCurrent = current.coerceAtLeast(0L)
     val goal = milestones.firstOrNull { safeCurrent < it } ?: milestones.last()
     val previous = milestones.lastOrNull { safeCurrent >= it } ?: 0L
@@ -439,7 +357,7 @@ fun TjPremiumGoalBar(
             .background(Color.Black.copy(alpha = 0.54f))
             .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
             .semantics {
-                contentDescription = strings.giftScoreDesc.format(safeCurrent, goal)
+                contentDescription = "Gift score $safeCurrent, next goal $goal"
             },
         verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
     ) {
@@ -449,14 +367,14 @@ fun TjPremiumGoalBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = strings.giftScoreValue.format(safeCurrent),
+                text = "🌹 Gift score $safeCurrent",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = Color.White
             )
             Text(
-                text = if (safeCurrent >= milestones.last()) strings.topGoalComplete
-                    else strings.goalValue.format(goal),
+                text = if (safeCurrent >= milestones.last()) "Top goal complete"
+                    else "Goal $goal",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.82f)
             )

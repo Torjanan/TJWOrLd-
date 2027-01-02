@@ -1,8 +1,6 @@
 package com.torjanan.tjchatt.ui.screens
 
 import androidx.compose.animation.core.LinearEasing
-import com.torjanan.tjchatt.ui.theme.family
-import com.torjanan.tjchatt.ui.theme.accent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -25,6 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
@@ -61,19 +61,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
-import com.torjanan.tjchatt.ui.components.tjCoralGridTile
-import com.torjanan.tjchatt.ui.components.tjCreamyBackdrop
-import com.torjanan.tjchatt.ui.theme.SunsetCoral
-import com.torjanan.tjchatt.ui.theme.SunsetCoralDeep
-import com.torjanan.tjchatt.ui.theme.SunsetCoralInk
-import com.torjanan.tjchatt.ui.theme.SunsetCoralSoft
-import com.torjanan.tjchatt.ui.theme.TjGold
-import com.torjanan.tjchatt.ui.theme.TjGoldDeep
-import com.torjanan.tjchatt.ui.theme.TjScreenColours
 import com.torjanan.tjchatt.R
 import com.torjanan.tjchatt.core.LocalAppStrings
 import com.torjanan.tjchatt.data.model.PublicProfile
@@ -83,35 +70,22 @@ import com.torjanan.tjchatt.ui.components.TjGlassButton
 import com.torjanan.tjchatt.ui.components.TjGlassTone
 import com.torjanan.tjchatt.ui.components.TjPremiumTokens
 import com.torjanan.tjchatt.ui.components.UserAvatar
-import com.torjanan.tjchatt.ui.components.TjGlassPanel
-import com.torjanan.tjchatt.ui.components.TjSectionHeader
-import com.torjanan.tjchatt.ui.components.TjStatePill
-import com.torjanan.tjchatt.ui.components.TjSummaryStat
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items as lazyItems
-import com.torjanan.tjchatt.ui.theme.RosePrimary
+import com.torjanan.tjchatt.ui.theme.CosmicPink
 import com.torjanan.tjchatt.ui.theme.EmeraldBright
-import com.torjanan.tjchatt.ui.theme.RoseSoft
-import com.torjanan.tjchatt.ui.theme.GoldWarm
-import com.torjanan.tjchatt.ui.theme.RoseDeep
-import com.torjanan.tjchatt.ui.theme.GoldSoft
+import com.torjanan.tjchatt.ui.theme.EmeraldNeon
+import com.torjanan.tjchatt.ui.theme.NeonCyan
+import com.torjanan.tjchatt.ui.theme.RoyalPurple
+import com.torjanan.tjchatt.ui.theme.SkyCyan
 import com.torjanan.tjchatt.ui.theme.TjUniverseSection
 import com.torjanan.tjchatt.ui.theme.UniverseVoid
 import com.torjanan.tjchatt.ui.theme.YellowHeartGold
 import kotlin.math.cos
 import kotlin.math.sin
-import com.torjanan.tjchatt.ui.theme.AquaTeal
-import com.torjanan.tjchatt.ui.theme.OptionSearch
-import com.torjanan.tjchatt.ui.theme.OptionShare
-import com.torjanan.tjchatt.ui.theme.TjSceneFF34D399
-import com.torjanan.tjchatt.ui.theme.TjSceneFFF472B6
-import com.torjanan.tjchatt.ui.theme.TjSceneFFFB923C
-import com.torjanan.tjchatt.ui.theme.TjSceneFFFBBF24
 
-// Design 15/9: har citizen tile ek hi rang family — Sunset Coral.
 private val CitizenCardColours = listOf(
-    SunsetCoral, SunsetCoralDeep, TjGold, SunsetCoral
+    Color(0xFFFF4D8D), Color(0xFF38BDF8), Color(0xFF2DD4BF),
+    Color(0xFFA78BFA), Color(0xFFFBBF24), Color(0xFFFB923C),
+    Color(0xFF34D399), Color(0xFFF472B6)
 )
 
 /**
@@ -158,49 +132,40 @@ fun CitizensScreen(
             )
     }
 
-    // NAYA STRUCTURE Batch 1 (Citizens): hero ke baad summary stats,
-    // online-now strip, featured citizen wide card, phir section
-    // header ke neeche grid. Pehle hero -> search -> seedha grid tha.
-    val onlineCitizens = citizens.filter { it.isReallyOnline() }
-    val featuredCitizen = if (query.isBlank()) citizens.firstOrNull() else null
-    val gridCitizens = if (featuredCitizen != null) citizens.drop(1) else citizens
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(tjCreamyBackdrop(TjScreenColours.Citizens))
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
         EmeraldHeaderBar(
             title = strings.tabExplore,
-            subtitle = strings.citizensTapProfile.format(citizens.size),
+            subtitle = "${citizens.size} Citizens • Profile tap karo",
             section = TjUniverseSection.EXPLORE
         )
-        // Design 15 grid: citizens 2-column sunset coral tiles.
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+        LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 68.dp),
-            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
-            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
+            contentPadding = PaddingValues(bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
         ) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            item {
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm),
                     shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
                     border = BorderStroke(
-                        width = 1.2.dp,
+                        width = 1.3.dp,
                         brush = Brush.linearGradient(
-                            listOf(SunsetCoral.copy(alpha = 0.75f), TjGold.copy(alpha = 0.65f), SunsetCoralSoft)
+                            listOf(
+                                com.torjanan.tjchatt.ui.theme.RoyalGoldLight,
+                                com.torjanan.tjchatt.ui.theme.PearlAquaMint,
+                                com.torjanan.tjchatt.ui.theme.PearlLavender,
+                                com.torjanan.tjchatt.ui.theme.RoyalGold
+                            )
                         )
                     ),
-                    colors = CardDefaults.cardColors(containerColor = SunsetCoralSoft)
+                    colors = CardDefaults.cardColors(containerColor = com.torjanan.tjchatt.ui.theme.RoyalNavySapphire)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(132.dp)
+                            .height(264.dp)
                             .pointerInput(Unit) {
                                 detectDragGestures { change, dragAmount ->
                                     change.consume()
@@ -228,9 +193,9 @@ fun CitizensScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
-                                            SunsetCoralDeep.copy(alpha = 0.35f),
+                                            UniverseVoid.copy(alpha = 0.42f),
                                             Color.Transparent,
-                                            SunsetCoralInk.copy(alpha = 0.78f)
+                                            UniverseVoid.copy(alpha = 0.80f)
                                         )
                                     )
                                 )
@@ -245,14 +210,14 @@ fun CitizensScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceSm)
+                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceMd)
                                 .align(Alignment.TopCenter),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
                                 color = Color.Black.copy(alpha = 0.45f),
-                                border = BorderStroke(1.dp, GoldSoft.copy(alpha = 0.45f)),
+                                border = BorderStroke(1.dp, SkyCyan.copy(alpha = 0.45f)),
                                 shape = RoundedCornerShape(50)
                             ) {
                                 Row(
@@ -262,12 +227,12 @@ fun CitizensScreen(
                                     Icon(
                                         imageVector = Icons.Filled.Explore,
                                         contentDescription = null,
-                                        tint = GoldSoft,
+                                        tint = SkyCyan,
                                         modifier = Modifier.size(TjPremiumTokens.IconSm)
                                     )
                                     Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                                     Text(
-                                        text = if (isLiteMode) strings.citizensEcoView else strings.citizens3dDrag,
+                                        text = if (isLiteMode) "2D Eco View" else "3D Interactive • Drag to Orbit",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White
                                     )
@@ -282,11 +247,11 @@ fun CitizensScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Bolt,
-                                    contentDescription = strings.toggleEcoDesc,
+                                    contentDescription = "Toggle 2D Eco mode",
                                     modifier = Modifier.size(TjPremiumTokens.IconSm)
                                 )
                                 Text(
-                                    text = if (isLiteMode) strings.citizensEco2d else strings.citizens3dOn,
+                                    text = if (isLiteMode) "Eco 2D" else "3D ON",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -299,28 +264,28 @@ fun CitizensScreen(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .padding(TjPremiumTokens.SpaceSm)
+                                .padding(TjPremiumTokens.SpaceMd)
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
+                                modifier = Modifier.padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
                             ) {
                                 Text(
-                                    text = strings.splashDigitalUniverse,
+                                    text = "TJ CHATT DIGITAL UNIVERSE",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = strings.citizensOnlineNow.format(citizens.size + 1, citizens.count { it.isReallyOnline() }),
+                                    text = "${citizens.size + 1} Citizens • ${citizens.count { it.isReallyOnline() }} Online Now",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = GoldSoft
+                                    color = SkyCyan
                                 )
                             }
                         }
                     }
                 }
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
+            item {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -334,218 +299,65 @@ fun CitizensScreen(
                         .testTag("citizens_search")
                 )
             }
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                TjGlassPanel(
-                    accent = SunsetCoralDeep,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-                        .testTag("citizens_summary_panel")
-                ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        TjSummaryStat(
-                            value = citizens.size.toString(),
-                            label = strings.tabExplore,
-                            accent = SunsetCoralDeep,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TjSummaryStat(
-                            value = onlineCitizens.size.toString(),
-                            label = strings.onlineNow,
-                            accent = RoseDeep,
-                            modifier = Modifier.weight(1f)
-                        )
-                        TjSummaryStat(
-                            value = citizens.count { it.verifiedBadge }.toString(),
-                            label = strings.verifiedCreator,
-                            accent = TjGoldDeep,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-            }
-            if (onlineCitizens.isNotEmpty() && query.isBlank()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Column {
-                        TjSectionHeader(
-                            title = strings.onlineNow,
-                            accent = RoseDeep,
-                            count = onlineCitizens.size
-                        )
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = TjPremiumTokens.SpaceMd),
-                            horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceMd)
-                        ) {
-                            lazyItems(onlineCitizens, key = { it.userId }) { profile ->
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .width(60.dp)
-                                        .clickable { onOpenProfile(profile.userId) }
-                                        .testTag("citizen_online_${profile.userId}")
-                                ) {
-                                    UserAvatar(
-                                        displayName = profile.displayName,
-                                        avatarUrl = profile.avatarUrl,
-                                        avatarBase64 = profile.avatarBase64,
-                                        size = TjPremiumTokens.AvatarLg,
-                                        isOnline = true,
-                                        showVerifiedBadge = profile.verifiedBadge
-                                    )
-                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
-                                    Text(
-                                        text = profile.displayName.ifBlank { strings.tjUserFallback },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = SunsetCoralInk,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (featuredCitizen != null) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "citizen_featured") {
-                    Column {
-                        TjSectionHeader(
-                            title = strings.tabExplore,
-                            accent = SunsetCoralDeep,
-                            count = citizens.size
-                        )
-                        TjGlassPanel(
-                            accent = SunsetCoralDeep,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = TjPremiumTokens.SpaceMd, vertical = TjPremiumTokens.SpaceSm)
-                                .clickable { onOpenProfile(featuredCitizen.userId) }
-                                .testTag("citizen_featured_${featuredCitizen.userId}")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                UserAvatar(
-                                    displayName = featuredCitizen.displayName,
-                                    avatarUrl = featuredCitizen.avatarUrl,
-                                    avatarBase64 = featuredCitizen.avatarBase64,
-                                    size = TjPremiumTokens.AvatarLg,
-                                    isOnline = featuredCitizen.isReallyOnline(),
-                                    showVerifiedBadge = featuredCitizen.verifiedBadge
-                                )
-                                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceMd))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = featuredCitizen.displayName.ifBlank { strings.tjUserFallback },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = SunsetCoralInk,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = featuredCitizen.handle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceXs))
-                                    if (featuredCitizen.isReallyOnline()) {
-                                        TjStatePill(text = strings.onlineNow, accent = RoseDeep)
-                                    }
-                                }
-                                Icon(
-                                    Icons.Filled.ChevronRight,
-                                    contentDescription = null,
-                                    tint = SunsetCoralDeep
-                                )
-                            }
-                        }
-                    }
-                }
-            }
             if (citizens.isEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
+                item {
                     EmptyStateCard(
                         icon = Icons.Filled.People,
-                        title = strings.noCitizensYet,
-                        description = strings.citizensHint
+                        title = "No citizens yet",
+                        description = "Log yahan nazar ayenge jab woh TJ CHATT join karenge."
                     )
                 }
             } else {
-                gridItemsIndexed(gridCitizens, key = { _, profile -> profile.userId }) { index, profile ->
+                itemsIndexed(citizens, key = { _, profile -> profile.userId }) { index, profile ->
                     val accent = CitizenCardColours[index % CitizenCardColours.size]
                     Surface(
                         onClick = { onOpenProfile(profile.userId) },
                         shape = RoundedCornerShape(TjPremiumTokens.RadiusMd),
-                        color = SunsetCoralSoft.copy(alpha = 0.65f),
-                        border = BorderStroke(1.2.dp, accent.copy(alpha = 0.65f)),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = TjPremiumTokens.SpaceXs)
-                            .tjCoralGridTile()
+                            .padding(horizontal = TjPremiumTokens.SpaceMd)
                             .testTag("citizen_${profile.userId}")
                     ) {
-                        // NAYA grid card: upar accent band, beech mein
-                        // bara avatar, naam, handle, neeche online pill
-                        // ya chevron row.
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(accent, TjGold, RosePrimary)
-                                        )
-                                    )
+                        Row(
+                            modifier = Modifier.padding(
+                                horizontal = TjPremiumTokens.SpaceSm,
+                                vertical = TjPremiumTokens.SpaceXs
+                            ),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            UserAvatar(
+                                displayName = profile.displayName,
+                                avatarUrl = profile.avatarUrl,
+                                avatarBase64 = profile.avatarBase64,
+                                size = TjPremiumTokens.AvatarSm,
+                                isOnline = profile.isReallyOnline(),
+                                showVerifiedBadge = profile.verifiedBadge
                             )
-                            Column(
-                                modifier = Modifier.padding(
-                                    horizontal = TjPremiumTokens.SpaceSm,
-                                    vertical = TjPremiumTokens.SpaceMd
-                                ),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                UserAvatar(
-                                    displayName = profile.displayName,
-                                    avatarUrl = profile.avatarUrl,
-                                    avatarBase64 = profile.avatarBase64,
-                                    size = TjPremiumTokens.AvatarLg,
-                                    isOnline = profile.isReallyOnline(),
-                                    showVerifiedBadge = profile.verifiedBadge
-                                )
-                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
+                            Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = profile.displayName.ifBlank { strings.tjUserFallback },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SunsetCoralInk,
+                                    text = profile.displayName.ifBlank { "TJ User" },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = profile.handle,
+                                    text = if (profile.isReallyOnline()) "Online Now" else profile.handle,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (profile.isReallyOnline()) EmeraldBright else accent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceSm))
-                                if (profile.isReallyOnline()) {
-                                    TjStatePill(text = strings.onlineNow, accent = RoseDeep)
-                                } else {
-                                    Icon(
-                                        Icons.Filled.ChevronRight,
-                                        contentDescription = null,
-                                        tint = accent,
-                                        modifier = Modifier.width(TjPremiumTokens.IconSm)
-                                    )
-                                }
                             }
+                            Icon(
+                                Icons.Filled.ChevronRight,
+                                contentDescription = null,
+                                tint = accent,
+                                modifier = Modifier.width(TjPremiumTokens.IconSm)
+                            )
                         }
                     }
                 }
@@ -581,8 +393,8 @@ private fun DigitalUniverseSceneCanvas(
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    GoldSoft.copy(alpha = 0.16f),
-                    SunsetCoral.copy(alpha = 0.12f),
+                    SkyCyan.copy(alpha = 0.16f),
+                    RoyalPurple.copy(alpha = 0.10f),
                     Color.Transparent
                 ),
                 center = Offset(cx, cy * 0.85f),
@@ -596,7 +408,7 @@ private fun DigitalUniverseSceneCanvas(
         stars.forEachIndexed { idx, (sx, sy) ->
             val twinkle = if (isLiteMode) 0.55f else (0.28f + 0.52f * ((sin(rad + idx).toFloat() + 1f) / 2f))
             drawCircle(
-                color = if (idx % 3 == 0) GoldSoft.copy(alpha = twinkle) else Color.White.copy(alpha = twinkle),
+                color = if (idx % 3 == 0) SkyCyan.copy(alpha = twinkle) else Color.White.copy(alpha = twinkle),
                 radius = if (idx % 4 == 0) 2.6f else 1.5f,
                 center = Offset(w * sx + tiltX * 0.35f, h * sy + tiltY * 0.25f)
             )
@@ -605,7 +417,7 @@ private fun DigitalUniverseSceneCanvas(
         // Translucent holographic orbital rings over the 3D floating city
         rotate(degrees = if (isLiteMode) -10f else (-10f + sin(rad).toFloat() * 4f), pivot = Offset(cx, cy)) {
             drawOval(
-                brush = Brush.linearGradient(listOf(TjGold.copy(alpha = 0.72f), SunsetCoralDeep.copy(alpha = 0.72f), SunsetCoral.copy(alpha = 0.72f))),
+                brush = Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.72f), RoyalPurple.copy(alpha = 0.72f), CosmicPink.copy(alpha = 0.72f))),
                 topLeft = Offset(cx - w * 0.42f, cy - h * 0.22f),
                 size = Size(w * 0.84f, h * 0.44f),
                 style = Stroke(width = 2.0f)
@@ -613,7 +425,7 @@ private fun DigitalUniverseSceneCanvas(
         }
         rotate(degrees = 14f, pivot = Offset(cx, cy)) {
             drawOval(
-                brush = Brush.linearGradient(listOf(SunsetCoralSoft.copy(alpha = 0.65f), GoldSoft.copy(alpha = 0.58f))),
+                brush = Brush.linearGradient(listOf(EmeraldNeon.copy(alpha = 0.58f), SkyCyan.copy(alpha = 0.58f))),
                 topLeft = Offset(cx - w * 0.34f, cy - h * 0.15f),
                 size = Size(w * 0.68f, h * 0.30f),
                 style = Stroke(width = 1.5f)
