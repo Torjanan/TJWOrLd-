@@ -163,11 +163,18 @@ internal fun CreatePostDialog(
     }
 
     // Batch 4 post editor coral (approved Create design).
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
-            modifier = Modifier.imePadding().tjCoralGridTile()
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(TjPremiumTokens.ScreenPadding)
+                .tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
@@ -261,7 +268,11 @@ internal fun CreatePostDialog(
                         visibility = visibility,
                         onVisibilityChange = { visibility = it },
                         allowShare = allowShare,
-                        onAllowShareChange = { allowShare = it }
+                        onAllowShareChange = { allowShare = it },
+                        modifier = Modifier.padding(
+                            horizontal = TjPremiumTokens.SpaceXs,
+                            vertical = TjPremiumTokens.SpaceXs
+                        )
                     )
                 }
                 Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))

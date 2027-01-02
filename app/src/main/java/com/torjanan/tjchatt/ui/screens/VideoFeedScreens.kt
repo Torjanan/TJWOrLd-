@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -555,10 +557,11 @@ fun VideoFeedCard(
 
             Spacer(modifier = Modifier.height(TjPremiumTokens.SpaceMd))
 
-            Row(
+            @kotlin.OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 HeartReactionButton(
                     current = currentReaction,
@@ -610,8 +613,6 @@ fun VideoFeedCard(
                         )
                     }
                 }
-
-                Spacer(modifier = Modifier.weight(1f))
 
                 if (onFavouriteClick != null) {
                     PearlDesign16OrbAction(
@@ -1204,14 +1205,19 @@ fun UploadVideoDialog(
                 onResetUploadState()
                 onDismiss()
             }
-        }
+        },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         // Batch 4 upload screen coral: preview/caption/progress
         // ring/public-friends-private (approved Create).
         Card(
             shape = RoundedCornerShape(TjPremiumTokens.RadiusLg),
             colors = CardDefaults.cardColors(containerColor = tjCoralSheetColor()),
-            modifier = Modifier.tjCoralGridTile()
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(TjPremiumTokens.ScreenPadding)
+                .tjCoralGridTile()
         ) {
             Column(
                 modifier = Modifier
@@ -1657,8 +1663,7 @@ fun VideoCommentsBottomSheet(
                                         }
                                         if ((cmt.authorId == currentUserId || video.authorId == currentUserId) && cmt.id.isNotBlank()) {
                                             IconButton(
-                                                onClick = { deleteCandidateCommentId = cmt.id },
-                                                modifier = Modifier.size(32.dp)
+                                                onClick = { deleteCandidateCommentId = cmt.id }
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Filled.Delete,

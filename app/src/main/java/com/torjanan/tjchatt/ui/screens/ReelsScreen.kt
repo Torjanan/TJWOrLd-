@@ -1385,32 +1385,33 @@ private fun ReelPagerPage(
             modifier = Modifier.padding(TjPremiumTokens.SpaceSm),
             verticalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs)
         ) {
-            // Creator name, verified badge, and handle
-            Row(
+            // Creator name + verified badge on line 1; handle + time on line 2
+            // so narrow/large-font screens never clip the creator's display name.
+            Column(
                 modifier = Modifier
                     .clickable { onAuthorClick() }
-                    .testTag("reel_author_info_${reel.id}"),
-                verticalAlignment = Alignment.CenterVertically
+                    .testTag("reel_author_info_${reel.id}")
             ) {
-                Text(
-                    text = resolvedName,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (isVerified) {
-                    Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
-                    Icon(
-                        imageVector = Icons.Filled.Verified,
-                        contentDescription = strings.verifiedCreator,
-                        tint = YellowHeartGold,
-                        modifier = Modifier.size(TjPremiumTokens.IconSm)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = resolvedName,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (isVerified) {
+                        Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceXs))
+                        Icon(
+                            imageVector = Icons.Filled.Verified,
+                            contentDescription = strings.verifiedCreator,
+                            tint = YellowHeartGold,
+                            modifier = Modifier.size(TjPremiumTokens.IconSm)
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.width(TjPremiumTokens.SpaceSm))
                 Text(
                     text = "$resolvedHandle • ${formatRelativeTime(reel.createdAt)}",
                     style = MaterialTheme.typography.bodySmall,

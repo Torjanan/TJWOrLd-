@@ -758,23 +758,29 @@ fun HeartReactionButton(
                         .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = 1.dp)
                 )
                 if (breakdown.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(TjPremiumTokens.SpaceXs),
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(TjPremiumTokens.RadiusSm))
                             .background(Color.Black.copy(alpha = 0.45f))
-                            .padding(horizontal = TjPremiumTokens.SpaceSm, vertical = TjPremiumTokens.SpaceXs)
+                            .padding(horizontal = 6.dp, vertical = 3.dp)
                     ) {
-                        breakdown.take(3).forEach { (reaction, n) ->
-                            FlowerReactionIcon(reaction, Modifier.size(TjPremiumTokens.IconSm))
-                            Text(
-                                text = "$n",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                maxLines = 1
-                            )
+                        breakdown.take(2).forEach { (reaction, n) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                FlowerReactionIcon(reaction, Modifier.size(14.dp))
+                                Text(
+                                    text = "$n",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
