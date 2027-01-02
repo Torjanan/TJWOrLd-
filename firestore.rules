@@ -2362,12 +2362,20 @@ service cloud.firestore {
       // provable from a senderId==uid query constraint (rules are
       // not filters); accountPurgingNow() depends only on the
       // caller's own two docs, never on the listed docs.
+      // Separate allow statements per branch (not one OR): a list
+      // query must prove ONE statement from its constraints alone --
+      // recipient inbox by the users/{userId} path, purge cleanup by
+      // the senderId==uid constraint -- and a combined OR with an
+      // exists() branch is not provable that way.
       allow get: if isSignedIn() && isValidId(notificationId) &&
-                    (request.auth.uid == userId ||
-                     (existing().senderId == request.auth.uid && accountPurgingNow()));
+                    request.auth.uid == userId;
+      allow get: if isSignedIn() && isValidId(notificationId) &&
+                    existing().senderId == request.auth.uid &&
+                    accountPurgingNow();
+      allow list: if isSignedIn() && request.auth.uid == userId;
       allow list: if isSignedIn() &&
-                     (request.auth.uid == userId ||
-                      (existing().senderId == request.auth.uid && accountPurgingNow()));
+                     existing().senderId == request.auth.uid &&
+                     accountPurgingNow();
 
       allow create: if isSignedIn() && isValidId(notificationId) &&
                        incoming().senderId == request.auth.uid &&

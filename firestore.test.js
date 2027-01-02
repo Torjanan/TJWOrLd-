@@ -5686,6 +5686,12 @@ test("Rate marker scoped id: batch amplification band, asal single pass; LIVE re
 });
 
 test("Notification read state: sender ko aam halat mein kuch nahi, purge mein safai pass", async () => {
+  // Step label wala assertSucceeds: CI fail ho to exact step naam se
+  // mile (local emulator is VM par toota hai, CI hi oracle hai).
+  const mustPass = async (label, promise) => {
+    try { return await assertSucceeds(promise); }
+    catch (e) { throw new Error(`STEP ${label}: ${e && e.message}`); }
+  };
   await seedProfiles([ALICE_UID, BOB_UID, CHARLIE_UID]);
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
@@ -5732,8 +5738,8 @@ test("Notification read state: sender ko aam halat mein kuch nahi, purge mein sa
   // Sender aam halat mein delete bhi nahi kar sakta (purge-only tha,
   // waisa hi hai).
   await assertFails(aliceNotifFromBob(bobDb).delete());
-  await assertSucceeds(aliceNotifFromBob(aliceDb).get());
-  const aliceInbox = await assertSucceeds(
+  await mustPass("recipient-get", aliceNotifFromBob(aliceDb).get());
+  const aliceInbox = await mustPass("recipient-list",
     aliceDb.collection("users").doc(ALICE_UID).collection("notifications").get()
   );
   if (aliceInbox.size !== 2) {
@@ -5751,7 +5757,7 @@ test("Notification read state: sender ko aam halat mein kuch nahi, purge mein sa
 
   // Sirf profile gaya, tombstone nahi (Charlie): phir bhi sender ko
   // kuch nahi -- dono shartein lazmi hain.
-  await assertSucceeds(charlieDb.collection("public_profiles").doc(CHARLIE_UID).delete());
+  await mustPass("charlie-profile-delete", charlieDb.collection("public_profiles").doc(CHARLIE_UID).delete());
   await assertFails(
     charlieDb.collection("users").doc(ALICE_UID).collection("notifications")
       .doc("n_like_post_read_2").get()
@@ -5761,7 +5767,7 @@ test("Notification read state: sender ko aam halat mein kuch nahi, purge mein sa
   );
 
   // Sirf tombstone hai, profile abhi maujood (Bob): phir bhi band.
-  await assertSucceeds(bobDb.collection("deleted_accounts").doc(BOB_UID).set({
+  await mustPass("bob-tombstone-create", bobDb.collection("deleted_accounts").doc(BOB_UID).set({
     userId: BOB_UID, createdAt: serverTs(),
   }));
   await assertFails(aliceNotifFromBob(bobDb).get());
@@ -5773,9 +5779,9 @@ test("Notification read state: sender ko aam halat mein kuch nahi, purge mein sa
   // purge safai chalti hai -- collectionGroup senderId==uid list
   // sirf Bob ki bheji 2 notifications deti hai (Alice -> Bob wali
   // nahi), phir batch delete (deleteQueryPages jaisa) pass.
-  await assertSucceeds(bobDb.collection("public_profiles").doc(BOB_UID).delete());
-  await assertSucceeds(aliceNotifFromBob(bobDb).get());
-  const purgeList = await assertSucceeds(
+  await mustPass("bob-profile-delete", bobDb.collection("public_profiles").doc(BOB_UID).delete());
+  await mustPass("purge-sender-get", aliceNotifFromBob(bobDb).get());
+  const purgeList = await mustPass("purge-collectionGroup-list",
     bobDb.collectionGroup("notifications").where("senderId", "==", BOB_UID).get()
   );
   if (purgeList.size !== 2) {
@@ -5783,9 +5789,9 @@ test("Notification read state: sender ko aam halat mein kuch nahi, purge mein sa
   }
   const purgeBatch = bobDb.batch();
   purgeList.docs.forEach((d) => purgeBatch.delete(d.ref));
-  await assertSucceeds(purgeBatch.commit());
+  await mustPass("purge-batch-delete", purgeBatch.commit());
   // Safai ke baad recipient ke paas sirf Charlie wali bachi.
-  const aliceAfter = await assertSucceeds(
+  const aliceAfter = await mustPass("recipient-list-after",
     aliceDb.collection("users").doc(ALICE_UID).collection("notifications").get()
   );
   if (aliceAfter.size !== 1 || aliceAfter.docs[0].id !== "n_like_post_read_2") {
