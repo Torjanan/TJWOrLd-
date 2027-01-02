@@ -2490,6 +2490,25 @@ service cloud.firestore {
       );
     }
 
+    // Collection-group twin of the notifications match above, for
+    // the account-delete purge enumeration only
+    // (collectionGroup("notifications").whereEqualTo("senderId", uid)
+    // in AccountDeleteRepository). A collection-group query is NOT
+    // authorised by the specific-path match above -- rules_version 2
+    // needs a recursive-wildcard match for it, so without this block
+    // the purge query was denied outright (and swallowed by the
+    // client's runCatching, leaving sent notifications behind).
+    // Same purge-only sender condition, nothing wider: no get, no
+    // create/update/delete here (direct-path ops stay governed by
+    // the match above), and a senderId==uid query constraint is
+    // required to prove the sender branch. In normal state this
+    // grants nobody anything.
+    match /{path=**}/notifications/{notificationId} {
+      allow list: if isSignedIn() &&
+                     existing().senderId == request.auth.uid &&
+                     accountPurgingNow();
+    }
+
     match /users/{userId}/fcm_tokens/{tokenId} {
       allow get: if isSignedIn() && isValidId(tokenId) && request.auth.uid == userId;
       allow list: if isSignedIn() && request.auth.uid == userId;
